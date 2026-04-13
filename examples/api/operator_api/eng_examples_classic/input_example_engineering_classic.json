@@ -1,0 +1,1490 @@
+[
+  {
+    "op_name": "AddRmsNorm",
+    "input_shapes": [
+      [
+        1,
+        20,
+        1024,
+        128
+      ],
+      [
+        1,
+        20,
+        1024,
+        128
+      ],
+      [
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        20,
+        1024,
+        128
+      ],
+      [
+        1,
+        20,
+        1024,
+        1
+      ],
+      [
+        1,
+        20,
+        1024,
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 48,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "RmsNorm",
+    "input_shapes": [
+      [
+        1,
+        20,
+        1024,
+        128
+      ],
+      [
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        20,
+        1024,
+        128
+      ],
+      [
+        1,
+        20,
+        1024,
+        1
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 48,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "LayerNormV3",
+    "input_shapes": [
+      [
+        1232,
+        1,
+        1280
+      ],
+      [
+        1280
+      ],
+      [
+        1280
+      ]
+    ],
+    "output_shapes": [
+      [
+        1232,
+        1,
+        1280
+      ],
+      [
+        1232,
+        1,
+        1
+      ],
+      [
+        1232,
+        1,
+        1
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 48,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Gelu",
+    "input_shapes": [
+      [
+        512,
+        1536
+      ]
+    ],
+    "output_shapes": [
+      [
+        512,
+        1536
+      ]
+    ],
+    "input_precision": [
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "ClipByValueV2",
+    "input_shapes": [
+      [
+        2001,
+        2001
+      ]
+    ],
+    "output_shapes": [
+      [
+        2001,
+        2001
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Add",
+    "input_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "output_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Div",
+    "input_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "output_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Log",
+    "input_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "output_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Mul",
+    "input_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "output_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Swish",
+    "input_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "output_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Abs",
+    "input_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "output_shapes": [
+      [
+        4096,
+        256
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "QuantBatchMatmulV3",
+    "input_shapes": [
+      [
+        3251,
+        1536
+      ],
+      [
+        1536,
+        3072
+      ],
+      [
+        3072
+      ],
+      [
+        3072
+      ]
+    ],
+    "output_shapes": [
+      [
+        3251,
+        3072
+      ]
+    ],
+    "input_precision": [
+      "INT8",
+      "INT8",
+      "FLOAT",
+      "INT32"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "HstuDenseForwardFuxi",
+    "input_shapes": [
+      [
+        12,
+        4,
+        64
+      ],
+      [
+        12,
+        4,
+        64
+      ],
+      [
+        12,
+        4,
+        64
+      ],
+      [
+        1,
+        4,
+        12,
+        12
+      ]
+    ],
+    "output_shapes": [
+      [
+        12,
+        256
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "AscendQuantV2",
+    "input_shapes": [
+      [
+        1,
+        7168
+      ],
+      [
+        7168
+      ],
+      [
+        7168
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        7168
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "INT8"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "DynamicQuant",
+    "input_shapes": [
+      [
+        1,
+        7168
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        7168
+      ],
+      [
+        1
+      ]
+    ],
+    "input_precision": [
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "INT8",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Cumsum",
+    "input_shapes": [
+      [
+        1,
+        4501
+      ],
+      [
+        1
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        4501
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "INT64"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Equal",
+    "input_shapes": [
+      [
+        4501,
+        2001
+      ],
+      [
+        4501,
+        2001
+      ]
+    ],
+    "output_shapes": [
+      [
+        4501,
+        2001
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "BOOL"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "BatchMatMulV2",
+    "input_shapes": [
+      [
+        10,
+        1280,
+        4800
+      ],
+      [
+        10,
+        4800,
+        4800
+      ]
+    ],
+    "output_shapes": [
+      [
+        10,
+        1280,
+        4800
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "FlashAttentionScore",
+    "input_shapes": [
+      [
+        1,
+        1,
+        14400,
+        384
+      ],
+      [
+        1,
+        1,
+        14400,
+        384
+      ],
+      [
+        1,
+        1,
+        14400,
+        384
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        1,
+        14400,
+        8
+      ],
+      [
+        1,
+        1,
+        14400,
+        8
+      ],
+      [
+        1,
+        1,
+        14400,
+        384
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT",
+      "FLOAT",
+      "UINT8",
+      "FLOAT",
+      "BOOL",
+      "INT64",
+      "INT64",
+      "INT64",
+      "INT64",
+      "INT64"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "fa_type": "FA",
+      "layout": "BNSD"
+    }
+  },
+  {
+    "op_name": "FusedInferAttentionScore",
+    "input_shapes": [
+      [
+        1,
+        1,
+        16,
+        128
+      ],
+      [
+        1,
+        3611,
+        2,
+        128
+      ],
+      [
+        1,
+        3611,
+        2,
+        128
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        1,
+        16,
+        128
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "INT64",
+      "INT64",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "INT64",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "fa_type": "IFA",
+      "layout": "BSND"
+    }
+  },
+  {
+    "op_name": "FusedInferAttentionScore",
+    "input_shapes": [
+      [
+        1,
+        3610,
+        16,
+        128
+      ],
+      [
+        1,
+        3610,
+        2,
+        128
+      ],
+      [
+        1,
+        3610,
+        2,
+        128
+      ],
+      [
+        3611,
+        3611
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        3610,
+        16,
+        128
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16",
+      "DT_UNDEFINED",
+      "BOOL",
+      "INT64",
+      "INT64",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "INT64",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "fa_type": "IFA",
+      "layout": "BSND"
+    }
+  },
+  {
+    "op_name": "FusedInferAttentionScore",
+    "input_shapes": [
+      [
+        1,
+        3610,
+        16,
+        128
+      ],
+      [
+        1,
+        3610,
+        2,
+        128
+      ],
+      [
+        1,
+        3610,
+        2,
+        128
+      ],
+      [
+        3610,
+        3610
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        3610,
+        16,
+        128
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16",
+      "DT_UNDEFINED",
+      "BOOL",
+      "INT64",
+      "INT64",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "INT64",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "fa_type": "IFA",
+      "layout": "BSND"
+    }
+  },
+  {
+    "op_name": "FlashAttentionScore",
+    "input_shapes": [
+      [
+        14308,
+        16,
+        80
+      ],
+      [
+        14308,
+        16,
+        80
+      ],
+      [
+        14308,
+        16,
+        80
+      ]
+    ],
+    "output_shapes": [
+      [
+        16,
+        1,
+        14308,
+        8
+      ],
+      [
+        16,
+        1,
+        14308,
+        8
+      ],
+      [
+        14308,
+        16,
+        80
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16",
+      "UINT8",
+      "DT_BF16",
+      "BOOL",
+      "INT64",
+      "INT64",
+      "INT64",
+      "INT64",
+      "INT64"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT",
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "fa_type": "FA",
+      "layout": "SBH"
+    }
+  },
+  {
+    "op_name": "UnpadFlashAttentionMlaBF16NdKernel",
+    "input_shapes": [
+      [
+        32,
+        13,
+        192
+      ],
+      [
+        32,
+        13,
+        192
+      ],
+      [
+        32,
+        13,
+        192
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ],
+    "output_shapes": [
+      [
+        32,
+        13,
+        8
+      ],
+      [
+        32,
+        13,
+        8
+      ],
+      [
+        32,
+        13,
+        192
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16",
+      "UINT8",
+      "DT_BF16",
+      "BOOL",
+      "INT64",
+      "INT64",
+      "INT64",
+      "INT64",
+      "INT64"
+    ],
+    "output_precision": [
+      "FLOAT",
+      "FLOAT",
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "fa_type": "UFA",
+      "layout": "TND"
+    }
+  },
+  {
+    "op_name": "MatMulV2",
+    "input_shapes": [
+      [
+        1,
+        1536
+      ],
+      [
+        1536,
+        1536
+      ],
+      [
+        1,
+        1536
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        1536
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "MoeDistributeDispatchV2",
+    "input_shapes": [
+      [
+        28,
+        7168
+      ],
+      [
+        28,
+        8
+      ],
+      [
+        28
+      ]
+    ],
+    "output_shapes": [
+      [
+        10752,
+        7168
+      ],
+      [
+        10752
+      ],
+      [
+        1376256
+      ],
+      [
+        6
+      ],
+      [
+        384
+      ],
+      [
+        1
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "INT32",
+      "BOOL"
+    ],
+    "output_precision": [
+      "INT8",
+      "FLOAT",
+      "INT32",
+      "INT64",
+      "INT32",
+      "INT32",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "MoeDistributeDispatchV2",
+    "input_shapes": [
+      [
+        28,
+        7168
+      ],
+      [
+        28,
+        8
+      ],
+      [
+        28
+      ]
+    ],
+    "output_shapes": [
+      [
+        10752,
+        7168
+      ],
+      [
+        10752
+      ],
+      [
+        1376256
+      ],
+      [
+        6
+      ],
+      [
+        384
+      ],
+      [
+        1
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "INT32",
+      "BOOL"
+    ],
+    "output_precision": [
+      "INT8",
+      "FLOAT",
+      "INT32",
+      "INT64",
+      "INT32",
+      "INT32",
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "ConcatD",
+    "input_shapes": [
+      [
+        1,
+        1,
+        280,
+        64
+      ],
+      [
+        1,
+        1,
+        280,
+        64
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        1,
+        280,
+        128
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "TopKV2",
+    "input_shapes": [
+      [
+        128,
+        50
+      ],
+      [
+        1
+      ]
+    ],
+    "output_shapes": [
+      [
+        128,
+        8
+      ]
+    ],
+    "input_precision": [
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "MultiHeadLatentAttention",
+    "input_shapes": [
+      [
+        8,
+        16,
+        512
+      ],
+      [
+        8,
+        16,
+        64
+      ],
+      [
+        917,
+        128,
+        1,
+        512
+      ],
+      [
+        917,
+        128,
+        1,
+        64
+      ],
+      [
+        8,
+        41
+      ]
+    ],
+    "output_shapes": [
+      [
+        8,
+        16,
+        512
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "extra_param": {
+      "param": [
+        [
+          2057,
+          2057,
+          2057,
+          2057,
+          2057,
+          2057,
+          2057,
+          2057
+        ],
+        16,
+        0.1352337788608801,
+        1
+      ]
+    },
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "GroupedMatmul",
+    "input_shapes": [[5373,4096],[12,4096,7168],[12,7168],[],[],[],[],[12]],
+    "output_shapes": [[5373,7168]],
+    "input_precision": [
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+
+    ],
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "group_type": 0,
+      "group_list": [448, 896, 1344, 1792, 2240, 2688, 3136, 3584, 4032, 4480, 4928, 5373]
+    }
+  },
+  {
+    "op_name": "SliceV2",
+    "input_shapes": [[384, 180, 160]],
+    "output_shapes": [[384, 90, 160]],
+    "input_precision": [
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+
+    ],
+    "core_num": 48,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "GatherV2",
+    "input_shapes": [[16160, 7168], [8]],
+    "output_shapes": [[8, 7168]],
+    "input_precision": [
+      "DT_BF16",
+      "INT64"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "core_num": 8,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "GatherV3",
+    "input_shapes": [[163840, 64], [8], [1]],
+    "output_shapes": [[8, 64]],
+    "input_precision": [
+      "DT_BF16",
+      "INT64",
+      "INT64"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "core_num": 8,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "GroupedMatmul",
+    "input_shapes": [[8, 7168], [2, 7168, 4096], [2]],
+    "output_shapes": [[8, 4096]],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "INT64"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "core_num": 20,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {"group_list": [8, 8], "group_type": 0}
+  },
+  {
+    "op_name": "GroupedMatmul",
+    "input_shapes": [[8, 2048], [2, 2048, 7168], [2]],
+    "output_shapes": [[8, 7168]],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "INT64"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "core_num": 20,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {"group_list": [8, 8], "group_type": 0}
+  },
+  {
+    "op_name": "MoeGatingTopK",
+    "input_shapes": [[1, 256], [256]],
+    "output_shapes": [[1, 8], [1, 8], [1, 256]],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "INT32",
+      "FLOAT"
+    ],
+    "core_num": 1,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "AddRmsNorm",
+    "input_shapes": [[8,7168], [8,7168], [7168]],
+    "output_shapes": [[8,7168], [8,1], [8,7168]],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT",
+      "DT_BF16"
+    ],
+    "core_num": 8,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "RmsNorm",
+    "input_shapes": [[8, 7168], [7168]],
+    "output_shapes": [[8, 7168], [8, 1]],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT"
+    ],
+    "core_num": 8,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "RmsNorm",
+    "input_shapes": [[8, 1536], [1536]],
+    "output_shapes": [[8, 1536], [8, 1]],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT"
+    ],
+    "core_num": 8,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "RmsNorm",
+    "input_shapes": [[8, 512], [512]],
+    "output_shapes": [[8, 512], [8, 1]],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT"
+    ],
+    "core_num": 8,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "SliceV2",
+    "input_shapes": [[8, 512]],
+    "output_shapes": [[8, 512]],
+    "input_precision": [
+      "BF16"
+    ],
+    "output_precision": [
+      "BF16"
+    ],
+    "core_num": 8,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "SliceV2",
+    "input_shapes": [[8, 16, 64]],
+    "output_shapes": [[8, 16, 64]],
+    "input_precision": [
+      "BF16"
+    ],
+    "output_precision": [
+      "BF16"
+    ],
+    "core_num": 10,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "SliceV2",
+    "input_shapes": [[8, 288, 2], [3], [3]],
+    "output_shapes": [[8, 32, 2]],
+    "input_precision": [
+      "BF16", "INT64", "INT64"
+    ],
+    "output_precision": [
+      "BF16"
+    ],
+    "core_num": 8,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "HstuDenseForwardFuxi",
+    "input_shapes": [[2048, 16, 256], [2048, 16, 256], [2048, 16, 256], [2], [2], [1], [1]],
+    "output_shapes": [[2048, 16, 256]],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16",
+      "INT64",
+      "INT64",
+      "INT64",
+      "INT64"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "core_num": 28,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml"
+  }
+]

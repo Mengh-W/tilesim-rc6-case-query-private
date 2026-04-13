@@ -1,0 +1,52 @@
+[
+  {
+    "op_name": "MatMulV2",
+    "input_shapes": [
+      [
+        1,
+        1536
+      ],
+      [
+        1536,
+        1536
+      ],
+      [
+        1,
+        1536
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        1536
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "core_num": 24,
+    "tiling_config": [
+      [
+        ["catlass", 128, 128, 64, 256, 24, 1, 0]
+      ],
+      [
+        ["catlass", 128, 16, 64, 256, 24, 1, 0]
+      ],
+      [
+        ["catlass", 128, 32, 64, 256, 24, 1, 0]
+      ],
+      [
+        ["catlass", 256, 32, 64, 256, 24, 1, 0]
+      ],
+      [
+        ["catlass", 128, 256, 64, 256, 24, 1, 0]
+      ]
+    ],
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  }
+]

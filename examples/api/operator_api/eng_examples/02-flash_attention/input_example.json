@@ -1,0 +1,68 @@
+[
+  {
+    "op_name": "FlashAttention",
+    "input_shapes": [
+      [1, 4096, 1, 128],
+      [1, 4096, 1, 128],
+      [1, 4096, 1, 128]
+    ],
+    "output_shapes": [
+      [1, 4096, 1, 128]
+    ],
+    "input_precision": [
+      "FLOAT16",
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT16"
+    ],
+    "aic_core_num": 24,
+    "aiv_core_num": 24,
+    "backend_type": "eng",
+    "accelerator": "../../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "tuning_candidates": [
+        {
+          "t_s1c": 256,
+          "t_s1v": 128,
+          "t_d1": 128,
+          "t_d2": 128,
+          "t_dv": 128,
+          "t_s2c": 128,
+          "t_s2v": 128,
+          "n_s2": 2
+        }
+      ]
+    }
+  },
+  {
+    "op_name": "FlashAttention",
+    "input_dict" : {
+      "B": 1,
+      "N": 1,
+      "S1": 4096,
+      "S2": 4096,
+      "D1": 128,
+      "D2": 128,
+      "DTYPE": "FP16"
+    },
+    "aic_core_num": 24,
+    "aiv_core_num": 24,
+    "backend_type": "eng",
+    "accelerator": "../../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "tuning_candidates": [
+        {
+          "t_s1c": 256,
+          "t_s1v": 128,
+          "t_d1": 128,
+          "t_d2": 128,
+          "t_dv": 128,
+          "t_s2c": 128,
+          "t_s2v": 128,
+          "n_s2": 2
+        }
+      ]
+    }
+  }
+]

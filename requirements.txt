@@ -1,0 +1,11 @@
+matplotlib==3.10.6
+numpy==2.0.1
+pandas==2.3.3
+pygad==3.5.0
+PyYAML==6.0.3
+rich==14.2.0
+scipy==1.15.3
+tqdm==4.67.1
+fonttools==4.60.1
+
+pydantic~=2.12.5

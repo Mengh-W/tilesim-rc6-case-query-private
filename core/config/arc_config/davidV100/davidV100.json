@@ -1,0 +1,17 @@
+{
+  "AIC_core_num": 28,
+  "AIV_core_num": 56,
+  "path": {
+    "GM_TO_UB": {
+      "one_ai_core_bandwidth": 75,
+      "hba_max_bandwidth": 1479
+    },
+    "UB_TO_GM": {
+      "first_linear_core_num": 34,
+      "first_linear_Slope": 71,
+      "first_linear_intercept": 0,
+      "second_linear_Slope": 31,
+      "second_linear_intercept": 1379
+    }
+  }
+}

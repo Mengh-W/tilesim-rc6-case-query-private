@@ -1,0 +1,68 @@
+{
+  "0_sfa.hivm": {
+    "op_name": "EngHivm",
+    "latency": 2996.3194823771964,
+    "component_latency": {
+      "CUBE": 337.6096969696867,
+      "MTE1": 1262.2236394558174,
+      "MTE2": 1299.7697101718857,
+      "FIXPIPE": 460.3794642856995,
+      "VEC": 178.88969696969716,
+      "MTE2_AIV": 151.77010084576796,
+      "MTE3": 47.253024193548214
+    },
+    "l2_hit_rate": 0.9877978866906475,
+    "cube_utilization_rate": 0.1126747995183199,
+    "vec_utilization_rate": 0.05970314514918518,
+    "mem_volume": {
+      "GM_2_L1": 308281344,
+      "L0C_2_GM": 41943040,
+      "GM_2_UB": 9437184,
+      "UB_2_UB": 8396800,
+      "UB_2_GM": 4718592
+    },
+    "compute_workload": {
+      "CUBE": 557056,
+      "VEC": 295168
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "1_qwen_fa.hivm": {
+    "op_name": "EngHivm",
+    "latency": 203.3122427304378,
+    "component_latency": {
+      "CUBE": 7.990303030303047,
+      "MTE1": 11.582493511727638,
+      "MTE2": 16.099978715945532,
+      "FIXPIPE": 2.8065272739955276,
+      "VEC": 50.00181818181785,
+      "MTE2_AIV": 14.766900689823316,
+      "MTE3": 13.373988937081172
+    },
+    "l2_hit_rate": 0.9950102971462195,
+    "cube_utilization_rate": 0.0393006487115339,
+    "vec_utilization_rate": 0.24593609076514358,
+    "mem_volume": {
+      "GM_2_L1": 3480576,
+      "L0C_2_GM": 4218880,
+      "GM_2_UB": 2109440,
+      "UB_2_GM": 1067904,
+      "UB_2_UB": 13184
+    },
+    "compute_workload": {
+      "CUBE": 13184,
+      "VEC": 82503
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  }
+}

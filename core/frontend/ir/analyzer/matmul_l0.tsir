@@ -1,0 +1,53 @@
+// Generated IR for kernel: matmul_l0
+
+// Dynamic Shape Metadata:
+// ==========
+// M: 2048
+// K: 512
+// N: 1024
+// input_dtype: FP16
+// output_dtype: FP32
+// tm: 128
+// tn: 256
+// tk1: 256
+// tk0: 64
+
+
+module {
+  ts.func public @matmul_l0() {
+    %src1_0 = ts.tensor.alloc shape = [%M, %K] dtype = fp16 mem_loc = GM : tensor<2048x512xfp16>
+    %src2_0 = ts.tensor.alloc shape = [%K, %N] dtype = fp16 mem_loc = GM : tensor<512x1024xfp16>
+    %output_0 = ts.tensor.alloc shape = [%M, %N] dtype = fp32 mem_loc = GM : tensor<2048x1024xfp32>
+    %m_tiles_0 = ts.var ceil((%M / %tm)) : i32
+    %n_tiles_0 = ts.var ceil((%N / %tn)) : i32
+    %k_tiles_0 = ts.var ceil((%K / %tk1)) : i32
+    %k0_tiles_0 = ts.var ceil((%tk1 / %tk0)) : i32
+    // Task: matmul_l1
+    ts.task @matmul_l1 core_type = AIC {
+      %i_0 = ts.task_index range = [0, %m_tiles_0, 1) : i32
+      %j_0 = ts.task_index range = [0, %n_tiles_0, 1) : i32
+      %out_l0c_0 = ts.tensor.alloc shape = [%tm, %tn] dtype = fp32 mem_loc = L0C : tensor<128x256xfp32>
+      %src1_tile_l1_0 = ts.tensor.alloc shape = [%tm, %tk1] dtype = fp16 mem_loc = L1 : tensor<128x256xfp16>
+      for %k1_idx in [0, %k_tiles_0, 1) {
+        %src1_tile_k1_0 = ts.tensor.view src = %src1_0 // tensor view
+        %src2_tile_k1_0 = ts.tensor.view src = %src2_0 // tensor view
+        if ((%i_0 == 0)) {
+          ts.tensor.copy %src1_tile_l1_1, %src1_tile_k1_0 // data transfer
+        }
+        %src2_tile_l1_0 = ts.tensor.alloc shape = [%tk1, %tn] dtype = fp16 mem_loc = L1 : tensor<256x256xfp16>
+        ts.tensor.copy %src2_tile_l1_1, %src2_tile_k1_0 // data transfer
+        for %k0_idx in [0, %k0_tiles_0, 1) {
+          %src1_tile_k0_0 = ts.tensor.view src = %src1_tile_l1_1 // tensor view
+          %src2_tile_k0_0 = ts.tensor.view src = %src2_tile_l1_1 // tensor view
+          %src1_tile_l0_0 = ts.tensor.alloc shape = [%tm, %tk0] dtype = fp16 mem_loc = L0A : tensor<128x64xfp16>
+          %src2_tile_l0_0 = ts.tensor.alloc shape = [%tk0, %tn] dtype = fp16 mem_loc = L0B : tensor<64x256xfp16>
+          ts.tensor.copy %src1_tile_l0_1, %src1_tile_k0_0 // data transfer
+          ts.tensor.copy %src2_tile_l0_1, %src2_tile_k0_0 // data transfer
+          ts.op.mmad %out_l0c_1, %src1_tile_l0_1, %src2_tile_l0_1 // matrix multiply-accumulate
+        }
+      }
+      %output_tile_0 = ts.tensor.view src = %output_0 // tensor view
+      ts.tensor.copy %output_tile_1, %out_l0c_1 // data transfer
+    }
+  }
+}

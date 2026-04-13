@@ -1,0 +1,125 @@
+[
+  {
+    "op_name": "TTIR",
+    "input_dict": {"%arg2": 128, "%arg3": 568},
+    "backend_type": "theo",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_cat_8.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {},
+    "backend_type": "theo",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_cat_5.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {},
+    "backend_type": "theo",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_cat_6.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {},
+    "backend_type": "theo",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_cat_7.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {"%arg3": 6144},
+    "backend_type": "theo",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_addmm_relu_0.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {"%arg3": 3072},
+    "backend_type": "theo",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_addmm_relu_1.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {"%arg3": 1536},
+    "backend_type": "theo",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_addmm_relu_2.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {},
+    "backend_type": "theo",
+    "core_num": 16,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_addmm_sigmoid_9.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {},
+    "input_precision": ["FLOAT32", "FLOAT32"],
+    "output_precision": ["FLOAT32"],
+    "backend_type": "theo",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_sum_3.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {"%arg0": 1024, "%arg1": 4, "%arg2": 20, "%arg3": 1e-6},
+    "backend_type": "theo",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/hc_split_sinkhorn_kernel.ttir",
+      "model_level": 3
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {"%5": 1024, "%1": 1},
+    "backend_type": "theo",
+    "core_num": 1,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/compute_position_kernel.ttir",
+      "model_level": 3
+    }
+  }
+]

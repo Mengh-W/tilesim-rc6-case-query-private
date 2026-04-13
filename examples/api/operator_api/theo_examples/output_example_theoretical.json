@@ -1,0 +1,809 @@
+{
+  "OP_0": {
+    "op_name": "TheoAdd",
+    "latency": 0.05274950525429919,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.005765765765765766,
+      "MTE2_AIV": 0.0390767551982956,
+      "MTE3": 0.013672750056003586
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.10930464158800512,
+    "mem_volume": {
+      "GM_2_UB": 65536,
+      "UB_2_L2": 32768
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_1": {
+    "op_name": "TheoDiv",
+    "latency": 0.050196944238988774,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.0003968253968253969,
+      "MTE2_AIV": 0.043103923905367235,
+      "MTE3": 0.007093020333621539
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.007905369596525684,
+    "mem_volume": {
+      "GM_2_UB": 65536,
+      "UB_2_L2": 32768
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_2": {
+    "op_name": "TheoMax",
+    "latency": 0.050196944238988774,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 9.920634920634922e-05,
+      "MTE2_AIV": 0.043103923905367235,
+      "MTE3": 0.007093020333621539
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.001976342399131421,
+    "mem_volume": {
+      "GM_2_UB": 65536,
+      "UB_2_L2": 32768
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_3": {
+    "op_name": "TheoMin",
+    "latency": 0.050196944238988774,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 9.920634920634922e-05,
+      "MTE2_AIV": 0.043103923905367235,
+      "MTE3": 0.007093020333621539
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.001976342399131421,
+    "mem_volume": {
+      "GM_2_UB": 65536,
+      "UB_2_L2": 32768
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_4": {
+    "op_name": "TheoMul",
+    "latency": 0.050196944238988774,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 9.920634920634922e-05,
+      "MTE2_AIV": 0.043103923905367235,
+      "MTE3": 0.007093020333621539
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.001976342399131421,
+    "mem_volume": {
+      "GM_2_UB": 65536,
+      "UB_2_L2": 32768
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_5": {
+    "op_name": "TheoAbs",
+    "latency": 0.019682604756321165,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.005338541666666666,
+      "MTE2_AIV": 0.011578297839760726,
+      "MTE3": 0.00810430691656044
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.27123146213420596,
+    "mem_volume": {
+      "GM_2_UB": 32768,
+      "UB_2_L2": 32768
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_6": {
+    "op_name": "TheoRelu",
+    "latency": 0.019682604756321165,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.005338541666666666,
+      "MTE2_AIV": 0.011578297839760726,
+      "MTE3": 0.00810430691656044
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.27123146213420596,
+    "mem_volume": {
+      "GM_2_UB": 32768,
+      "UB_2_L2": 32768
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_7": {
+    "op_name": "TheoSqrt",
+    "latency": 0.019682604756321165,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.010677083333333332,
+      "MTE2_AIV": 0.011578297839760726,
+      "MTE3": 0.00810430691656044
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.5424629242684119,
+    "mem_volume": {
+      "GM_2_UB": 32768,
+      "UB_2_L2": 32768
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_8": {
+    "op_name": "TheoBatchMatMul",
+    "latency": 54.61333333333334,
+    "component_latency": {
+      "CUBE": 54.61333333333334,
+      "MTE1": 0.0,
+      "MTE2": 0.87294404219183,
+      "FIXPIPE": 0.6889329805996472,
+      "VEC": 0,
+      "MTE2_AIV": 0,
+      "MTE3": 0
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 1.0,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "GM_2_L2": 0,
+      "L2_2_L1": 8388608.0,
+      "L0C_2_L2": 4194304
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_9": {
+    "op_name": "TheoMatMul",
+    "latency": 54.61333333333334,
+    "component_latency": {
+      "CUBE": 54.61333333333334,
+      "MTE1": 0.0,
+      "MTE2": 0.87294404219183,
+      "FIXPIPE": 0.6889329805996472,
+      "VEC": 0,
+      "MTE2_AIV": 0,
+      "MTE3": 0
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 1.0,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "GM_2_L2": 0,
+      "L2_2_L1": 8388608.0,
+      "L0C_2_L2": 4194304
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_10": {
+    "op_name": "TheoAddMm",
+    "latency": 11.808288288288288,
+    "component_latency": {
+      "CUBE": 11.808288288288288,
+      "MTE1": 0.0,
+      "MTE2": 0.55235435520362,
+      "FIXPIPE": 2.3251488095238098,
+      "VEC": 0.738018018018018,
+      "MTE2_AIV": 6.019629803767224,
+      "MTE3": 1.750112007168459
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 1.0,
+    "vec_utilization_rate": 0.0625,
+    "mem_volume": {
+      "GM_2_L2": 0,
+      "L2_2_L1": 3145728.0,
+      "L0C_2_L2": 8388608,
+      "GM_2_UB": 8388608,
+      "L2_2_UB": 8388608,
+      "UB_2_L2": 8388608
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_11": {
+    "op_name": "TheoFlashAttention",
+    "latency": 9.594234234234234,
+    "component_latency": {
+      "CUBE": 9.594234234234234,
+      "MTE1": 0.0,
+      "MTE2": 1.8641959488122173,
+      "FIXPIPE": 2.4159749348958335,
+      "VEC": 5.191047297297297,
+      "MTE2_AIV": 1.1880322384428224,
+      "MTE3": 1.750112007168459
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 1.0,
+    "vec_utilization_rate": 0.5410590538611779,
+    "mem_volume": {
+      "GM_2_L2": 0,
+      "L2_2_L1": 10616832.0,
+      "L0C_2_L2": 8716288,
+      "L2_2_UB": 8388608,
+      "UB_2_L2": 8388608
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_12": {
+    "op_name": "TheoReduceMin",
+    "latency": 0.00017339305873958073,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 6.756756756756757e-05,
+      "MTE2_AIV": 0.00017172402186750997,
+      "MTE3": 1.6690368720707503e-06
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.3896786183871835,
+    "mem_volume": {
+      "GM_2_UB": 288,
+      "UB_2_L2": 4
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_13": {
+    "op_name": "TheoReduceMax",
+    "latency": 0.00017339305873958073,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 6.756756756756757e-05,
+      "MTE2_AIV": 0.00017172402186750997,
+      "MTE3": 1.6690368720707503e-06
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.3896786183871835,
+    "mem_volume": {
+      "GM_2_UB": 288,
+      "UB_2_L2": 4
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_14": {
+    "op_name": "TheoReduceSum",
+    "latency": 0.020362588618746225,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.012905405405405405,
+      "MTE2_AIV": 0.020148951899121168,
+      "MTE3": 0.00021363671962505604
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.6337801959778542,
+    "mem_volume": {
+      "GM_2_UB": 33792,
+      "UB_2_L2": 512
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_15": {
+    "op_name": "TheoSoftmax",
+    "latency": 5.1216441441441445,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 5.1216441441441445,
+      "MTE2_AIV": 2.4667201718924097,
+      "MTE3": 1.7261846945704526
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 1.0,
+    "mem_volume": {
+      "GM_2_UB": 4136960,
+      "UB_2_L2": 4136960
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_16": {
+    "op_name": "TheoMul",
+    "latency": 0.1587391382235753,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.01274537695590327,
+      "MTE2_AIV": 0.12851516441556737,
+      "MTE3": 0.030223973808007922
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.08029133267658359,
+    "mem_volume": {
+      "GM_2_UB": 229376,
+      "UB_2_L2": 114688
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_17": {
+    "op_name": "TheoMatMul",
+    "latency": 181.57160173160173,
+    "component_latency": {
+      "CUBE": 181.57160173160173,
+      "MTE1": 0.0,
+      "MTE2": 98.08712954974283,
+      "FIXPIPE": 3.985969387755102,
+      "VEC": 0,
+      "MTE2_AIV": 0,
+      "MTE3": 0
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 1.0,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "GM_2_L2": 0,
+      "L2_2_L1": 651721728.0,
+      "L0C_2_L2": 16777216
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_18": {
+    "op_name": "TheoHstu",
+    "latency": 181.57160173160173,
+    "component_latency": {
+      "CUBE": 181.57160173160173,
+      "MTE1": 0.0,
+      "MTE2": 23.04106738849386,
+      "FIXPIPE": 35.87372448979592,
+      "VEC": 56.74112554112554,
+      "MTE2_AIV": 16.29301355578728,
+      "MTE3": 24.001536098310293
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 1.0,
+    "vec_utilization_rate": 0.3125,
+    "mem_volume": {
+      "GM_2_L2": 0,
+      "L2_2_L1": 153092096.0,
+      "L0C_2_L2": 150994944,
+      "L2_2_UB": 134217728,
+      "UB_2_L2": 134217728
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_19": {
+    "op_name": "TheoHstu",
+    "latency": 3021.513173797438,
+    "component_latency": {
+      "CUBE": 2315.695790200138,
+      "MTE1": 0.0,
+      "MTE2": 5.042829065016496,
+      "FIXPIPE": 1302.0833333333333,
+      "VEC": 45.547619047619044,
+      "MTE2_AIV": 1626.9686320447743,
+      "MTE3": 1394.5445417526635
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.7664026787246376,
+    "vec_utilization_rate": 0.015074439999999998,
+    "mem_volume": {
+      "GM_2_L2": 0,
+      "L2_2_L1": 306184192.0,
+      "L0C_2_L2": 301989888,
+      "L2_2_UB": 268435456,
+      "UB_2_L2": 268435456
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_20": {
+    "op_name": "TheoMropeGolden",
+    "latency": 11.001057400907072,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.393939393939394,
+      "MTE2_AIV": 10.302177210784446,
+      "MTE3": 0.6988801901226253
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.035809229929744064,
+    "mem_volume": {
+      "GM_2_UB": 11730112,
+      "UB_2_L2": 1945600
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_21": {
+    "op_name": "TheoMatMulMrope",
+    "latency": 7447.272727272709,
+    "component_latency": {
+      "CUBE": 7447.272727272709,
+      "MTE1": 0.0,
+      "MTE2": 7393.527678780082,
+      "FIXPIPE": 0,
+      "VEC": 1.5360000000000003,
+      "MTE2_AIV": 45.71780491778262,
+      "MTE3": 5.226152495401189
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 1.0,
+    "vec_utilization_rate": 0.00020625000000000054,
+    "mem_volume": {
+      "GM_2_UB": 52054528,
+      "UB_2_L2": 14548992,
+      "GM_2_L2": 0,
+      "L2_2_L1": 21430835200.0
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_22": {
+    "op_name": "TheoHcPostTriton",
+    "latency": 319.3018181817839,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0.0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 319.3018181817839,
+      "MTE2_AIV": 0.11519775535432834,
+      "MTE3": 241.06216915723815
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 1.0,
+    "mem_volume": {
+      "GM_2_UB": 24600,
+      "UB_2_L2": 67108864
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_23": {
+    "op_name": "TheoHcPreTriton",
+    "latency": 58.31101620467887,
+    "component_latency": {
+      "CUBE": 15.895272727272726,
+      "MTE1": 0.0,
+      "MTE2": 23.706411887236218,
+      "FIXPIPE": 0.049048720918645955,
+      "VEC": 24.097787878787894,
+      "MTE2_AIV": 31.179659602840786,
+      "MTE3": 27.131356601838085
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.27259467870493553,
+    "vec_utilization_rate": 0.4132630409698518,
+    "mem_volume": {
+      "GM_2_UB": 35471500,
+      "UB_2_L2": 75530496,
+      "GM_2_L2": 0,
+      "L2_2_L1": 68715264.0,
+      "L0C_2_L2": 98304,
+      "L2_2_UB": 98304
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_24": {
+    "op_name": "TheoHcTilelang",
+    "latency": 175.9558566835034,
+    "component_latency": {
+      "CUBE": 3.971878787878788,
+      "MTE1": 0.0,
+      "MTE2": 11.84742107004875,
+      "FIXPIPE": 0,
+      "VEC": 34.227772727274,
+      "MTE2_AIV": 148.2051634921291,
+      "MTE3": 27.75069319137433
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.022573154782924414,
+    "vec_utilization_rate": 0.1945247709989013,
+    "mem_volume": {
+      "GM_2_UB": 168747162,
+      "UB_2_L2": 77254656,
+      "GM_2_L2": 0,
+      "L2_2_L1": 34340864.0
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_25": {
+    "op_name": "TheoHcUnfused",
+    "latency": 180.47018989303058,
+    "component_latency": {
+      "CUBE": 3.971878787878788,
+      "MTE1": 0.0,
+      "MTE2": 11.84742107004875,
+      "FIXPIPE": 0.024524360459322977,
+      "VEC": 13.012439393939934,
+      "MTE2_AIV": 153.9267202721734,
+      "MTE3": 26.543469620857174
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.02200850340010738,
+    "vec_utilization_rate": 0.07210298499521028,
+    "mem_volume": {
+      "GM_2_UB": 175261756,
+      "UB_2_L2": 73893888,
+      "GM_2_L2": 0,
+      "L2_2_L1": 34340864.0,
+      "L0C_2_L2": 49152
+    },
+    "compute_workload": {
+      "CUBE": 0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  }
+}

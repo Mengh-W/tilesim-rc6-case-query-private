@@ -1,0 +1,10 @@
+.vscode/
+*.log
+.idea
+__pycache__/
+core/backend/engineering_costmodel/operator_test/FA_test_results.csv
+core/backend/tile_op_costmodel/test_tileop.py
+backend_costmodel.engineering_costmodel.egg-info/dependency_links.txt
+backend_costmodel.engineering_costmodel.egg-info/PKG-INFO
+backend_costmodel.engineering_costmodel.egg-info/SOURCES.txt
+backend_costmodel.engineering_costmodel.egg-info/top_level.txt

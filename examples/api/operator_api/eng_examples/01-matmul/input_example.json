@@ -1,0 +1,50 @@
+[
+  {
+    "op_name": "MatMul",
+    "input_shapes": [[2048, 512], [512, 1024]],
+    "output_shapes": [[2048, 1024]],
+    "input_precision": [
+      "FLOAT16",
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT32"
+    ],
+    "aic_core_num": 24,
+    "backend_type": "eng",
+    "accelerator": "../../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "tuning_candidates": [
+        {
+            "tm": 128,
+            "tn": 256,
+            "tk1": 256,
+            "tk0": 64
+        }
+      ]
+    }
+  },
+  {
+    "op_name": "MatMul",
+    "input_dict": {
+      "M": 2048,
+      "K": 512,
+      "N": 1024,
+      "input_dtype": "FLOAT16",
+      "output_dtype": "FLOAT32"
+    },
+    "aic_core_num": 24,
+    "backend_type": "eng",
+    "accelerator": "../../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "tuning_candidates": [
+        {
+            "tm": 128,
+            "tn": 256,
+            "tk1": 256,
+            "tk0": 64
+        }
+      ]
+    }
+  }
+]

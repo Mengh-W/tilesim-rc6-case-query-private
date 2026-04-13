@@ -1,0 +1,82 @@
+[
+  {
+    "op_name": "TTIR",
+    "input_dict": {"%arg2": 128, "%arg3": 568},
+    "backend_type": "eng",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_cat_8.ttir"
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {},
+    "backend_type": "eng",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_cat_5.ttir"
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {"%arg3": 6144},
+    "backend_type": "eng",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_addmm_relu_0.ttir"
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {},
+    "backend_type": "eng",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_sum_3.ttir"
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {},
+    "backend_type": "eng",
+    "core_num": 24,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/triton_unk_fused_attention.ttir"
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {"%arg10": 8, "%arg11": 8, "%arg12": 0.125, "%16": 0, "%18": 128},
+    "backend_type": "eng",
+    "core_num": 28,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/fa_with_mask.ttir"
+    }
+  },
+    {
+    "op_name": "TTIR",
+    "input_dict": {"%arg0": 1024, "%arg1": 4, "%arg2": 20, "%arg3": 1e-6},
+    "backend_type": "eng",
+    "core_num": 56,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/hc_split_sinkhorn_kernel.ttir"
+    }
+  },
+  {
+    "op_name": "TTIR",
+    "input_dict": {},
+    "backend_type": "eng",
+    "core_num": 20,
+    "accelerator": "../../../../core/config/arc_config/910B4-1/910B4-1.yaml",
+    "extra_param": {
+      "ttir_path": "./ttir_code/qwen3_fa_casual.ttir"
+    }
+  }
+]

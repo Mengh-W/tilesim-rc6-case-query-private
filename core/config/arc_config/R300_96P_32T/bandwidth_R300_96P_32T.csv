@@ -1,0 +1,7 @@
+src_mem,dst_mem,core_num,pkt_size,mode,bandwidth(GB/s)
+GM,L2,-1,-1,normal,32768
+GM,UB,-1,-1,normal,32768
+UB,GM,-1,-1,normal,32768
+L2,L1,-1,-1,normal,14336
+L2,UB,-1,-1,normal,14336
+UB,L2,-1,-1,normal,14336

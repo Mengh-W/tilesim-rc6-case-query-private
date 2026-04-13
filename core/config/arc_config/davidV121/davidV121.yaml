@@ -1,0 +1,28 @@
+# 理论极限性能可用
+spec_name: "davidV121"
+clock_freq: 1650
+local_mem:
+  L1: 512
+share_mem:
+  L2: 131072
+core_config:
+  cube_core_num: 20
+  vec_core_num: 40
+  cv_bind: False
+cube_config:
+  cube_throughput: [ 16,32,16 ]
+  cube_repeat_cycles:
+    FP32: 2
+    FP8: 1
+    HF32: 1
+    FP16: 1
+    BF16: 1
+    INT8: 1
+vec_config:
+  vec_size_single_repeat: 256
+bandwidth: bandwidth_davidV121.csv
+vec_intrinsics: ../910B1/vec_cycle_910B1.csv
+pkt_param:
+  "64B": [ 0.261, 83.131 ]
+  "128B": [ 0.230, 117.316 ]
+  "256B": [ 0.229, 236.69 ]

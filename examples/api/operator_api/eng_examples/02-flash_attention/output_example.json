@@ -1,0 +1,66 @@
+{
+  "OP_0": {
+    "op_name": "EngFlashAttention",
+    "latency": 144.37190749355898,
+    "component_latency": {
+      "CUBE": 35.42486486486491,
+      "MTE1": 17.715419501133763,
+      "MTE2": 29.767808231732836,
+      "FIXPIPE": 83.70535714285714,
+      "VEC": 53.44864864864847,
+      "MTE2_AIV": 66.47370121213034,
+      "MTE3": 10.82881804435484
+    },
+    "l2_hit_rate": 0.9333022388059702,
+    "cube_utilization_rate": 0.2453722852310818,
+    "vec_utilization_rate": 0.3702150201972848,
+    "mem_volume": {
+      "GM_2_L1": 603979776,
+      "L0C_2_GM": 100663296,
+      "GM_2_UB": 50331648,
+      "UB_2_GM": 17825792
+    },
+    "compute_workload": {
+      "CUBE": 65536,
+      "VEC": 98880
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  },
+  "OP_1": {
+    "op_name": "EngFlashAttention",
+    "latency": 144.37190749355898,
+    "component_latency": {
+      "CUBE": 35.42486486486491,
+      "MTE1": 17.715419501133763,
+      "MTE2": 29.767808231732836,
+      "FIXPIPE": 83.70535714285714,
+      "VEC": 53.44864864864847,
+      "MTE2_AIV": 66.47370121213034,
+      "MTE3": 10.82881804435484
+    },
+    "l2_hit_rate": 0.9333022388059702,
+    "cube_utilization_rate": 0.2453722852310818,
+    "vec_utilization_rate": 0.3702150201972848,
+    "mem_volume": {
+      "GM_2_L1": 603979776,
+      "L0C_2_GM": 100663296,
+      "GM_2_UB": 50331648,
+      "UB_2_GM": 17825792
+    },
+    "compute_workload": {
+      "CUBE": 65536,
+      "VEC": 98880
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0.0,
+    "ideal_time_by_cube": 0.0,
+    "ideal_time_by_vec": 0.0,
+    "ideal_ratio": 0.0
+  }
+}

@@ -1,0 +1,675 @@
+[
+  {
+    "op_name": "Add",
+    "input_shapes": [
+      [
+        128,
+        128
+      ],
+      [
+        128,
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT16",
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT16"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Div",
+    "input_shapes": [
+      [
+        128,
+        128
+      ],
+      [
+        128,
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT16",
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT16"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/L20/L20.yaml"
+  },
+  {
+    "op_name": "Max",
+    "input_shapes": [
+      [
+        128,
+        128
+      ],
+      [
+        128,
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT16",
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT16"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/L20/L20.yaml"
+  },
+  {
+    "op_name": "Min",
+    "input_shapes": [
+      [
+        128,
+        128
+      ],
+      [
+        128,
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT16",
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT16"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/L20/L20.yaml"
+  },
+  {
+    "op_name": "Mul",
+    "input_shapes": [
+      [
+        128,
+        128
+      ],
+      [
+        128,
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT16",
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT16"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/L20/L20.yaml"
+  },
+  {
+    "op_name": "Abs",
+    "input_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT16"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/mlu590/mlu590.yaml"
+  },
+  {
+    "op_name": "Relu",
+    "input_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT16"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/mlu590/mlu590.yaml"
+  },
+  {
+    "op_name": "Sqrt",
+    "input_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "output_shapes": [
+      [
+        128,
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT16"
+    ],
+    "output_precision": [
+      "FLOAT16"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/mlu590/mlu590.yaml"
+  },
+  {
+    "op_name": "BatchMatMul",
+    "input_shapes": [
+      [
+        1,
+        1024,
+        1024
+      ],
+      [
+        1,
+        1024,
+        1024
+      ]
+    ],
+    "output_shapes": [
+      [
+        1,
+        1024,
+        1024
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/mlu590/mlu590.yaml"
+  },
+  {
+    "op_name": "MatMul",
+    "input_shapes": [
+      [
+        1024,
+        1024
+      ],
+      [
+        1024,
+        1024
+      ]
+    ],
+    "output_shapes": [
+      [
+        1024,
+        1024
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/mlu590/mlu590.yaml"
+  },
+  {
+    "op_name": "AddMM",
+    "input_shapes": [
+      [
+        1024,
+        2048
+      ],
+      [
+        1024,
+        256
+      ],
+      [
+        2048,
+        256
+      ]
+    ],
+    "output_shapes": [
+      [
+        1024,
+        2048
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "FlashAttention",
+    "input_shapes": [
+      [
+        1024,
+        128
+      ],
+      [
+        128,
+        2048
+      ],
+      [
+        2048,
+        80
+      ]
+    ],
+    "output_shapes": [
+      [
+        1024,
+        80
+      ]
+    ],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "ReduceMin",
+    "input_shapes": [
+      [
+        8
+      ],
+      [
+        1
+      ]
+    ],
+    "output_shapes": [
+      []
+    ],
+    "input_precision": [
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "ReduceMax",
+    "input_shapes": [
+      [
+        8
+      ],
+      [
+        1
+      ]
+    ],
+    "output_shapes": [
+      []
+    ],
+    "input_precision": [
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "ReduceSum",
+    "input_shapes": [
+      [
+        128,
+        2
+      ]
+    ],
+    "output_shapes": [
+      [
+        128
+      ]
+    ],
+    "input_precision": [
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Softmax",
+    "input_shapes": [
+      [
+        8,
+        129280
+      ]
+    ],
+    "output_shapes": [
+      [
+        8,
+        129280
+      ]
+    ],
+    "input_precision": [
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "core_num": 24,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "Muls",
+    "input_shapes": [
+      [
+        8,
+        7168
+      ]
+    ],
+    "output_shapes": [
+      [
+        8,
+        7168
+      ]
+    ],
+    "input_precision": [
+      "BF16"
+    ],
+    "output_precision": [
+      "BF16"
+    ],
+    "backend_type": "theo",
+    "core_num": 38,
+    "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
+  },
+  {
+    "op_name": "MatMul",
+    "input_shapes": [
+      [
+        2048,
+        4096
+      ],
+      [
+        4096,
+        4096
+      ]
+    ],
+    "output_shapes": [
+      [
+        2048,
+        4096
+      ]
+    ],
+    "input_precision": [
+      "BF16",
+      "BF16"
+    ],
+    "output_precision": [
+      "BF16"
+    ],
+    "backend_type": "theo",
+    "core_num": 28,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml"
+  },
+  {
+    "op_name": "Hstu",
+    "input_shapes": [
+      [
+        2048,
+        16,
+        256
+      ],
+      [
+        2048,
+        16,
+        256
+      ],
+      [
+        2048,
+        16,
+        256
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ],
+    "output_shapes": [
+      [
+        2048,
+        16,
+        256
+      ]
+    ],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16",
+      "INT64",
+      "INT64",
+      "INT64",
+      "INT64"
+    ],
+    "output_precision": [
+      "DT_BF16"
+    ],
+    "backend_type": "theo",
+    "core_num": 28,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml"
+  },
+  {
+    "op_name": "HstuDenseForwardFuxi",
+    "input_shapes": [[2048, 16, 256], [2048, 16, 256], [2048, 16, 256], [], [], [2], [2], [], [], [], [], [], [1], [1]],
+    "output_shapes": [[2048, 16, 256]],
+    "input_precision": [
+      "FLOAT",
+      "FLOAT",
+      "FLOAT",
+      "DT_UNDEFINED",
+      "DT_UNDEFINED",
+      "FLOAT"
+    ],
+    "output_precision": [
+      "FLOAT"
+    ],
+    "backend_type": "theo",
+    "core_num": 28,
+    "accelerator": "../../../../core/config/arc_config/L20/L20.yaml"
+  },
+  {
+    "op_name": "MropeGolden",
+    "input_shapes": [],
+    "output_shapes": [],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT16",
+      "DT_BF16"
+    ],
+    "core_num": 20,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4/910B4.yaml"
+  },
+  {
+    "op_name": "MatMulMrope",
+    "input_shapes": [],
+    "output_shapes": [],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT16",
+      "DT_BF16"
+    ],
+    "core_num": 20,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4/910B4.yaml"
+  },
+  {
+    "op_name": "HcPostTriton",
+    "input_shapes": [[1024,4,4096]],
+    "output_shapes": [],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT16",
+      "DT_BF16"
+    ],
+    "core_num": 4,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4/910B4.yaml"
+  },
+  {
+    "op_name": "HcPreTriton",
+    "input_shapes": [[1024,4,4096]],
+    "output_shapes": [],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT16",
+      "DT_BF16"
+    ],
+    "core_num": 20,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4/910B4.yaml"
+  },
+  {
+    "op_name": "HcTilelang",
+    "input_shapes": [[1024,4,4096]],
+    "output_shapes": [],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT16",
+      "DT_BF16"
+    ],
+    "core_num": 20,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4/910B4.yaml"
+  },
+  {
+    "op_name": "HcUnfused",
+    "input_shapes": [[1024,4,4096]],
+    "output_shapes": [],
+    "input_precision": [
+      "DT_BF16",
+      "DT_BF16",
+      "DT_BF16"
+    ],
+    "output_precision": [
+      "DT_BF16",
+      "FLOAT16",
+      "DT_BF16"
+    ],
+    "core_num": 20,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4/910B4.yaml"
+  }
+]

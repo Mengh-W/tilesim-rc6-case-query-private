@@ -1,0 +1,2943 @@
+{
+  "OP_0": {
+    "op_name": "AddRmsNorm",
+    "latency": 23.837698452447494,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 8.968648648648651,
+      "MTE2_AIV": 13.249146448663009,
+      "MTE3": 12.959226841086657,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 26.208373289749666
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.3762380276157831,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 479232,
+      "UB_cache": 2981120
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 16592
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子AddRmsNorm第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 58,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 58,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_1": {
+    "op_name": "RmsNorm",
+    "latency": 10.338876039314734,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 7.648648648648648,
+      "MTE2_AIV": 6.79443407623744,
+      "MTE3": 6.6567028770929895,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 13.45113695333043
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.7397949854088399,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 245760,
+      "UB_cache": 2563760
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 14150
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子RmsNorm第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 95,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 95,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_2": {
+    "op_name": "LayerNormV3",
+    "latency": 22.44318325234811,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 9.556756756756755,
+      "MTE2_AIV": 6.228231236550983,
+      "MTE3": 3.658195259040373,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 9.886426495591357
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.42582002068520663,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 225280,
+      "UB_cache": 1288160
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 17680
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子LayerNormV3第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 26,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 26,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_3": {
+    "op_name": "Gelu",
+    "latency": 5.051942692708855,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 4.38054054054054,
+      "MTE2_AIV": 1.875684249518189,
+      "MTE3": 2.158584005376344,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 4.034268254894533
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.8671002042170219,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 131072,
+      "UB_cache": 1703936
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 8104
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子Gelu第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 172,
+        "l1_n": 32,
+        "l1_k": 0,
+        "ub_m": 172,
+        "ub_n": 32,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_4": {
+    "op_name": "ClipByValueV2",
+    "latency": 39.707890110518704,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 15.207567567567562,
+      "MTE2_AIV": 39.125601142293476,
+      "MTE3": 8.342811021810649,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 47.46841216410412
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.38298603943046183,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 2734080,
+      "UB_cache": 6151680
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 28134
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子ClipByValueV2第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 74,
+        "l1_n": 64,
+        "l1_k": 0,
+        "ub_m": 74,
+        "ub_n": 64,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_5": {
+    "op_name": "Add",
+    "latency": 5.5171003323793935,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.838918918918919,
+      "MTE2_AIV": 2.5204507102900666,
+      "MTE3": 2.891784757224462,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 5.412235467514529
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.15205794137825898,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 176128,
+      "UB_cache": 352256
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 1552
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子Add第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 172,
+        "l1_n": 32,
+        "l1_k": 0,
+        "ub_m": 172,
+        "ub_n": 32,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_6": {
+    "op_name": "Div",
+    "latency": 3.3998140689836944,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 1.5437837837837838,
+      "MTE2_AIV": 2.5204507102900666,
+      "MTE3": 2.891784757224462,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 5.412235467514529
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.45407888562719745,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 176128,
+      "UB_cache": 176128
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 2856
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子Div第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 86,
+        "l1_n": 64,
+        "l1_k": 0,
+        "ub_m": 86,
+        "ub_n": 64,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_7": {
+    "op_name": "Log",
+    "latency": 3.302396899596182,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.8,
+      "MTE2_AIV": 2.520450710290066,
+      "MTE3": 2.3277847572244625,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 4.848235467514529
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.2422482894463183,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 176128,
+      "UB_cache": 176128
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 1480
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子Log第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 172,
+        "l1_n": 64,
+        "l1_k": 0,
+        "ub_m": 172,
+        "ub_n": 64,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_8": {
+    "op_name": "Mul",
+    "latency": 5.502374515233191,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.7999999999999999,
+      "MTE2_AIV": 5.040901420580133,
+      "MTE3": 2.891784757224462,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 7.932686177804595
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.14539177545716295,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 352256,
+      "UB_cache": 352256
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 1480
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子Mul第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 86,
+        "l1_n": 64,
+        "l1_k": 0,
+        "ub_m": 86,
+        "ub_n": 64,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_9": {
+    "op_name": "Swish",
+    "latency": 4.001934838844721,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 3.325405405405405,
+      "MTE2_AIV": 2.5204507102900666,
+      "MTE3": 2.891784757224462,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 5.412235467514529
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.8309494130507591,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 176128,
+      "UB_cache": 880640
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 6152
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子Swish第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 172,
+        "l1_n": 32,
+        "l1_k": 0,
+        "ub_m": 172,
+        "ub_n": 32,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_10": {
+    "op_name": "Abs",
+    "latency": 3.202937440136722,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.40216216216216216,
+      "MTE2_AIV": 2.520450710290066,
+      "MTE3": 2.3277847572244625,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 4.848235467514529
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.1255604174850806,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 176128,
+      "UB_cache": 176128
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 744
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子Abs第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 172,
+        "l1_n": 64,
+        "l1_k": 0,
+        "ub_m": 172,
+        "ub_n": 64,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_11": {
+    "op_name": "QuantBatchMatmulV3",
+    "latency": 75.83605812951015,
+    "component_latency": {
+      "CUBE": 42.34378378378381,
+      "MTE1": 24.539057995439375,
+      "MTE2": 28.211036265213878,
+      "FIXPIPE": 5.6274200047084255,
+      "VEC": 9.387567567567574,
+      "MTE2_AIV": 30.245112637092163,
+      "MTE3": 11.909531950872728,
+      "AIC_MEM_ACCESS": 28.211036265213878,
+      "AIV_MEM_ACCESS": 42.15464458796489
+    },
+    "l2_hit_rate": 0.7827377948252078,
+    "cube_utilization_rate": 0.5583595037530905,
+    "vec_utilization_rate": 0.12378765193116732,
+    "mem_volume": {
+      "L1_cache": 162631680,
+      "L0A_cache": 162631680,
+      "L0B_cache": 162631680,
+      "L0C_cache": 162631680,
+      "L2_cache": 99595776,
+      "UB_cache": 79896576
+    },
+    "compute_workload": {
+      "CUBE": 404560652.81775707,
+      "VEC": 17367.0
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子QuantBatchMatmulV3第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 512,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 512,
+        "l1_k": 256,
+        "ub_m": 128,
+        "ub_n": 512,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      },
+      "name_1": {
+        "item_name": "算子QuantBatchMatmulV3第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 512,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 512,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_12": {
+    "op_name": "HstuDenseForwardFuxi",
+    "latency": 0.4431549676950499,
+    "component_latency": {
+      "CUBE": 0.025945945945945945,
+      "MTE1": 0.040925482302295924,
+      "MTE2": 0.1339638129340278,
+      "FIXPIPE": 0.044653817313058036,
+      "VEC": 0.07027027027027027,
+      "MTE2_AIV": 0.127395638929452,
+      "MTE3": 0.0,
+      "AIC_MEM_ACCESS": 0.1339638129340278,
+      "AIV_MEM_ACCESS": 0.127395638929452
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.05854824573195406,
+    "vec_utilization_rate": 0.15856816552404226,
+    "mem_volume": {
+      "L1_cache": 4416,
+      "L0A_cache": 17664,
+      "L0B_cache": 17664,
+      "L0C_cache": 17664,
+      "L2_cache": 22272,
+      "UB_cache": 4608
+    },
+    "compute_workload": {
+      "CUBE": 831853.4753596033,
+      "VEC": 130
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子HstuDenseForwardFuxi第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 128,
+        "l0_k": 256,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 256,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      },
+      "name_1": {
+        "item_name": "算子HstuDenseForwardFuxi第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 256,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_13": {
+    "op_name": "AscendQuantV2",
+    "latency": 4.156447317543716,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.11891891891891893,
+      "MTE2_AIV": 0.0293075663987217,
+      "MTE3": 0.008220832226075392,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.037528398624797094
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.028610712426687262,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 2048,
+      "UB_cache": 13312
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 220
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子AscendQuantV2第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 1,
+        "l1_n": 256,
+        "l1_k": 0,
+        "ub_m": 1,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_14": {
+    "op_name": "DynamicQuant",
+    "latency": 1.046525309862129,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.7518918918918919,
+      "MTE2_AIV": 0.2051529647910519,
+      "MTE3": 0.08948045317918518,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.2946334179702371
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.7184650813566539,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 14336,
+      "UB_cache": 186624
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 1391
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子DynamicQuant第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 1,
+        "l1_n": 7168,
+        "l1_k": 0,
+        "ub_m": 1,
+        "ub_n": 7168,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_15": {
+    "op_name": "Cumsum",
+    "latency": 0.6106543237987841,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.014054054054054054,
+      "MTE2_AIV": 0.48857808475615633,
+      "MTE3": 0.23009842403120165,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.718676508787358
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.023014745833004183,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 2256,
+      "UB_cache": 2256
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 26
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子Cumsum第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 1,
+        "l1_n": 94,
+        "l1_k": 0,
+        "ub_m": 1,
+        "ub_n": 94,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 0
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_16": {
+    "op_name": "Equal",
+    "latency": 43.60300053817896,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 14.677297297297306,
+      "MTE2_AIV": 43.29609073736784,
+      "MTE3": 4.658020153803178,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 47.95411089117102
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.3366120935747485,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 3025512,
+      "UB_cache": 6051024
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 27153
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子Equal第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 3,
+        "l1_n": 2001,
+        "l1_k": 0,
+        "ub_m": 3,
+        "ub_n": 2001,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 0
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_17": {
+    "op_name": "BatchMatMulV2",
+    "latency": 3607.4953313645137,
+    "component_latency": {
+      "CUBE": 3321.0810810810626,
+      "MTE1": 1050.0128613945649,
+      "MTE2": 1423.1264469425687,
+      "FIXPIPE": 70.3144642857143,
+      "VEC": 0,
+      "MTE2_AIV": 0,
+      "MTE3": 0,
+      "AIC_MEM_ACCESS": 1423.1264469425687,
+      "AIV_MEM_ACCESS": 0
+    },
+    "l2_hit_rate": 0.9,
+    "cube_utilization_rate": 0.920605787679532,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "L1_cache": 353280000,
+      "L0A_cache": 1413120000,
+      "L0B_cache": 1413120000,
+      "L0C_cache": 1413120000,
+      "L2_cache": 141312000,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 16349958.78918858,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子BatchMatMulV2第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 0,
+        "l1_n": 0,
+        "l1_k": 0,
+        "ub_m": 0,
+        "ub_n": 0,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_18": {
+    "op_name": "FlashAttentionScore",
+    "latency": 4569.835973108927,
+    "component_latency": {
+      "CUBE": 3629.941621621626,
+      "MTE1": 1018.0709758715991,
+      "MTE2": 1325.7456438929728,
+      "FIXPIPE": 476.70225334821447,
+      "VEC": 735.1459459459458,
+      "MTE2_AIV": 507.7535878578519,
+      "MTE3": 421.03117526008873,
+      "AIC_MEM_ACCESS": 1325.7456438929728,
+      "AIV_MEM_ACCESS": 928.7847631179407
+    },
+    "l2_hit_rate": 0.5885391990975747,
+    "cube_utilization_rate": 0.794326457882059,
+    "vec_utilization_rate": 0.16086921943629742,
+    "mem_volume": {
+      "L1_cache": 1741307904,
+      "L0A_cache": 7011532800,
+      "L0B_cache": 7011532800,
+      "L0C_cache": 7011532800,
+      "L2_cache": 3585736704,
+      "UB_cache": 1703116800
+    },
+    "compute_workload": {
+      "CUBE": 69697241.18638691,
+      "VEC": 1360020
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子FlashAttentionScore第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 1024,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 1024,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_1": {
+        "item_name": "算子FlashAttentionScore第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 1024,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 1024,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_2": {
+        "item_name": "算子FlashAttentionScore第3阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 1024,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 1024,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_3": {
+        "item_name": "算子FlashAttentionScore第4阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 1024,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 1024,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_19": {
+    "op_name": "FusedInferAttentionScore",
+    "latency": 39.614253734185226,
+    "component_latency": {
+      "CUBE": 1.0551351351351348,
+      "MTE1": 4.537767516363236,
+      "MTE2": 7.969259544716499,
+      "FIXPIPE": 0.21698220716203961,
+      "VEC": 0.8427027027027028,
+      "MTE2_AIV": 0.7272167722222884,
+      "MTE3": 0.4941672073027671,
+      "AIC_MEM_ACCESS": 7.969259544716499,
+      "AIV_MEM_ACCESS": 1.2213839795250556
+    },
+    "l2_hit_rate": 0.11468276249298148,
+    "cube_utilization_rate": 0.026635239482615904,
+    "vec_utilization_rate": 0.021272714320388426,
+    "mem_volume": {
+      "L1_cache": 1070688,
+      "L0A_cache": 2260160,
+      "L0B_cache": 2260160,
+      "L0C_cache": 2260160,
+      "L2_cache": 2467552,
+      "UB_cache": 494976
+    },
+    "compute_workload": {
+      "CUBE": 746734.0467522863,
+      "VEC": 1559
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子FusedInferAttentionScore第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 16,
+        "l0_n": 256,
+        "l0_k": 64,
+        "l1_m": 16,
+        "l1_n": 256,
+        "l1_k": 64,
+        "ub_m": 16,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_1": {
+        "item_name": "算子FusedInferAttentionScore第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 64,
+        "l1_n": 256,
+        "l1_k": 0,
+        "ub_m": 64,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_2": {
+        "item_name": "算子FusedInferAttentionScore第3阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 16,
+        "l0_n": 128,
+        "l0_k": 128,
+        "l1_m": 16,
+        "l1_n": 128,
+        "l1_k": 128,
+        "ub_m": 16,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_3": {
+        "item_name": "算子FusedInferAttentionScore第4阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_4": {
+        "item_name": "算子FusedInferAttentionScore第5阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 256,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 256,
+        "l1_k": 64,
+        "ub_m": 128,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_5": {
+        "item_name": "算子FusedInferAttentionScore第6阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_6": {
+        "item_name": "算子FusedInferAttentionScore第7阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 128,
+        "l0_k": 128,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_7": {
+        "item_name": "算子FusedInferAttentionScore第8阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_20": {
+    "op_name": "FusedInferAttentionScore",
+    "latency": 1736.9323332563602,
+    "component_latency": {
+      "CUBE": 295.4032432432425,
+      "MTE1": 1249.2023515994501,
+      "MTE2": 280.0693256616123,
+      "FIXPIPE": 262.80526857866647,
+      "VEC": 341.5172972972973,
+      "MTE2_AIV": 499.9429523721464,
+      "MTE3": 472.90040125452714,
+      "AIC_MEM_ACCESS": 1249.2023515994501,
+      "AIV_MEM_ACCESS": 972.8433536266735
+    },
+    "l2_hit_rate": 0.7928564347689965,
+    "cube_utilization_rate": 0.1700718200630346,
+    "vec_utilization_rate": 0.1966209568204817,
+    "mem_volume": {
+      "L1_cache": 589333120,
+      "L0A_cache": 7787434240,
+      "L0B_cache": 7787434240,
+      "L0C_cache": 7787434240,
+      "L2_cache": 2655639296,
+      "UB_cache": 1727255040
+    },
+    "compute_workload": {
+      "CUBE": 61464088.81677664,
+      "VEC": 631807
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子FusedInferAttentionScore第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 16,
+        "l0_n": 256,
+        "l0_k": 64,
+        "l1_m": 16,
+        "l1_n": 256,
+        "l1_k": 64,
+        "ub_m": 16,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_1": {
+        "item_name": "算子FusedInferAttentionScore第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 64,
+        "l1_n": 256,
+        "l1_k": 0,
+        "ub_m": 64,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_2": {
+        "item_name": "算子FusedInferAttentionScore第3阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 16,
+        "l0_n": 128,
+        "l0_k": 128,
+        "l1_m": 16,
+        "l1_n": 128,
+        "l1_k": 128,
+        "ub_m": 16,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_3": {
+        "item_name": "算子FusedInferAttentionScore第4阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_4": {
+        "item_name": "算子FusedInferAttentionScore第5阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 256,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 256,
+        "l1_k": 64,
+        "ub_m": 128,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_5": {
+        "item_name": "算子FusedInferAttentionScore第6阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_6": {
+        "item_name": "算子FusedInferAttentionScore第7阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 128,
+        "l0_k": 128,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_7": {
+        "item_name": "算子FusedInferAttentionScore第8阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_21": {
+    "op_name": "FusedInferAttentionScore",
+    "latency": 1736.9323332563602,
+    "component_latency": {
+      "CUBE": 295.4032432432425,
+      "MTE1": 1249.2023515994501,
+      "MTE2": 280.0693256616123,
+      "FIXPIPE": 262.80526857866647,
+      "VEC": 341.5172972972973,
+      "MTE2_AIV": 499.9429523721464,
+      "MTE3": 472.90040125452714,
+      "AIC_MEM_ACCESS": 1249.2023515994501,
+      "AIV_MEM_ACCESS": 972.8433536266735
+    },
+    "l2_hit_rate": 0.7928564347689965,
+    "cube_utilization_rate": 0.1700718200630346,
+    "vec_utilization_rate": 0.1966209568204817,
+    "mem_volume": {
+      "L1_cache": 589333120,
+      "L0A_cache": 7787434240,
+      "L0B_cache": 7787434240,
+      "L0C_cache": 7787434240,
+      "L2_cache": 2655639296,
+      "UB_cache": 1727255040
+    },
+    "compute_workload": {
+      "CUBE": 61464088.81677664,
+      "VEC": 631807
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子FusedInferAttentionScore第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 16,
+        "l0_n": 256,
+        "l0_k": 64,
+        "l1_m": 16,
+        "l1_n": 256,
+        "l1_k": 64,
+        "ub_m": 16,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_1": {
+        "item_name": "算子FusedInferAttentionScore第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 64,
+        "l1_n": 256,
+        "l1_k": 0,
+        "ub_m": 64,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_2": {
+        "item_name": "算子FusedInferAttentionScore第3阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 16,
+        "l0_n": 128,
+        "l0_k": 128,
+        "l1_m": 16,
+        "l1_n": 128,
+        "l1_k": 128,
+        "ub_m": 16,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_3": {
+        "item_name": "算子FusedInferAttentionScore第4阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_4": {
+        "item_name": "算子FusedInferAttentionScore第5阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 256,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 256,
+        "l1_k": 64,
+        "ub_m": 128,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_5": {
+        "item_name": "算子FusedInferAttentionScore第6阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_6": {
+        "item_name": "算子FusedInferAttentionScore第7阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 128,
+        "l0_k": 128,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_7": {
+        "item_name": "算子FusedInferAttentionScore第8阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_22": {
+    "op_name": "FlashAttentionScore",
+    "latency": 14671.134756883517,
+    "component_latency": {
+      "CUBE": 2894.399999999993,
+      "MTE1": 2109.309073373397,
+      "MTE2": 2960.1205572065196,
+      "FIXPIPE": 3670.132356549943,
+      "VEC": 11463.171351351297,
+      "MTE2_AIV": 7856.120306817482,
+      "MTE3": 6649.754894368489,
+      "AIC_MEM_ACCESS": 3670.132356549943,
+      "AIV_MEM_ACCESS": 14505.87520118597
+    },
+    "l2_hit_rate": 0.23116082422312645,
+    "cube_utilization_rate": 0.19728535303937383,
+    "vec_utilization_rate": 0.7813418349233632,
+    "mem_volume": {
+      "L1_cache": 8974841408,
+      "L0A_cache": 21842478336,
+      "L0B_cache": 21842478336,
+      "L0C_cache": 21842478336,
+      "L2_cache": 40097470848,
+      "UB_cache": 26350528512
+    },
+    "compute_workload": {
+      "CUBE": 71443729.54438414,
+      "VEC": 21206867
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子FlashAttentionScore第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 1024,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 1024,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_1": {
+        "item_name": "算子FlashAttentionScore第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 1024,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 1024,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_2": {
+        "item_name": "算子FlashAttentionScore第3阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 1024,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 1024,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_3": {
+        "item_name": "算子FlashAttentionScore第4阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 1024,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 1024,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_23": {
+    "op_name": "UnpadFlashAttentionMlaBF16NdKernel",
+    "latency": 41.27136566115464,
+    "component_latency": {
+      "CUBE": 0.20756756756756756,
+      "MTE1": 0.23290278663548755,
+      "MTE2": 0.6491403356481481,
+      "FIXPIPE": 0.7909394531250001,
+      "VEC": 0.2967567567567568,
+      "MTE2_AIV": 0.3077294471865779,
+      "MTE3": 0.04032499335645236,
+      "AIC_MEM_ACCESS": 0.7909394531250001,
+      "AIV_MEM_ACCESS": 0.34805444054303025
+    },
+    "l2_hit_rate": 0.08737864077669899,
+    "cube_utilization_rate": 0.005029336060060012,
+    "vec_utilization_rate": 0.00719037889836705,
+    "mem_volume": {
+      "L1_cache": 235520,
+      "L0A_cache": 471040,
+      "L0B_cache": 471040,
+      "L0C_cache": 471040,
+      "L2_cache": 1142784,
+      "UB_cache": 745472
+    },
+    "compute_workload": {
+      "CUBE": 247716.9300366199,
+      "VEC": 549
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子UnpadFlashAttentionMlaBF16NdKernel第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 1024,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 1024,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_1": {
+        "item_name": "算子UnpadFlashAttentionMlaBF16NdKernel第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 1024,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 1024,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_2": {
+        "item_name": "算子UnpadFlashAttentionMlaBF16NdKernel第3阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 1024,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 1024,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_3": {
+        "item_name": "算子UnpadFlashAttentionMlaBF16NdKernel第4阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 1024,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 1024,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_24": {
+    "op_name": "MatMulV2",
+    "latency": 4.759496608199915,
+    "component_latency": {
+      "CUBE": 0.20756756756756695,
+      "MTE1": 1.2403606106505105,
+      "MTE2": 4.737529568142348,
+      "FIXPIPE": 0.057702989850725445,
+      "VEC": 0,
+      "MTE2_AIV": 0,
+      "MTE3": 0,
+      "AIC_MEM_ACCESS": 4.737529568142348,
+      "AIV_MEM_ACCESS": 0
+    },
+    "l2_hit_rate": 0.05817513778322103,
+    "cube_utilization_rate": 0.04361124393070445,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "L1_cache": 2397696,
+      "L0A_cache": 5016576,
+      "L0B_cache": 5016576,
+      "L0C_cache": 5016576,
+      "L2_cache": 4724736,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 991405.686027921,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子MatMulV2第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 0,
+        "l1_n": 0,
+        "l1_k": 0,
+        "ub_m": 0,
+        "ub_n": 0,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_25": {
+    "op_name": "MoeDistributeDispatchV2",
+    "latency": 52.989273141602766,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.37783783783783786,
+      "MTE2_AIV": 1.6412237183284153,
+      "MTE3": 50.970211585436516,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 52.61143530376493
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.007130458967197854,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 114688,
+      "UB_cache": 172032
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 699
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子MoeDistributeDispatchV2第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 7168,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 7168,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 0
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_26": {
+    "op_name": "MoeDistributeDispatchV2",
+    "latency": 52.989273141602766,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.37783783783783786,
+      "MTE2_AIV": 1.6412237183284153,
+      "MTE3": 50.970211585436516,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 52.61143530376493
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.007130458967197854,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 114688,
+      "UB_cache": 172032
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 699
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子MoeDistributeDispatchV2第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 7168,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 7168,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 0
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_27": {
+    "op_name": "ConcatD",
+    "latency": 1.4183382440293153,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.11675675675675676,
+      "MTE2_AIV": 0.7033815935693208,
+      "MTE3": 0.5981998937032376,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 1.3015814872725584
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.0823194024755801,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 49152,
+      "UB_cache": 49152
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 216
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子ConcatD第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 192,
+        "l1_n": 64,
+        "l1_k": 0,
+        "ub_m": 192,
+        "ub_n": 64,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_28": {
+    "op_name": "TopKV2",
+    "latency": 29.48,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 4.358,
+      "MTE2_AIV": 5.842,
+      "MTE3": 0.667,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 6.5089999999999995
+    },
+    "l2_hit_rate": 0.0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.14782903663500677,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 0,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 1889110
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子TopKV2第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 224,
+        "l1_n": 7168,
+        "l1_k": 0,
+        "ub_m": 224,
+        "ub_n": 7168,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 0
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_29": {
+    "op_name": "MultiHeadLatentAttention",
+    "latency": 22.909136876724595,
+    "component_latency": {
+      "CUBE": 2.370810810810811,
+      "MTE1": 9.640568121133748,
+      "MTE2": 16.19485645594149,
+      "FIXPIPE": 0.574872615814209,
+      "VEC": 1.8145945945945943,
+      "MTE2_AIV": 1.2936542980685748,
+      "MTE3": 0.9027990586820239,
+      "AIC_MEM_ACCESS": 16.19485645594149,
+      "AIV_MEM_ACCESS": 2.196453356750599
+    },
+    "l2_hit_rate": 0.05818761520450355,
+    "cube_utilization_rate": 0.10348756583752075,
+    "vec_utilization_rate": 0.07920833527509281,
+    "mem_volume": {
+      "L1_cache": 2338656,
+      "L0A_cache": 4941504,
+      "L0B_cache": 4941504,
+      "L0C_cache": 4941504,
+      "L2_cache": 5036864,
+      "UB_cache": 394368
+    },
+    "compute_workload": {
+      "CUBE": 3126111.3146851687,
+      "VEC": 6714
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子MultiHeadLatentAttention第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 1024,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 1024,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_1": {
+        "item_name": "算子MultiHeadLatentAttention第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 1024,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 1024,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_2": {
+        "item_name": "算子MultiHeadLatentAttention第3阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 1024,
+        "l0_k": 64,
+        "l1_m": 128,
+        "l1_n": 1024,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      },
+      "name_3": {
+        "item_name": "算子MultiHeadLatentAttention第4阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 1024,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 1024,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 1024,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_30": {
+    "op_name": "GroupedMatmul",
+    "latency": 4618.646422382181,
+    "component_latency": {
+      "CUBE": 4250.983783783778,
+      "MTE1": 1344.0164625850323,
+      "MTE2": 1666.3416949891064,
+      "FIXPIPE": 105.47169642857143,
+      "VEC": 0,
+      "MTE2_AIV": 0,
+      "MTE3": 0,
+      "AIC_MEM_ACCESS": 1666.3416949891064,
+      "AIV_MEM_ACCESS": 0
+    },
+    "l2_hit_rate": 0.9829974851697448,
+    "cube_utilization_rate": 0.9203960197479736,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "L1_cache": 2064018432,
+      "L0A_cache": 8256073728,
+      "L0B_cache": 8256073728,
+      "L0C_cache": 8256073728,
+      "L2_cache": 140374016,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 68310909.00551574,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子GroupedMatmul第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 256,
+        "l0_k": 32,
+        "l1_m": 128,
+        "l1_n": 256,
+        "l1_k": 128,
+        "ub_m": 128,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 0
+        }
+      },
+      "name_1": {
+        "item_name": "算子GroupedMatmul第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 256,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 256,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_31": {
+    "op_name": "SliceV2",
+    "latency": 18.46835244985727,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 16.96835244985727,
+      "MTE2_AIV": 11.303934420072114,
+      "MTE3": 5.664418029785156,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 16.96835244985727
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.9187799775820505,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 0,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_32": {
+    "op_name": "GatherV2",
+    "latency": 4.855213426811403,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0,
+      "MTE2_AIV": 1.191908322650929,
+      "MTE3": 0.6633051041604744,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 1.8552134268114036
+    },
+    "l2_hit_rate": 1,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 0,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子GatherV2第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 192,
+        "l1_n": 64,
+        "l1_k": 0,
+        "ub_m": 192,
+        "ub_n": 64,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_33": {
+    "op_name": "GatherV3",
+    "latency": 3.19596455439813,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0,
+      "MTE2_AIV": 0.17293312717033565,
+      "MTE3": 0.023031427227794245,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.1959645543981299
+    },
+    "l2_hit_rate": 1,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 0,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子GatherV3第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 192,
+        "l1_n": 64,
+        "l1_k": 0,
+        "ub_m": 192,
+        "ub_n": 64,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_34": {
+    "op_name": "GroupedMatmul",
+    "latency": 90.03222248596036,
+    "component_latency": {
+      "CUBE": 6.2962162162161555,
+      "MTE1": 43.13439012896632,
+      "MTE2": 86.56836626837904,
+      "FIXPIPE": 0.4525554722377231,
+      "VEC": 0,
+      "MTE2_AIV": 0,
+      "MTE3": 0,
+      "AIC_MEM_ACCESS": 86.56836626837904,
+      "AIV_MEM_ACCESS": 0
+    },
+    "l2_hit_rate": 0.6658921933085502,
+    "cube_utilization_rate": 0.06993292004091078,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "L1_cache": 59932672,
+      "L0A_cache": 176291840,
+      "L0B_cache": 176291840,
+      "L0C_cache": 176291840,
+      "L2_cache": 58900480,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 10435420.453454979,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子GroupedMatmul第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 16,
+        "l0_k": 32,
+        "l1_m": 8,
+        "l1_n": 16,
+        "l1_k": 32,
+        "ub_m": 8,
+        "ub_n": 16,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 0
+        }
+      },
+      "name_1": {
+        "item_name": "算子GroupedMatmul第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 16,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 16,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 16,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_35": {
+    "op_name": "GroupedMatmul",
+    "latency": 44.67270289143056,
+    "component_latency": {
+      "CUBE": 3.1827027027026733,
+      "MTE1": 21.804197208049143,
+      "MTE2": 42.896713395025856,
+      "FIXPIPE": 0.8006750662667412,
+      "VEC": 0,
+      "MTE2_AIV": 0,
+      "MTE3": 0,
+      "AIC_MEM_ACCESS": 42.896713395025856,
+      "AIV_MEM_ACCESS": 0
+    },
+    "l2_hit_rate": 0.6658627087198515,
+    "cube_utilization_rate": 0.07124491012862359,
+    "vec_utilization_rate": 0.0,
+    "mem_volume": {
+      "L1_cache": 29802496,
+      "L0A_cache": 88309760,
+      "L0B_cache": 88309760,
+      "L0C_cache": 88309760,
+      "L2_cache": 29507584,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 10515639.699296394,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子GroupedMatmul第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 16,
+        "l0_k": 32,
+        "l1_m": 8,
+        "l1_n": 16,
+        "l1_k": 32,
+        "ub_m": 8,
+        "ub_n": 16,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 0
+        }
+      },
+      "name_1": {
+        "item_name": "算子GroupedMatmul第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 8,
+        "l0_n": 16,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 16,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 16,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": -1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_36": {
+    "op_name": "MoeGatingTopK",
+    "latency": 59.64426756095658,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 59.64108108108118,
+      "MTE2_AIV": 0.00472583903075445,
+      "MTE3": 0.8110130090706426,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.815738848101397
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.9999465752534871,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 512,
+      "UB_cache": 17920
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 110336
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子MoeGatingTopK第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 1,
+        "l1_n": 1,
+        "l1_k": 0,
+        "ub_m": 1,
+        "ub_n": 1,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_37": {
+    "op_name": "AddRmsNorm",
+    "latency": 3.2835671905849337,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 2.8113513513513517,
+      "MTE2_AIV": 0.4357914804692458,
+      "MTE3": 0.25497051135035487,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.6907619918196006
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.8561881600633664,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 32256,
+      "UB_cache": 506240
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 5201
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子AddRmsNorm第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 58,
+        "l1_n": 128,
+        "l1_k": 0,
+        "ub_m": 58,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_38": {
+    "op_name": "RmsNorm",
+    "latency": 5.898625547924409,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 5.19945945945946,
+      "MTE2_AIV": 0.5810553072923278,
+      "MTE3": 0.11811078117262208,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.6991660884649499
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.8814696605532165,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 43008,
+      "UB_cache": 323600
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 2219
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子RmsNorm第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 1,
+        "l1_n": 7168,
+        "l1_k": 0,
+        "ub_m": 1,
+        "ub_n": 7168,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_39": {
+    "op_name": "RmsNorm",
+    "latency": 6.473046896770017,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 5.856756756756757,
+      "MTE2_AIV": 0.4150395052088056,
+      "MTE3": 0.20125063480445496,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.6162901400132605
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.9047913370872096,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 30720,
+      "UB_cache": 563328
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 3435
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子RmsNorm第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 8,
+        "l1_n": 1536,
+        "l1_k": 0,
+        "ub_m": 8,
+        "ub_n": 1536,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_40": {
+    "op_name": "RmsNorm",
+    "latency": 5.120990169762683,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 4.914054054054054,
+      "MTE2_AIV": 0.13834650173626853,
+      "MTE3": 0.06858961397236012,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.20693611570862863
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.9595906047759082,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 10240,
+      "UB_cache": 231552
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 1691
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子RmsNorm第1阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 25,
+        "l1_n": 512,
+        "l1_k": 0,
+        "ub_m": 25,
+        "ub_n": 512,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_41": {
+    "op_name": "SliceV2",
+    "latency": 1.519073486328125,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.019073486328125,
+      "MTE2_AIV": 0.0095367431640625,
+      "MTE3": 0.0095367431640625,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.019073486328125
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.012555999758924805,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 0,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_42": {
+    "op_name": "SliceV2",
+    "latency": 1.530517578125,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.030517578125,
+      "MTE2_AIV": 0.0152587890625,
+      "MTE3": 0.0152587890625,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.030517578125
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.019939384271813687,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 0,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_43": {
+    "op_name": "SliceV2",
+    "latency": 1.5982242856706892,
+    "component_latency": {
+      "CUBE": 0,
+      "MTE1": 0,
+      "MTE2": 0,
+      "FIXPIPE": 0,
+      "VEC": 0.09822428567068918,
+      "MTE2_AIV": 0.07152557373046875,
+      "MTE3": 0.006386211940220423,
+      "AIC_MEM_ACCESS": 0,
+      "AIV_MEM_ACCESS": 0.07791178567068917
+    },
+    "l2_hit_rate": 0,
+    "cube_utilization_rate": 0.0,
+    "vec_utilization_rate": 0.06145838638002532,
+    "mem_volume": {
+      "L1_cache": 0,
+      "L0A_cache": 0,
+      "L0B_cache": 0,
+      "L0C_cache": 0,
+      "L2_cache": 0,
+      "UB_cache": 0
+    },
+    "compute_workload": {
+      "CUBE": 0.0,
+      "VEC": 0
+    },
+    "gm_volume": 0,
+    "tiling_info": {},
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  },
+  "OP_44": {
+    "op_name": "HstuDenseForwardFuxi",
+    "latency": 371.9716989538573,
+    "component_latency": {
+      "CUBE": 91.22909090909094,
+      "MTE1": 61.329156250000196,
+      "MTE2": 89.18162366976695,
+      "FIXPIPE": 130.2318281249998,
+      "VEC": 81.87090909090911,
+      "MTE2_AIV": 268.15366487550443,
+      "MTE3": 0.0,
+      "AIC_MEM_ACCESS": 130.2318281249998,
+      "AIV_MEM_ACCESS": 268.15366487550443
+    },
+    "l2_hit_rate": 0.5524553571428571,
+    "cube_utilization_rate": 0.24525815046054839,
+    "vec_utilization_rate": 0.22009983372704145,
+    "mem_volume": {
+      "L1_cache": 335544320,
+      "L0A_cache": 805306368,
+      "L0B_cache": 805306368,
+      "L0C_cache": 805306368,
+      "L2_cache": 823132160,
+      "UB_cache": 536870912
+    },
+    "compute_workload": {
+      "CUBE": 461859577.82049286,
+      "VEC": 135087
+    },
+    "gm_volume": 0,
+    "tiling_info": {
+      "name_0": {
+        "item_name": "算子HstuDenseForwardFuxi第1阶段AIC tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 128,
+        "l0_n": 128,
+        "l0_k": 256,
+        "l1_m": 128,
+        "l1_n": 128,
+        "l1_k": 256,
+        "ub_m": 128,
+        "ub_n": 128,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      },
+      "name_1": {
+        "item_name": "算子HstuDenseForwardFuxi第2阶段AIV tiling参数",
+        "tiling_type": "CATLASS",
+        "l0_m": 0,
+        "l0_n": 0,
+        "l0_k": 0,
+        "l1_m": 128,
+        "l1_n": 256,
+        "l1_k": 0,
+        "ub_m": 128,
+        "ub_n": 256,
+        "param": {
+          "swizzle_dir": 0,
+          "swizzle_offset": 1
+        }
+      }
+    },
+    "ideal_time_by_mem": 0,
+    "ideal_time_by_cube": 0,
+    "ideal_time_by_vec": 0,
+    "ideal_ratio": 0
+  }
+}

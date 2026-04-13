@@ -1,0 +1,2 @@
+global-exclude tests/* npu_spec_config/*
+include backend_costmodel.engineering_costmodel/core/*.json
