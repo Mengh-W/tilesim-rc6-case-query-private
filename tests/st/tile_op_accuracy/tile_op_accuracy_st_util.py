@@ -1,6 +1,8 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import pandas as pd
 
+from core.common.output_path import get_report_path
+
 from api.tile_op_api.tile_op_costmodel import tile_op_latency_predict_pypto
 
 def _shape_convert(shape: str) -> list[int]:
@@ -86,4 +88,4 @@ def tile_op_check(
         comp_res.append([test_case, op1_shape, profiling, level1, tile_sim_res, tile_sim_accuracy, level1_accuracy])
 
     df = pd.DataFrame(comp_res, columns=["test_case","shape", "profiling", "level_1_predict", "tile_sim_predict", "tile_sim_accuracy", "level_1_accuracy"])
-    df.to_csv("tile_op_check_result.csv", index=False)
+    df.to_csv(get_report_path("tile_op_check_result.csv"), index=False)
