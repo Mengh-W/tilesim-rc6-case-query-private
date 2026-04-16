@@ -10,7 +10,7 @@ from enum import Enum
 from typing import Any, final
 
 from core.common import OpType, BackendType, op_registry
-from core.common.backend_config import BackendConfig, OptimConfig, OptimType, FitParamKey
+from core.common.backend_config import BackendConfig, OptimConfig, OptimType, FitParamKey, EvaluationType
 from core.frontend.adaptor.hivm.hivm_utils import HIVMExtraParam
 from core.pipeline.basic_operator import BasicOperator
 from core.pipeline.hivm.hivm_to_eng_sim import hivm_to_eng_sim
@@ -79,7 +79,7 @@ class EngHivm(BasicOperator, ABC):
 
     @property
     def eval_type(self):
-        pass
+        return EvaluationType.ENG_PIPE_BY_RULE
 
     def _adjust_coeff(self, backend_config: BackendConfig):
         """调整拟合系数"""

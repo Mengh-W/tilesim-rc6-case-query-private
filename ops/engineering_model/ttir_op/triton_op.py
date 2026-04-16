@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Any, final
 
 from core.common import OpType, BackendType, op_registry
-from core.common.backend_config import BackendConfig, OptimConfig, OptimType, FitParamKey
+from core.common.backend_config import BackendConfig, OptimConfig, OptimType, FitParamKey, EvaluationType
 from core.pipeline.basic_operator import BasicOperator
 from core.pipeline.triton.ttir_to_eng_sim import ttir_to_eng_sim
 from ops.theoretical_model.ttir_op.ttir_utils import TTIRExtraParam
@@ -60,7 +60,7 @@ class EngTriton(BasicOperator, ABC):
     @property
     @final
     def backend_type(self):
-        pass
+        return BackendType.ENG
 
     @property
     @final
@@ -72,7 +72,7 @@ class EngTriton(BasicOperator, ABC):
 
     @property
     def eval_type(self):
-        pass
+        return EvaluationType.ENG_PIPE_BY_RULE
 
     def _adjust_coeff(self, backend_config: BackendConfig):
         enable_fit = self.op_input.param is not None and self.op_input.param.enable_fit
