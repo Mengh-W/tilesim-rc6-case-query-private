@@ -16,7 +16,9 @@ class CoreUnitPipeKey:
         return hash((self.raw_key, self.core_idx))
 
     def __eq__(self, other):
-        return self.__hash__() == other.__hash__()
+        if not isinstance(other, CoreUnitPipeKey):
+            return NotImplemented
+        return self.raw_key == other.raw_key and self.core_idx == other.core_idx
 
 
 class PipeTracker:

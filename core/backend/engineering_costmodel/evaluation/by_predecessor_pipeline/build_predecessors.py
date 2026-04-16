@@ -57,13 +57,9 @@ def build_predecessors(sub_task_list: list[SubTaskEntity],
     sync_tracker = SyncTracker()
     all_scheduled_ops: list[ScheduledOp] = []
 
-    # Track the last ScheduledOp of each SubTask (for pre_sub_task control deps)
-    subtask_last_op: dict[int, ScheduledOp] = {}
-
     for sub_task in sub_task_list:
         ctx = _assign_ctx(sub_task, eval_ctx)
         op_list = sub_task.expand(ctx)
-        first_sop_of_subtask: ScheduledOp | None = None
         core_idx = sub_task.core_idx
         tensor_registry = tensor_registries.setdefault(core_idx, TensorRegionRegistry())
 
@@ -73,9 +69,6 @@ def build_predecessors(sub_task_list: list[SubTaskEntity],
 
             sop = ScheduledOp(op=op, sub_task=sub_task)
             all_scheduled_ops.append(sop)
-
-            if first_sop_of_subtask is None:
-                first_sop_of_subtask = sop
 
             # ===== Build predecessors =====
             predecessors: list[ScheduledOp] = []
@@ -180,16 +173,5 @@ def build_predecessors(sub_task_list: list[SubTaskEntity],
                     seen.add(id(p))
                     deduped.append(p)
             sop.predecessors = deduped
-
-        # Explicit pre_sub_task control dependency
-        if first_sop_of_subtask is not None and sub_task.pre_sub_task is not None:
-            for pre_task in sub_task.pre_sub_task:
-                last_op = subtask_last_op.get(id(pre_task))
-                if last_op is not None:
-                    first_sop_of_subtask.predecessors.append(last_op)
-
-        # Record last ScheduledOp of this SubTask
-        if all_scheduled_ops:
-            subtask_last_op[id(sub_task)] = all_scheduled_ops[-1]
 
     return all_scheduled_ops

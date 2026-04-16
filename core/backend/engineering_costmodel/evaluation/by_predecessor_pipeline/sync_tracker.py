@@ -20,8 +20,8 @@ class SyncTracker:
         self._barrier_points: dict[CoreUnitPipeKey, ScheduledOp] = {}
 
         # ----- intra-core set/wait -----
-        # flag_id -> SET_FLAG ScheduledOp
-        self._flag_set_ops: dict[str, ScheduledOp] = {}
+        # (flag_id, core_idx) -> SET_FLAG ScheduledOp
+        self._flag_set_ops: dict[tuple[str, int], ScheduledOp] = {}
 
         # ----- cross-core sync_block -----
         # (flag_id, CoreUnitPipeKey) -> SET_FLAG ScheduledOp
@@ -57,7 +57,7 @@ class SyncTracker:
             key = (flag_id, CoreUnitPipeKey(src_unit, core_idx))
             self._block_set_ops[key] = sop
         else:
-            self._flag_set_ops[flag_id] = sop
+            self._flag_set_ops[(flag_id, core_idx)] = sop
 
     # ------------------------------------------------------------------
     # WAIT_FLAG
@@ -72,7 +72,7 @@ class SyncTracker:
                     return sop
             return None
         else:
-            return self._flag_set_ops.get(flag_id)
+            return self._flag_set_ops.get((flag_id, core_idx))
 
     # ------------------------------------------------------------------
     # Iterative convergence support

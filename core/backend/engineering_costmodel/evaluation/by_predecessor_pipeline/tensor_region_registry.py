@@ -63,9 +63,8 @@ class TensorRegionRegistry:
     """
 
     def __init__(self):
-        # Layer 1 exact-match indices
+        # Layer 1 exact-match index (producer only; consumers always go through intervals)
         self._exact_producers: dict[tuple, ScheduledOp] = {}
-        self._exact_consumers: dict[tuple, ScheduledOp] = {}
 
         # Layer 2 interval indices: (raw_name, dim_index) -> DimIntervalIndex
         self._interval_producers: dict[tuple, DimIntervalIndex] = {}
@@ -89,9 +88,6 @@ class TensorRegionRegistry:
             self._interval_producers[idx_key].insert(start, end, sop)
 
     def register_consumer(self, tensor: TensorEntity, sop: ScheduledOp):
-        key = _make_key(tensor)
-        self._exact_consumers[key] = sop
-
         name = tensor.raw_name or tensor.name
         for d in range(len(tensor.shape)):
             idx_key = (name, d)
@@ -118,13 +114,6 @@ class TensorRegionRegistry:
 
     def find_consumers(self, tensor: TensorEntity) -> list[ScheduledOp]:
         """Find all ops whose input overlaps *tensor*'s region (WAR)."""
-        # Layer 1: exact match
-        key = _make_key(tensor)
-        exact = self._exact_consumers.get(key)
-        if exact is not None:
-            return [exact]
-
-        # Layer 2 + Layer 3
         return self._interval_find(tensor, self._interval_consumers)
 
     # ------------------------------------------------------------------
