@@ -11,6 +11,7 @@ from core.frontend.ir.core.ir_logistic import TaskIR, OpIR
 @dataclass
 class BackendEntity:
     """包含预测时延所需的所有信息"""
+    op_name: str
     task_dict: dict[str, TaskEntity]
     tensor_dict: dict[str, int]
     eval_ctx: EvalCtxEntity
@@ -97,6 +98,7 @@ def backend_entity_build(
 
     eval_ctx = EvalCtxEntity(env=complete_env, phi_func_by_scope=phi_func_by_scope, phi_func_by_name=phi_func_by_name)
     return BackendEntity(
+        op_name=kernel_ir.name,
         task_dict=task_dict,
         tensor_dict=tensor_dict,
         eval_ctx=eval_ctx,

@@ -74,8 +74,10 @@ class TensorEntity(ObjEntity):
         return int(num_elements * self.dtype.size)
 
     def overlaps_with(self, other: 'TensorEntity') -> bool:
-        """检查两个张量是否有重叠（必须是同一个raw_name）"""
-        if self.raw_name != other.raw_name:
+        """检查两个张量是否有重叠（必须是同一个raw_name，或同一个name当raw_name为None）"""
+        self_id = self.raw_name if self.raw_name is not None else self.name
+        other_id = other.raw_name if other.raw_name is not None else other.name
+        if self_id != other_id:
             return False
 
         # 检查每个维度是否有重叠

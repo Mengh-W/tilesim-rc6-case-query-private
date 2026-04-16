@@ -1,8 +1,6 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 from enum import Enum
 
-from sympy.strategies.core import switch
-
 from core.common.entity import CoreUnit, MemLoc, CoreType
 
 

@@ -4,6 +4,8 @@ import os
 
 import pandas as pd
 
+from core.common.output_path import get_report_path
+
 from api.operator_api.models.operator_api_models import OperatorPredictRequest
 from api.operator_api.op_latency_predict import op_latency_predict as dsl_predict
 from api.operator_api.op_latency_predict_engineering import op_latency_predict as classic_predict
@@ -130,10 +132,10 @@ def model_check(accelerator: str,
             acc_check_success = False
     if generate_csv:
         basename = os.path.basename(profiling_file_path)
-        output_file_name = os.path.splitext(basename)[0] + '_tilesim_output.csv'
+        csv_name = os.path.splitext(basename)[0] + '_tilesim_output.csv'
         df = pd.DataFrame({'op_name': op_name_list, 'accumulate_accuracy (%)': accumulate_accuracy_list,
                            'op_proportion (%)': op_proportion_list})
-        df.to_csv(output_file_name, index=False, encoding="utf-8")
+        df.to_csv(get_report_path(csv_name), index=False, encoding="utf-8")
     model_total_acc = _calculate_accuracy(supported_profiling_sum, supported_predict_sum)
     cover_rate = supported_profiling_sum / profiling_sum * 100
     if op_type_for_test is None:

@@ -9,6 +9,7 @@ from core.backend.backend_entity.backend_logistic import SubTaskEntity
 from core.backend.backend_entity.ir_to_entity import BackendEntity
 from core.common.log_format import logging
 from core.common.backend_config import BackendConfig
+from core.common.output_path import get_op_output_path
 from core.backend.engineering_costmodel.evaluation.eng_evaluation_dispatch import eng_eval_dispatch
 from core.pipeline.basic_operator import OperatorResult
 
@@ -60,7 +61,8 @@ class Optim(ABC):
     def _eval_time(self, sub_tasks: list[SubTaskEntity]) -> OperatorResult:
         """对sub_tasks中的表达式求值，再调用sim接口计算耗时"""
         res = eng_eval_dispatch(self.backend_config, self.backend_entity.eval_ctx, sub_tasks)
-        with open("trace.json", "w", encoding='utf-8') as f:
+        trace_path = get_op_output_path(self.backend_entity.op_name, "trace.json")
+        with open(trace_path, "w", encoding='utf-8') as f:
             json.dump(res.trace, f, indent=2)
         return res
 

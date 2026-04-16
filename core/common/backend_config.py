@@ -11,6 +11,8 @@ class EvaluationType(Enum):
     ENG_PIPE_BY_RULE = (0, 'eng_pipe_by_rule')
     # 1表示Theo
     THEO_OPTIMAL_PIPE = (1, 'theo_optimal_pipe')
+    # 2表示Predecessor-based Eng
+    ENG_PIPE_BY_PREDECESSOR = (2, 'eng_pipe_by_predecessor')
 
     @staticmethod
     def from_str(s):
