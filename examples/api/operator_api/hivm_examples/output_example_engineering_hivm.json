@@ -1,19 +1,19 @@
 {
   "0_sfa.hivm": {
     "op_name": "EngHivm",
-    "latency": 2996.3194823771964,
+    "latency": 2894.7411078006407,
     "component_latency": {
-      "CUBE": 337.6096969696867,
+      "CUBE": 1262.2236394558174,
       "MTE1": 1262.2236394558174,
       "MTE2": 1299.7697101718857,
       "FIXPIPE": 460.3794642856995,
-      "VEC": 178.88969696969716,
+      "VEC": 139.79151515150977,
       "MTE2_AIV": 151.77010084576796,
       "MTE3": 47.253024193548214
     },
     "l2_hit_rate": 0.9877978866906475,
-    "cube_utilization_rate": 0.1126747995183199,
-    "vec_utilization_rate": 0.05970314514918518,
+    "cube_utilization_rate": 0.4360402510795954,
+    "vec_utilization_rate": 0.04829154316246271,
     "mem_volume": {
       "GM_2_L1": 308281344,
       "L0C_2_GM": 41943040,
@@ -22,8 +22,8 @@
       "UB_2_GM": 4718592
     },
     "compute_workload": {
-      "CUBE": 557056,
-      "VEC": 295168
+      "CUBE": 2082669,
+      "VEC": 230656
     },
     "gm_volume": 0,
     "tiling_info": {},
@@ -34,19 +34,19 @@
   },
   "1_qwen_fa.hivm": {
     "op_name": "EngHivm",
-    "latency": 203.3122427304378,
+    "latency": 117.5081239132722,
     "component_latency": {
-      "CUBE": 7.990303030303047,
-      "MTE1": 11.582493511727638,
+      "CUBE": 40.06490044739495,
+      "MTE1": 40.06490044739495,
       "MTE2": 16.099978715945532,
       "FIXPIPE": 2.8065272739955276,
-      "VEC": 50.00181818181785,
+      "VEC": 36.70545454545405,
       "MTE2_AIV": 14.766900689823316,
       "MTE3": 13.373988937081172
     },
     "l2_hit_rate": 0.9950102971462195,
-    "cube_utilization_rate": 0.0393006487115339,
-    "vec_utilization_rate": 0.24593609076514358,
+    "cube_utilization_rate": 0.3409543026741297,
+    "vec_utilization_rate": 0.31236525035958196,
     "mem_volume": {
       "GM_2_L1": 3480576,
       "L0C_2_GM": 4218880,
@@ -55,8 +55,8 @@
       "UB_2_UB": 13184
     },
     "compute_workload": {
-      "CUBE": 13184,
-      "VEC": 82503
+      "CUBE": 66107,
+      "VEC": 60564
     },
     "gm_volume": 0,
     "tiling_info": {},
