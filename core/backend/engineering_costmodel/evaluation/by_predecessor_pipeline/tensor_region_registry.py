@@ -79,7 +79,8 @@ class TensorRegionRegistry:
         self._exact_producers[key] = sop
 
         name = tensor.raw_name or tensor.name
-        for d in range(len(tensor.shape)):
+        tensor_dim = len(tensor.shape)
+        for d in range(tensor_dim):
             idx_key = (name, d)
             if idx_key not in self._interval_producers:
                 self._interval_producers[idx_key] = DimIntervalIndex()
@@ -89,7 +90,8 @@ class TensorRegionRegistry:
 
     def register_consumer(self, tensor: TensorEntity, sop: ScheduledOp):
         name = tensor.raw_name or tensor.name
-        for d in range(len(tensor.shape)):
+        tensor_dim = len(tensor.shape)
+        for d in range(tensor_dim):
             idx_key = (name, d)
             if idx_key not in self._interval_consumers:
                 self._interval_consumers[idx_key] = DimIntervalIndex()
