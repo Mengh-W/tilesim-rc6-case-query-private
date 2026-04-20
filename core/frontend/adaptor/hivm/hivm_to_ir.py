@@ -504,9 +504,12 @@ class HIVMToIrBuilder:
         pipe = sync_info.src_pipe
         unit = self._pipe_to_core_unit(pipe)
 
-        config = {'sync_type': op_name,
-                  'unit': unit.desc if unit else None,
-                  'pipe': pipe}
+        config = {
+            'sync_type': op_name,
+            # build_predecessors reads "barrier_unit"
+            'barrier_unit': unit if unit else CoreUnit.VEC,
+            'pipe': pipe
+        }
 
         return OpIR(OpLevel.TILE_OP, TileOpCode.BARRIER, [], [], config)
 
