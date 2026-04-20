@@ -5,7 +5,8 @@ from core.backend.backend_entity.backend_math import EvalCtxEntity
 from core.backend.engineering_costmodel.evaluation.by_predecessor_pipeline.pipe_tracker import PipeTracker
 from core.backend.engineering_costmodel.evaluation.by_predecessor_pipeline.scheduled_op import ScheduledOp
 from core.backend.engineering_costmodel.evaluation.by_predecessor_pipeline.sync_tracker import SyncTracker
-from core.backend.engineering_costmodel.evaluation.by_predecessor_pipeline.tensor_region_registry import TensorRegionRegistry
+from core.backend.engineering_costmodel.evaluation.by_predecessor_pipeline.tensor_region_registry import \
+    TensorRegionRegistry
 from core.common.backend_config import MutexComponents
 from core.common.entity import CoreUnit, OpLevel
 from core.common.tile_op_enum import TileOpCode
