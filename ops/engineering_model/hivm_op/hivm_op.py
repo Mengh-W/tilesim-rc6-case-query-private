@@ -79,7 +79,7 @@ class EngHivm(BasicOperator, ABC):
 
     @property
     def eval_type(self):
-        return EvaluationType.ENG_PIPE_BY_RULE
+        return EvaluationType.ENG_PIPE_BY_PREDECESSOR
 
     def _adjust_coeff(self, backend_config: BackendConfig):
         """调整拟合系数"""

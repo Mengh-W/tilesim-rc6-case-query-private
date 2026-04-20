@@ -46,97 +46,6 @@ def _is_valid_tensor(t) -> bool:
             and t.offset is not None)
 
 
-def _build_preds_for_set_flag(op: OpEntity, sop: ScheduledOp, core_idx: int,
-                              pipe_tracker: PipeTracker,
-                              sync_tracker: SyncTracker) -> list[ScheduledOp]:
-    predecessors: list[ScheduledOp] = []
-    flag_id = op.config["flag_id"]
-    src_unit = _to_core_unit(op.config.get("src_unit"))
-    if src_unit is not None:
-        predecessors.extend(pipe_tracker.get_predecessors([src_unit], core_idx))
-    sync_tracker.process_set_flag(flag_id, src_unit, core_idx, sop)
-    if src_unit is not None:
-        pipe_tracker.update([src_unit], core_idx, sop)
-    return predecessors
-
-
-def _build_preds_for_wait_flag(op: OpEntity, sop: ScheduledOp, core_idx: int,
-                               sub_task: SubTaskEntity, pipe_tracker: PipeTracker,
-                               sync_tracker: SyncTracker) -> list[ScheduledOp]:
-    predecessors: list[ScheduledOp] = []
-    flag_id = op.config["flag_id"]
-    src_unit = _to_core_unit(op.config.get("src_unit"))
-    dst_unit = _to_core_unit(op.config.get("dst_unit"))
-
-    set_pred = sync_tracker.get_wait_predecessor(flag_id, src_unit, core_idx, sub_task)
-    if set_pred is not None:
-        predecessors.append(set_pred)
-
-    if dst_unit is not None:
-        predecessors.extend(pipe_tracker.get_predecessors([dst_unit], core_idx))
-        pipe_tracker.update([dst_unit], core_idx, sop)
-
-    if flag_id.startswith("block_") and dst_unit is None:
-        core_type = sub_task.root_task.core_type
-        all_units = [u for u in CoreUnit if u.core_type == core_type]
-        predecessors.extend(pipe_tracker.get_predecessors(all_units, core_idx))
-        pipe_tracker.update(all_units, core_idx, sop)
-
-    return predecessors
-
-
-def _build_preds_for_barrier(op: OpEntity, sop: ScheduledOp, core_idx: int,
-                             pipe_tracker: PipeTracker,
-                             sync_tracker: SyncTracker) -> list[ScheduledOp]:
-    barrier_unit = op.config.get("barrier_unit", CoreUnit.VEC)
-    sync_tracker.process_barrier(barrier_unit, core_idx, sop, pipe_tracker)
-    pipe_tracker.update([barrier_unit], core_idx, sop)
-    return []
-
-
-def _build_preds_for_regular(op: OpEntity, sop: ScheduledOp, core_idx: int,
-                             pipe_tracker: PipeTracker, sync_tracker: SyncTracker,
-                             tensor_registry: TensorRegionRegistry) -> list[ScheduledOp]:
-    predecessors: list[ScheduledOp] = []
-    core_units = _get_core_units(op)
-    predecessors.extend(pipe_tracker.get_predecessors(core_units, core_idx))
-
-    for unit in core_units:
-        barrier_pred = sync_tracker.pop_barrier_predecessor(unit, core_idx)
-        if barrier_pred is not None:
-            predecessors.append(barrier_pred)
-
-    for input_tensor in op.inputs:
-        if _is_valid_tensor(input_tensor):
-            predecessors.extend(tensor_registry.find_producers(input_tensor))
-
-    for output_tensor in op.outputs:
-        if _is_valid_tensor(output_tensor):
-            predecessors.extend(tensor_registry.find_consumers(output_tensor))
-            predecessors.extend(tensor_registry.find_producers(output_tensor))
-
-    for output_tensor in op.outputs:
-        if _is_valid_tensor(output_tensor):
-            tensor_registry.register_producer(output_tensor, sop)
-
-    for input_tensor in op.inputs:
-        if _is_valid_tensor(input_tensor):
-            tensor_registry.register_consumer(input_tensor, sop)
-
-    pipe_tracker.update(core_units, core_idx, sop)
-    return predecessors
-
-
-def _dedup_predecessors(predecessors: list[ScheduledOp]) -> list[ScheduledOp]:
-    seen: set[int] = set()
-    deduped: list[ScheduledOp] = []
-    for p in predecessors:
-        if id(p) not in seen:
-            seen.add(id(p))
-            deduped.append(p)
-    return deduped
-
-
 def build_predecessors(sub_task_list: list[SubTaskEntity],
                        eval_ctx: EvalCtxEntity,
                        mutex_config: MutexComponents) -> list[ScheduledOp]:
@@ -161,15 +70,111 @@ def build_predecessors(sub_task_list: list[SubTaskEntity],
             sop = ScheduledOp(op=op, sub_task=sub_task)
             all_scheduled_ops.append(sop)
 
-            if op.op_code == TileOpCode.SET_FLAG:
-                preds = _build_preds_for_set_flag(op, sop, core_idx, pipe_tracker, sync_tracker)
-            elif op.op_code == TileOpCode.WAIT_FLAG:
-                preds = _build_preds_for_wait_flag(op, sop, core_idx, sub_task, pipe_tracker, sync_tracker)
-            elif op.op_code == TileOpCode.BARRIER:
-                preds = _build_preds_for_barrier(op, sop, core_idx, pipe_tracker, sync_tracker)
-            else:
-                preds = _build_preds_for_regular(op, sop, core_idx, pipe_tracker, sync_tracker, tensor_registry)
+            # ===== Build predecessors =====
+            predecessors: list[ScheduledOp] = []
 
-            sop.predecessors = _dedup_predecessors(preds)
+            if op.op_code == TileOpCode.SET_FLAG:
+                flag_id = op.config["flag_id"]
+                src_unit = _to_core_unit(op.config.get("src_unit"))
+                dst_unit = _to_core_unit(op.config.get("dst_unit"))
+
+                # SET_FLAG 语义：src_unit 当前工作完成后发信号
+                # 必须继承 src_unit pipe 上最后一个 op 的结束时间
+                if src_unit is not None:
+                    pipe_preds = pipe_tracker.get_predecessors([src_unit], core_idx)
+                    predecessors.extend(pipe_preds)
+
+                sync_tracker.process_set_flag(flag_id, src_unit, core_idx, sop)
+                if src_unit is not None:
+                    pipe_tracker.update([src_unit], core_idx, sop)
+
+            elif op.op_code == TileOpCode.WAIT_FLAG:
+                flag_id = op.config["flag_id"]
+                src_unit = _to_core_unit(op.config.get("src_unit"))
+                dst_unit = _to_core_unit(op.config.get("dst_unit"))
+
+                # 1. Predecessor = corresponding SET op
+                set_pred = sync_tracker.get_wait_predecessor(
+                    flag_id, src_unit, core_idx, sub_task)
+                if set_pred is not None:
+                    predecessors.append(set_pred)
+
+                # 2. Pipe predecessor
+                if dst_unit is not None:
+                    pipe_preds = pipe_tracker.get_predecessors([dst_unit], core_idx)
+                    predecessors.extend(pipe_preds)
+
+                # 3. Update pipe tracker
+                if dst_unit is not None:
+                    pipe_tracker.update([dst_unit], core_idx, sop)
+
+                # 4. Cross-core block_all: stall all units of same core type
+                if flag_id.startswith("block_") and dst_unit is None:
+                    core_type = sub_task.root_task.core_type
+                    all_units = [u for u in CoreUnit if u.core_type == core_type]
+                    pipe_preds = pipe_tracker.get_predecessors(all_units, core_idx)
+                    predecessors.extend(pipe_preds)
+                    pipe_tracker.update(all_units, core_idx, sop)
+
+            elif op.op_code == TileOpCode.BARRIER:
+                barrier_unit = op.config.get("barrier_unit", CoreUnit.VEC)
+                sync_tracker.process_barrier(barrier_unit, core_idx, sop, pipe_tracker)
+                # process_barrier writes predecessors directly onto sop; merge back
+                # into local list so the final dedup assignment keeps them.
+                predecessors.extend(sop.predecessors)
+                pipe_tracker.update([barrier_unit], core_idx, sop)
+
+            else:
+                # --- Regular op: collect predecessors from all sources ---
+                core_units = _get_core_units(op)
+
+                # 1. Pipe idle predecessors
+                pipe_preds = pipe_tracker.get_predecessors(core_units, core_idx)
+                predecessors.extend(pipe_preds)
+
+                # 2. Barrier predecessors (one-shot pop)
+                for unit in core_units:
+                    barrier_pred = sync_tracker.pop_barrier_predecessor(unit, core_idx)
+                    if barrier_pred is not None:
+                        predecessors.append(barrier_pred)
+
+                # 3. Tensor RAW (consumer waits for producers)
+                for input_tensor in op.inputs:
+                    if _is_valid_tensor(input_tensor):
+                        producers = tensor_registry.find_producers(input_tensor)
+                        predecessors.extend(producers)
+
+                # 4. Tensor WAR (producer waits for consumers)
+                for output_tensor in op.outputs:
+                    if _is_valid_tensor(output_tensor):
+                        consumers = tensor_registry.find_consumers(output_tensor)
+                        predecessors.extend(consumers)
+
+                # 5. Tensor WAW (later writer waits for earlier writer)
+                for output_tensor in op.outputs:
+                    if _is_valid_tensor(output_tensor):
+                        prev_producers = tensor_registry.find_producers(output_tensor)
+                        predecessors.extend(prev_producers)
+
+                # --- Register current op's tensor reads/writes ---
+                for output_tensor in op.outputs:
+                    if _is_valid_tensor(output_tensor):
+                        tensor_registry.register_producer(output_tensor, sop)
+
+                for input_tensor in op.inputs:
+                    if _is_valid_tensor(input_tensor):
+                        tensor_registry.register_consumer(input_tensor, sop)
+
+                # --- Update Pipe Tracker ---
+                pipe_tracker.update(core_units, core_idx, sop)
+
+            # Deduplicate (preserve order, use id-based dedup since ScheduledOp is not hashable)
+            seen = set()
+            deduped = []
+            for p in predecessors:
+                if id(p) not in seen:
+                    seen.add(id(p))
+                    deduped.append(p)
+            sop.predecessors = deduped
 
     return all_scheduled_ops

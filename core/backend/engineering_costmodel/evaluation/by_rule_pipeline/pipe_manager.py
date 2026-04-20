@@ -156,7 +156,8 @@ class PipeManager:
             flag_wait_manager = self.unit_wait_manager.get(flag_id, {})
             if not flag_wait_manager:
                 return block_pipe_origin_time
-            wait_time = flag_wait_manager.get(src_key, block_pipe_origin_time)
+            # set_unit_flag stores intra-core sync time by dst_key.
+            wait_time = flag_wait_manager.get(dst_key, block_pipe_origin_time)
             return wait_time
 
     def update_pipe(self, keys: list[str | CoreUnit], value: float):
