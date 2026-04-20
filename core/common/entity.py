@@ -73,6 +73,7 @@ class MemLoc(Enum):
     L0C = "L0C"
     L2 = "L2"
     SHM = "SHM"
+    REG = "REG"
 
     @staticmethod
     def from_str(mem_loc_str):
