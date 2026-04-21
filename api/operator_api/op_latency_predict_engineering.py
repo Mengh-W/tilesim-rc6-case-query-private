@@ -64,8 +64,21 @@ if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
 
+def _resolve_accelerator_path(accelerator: str) -> Path:
+    config_path = Path(accelerator)
+    if config_path.exists():
+        return config_path
+    repo_root = Path(__file__).resolve().parents[2]
+    candidate = repo_root / config_path
+    if candidate.exists():
+        return candidate
+    return config_path
+
+
 def _build_op(op_type, input_dtypes, output_dtypes, op_state, extra_param) -> BasicOperatorModel:
     """build operator model"""
+    if not input_dtypes:
+        input_dtypes = [DType.BF16]
 
     if len(output_dtypes) == 0:
         output_dtypes = [input_dtypes[-1]]
@@ -77,6 +90,32 @@ def _build_op(op_type, input_dtypes, output_dtypes, op_state, extra_param) -> Ba
             extra_param.pop('enable_fit')
         op_model = op_type(input_dtypes[0], output_dtypes[0], op_state=op_state, **extra_param)
     return op_model
+
+
+def _normalize_precision_entry(precision):
+    if isinstance(precision, DType):
+        return precision.value
+    if isinstance(precision, str):
+        return precision
+    if isinstance(precision, (tuple, list)):
+        for item in reversed(precision):
+            if isinstance(item, str) and item:
+                return item
+    return precision
+
+
+def _parse_precision_list(precisions, fallback: str) -> list[DType]:
+    raw = precisions or []
+    parsed = []
+    for p in raw:
+        token = _normalize_precision_entry(p)
+        try:
+            parsed.append(DType.from_str(token))
+        except Exception:
+            continue
+    if not parsed:
+        parsed = [DType.from_str(_normalize_precision_entry(fallback))]
+    return parsed
 
 
 def _run_op(op_model, tiling_list, input_shapes, arc_config):
@@ -202,7 +241,7 @@ def _fix_core_num(tiling_default_config, core_num, core_type):
 
 def _reset_core_num(op_input: dict) -> dict:
     op_type = OpType.from_str(op_input['op_name'])
-    config_path = Path(op_input.get('accelerator'))
+    config_path = _resolve_accelerator_path(op_input.get('accelerator'))
     with open(config_path, 'r', encoding='utf-8') as f:
         data = yaml.safe_load(f)
     if op_type.core_type == CoreType.AIV:
@@ -248,15 +287,18 @@ def op_latency_predict(op_input: dict | OperatorPredictRequest):
     try:
         if isinstance(op_input, dict):
             op_input = _op_input_convert(op_input)
-        input_precision = [DType.from_str(precision) for precision in op_input.input_precision]
-        output_precision = [DType.from_str(precision) for precision in op_input.output_precision]
+        if not op_input.input_precision and op_input.output_precision:
+            op_input.input_precision = [op_input.output_precision[0]]
+        input_precision = _parse_precision_list(op_input.input_precision, DType.BF16.desc)
+        output_fallback = input_precision[-1].desc if input_precision else DType.BF16.desc
+        output_precision = _parse_precision_list(op_input.output_precision, output_fallback)
         op_type = OpType.from_str(op_input.op_name)
 
         # 处理核数
         if op_input.core_num is not None:
             core_num = op_input.core_num
         else:
-            config_path = Path(op_input.accelerator)
+            config_path = _resolve_accelerator_path(op_input.accelerator)
             with open(config_path, 'r', encoding='utf-8') as f:
                 data = yaml.safe_load(f)
             if op_type.core_type == CoreType.AIV:
@@ -270,8 +312,9 @@ def op_latency_predict(op_input: dict | OperatorPredictRequest):
             raise NotImplementedError(f"op_type: {op_type} not implemented")
 
         # npu硬件参数
-        if op_input.accelerator is not None and os.path.exists(op_input.accelerator):
-            arc_config = load_arc_config(op_input.accelerator)
+        resolved_accelerator = _resolve_accelerator_path(op_input.accelerator) if op_input.accelerator else None
+        if resolved_accelerator is not None and os.path.exists(resolved_accelerator):
+            arc_config = load_arc_config(str(resolved_accelerator))
         else:
             raise ValueError(f"npu_spec_config path {op_input.accelerator} is not found")
         op_input.extra_param = op_input.extra_param if op_input.extra_param is not None else {}

@@ -1,9 +1,27 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import pandas as pd
+from pathlib import Path
 
 from core.common.output_path import get_report_path
 
 from api.tile_op_api.tile_op_costmodel import tile_op_latency_predict_pypto
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _resolve_file_path(path: str) -> str:
+    p = Path(path)
+    if p.exists():
+        return str(p)
+    import inspect
+    for frame in inspect.stack()[1:]:
+        fp = Path(frame.filename).resolve()
+        if "tests/st" in fp.as_posix():
+            candidate = (fp.parent / p).resolve()
+            if candidate.exists():
+                return str(candidate)
+    candidate = (_REPO_ROOT / p).resolve()
+    return str(candidate)
 
 def _shape_convert(shape: str) -> list[int]:
     if not isinstance(shape, str):
@@ -17,8 +35,8 @@ def tile_op_check(
         accuracy_required: float,
         accelerator: str = None,
 ):
-    test_case_df = pd.read_csv(test_case_file_path)
-    result_df = pd.read_csv(profiling_file_path)
+    test_case_df = pd.read_csv(_resolve_file_path(test_case_file_path))
+    result_df = pd.read_csv(_resolve_file_path(profiling_file_path))
     # profiling level_1_predict 列转成float类型
 
     comp_res = []

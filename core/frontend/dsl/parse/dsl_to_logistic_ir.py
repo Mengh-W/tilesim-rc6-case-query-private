@@ -53,8 +53,8 @@ def body_parse(body_nodes: list[ast.stmt], env: SSAEnv) -> list[LogisticIR]:
             if logistic_ir is None:
                 continue
             if isinstance(logistic_ir, OpIR) and logistic_ir.op_code != TileOpCode.STORE:
-                if logistic_ir.outputs and not isinstance(logistic_ir.outputs[-1], VarIR):
-                    # NEXT: 不要hardcode在代码中，可以考虑通过TileOp/TensorOp的输入输出config定义判断处理
+                if logistic_ir.outputs:
+                    # ALLOC/VIEW/tensor op outputs all participate in SSA versioning.
                     for output in logistic_ir.outputs:
                         env.write_var(output)
             result.append(logistic_ir)

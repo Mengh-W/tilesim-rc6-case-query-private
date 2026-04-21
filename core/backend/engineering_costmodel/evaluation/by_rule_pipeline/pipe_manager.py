@@ -9,6 +9,25 @@ from core.pipeline.basic_operator import OperatorResult
 logger = logging.getLogger(__name__)
 
 
+def _normalize_core_unit(unit) -> CoreUnit | None:
+    if unit is None:
+        return None
+    if isinstance(unit, CoreUnit):
+        return unit
+    if isinstance(unit, str):
+        # 支持 "cube" / "aic_mte2" 以及 "CoreUnit.CUBE" 两种风格
+        if unit.startswith("CoreUnit."):
+            return CoreUnit[unit.split(".", 1)[1]]
+        try:
+            return CoreUnit.from_str(unit)
+        except ValueError:
+            try:
+                return CoreUnit[unit.upper()]
+            except KeyError:
+                return None
+    return None
+
+
 @dataclass
 class CoreUnitPipeKey:
     raw_key: CoreUnit | str
@@ -37,6 +56,8 @@ class PipeManager:
     # 跨核同步标志（AIC/AIV之间）- flag_id -> {core_unit: 完成时间}，类似组件间传递的消息
     # 例如：{"block_0": {CoreUnit.AIV_MTE2: 100.0}}，其中block后面的数字对应hivm的flag
     cross_core_flags: dict[str, dict[CoreUnitPipeKey, float]] = field(default_factory=dict)
+    # 兼容旧版 set_flag/wait_flag UT：记录最近一次 update_pipe 的结束时间
+    last_op_finish: float = 0.0
 
     def update_core_index(self, core_index: int):
         self.core_index = core_index
@@ -54,6 +75,7 @@ class PipeManager:
         self.unit_wait_manager.clear()
         self.max_latency_core = 0
         self.max_latency = 0.0
+        self.last_op_finish = 0.0
         # 注意：cross_core_flags 不清除，保留上一轮的值用于迭代收敛
 
     def get_cross_core_flags_snapshot(self) -> dict[str, dict[CoreUnitPipeKey, float]]:
@@ -85,15 +107,31 @@ class PipeManager:
                     return False
         return True
 
-    def set_unit_flag(self, src_unit: CoreUnit, dst_unit: CoreUnit, flag_id: str):
+    def set_unit_flag(self, src_unit, dst_unit=None, flag_id: str = None):
         """
         设置同步标志
 
         Args:
-            src_unit: 查询是否已经完成的组件
-            dst_unit: 发送信号的组件
-            flag_id: 同步标志ID
+            支持两种调用：
+            1) 新接口：set_unit_flag(src_unit, dst_unit, flag_id)
+            2) 旧接口：set_unit_flag([unit1, unit2, ...], flag_id)
         """
+        # 兼容旧接口：set_unit_flag([units], "flag_id")
+        if flag_id is None and isinstance(dst_unit, str):
+            units = src_unit if isinstance(src_unit, list) else [src_unit]
+            flag_id = dst_unit
+            flag_wait_manager = self.unit_wait_manager.get(flag_id, {})
+            for unit in units:
+                norm_unit = _normalize_core_unit(unit)
+                if norm_unit is None:
+                    continue
+                unit_key = CoreUnitPipeKey(norm_unit, self.core_index)
+                flag_wait_manager[unit_key] = self.last_op_finish
+            self.unit_wait_manager[flag_id] = flag_wait_manager
+            return
+
+        src_unit = _normalize_core_unit(src_unit)
+        dst_unit = _normalize_core_unit(dst_unit)
         if src_unit is None or dst_unit is None:
             raise ValueError("[set_unit_flag] src_unit or dst_unit is None")
         src_key = CoreUnitPipeKey(src_unit, self.core_index)
@@ -122,18 +160,27 @@ class PipeManager:
             flag_wait_manager[dst_key] = self.pipe_dict.get(src_key, 0.0)
             self.unit_wait_manager[flag_id] = flag_wait_manager
 
-    def wait_unit_flag(self, src_unit: CoreUnit, dst_unit: CoreUnit, flag_id: str) -> float:
+    def wait_unit_flag(self, src_unit, dst_unit=None, flag_id: str = None) -> float:
         """
         等待同步标志，如果src_unit还没有完成，则阻塞dst_unit
 
         Args:
-            src_unit: 查询的组件
-            dst_unit: 阻塞的组件
-            flag_id: 同步标志ID
+            支持两种调用：
+            1) 新接口：wait_unit_flag(src_unit, dst_unit, flag_id)
+            2) 旧接口：wait_unit_flag(flag_id)
 
         Returns:
             wait指令阻塞组件的可用时间
         """
+        # 兼容旧接口：wait_unit_flag("flag_id")
+        if flag_id is None and dst_unit is None and isinstance(src_unit, str):
+            flag_wait_manager = self.unit_wait_manager.get(src_unit, {})
+            if not flag_wait_manager:
+                raise ValueError(f"flag {src_unit} not found or empty")
+            return max(flag_wait_manager.values())
+
+        src_unit = _normalize_core_unit(src_unit)
+        dst_unit = _normalize_core_unit(dst_unit)
         if src_unit is None:
             raise ValueError("[src_unit] query_core_unit is None")
         src_key = CoreUnitPipeKey(src_unit, self.core_index)
@@ -162,6 +209,7 @@ class PipeManager:
 
     def update_pipe(self, keys: list[str | CoreUnit], value: float):
         # 当key是str类型时，表示tensor的名称
+        self.last_op_finish = value
         for key in keys:
             k = CoreUnitPipeKey(key, self.core_index)
             if isinstance(key, CoreUnit):

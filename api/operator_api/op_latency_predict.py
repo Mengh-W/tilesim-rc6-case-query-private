@@ -22,7 +22,18 @@ def init():
     reset_tile_op_cache()
 
 
-def op_latency_predict(op_input_data: dict | OperatorPredictRequest) -> tuple[dict, list]:
+def _resolve_accelerator_path(accelerator: str) -> Path:
+    config_path = Path(accelerator)
+    if config_path.exists():
+        return config_path
+    repo_root = Path(__file__).resolve().parents[2]
+    candidate = repo_root / config_path
+    if candidate.exists():
+        return candidate
+    return config_path
+
+
+def op_latency_predict(op_input_data: dict | OperatorPredictRequest) -> dict:
     """
     算子性能预测对外接口
     Args:
@@ -48,19 +59,19 @@ def op_latency_predict(op_input_data: dict | OperatorPredictRequest) -> tuple[di
         op_input = op_model.op_input_convert(op_input_data)
         op_instance = op_model(op_input)
         predict_result = op_instance.run()
-        op_output, optimization_hints = _output_format(op_instance.op_name(), predict_result)
+        op_output = _output_format(op_instance.op_name(), predict_result)
 
-        return op_output, optimization_hints
+        return op_output
     except Exception as e:
         error_stack = traceback.format_exc()
         traceback.print_exc()
         logger.error(f"[API.OP_LATENCY_PREDICT] failed to predict operator costmodel : {e}")
         logger.error(error_stack)
-        return {'error': str(e), 'error_stack': error_stack}, []
+        return {'error': str(e), 'error_stack': error_stack}
 
 
 def _get_arc_config(accelerator: str) -> dict:
-    config_path = Path(accelerator)
+    config_path = _resolve_accelerator_path(accelerator)
     with open(config_path, 'r', encoding='utf-8') as f:
         data = yaml.safe_load(f)
     return data
@@ -123,7 +134,7 @@ def _generate_optimization_hints(predict_result: OperatorResult) -> list:
     return hints
 
 
-def _output_format(op_type, predict_result: OperatorResult) -> tuple[dict, list]:
+def _output_format(op_type, predict_result: OperatorResult) -> dict:
     """对仿真结果进行统一格式化输出"""
     component_latency = {
         "CUBE": predict_result.aic_cube_time,
@@ -156,9 +167,10 @@ def _output_format(op_type, predict_result: OperatorResult) -> tuple[dict, list]
         mem_volume=mem_volume,
         compute_workload=compute_workload,
         gm_volume=0,
-        tiling_info=tiling_info
+        tiling_info=tiling_info,
+        optimization_hints=optimization_hints
     )
-    return asdict(op_output), optimization_hints
+    return asdict(op_output)
 
 
 def save_optimization_hints_csv(hints: list, output_path: str):

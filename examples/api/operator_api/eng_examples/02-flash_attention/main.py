@@ -13,7 +13,8 @@ def main():
 
     op_output_dict = {}
     for op_input_data in op_input_example:
-        result, optimization_hints = op_latency_predict(op_input_data)
+        result = op_latency_predict(op_input_data)
+        optimization_hints = result.pop('optimization_hints')
         op_id = f'OP_{len(op_output_dict)}'
         op_output_dict[op_id] = result
         if optimization_hints:
