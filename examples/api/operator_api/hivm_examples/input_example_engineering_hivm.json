@@ -18,5 +18,25 @@
     "extra_param": {
       "hivm_path": "./hivm_code/qwen_fa.hivm.mlir"
     }
+  },
+  {
+    "op_name": "HIVM",
+    "input_dict": {"%7": 0, "%9": 0, "%10": 128, "%12": 128},
+    "backend_type": "eng",
+    "core_num": 28,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "hivm_path": "./hivm_code/sfa_cvpipe.npuir.mlir"
+    }
+  },
+  {
+    "op_name": "HIVM",
+    "input_dict": {"%7": 0, "%9": 0, "%10": 128, "%12": 128},
+    "backend_type": "eng",
+    "core_num": 28,
+    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "extra_param": {
+      "hivm_path": "./hivm_code/sfa_ori.npuir.mlir"
+    }
   }
 ]

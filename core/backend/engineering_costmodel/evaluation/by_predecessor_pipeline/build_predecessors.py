@@ -117,12 +117,19 @@ def build_predecessors(sub_task_list: list[SubTaskEntity],
                     pipe_tracker.update(all_units, core_idx, sop)
 
             elif op.op_code == TileOpCode.BARRIER:
-                barrier_unit = op.config.get("barrier_unit", CoreUnit.VEC)
-                sync_tracker.process_barrier(barrier_unit, core_idx, sop, pipe_tracker)
+                barrier_units = op.config.get("barrier_units")
+                if not barrier_units:
+                    # backward compatibility for legacy single-unit barrier config
+                    legacy_unit = _to_core_unit(op.config.get("barrier_unit"))
+                    barrier_units = [legacy_unit] if legacy_unit is not None else []
+
+                for barrier_unit in barrier_units:
+                    sync_tracker.process_barrier(barrier_unit, core_idx, sop, pipe_tracker)
+                    pipe_tracker.update([barrier_unit], core_idx, sop)
+
                 # process_barrier writes predecessors directly onto sop; merge back
                 # into local list so the final dedup assignment keeps them.
                 predecessors.extend(sop.predecessors)
-                pipe_tracker.update([barrier_unit], core_idx, sop)
 
             else:
                 # --- Regular op: collect predecessors from all sources ---
