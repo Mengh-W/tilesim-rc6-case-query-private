@@ -194,6 +194,18 @@ class EvalByPredecessorImpl(EngEvaluation):
     # Main entry
     # ------------------------------------------------------------------
 
+    def _snapshot_block_flags(self, all_sops: list[ScheduledOp]) -> dict:
+        """Build convergence snapshot of cross-core block_ flag end times."""
+        snapshot: dict = {}
+        for sop in all_sops:
+            if sop.op.op_code == TileOpCode.SET_FLAG:
+                flag_id = sop.op.config.get("flag_id", "")
+                if flag_id.startswith("block_"):
+                    src_unit = sop.op.config.get("src_unit")
+                    key = (flag_id, CoreUnitPipeKey(src_unit, sop.sub_task.core_idx))
+                    snapshot[key] = sop.end_time
+        return snapshot
+
     def eval(self, sub_task_list: list[SubTaskEntity]) -> OperatorResult:
         for sub_task in sub_task_list:
             sub_task.task_end_time = 0.0
@@ -203,24 +215,12 @@ class EvalByPredecessorImpl(EngEvaluation):
         max_loops = 10
 
         while True:
-            # Phase 1: build predecessor graph
             all_sops = build_predecessors(
                 sub_task_list, self.eval_ctx, self.mutex_config)
-
-            # Phase 2: schedule & evaluate
             self._reset_state()
             result = self._schedule_and_evaluate(all_sops)
 
-            # Convergence check on cross-core flags
-            current_snapshot: dict = {}
-            for sop in all_sops:
-                if sop.op.op_code == TileOpCode.SET_FLAG:
-                    flag_id = sop.op.config.get("flag_id", "")
-                    if flag_id.startswith("block_"):
-                        src_unit = sop.op.config.get("src_unit")
-                        key = (flag_id, CoreUnitPipeKey(src_unit, sop.sub_task.core_idx))
-                        current_snapshot[key] = sop.end_time
-
+            current_snapshot = self._snapshot_block_flags(all_sops)
             if self._is_converged(current_snapshot, prev_snapshot):
                 break
             if loop_count >= max_loops:
@@ -232,7 +232,6 @@ class EvalByPredecessorImpl(EngEvaluation):
                 sub_task.task_end_time = 0.0
             loop_count += 1
 
-        # Post-processing
         result.aic_cycles = round(result.aic_cube_time * self.arc_config.clock_freq)
         result.aiv_cycles = round(result.aiv_vec_time * self.arc_config.clock_freq)
         return result
