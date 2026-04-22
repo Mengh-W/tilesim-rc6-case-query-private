@@ -414,7 +414,7 @@ class VecOpType(Enum):
             if vec_op_type_str.upper() in vec_op_type.desc:
                 return vec_op_type
 
-        raise ValueError(f"don't support {vec_op_type_str} now")
+        vec_op_type_str
 
 
 class DType(Enum):
