@@ -189,6 +189,7 @@ class ArcConfig:
                 vec_intri = VecIntrinsics(**row)
                 if self.vec_intrinsics_dict is None:
                     self.vec_intrinsics_dict = {}
+
                 self.vec_intrinsics_dict[VecOpType(vec_intri.intrinsic), DType(vec_intri.d_type)] = vec_intri
 
         if self.vec_no_bank_conflict_intrinsics is not None:
@@ -282,7 +283,7 @@ class ArcConfig:
         ret *= self.__bw_coeff
         return ret, is_small_pkt
 
-    def lookup_vec_cycle(self, vec_intrinsic_type: VecOpType, dtype: DType, cycle_type: CycleType) -> int:
+    def lookup_vec_cycle(self, vec_intrinsic_type: VecOpType | str, dtype: DType, cycle_type: CycleType) -> int:
         key = (vec_intrinsic_type, dtype)
         if key in self.vec_intrinsics_dict:
             return self.vec_intrinsics_dict[key].get_cycle(cycle_type)
@@ -292,7 +293,7 @@ class ArcConfig:
         logger.warning(f"Vec intrinsic param {key} not in {self.vec_intrinsics}, use default")
         return self.vec_intrinsics_dict[default_key].get_cycle(cycle_type)
 
-    def lookup_vec_no_bank_conflict_cycle(self, vec_intrinsic_type: VecOpType, dtype: DType, cycle_type: CycleType) -> int:
+    def lookup_vec_no_bank_conflict_cycle(self, vec_intrinsic_type: VecOpType | str, dtype: DType, cycle_type: CycleType) -> int:
         key = (vec_intrinsic_type, dtype)
         if key in self.vec_no_bank_conflict_intrinsics_dict:
             return self.vec_no_bank_conflict_intrinsics_dict[key].get_cycle(cycle_type)
