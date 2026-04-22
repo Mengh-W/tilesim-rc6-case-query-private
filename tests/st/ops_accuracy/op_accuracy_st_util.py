@@ -1,12 +1,40 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 
 import pandas as pd
+from pathlib import Path
 
 from api.operator_api.models.operator_api_models import OperatorPredictRequest
 from api.operator_api.op_latency_predict import op_latency_predict as dsl_predict
 from api.operator_api.op_latency_predict_engineering import op_latency_predict as classic_predict
 from core.common import BackendType
 from tests.st.profiling_convert_util import ProfilingDataFormat, get_profiling_data
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _resolve_file_path(path: str) -> str:
+    p = Path(path)
+    if p.exists():
+        return str(p)
+    # 优先相对当前用例目录（调用者）
+    import inspect
+    for frame in inspect.stack()[1:]:
+        fp = Path(frame.filename).resolve()
+        if "tests/st" in fp.as_posix():
+            candidate = (fp.parent / p).resolve()
+            if candidate.exists():
+                return str(candidate)
+    # 回退到仓库根目录
+    candidate = (_REPO_ROOT / p).resolve()
+    return str(candidate)
+
+
+def _resolve_accelerator(accelerator: str) -> str:
+    p = Path(accelerator)
+    if p.exists():
+        return str(p)
+    candidate = (_REPO_ROOT / p).resolve()
+    return str(candidate)
 
 
 def _run_predict(prof, accelerator_config_path, enable_fit: bool, backend_type: BackendType = BackendType.THEO):
@@ -31,6 +59,9 @@ def _run_predict(prof, accelerator_config_path, enable_fit: bool, backend_type: 
         op_output = classic_predict(op_input)
     else:
         op_output = dsl_predict(op_input)
+    if isinstance(op_output, tuple):
+        # dsl_predict returns (output, optimization_hints)
+        op_output = op_output[0]
     return op_output
 
 
@@ -42,10 +73,10 @@ def operator_check(accelerator: str,
                    backend_type: BackendType = BackendType.THEO,
                    profiling_format: ProfilingDataFormat = ProfilingDataFormat.ZHANLU):
     """理论极限、工程可达、旧版工程可达通用的st入口"""
-    df = pd.read_csv(profiling_file_path)
+    df = pd.read_csv(_resolve_file_path(profiling_file_path))
     profiling_total = 0
     predict_total = 0
-    accelerator_config_path = f"../../../../../core/config/arc_config/{accelerator}/{accelerator}.yaml"
+    accelerator_config_path = _resolve_accelerator(f"core/config/arc_config/{accelerator}/{accelerator}.yaml")
     case_cache = {}
     print()
     for index, row in df.iterrows():

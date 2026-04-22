@@ -89,10 +89,18 @@ def _build_preds_for_wait_flag(op: OpEntity, sop: ScheduledOp, core_idx: int,
 def _build_preds_for_barrier(op: OpEntity, sop: ScheduledOp, core_idx: int,
                              pipe_tracker: PipeTracker,
                              sync_tracker: SyncTracker) -> list[ScheduledOp]:
-    barrier_unit = op.config.get("barrier_unit", CoreUnit.VEC)
-    sync_tracker.process_barrier(barrier_unit, core_idx, sop, pipe_tracker)
-    predecessors = list(sop.predecessors)
-    pipe_tracker.update([barrier_unit], core_idx, sop)
+    predecessors = []
+    barrier_units = op.config.get("barrier_units")
+    if not barrier_units:
+        # backward compatibility for legacy single-unit barrier config
+        legacy_unit = _to_core_unit(op.config.get("barrier_unit"))
+        barrier_units = [legacy_unit] if legacy_unit is not None else []
+
+    for barrier_unit in barrier_units:
+        sync_tracker.process_barrier(barrier_unit, core_idx, sop, pipe_tracker)
+        pipe_tracker.update([barrier_unit], core_idx, sop)
+    # process_barrier writes predecessors onto sop directly.
+    predecessors.extend(sop.predecessors)
     return predecessors
 
 

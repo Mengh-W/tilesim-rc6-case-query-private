@@ -46,3 +46,5 @@ class OperatorPredictResponse:
     # 和理想性能的差距 = max(ideal_time_by_mem/cube/vec) / latency * 100%
     ideal_ratio: float = 0.0
 
+    # 性能优化提示
+    optimization_hints: list[str] = None

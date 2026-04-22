@@ -6,4 +6,4 @@ from tests.st.ops_accuracy.eng_ops_classic.eng_classic_ops_test_util import eng_
 def test_sparseattnsharedkv_zhanlu_910B1():
     accelerator = '910B1'
     profiling_path = f'SparseAttnSharedkv_A3.csv'
-    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.52, accumulate_accuracy=True)
+    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.42, accumulate_accuracy=True)

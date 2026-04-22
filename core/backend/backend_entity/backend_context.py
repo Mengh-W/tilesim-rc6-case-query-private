@@ -32,13 +32,14 @@ def resolve_versioned_name(name: str, version_info):
     - ('use_activated_name', activated_name): use the phi activated name directly
     - int: traditional version binding
     """
-    use_activated_name, activated_name = version_info
-    if use_activated_name:
-        # Phi function is activated, use the activated name directly
-        return activated_name
-    else:
+    if isinstance(version_info, tuple):
+        use_activated_name, activated_name = version_info
+        if use_activated_name:
+            # Phi function is activated, use the activated name directly
+            return activated_name
         # Traditional version binding
         return bind_version(name, activated_name)
+    return bind_version(name, version_info)
 
 
 @dataclass
@@ -61,10 +62,10 @@ class EvalCtxEntity:
         self.version_manager[name] = version
 
     def get_version(self, name: str):
-        # Normal case: return version number
-        if name not in self.version_manager:
-            self.version_manager[name] = 0
-        return self.version_manager[name]
+        merged_name = self._get_merge_phi_name(name)
+        if merged_name not in self.version_manager:
+            self.version_manager[merged_name] = 0
+        return self.version_manager[merged_name]
 
     def get_version_by_phi(self, name: str):
         # First check if we have an activated phi function for this name
@@ -78,10 +79,8 @@ class EvalCtxEntity:
 
     def create_tmp_ctx(self) -> 'EvalCtxEntity':
         tmp_ctx = EvalCtxEntity(
-            env=self.env,
+            env=copy(self.env),
             version_manager=self.version_manager,
-            phi_func_by_scope=self.phi_func_by_scope,
-            phi_func_by_name=self.phi_func_by_name
         )
         return tmp_ctx
 
@@ -94,7 +93,6 @@ class EvalCtxEntity:
         if name in self.phi_func_by_name.keys():
             phi_func = self.phi_func_by_name[name]
             if phi_func.activated_name is None:
-                # Phi function not yet activated, return original name
-                return name
+                raise ValueError(f'phi func {name} is not activated')
             return phi_func.activated_name
         return name

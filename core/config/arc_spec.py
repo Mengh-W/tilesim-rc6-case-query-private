@@ -305,6 +305,11 @@ class ArcConfig:
 
 def load_arc_config(accelerator):
     config_path = Path(accelerator)
+    if not config_path.exists():
+        repo_root = Path(__file__).resolve().parents[2]
+        candidate = repo_root / config_path
+        if candidate.exists():
+            config_path = candidate
     with open(config_path, 'r', encoding='utf-8') as f:
         data = yaml.safe_load(f)
     config_dir = os.path.dirname(os.path.abspath(config_path))

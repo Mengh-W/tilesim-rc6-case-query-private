@@ -59,7 +59,8 @@ def main():
     for op_input_data in op_input_example:
         # 将相对路径转换为绝对路径
         op_input_data = _resolve_paths(op_input_data, example_dir)
-        result, optimization_hints = op_latency_predict(op_input_data)
+        result = op_latency_predict(op_input_data)
+        optimization_hints = result.pop('optimization_hints')
         hivm_path = op_input_data.get('extra_param').get('hivm_path')
         basename = os.path.basename(hivm_path)
         op_name = os.path.splitext(basename)[0]

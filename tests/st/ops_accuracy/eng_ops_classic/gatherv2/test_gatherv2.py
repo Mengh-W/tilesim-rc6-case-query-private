@@ -1,6 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import pandas as pd
 import ast
+from pathlib import Path
 from api.operator_api.models.operator_api_models import OperatorPredictRequest
 from api.operator_api.op_latency_predict_engineering import op_latency_predict
 
@@ -14,8 +15,12 @@ def test_gatherv2_zhanlu_910B1():
 def eng_operator_accuracy_check_gather(accelerator: str, profiling_file_path: str, accuracy_required: float,
                                        accumulate_accuracy: bool = False):
     """工程latency精度回归测试，适配GatherV2专用格式"""
-    df = pd.read_csv(profiling_file_path)
-    accelerator_config_path = f"../../../../../core/config/arc_config/{accelerator}/{accelerator}.yaml"
+    test_dir = Path(__file__).resolve().parent
+    repo_root = test_dir.parents[4]
+    profiling_path = test_dir / profiling_file_path
+    accelerator_config_path = repo_root / "core" / "config" / "arc_config" / accelerator / f"{accelerator}.yaml"
+
+    df = pd.read_csv(profiling_path)
 
     case_cache = {}
     for index, row in df.iterrows():
@@ -49,7 +54,7 @@ def eng_operator_accuracy_check_gather(accelerator: str, profiling_file_path: st
                 output_shapes=[],  # 如果预测函数需要，请补充计算逻辑
                 input_precision=input_precision,  # 默认精度，若CSV有此列请替换
                 output_precision=output_precision,
-                accelerator=accelerator_config_path,
+                accelerator=str(accelerator_config_path),
                 core_num=block_dim
             )
             op_output = op_latency_predict(op_input)

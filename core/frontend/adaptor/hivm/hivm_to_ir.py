@@ -23,6 +23,9 @@ from core.frontend.adaptor.hivm.hivm_parser import (
     ForLoopInfo, FuncInfo, ArithOpInfo, SyncFlagInfo
 )
 from core.frontend.adaptor.hivm.hivm_utils import clean_mlir_line, get_core_type_from_hivm
+from core.common.log_format import logging
+
+logger = logging.getLogger(__name__)
 
 
 class HIVMToIrBuilder:
@@ -132,10 +135,8 @@ class HIVMToIrBuilder:
                 if tensor_ir:
                     self.tensor_registry[arg_name] = tensor_ir
 
-        # 解析函数体
-        body_result = self._parse_function_body(func_info.body_lines, task)
-        if isinstance(body_result, ForIR):
-            task.body.append(body_result)
+        # 解析函数体（直接填充到 task.body，保持函数体同层级语句完整顺序）
+        self._parse_function_body(func_info.body_lines, task)
 
         # 设置TaskIR的核类型
         task_entity = task.to_entity()
@@ -149,7 +150,7 @@ class HIVMToIrBuilder:
         self.tensor_registry = saved_tensor_registry
         self.tensor_source_map = saved_tensor_source_map
 
-    def _parse_function_body(self, body_lines: list[str], task: TaskIR) -> TaskIR | ForIR:
+    def _parse_function_body(self, body_lines: list[str], task: TaskIR) -> TaskIR:
         """
         解析函数体
 
@@ -158,10 +159,9 @@ class HIVMToIrBuilder:
             task: 当前TaskIR
 
         Returns:
-            处理后的TaskIR或最外层的ForIR
+            处理后的TaskIR
         """
         i = 0
-        outer_loops = []
 
         while i < len(body_lines):
             line = body_lines[i].strip()
@@ -180,7 +180,7 @@ class HIVMToIrBuilder:
                 if for_info:
                     for_ir = self._parse_scf_for(for_info, task)
                     if for_ir:
-                        outer_loops.append(for_ir)
+                        task.body.append(for_ir)
                     i = for_info.end_line_idx + 1
                     continue
 
@@ -209,10 +209,6 @@ class HIVMToIrBuilder:
                 continue
 
             i += 1
-
-        # 如果有外层循环，返回第一个循环
-        if outer_loops:
-            return outer_loops[0]
 
         return task
 
@@ -500,16 +496,24 @@ class HIVMToIrBuilder:
 
     def _create_pipe_barrier(self, sync_info: SyncFlagInfo, op_name: str):
         # 格式：pipe_barrier[<PIPE_xxx>]
-        # 流水线屏障，等待该流水线所有操作完成
+        # 流水线屏障：
+        # - PIPE_xxx: 等待当前核上指定组件前序完成
+        # - PIPE_ALL: 等待当前核(AIC/AIV)所有组件前序完成
         pipe = sync_info.src_pipe
-        unit = self._pipe_to_core_unit(pipe)
+        barrier_units: list[CoreUnit] = []
 
-        config = {
-            'sync_type': op_name,
-            # build_predecessors reads "barrier_unit"
-            'barrier_unit': unit if unit else CoreUnit.VEC,
-            'pipe': pipe
-        }
+        if pipe == 'PIPE_ALL':
+            barrier_units = [u for u in CoreUnit if u.core_type == self.current_core_type]
+        else:
+            unit = self._pipe_to_core_unit(pipe)
+            if unit is not None:
+                barrier_units = [unit]
+            else:
+                # 未知pipe时采用保守语义，避免把屏障退化成无效指令
+                logger.warning(f"Unknown pipe {pipe}, using default barrier for core type {self.current_core_type}")
+                barrier_units = [u for u in CoreUnit if u.core_type == self.current_core_type]
+
+        config = {'sync_type': op_name, 'pipe': pipe, 'barrier_units': barrier_units}
 
         return OpIR(OpLevel.TILE_OP, TileOpCode.BARRIER, [], [], config)
 

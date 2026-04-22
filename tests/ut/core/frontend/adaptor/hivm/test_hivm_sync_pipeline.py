@@ -16,6 +16,7 @@ from core.common.backend_config import BackendConfig, EvalConfig, OptimConfig, O
 from core.common.entity import CoreType, CoreUnit
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.adaptor.hivm.hivm_to_ir import build_ir_from_hivm
+from core.frontend.ir.core.ir_logistic import ForIR, OpIR
 
 
 MINI_HIVM_CROSS_CORE_SYNC_MLIR = """
@@ -62,6 +63,42 @@ func.func @toy_aiv_barrier() attributes {hivm.func_core_type = #hivm.func_core_t
   hivm.hir.load ins(%src0_gm : memref<16x16xf32, #hivm.address_space<gm>>) outs(%dst0_ub : memref<16x16xf32, #hivm.address_space<ub>>)
   hivm.hir.pipe_barrier[<PIPE_MTE2>]
   hivm.hir.load ins(%src1_gm : memref<16x16xf32, #hivm.address_space<gm>>) outs(%dst1_ub : memref<16x16xf32, #hivm.address_space<ub>>)
+  return
+}
+"""
+
+MINI_HIVM_PIPE_ALL_BARRIER_MLIR = """
+func.func @toy_aiv_pipe_all_barrier() attributes {hivm.func_core_type = #hivm.func_core_type<AIV>} {
+  %c0_i64 = arith.constant 0 : i64
+  %src0_gm = hivm.hir.pointer_cast(%c0_i64) : memref<16x16xf32, #hivm.address_space<gm>>
+  %src1_gm = hivm.hir.pointer_cast(%c0_i64) : memref<16x16xf32, #hivm.address_space<gm>>
+  %dst0_ub = hivm.hir.pointer_cast(%c0_i64) : memref<16x16xf32, #hivm.address_space<ub>>
+  %dst1_ub = hivm.hir.pointer_cast(%c0_i64) : memref<16x16xf32, #hivm.address_space<ub>>
+  %vec0_ub = hivm.hir.pointer_cast(%c0_i64) : memref<16x16xf32, #hivm.address_space<ub>>
+  %vec1_ub = hivm.hir.pointer_cast(%c0_i64) : memref<16x16xf32, #hivm.address_space<ub>>
+  hivm.hir.load ins(%src0_gm : memref<16x16xf32, #hivm.address_space<gm>>) outs(%dst0_ub : memref<16x16xf32, #hivm.address_space<ub>>)
+  hivm.hir.vadd ins(%dst0_ub, %dst0_ub : memref<16x16xf32, #hivm.address_space<ub>>, memref<16x16xf32, #hivm.address_space<ub>>) outs(%vec0_ub : memref<16x16xf32, #hivm.address_space<ub>>)
+  hivm.hir.pipe_barrier[<PIPE_ALL>]
+  hivm.hir.load ins(%src1_gm : memref<16x16xf32, #hivm.address_space<gm>>) outs(%dst1_ub : memref<16x16xf32, #hivm.address_space<ub>>)
+  hivm.hir.vadd ins(%dst1_ub, %dst1_ub : memref<16x16xf32, #hivm.address_space<ub>>, memref<16x16xf32, #hivm.address_space<ub>>) outs(%vec1_ub : memref<16x16xf32, #hivm.address_space<ub>>)
+  return
+}
+"""
+
+MINI_HIVM_PARSE_BODY_KEEP_TAIL_MLIR = """
+func.func @toy_parse_body_tail() attributes {hivm.func_core_type = #hivm.func_core_type<AIV>} {
+  %c0_i32 = arith.constant 0 : i32
+  %c1_i32 = arith.constant 1 : i32
+  %c2_i32 = arith.constant 2 : i32
+  %c0_i64 = arith.constant 0 : i64
+  %src_gm = hivm.hir.pointer_cast(%c0_i64) : memref<16x16xf32, #hivm.address_space<gm>>
+  %dst0_ub = hivm.hir.pointer_cast(%c0_i64) : memref<16x16xf32, #hivm.address_space<ub>>
+  %dst1_ub = hivm.hir.pointer_cast(%c0_i64) : memref<16x16xf32, #hivm.address_space<ub>>
+  scf.for %i = %c0_i32 to %c2_i32 step %c1_i32 : i32 {
+    hivm.hir.load ins(%src_gm : memref<16x16xf32, #hivm.address_space<gm>>) outs(%dst0_ub : memref<16x16xf32, #hivm.address_space<ub>>)
+  }
+  hivm.hir.pipe_barrier[<PIPE_MTE2>]
+  hivm.hir.load ins(%src_gm : memref<16x16xf32, #hivm.address_space<gm>>) outs(%dst1_ub : memref<16x16xf32, #hivm.address_space<ub>>)
   return
 }
 """
@@ -198,6 +235,44 @@ def test_hivm_pipe_barrier_on_mte2_order():
         lambda s: s.sub_task.core_idx == 1 and s.op.op_code == TileOpCode.BARRIER,
         "Expected one pipe_barrier op on AIV core",
     )
-    assert barrier.op.config.get("barrier_unit") == CoreUnit.AIV_MTE2
+    assert barrier.op.config.get("barrier_units") == [CoreUnit.AIV_MTE2]
     assert first_load in barrier.predecessors
     assert barrier in second_load.predecessors
+
+
+def test_hivm_pipe_all_barrier_waits_all_aiv_units():
+    scheduled_ops = _build_scheduled_ops(MINI_HIVM_PIPE_ALL_BARRIER_MLIR)
+
+    loads = [s for s in scheduled_ops if s.sub_task.core_idx == 1 and s.op.op_code == TileOpCode.COPY]
+    vadds = [s for s in scheduled_ops if s.sub_task.core_idx == 1 and s.op.op_code == TileOpCode.ADD]
+    assert len(loads) == 2, "Expected two AIV load(COPY) ops"
+    assert len(vadds) == 2, "Expected two AIV vadd ops"
+    first_load, second_load = loads
+    first_vadd, second_vadd = vadds
+
+    barrier = _pick_one(
+        scheduled_ops,
+        lambda s: s.sub_task.core_idx == 1 and s.op.op_code == TileOpCode.BARRIER,
+        "Expected one PIPE_ALL barrier on AIV core",
+    )
+
+    barrier_units = barrier.op.config.get("barrier_units", [])
+    assert set(barrier_units) >= {CoreUnit.VEC, CoreUnit.AIV_MTE2}
+    assert first_load in barrier.predecessors
+    assert first_vadd in barrier.predecessors
+    assert barrier in second_load.predecessors
+    assert barrier in second_vadd.predecessors
+
+
+def test_hivm_parser_keeps_statements_after_outer_for():
+    backend_config = _mk_backend_config()
+    ir = build_ir_from_hivm(MINI_HIVM_PARSE_BODY_KEEP_TAIL_MLIR, param=None, backend_config=backend_config)
+
+    assert len(ir.ops) == 1, "Expected exactly one task"
+    task = ir.ops[0]
+
+    # Regression guard:
+    # function body should keep both the outer scf.for and following top-level ops.
+    assert isinstance(task.body[0], ForIR)
+    tail_ops = [x for x in task.body if isinstance(x, OpIR)]
+    assert [op.op_code for op in tail_ops] == [TileOpCode.BARRIER, TileOpCode.COPY]

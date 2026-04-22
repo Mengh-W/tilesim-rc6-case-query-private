@@ -21,6 +21,24 @@ from core.pipeline.basic_operator import OperatorResult
 logger = logging.getLogger(__name__)
 
 
+def _to_core_unit(unit):
+    if unit is None:
+        return None
+    if isinstance(unit, CoreUnit):
+        return unit
+    if isinstance(unit, str):
+        if unit.startswith("CoreUnit."):
+            return CoreUnit[unit.split(".", 1)[1]]
+        try:
+            return CoreUnit.from_str(unit)
+        except ValueError:
+            try:
+                return CoreUnit[unit.upper()]
+            except KeyError:
+                return None
+    return None
+
+
 def _get_pre_task_ready_time(sub_task: SubTaskEntity):
     ready_time = 0
     if sub_task.pre_sub_task is None:
@@ -136,15 +154,22 @@ class EvalRulePipeImpl(EngEvaluation):
         """
         处理 SET_FLAG 操作（包括 sync_block_set）
         """
-        src_unit = op.config.get("src_unit")
-        dst_unit = op.config.get("dst_unit")
         if "flag_id" not in op.config:
             raise ValueError("flag_id not in op config")
         flag_id = op.config.get("flag_id")
 
+        src_unit = _to_core_unit(op.config.get("src_unit"))
+        dst_unit = _to_core_unit(op.config.get("dst_unit"))
+
+        # 兼容旧格式：config={"units": ["cube", ...]}
+        if src_unit is None and dst_unit is None and "units" in op.config:
+            units = [_to_core_unit(u) for u in op.config.get("units", [])]
+            self.pipe_manager.set_unit_flag(units, flag_id)
+            return
+
         self.pipe_manager.set_unit_flag(src_unit, dst_unit, flag_id)
 
-    def _process_wait_flag(self, op: OpEntity, core_type):
+    def _process_wait_flag(self, op: OpEntity, core_type=None):
         """
         处理 WAIT_FLAG 操作（包括 sync_block_wait）
         """
@@ -152,11 +177,12 @@ class EvalRulePipeImpl(EngEvaluation):
             raise ValueError("flag_id not in op config")
 
         flag_id = op.config.get("flag_id")
+        src_unit = _to_core_unit(op.config.get("src_unit"))
+        dst_unit = _to_core_unit(op.config.get("dst_unit"))
 
-        # 对于跨核同步（sync_block_wait），使用 op.config 中的 core_type
-        # 这是等待方的核类型
-        src_unit = op.config.get("src_unit")
-        dst_unit = op.config.get("dst_unit")
+        # 兼容旧格式：仅按 flag_id 等待，不更新pipe
+        if src_unit is None and dst_unit is None and core_type is None:
+            return self.pipe_manager.wait_unit_flag(flag_id)
 
         sync_ready_time = self.pipe_manager.wait_unit_flag(src_unit, dst_unit, flag_id)
 
@@ -173,6 +199,7 @@ class EvalRulePipeImpl(EngEvaluation):
         else:
             core_type_list = [op.config.get("dst_unit")]
         self.pipe_manager.update_pipe(core_type_list, sync_ready_time)
+        return sync_ready_time
 
     def _calc_subtask_pipe(self, sub_task: SubTaskEntity):
 

@@ -13,7 +13,8 @@ def main():
 
     op_output_dict = {}
     for op_input_data in op_input_example:
-        result, _ = op_latency_predict(op_input_data)
+        result = op_latency_predict(op_input_data)
+        result.pop('optimization_hints')
         op_output_dict[f'OP_{len(op_output_dict)}'] = result
     with open(example_output_path, "w", encoding="utf-8") as f:
         op_output_dict = json.dumps(
