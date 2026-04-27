@@ -3,10 +3,10 @@ import ast
 from copy import copy
 
 from core.common.entity import DType, MemLoc
-from core.frontend.dsl.parse.dsl_to_expr_ir import expr_parse, slice_parse
+from core.frontend.dsl.parse.dsl_to_expr_ir import expr_parse, subscript_dim_parse
 from core.frontend.dsl.parse.ssa_env import SSAEnv
 from core.frontend.ir.core.ir_entity import TensorIR
-from core.frontend.ir.core.ir_math import ExprIR, VarExprIR
+from core.frontend.ir.core.ir_math import ExprIR, VarExprIR, RangeIR, ConstExprIR
 
 
 # -----------------------------------------
@@ -62,15 +62,65 @@ def _tensor_parse_by_tensor_def(call: ast.Call, tensor_name: str) -> TensorIR:
 
 
 def _tensor_parse_by_view_range(node: ast.Subscript, env: SSAEnv, local_tensor_name: str = None) -> TensorIR:
-    """解析张量定义： X = A[1:2, 2:3]"""
+    """解析张量切片定义，支持丰富的下标操作：
+    - 基本切片: X = A[1:2, 2:3]
+    - 整数索引: X = A[0], X = A[i]
+    - 混合索引: X = A[0, 1:3], X = A[1:3, 0]
+    - 省略号: X = A[..., 0:3], X = A[0, ...]
+    - 负数索引: X = A[-1], X = A[-3:-1]
+    - 隐式尾部冒号: X = A[0] 等价于 X = A[0, :, :] (3D张量)
+    """
     global_tensor_name = node.value.id
     global_tensor = env.read_var(global_tensor_name)
     if not isinstance(global_tensor, TensorIR):
         raise ValueError(f"Global tensor {global_tensor_name} is not a TensorIR.")
-    dims = []
-    for dim in node.slice.dims:
-        dim_range = slice_parse(dim)
-        dims.append(dim_range)
+
+    # 统一处理：单个下标转为列表（A[0] 的 slice 不是 Tuple）
+    if isinstance(node.slice, ast.Tuple):
+        raw_dims = list(node.slice.dims)
+    else:
+        raw_dims = [node.slice]
+
+    tensor_ndim = len(global_tensor.shape)
+
+    # 处理 Ellipsis（省略号 ...）展开
+    has_ellipsis = any(
+        isinstance(d, ast.Constant) and d.value is Ellipsis
+        for d in raw_dims
+    )
+
+    if has_ellipsis:
+        explicit_count = sum(
+            1 for d in raw_dims
+            if not (isinstance(d, ast.Constant) and d.value is Ellipsis)
+        )
+        ellipsis_count = tensor_ndim - explicit_count
+        if ellipsis_count < 0:
+            raise ValueError(
+                f"下标维度过多: 张量维度为 {tensor_ndim}，但提供了 {explicit_count} 个显式索引"
+            )
+
+        full_range = RangeIR(ConstExprIR(0), ConstExprIR(float('inf')), ConstExprIR(1))
+        dims = []
+        for d in raw_dims:
+            if isinstance(d, ast.Constant) and d.value is Ellipsis:
+                dims.extend([full_range] * ellipsis_count)
+            else:
+                dims.append(subscript_dim_parse(d))
+    else:
+        # 解析所有维度
+        dims = [subscript_dim_parse(d) for d in raw_dims]
+
+        # 补充缺少的尾部维度（Python语义：缺少的尾部维度等价于 :）
+        subscript_ndim = len(dims)
+        if subscript_ndim < tensor_ndim:
+            full_range = RangeIR(ConstExprIR(0), ConstExprIR(float('inf')), ConstExprIR(1))
+            dims.extend([full_range] * (tensor_ndim - subscript_ndim))
+        elif subscript_ndim > tensor_ndim:
+            raise ValueError(
+                f"下标维度过多: 张量维度为 {tensor_ndim}，但提供了 {subscript_ndim} 个索引"
+            )
+
     local_tensor = TensorIR(
         name=local_tensor_name,
         shape=dims,

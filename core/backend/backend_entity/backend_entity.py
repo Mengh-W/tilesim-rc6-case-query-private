@@ -137,9 +137,16 @@ class TensorEntity(ObjEntity):
             ret_tensor.offset = _eval_list(self.offset, ctx)
             dim_size = len(ret_tensor.shape)
             for i in range(dim_size):
-                dim = ret_tensor.shape[i]
-                dim_offset = ret_tensor.offset[i]
                 raw_dim = ret_tensor.raw_shape[i]
+                dim_offset = ret_tensor.offset[i]
+                # 处理负数偏移（Python负数索引语义：从末尾倒数）
+                if dim_offset < 0:
+                    dim_offset = raw_dim + dim_offset
+                    ret_tensor.offset[i] = dim_offset
+                # 处理负数维度（负数切片end导致的负数shape，如 A[:-2]）
+                dim = ret_tensor.shape[i]
+                if dim < 0:
+                    dim = max(0, raw_dim + dim)
                 ret_tensor.shape[i] = min(dim, raw_dim - dim_offset)
 
         return ret_tensor
