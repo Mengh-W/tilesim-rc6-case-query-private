@@ -99,10 +99,25 @@ def range_parse(call: ast.Call) -> RangeIR:
 
 
 def slice_parse(node: ast.Slice) -> RangeIR:
+    """解析标准切片节点: A[1:3], A[:3], A[1:], A[::2]"""
     start = expr_parse(node.lower) if node.lower else ConstExprIR(0)
     end = expr_parse(node.upper) if node.upper else ConstExprIR(math.inf)
     step = expr_parse(node.step) if node.step else ConstExprIR(1)
     return RangeIR(start, end, step)
+
+
+def subscript_dim_parse(node: ast.expr) -> RangeIR:
+    """解析下标中的单个维度，支持切片、整数索引、变量索引、负数索引等
+
+    支持的AST节点类型:
+    - ast.Slice (如 1:3) → RangeIR(1, 3, 1)
+    - ast.Constant/ast.Name/ast.UnaryOp/其他表达式 (如 0, i, -1) → RangeIR(idx, idx+1, 1)
+    """
+    if isinstance(node, ast.Slice):
+        return slice_parse(node)
+    # 整数/变量/表达式索引，转换为长度为1的切片以保持维度数
+    idx = expr_parse(node)
+    return RangeIR(idx, OpExprIR(ExprOpEnum.ADD, idx, ConstExprIR(1)), ConstExprIR(1))
 
 
 def compare_parse(node: ast.Compare) -> CompareExprIR:
