@@ -22,15 +22,7 @@ class AICoreCostModel:
 
     def time_mte1(self, cube: Cube, right_tile: Tile) -> float:
         curr_mem = cube.m * cube.k * cube.precision.size
-
-        bw_result, _ = self.arc_config.lookup_bw(MemLoc.L1, MemLoc.L0A)
-        if isinstance(bw_result, dict):
-            # NEXT -- 此处只在Conv算子用到，npu_spec整改后暂时不会进入这个分支
-            mem_values = [int(k) for k in self.npu_spec.l1_l0a_bw]
-            bw_values = list(self.npu_spec.l1_l0a_bw.values())
-            bw = interp1d(mem_values, bw_values, kind="linear", fill_value="extrapolate", )(curr_mem / 1024)
-        else:
-            bw = bw_result
+        bw, _ = self.arc_config.lookup_bw(MemLoc.L1, MemLoc.L0A)
 
         delta = 1e-3
         time_a = curr_mem / bw + delta
