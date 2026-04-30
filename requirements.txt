@@ -1,11 +1,27 @@
-matplotlib==3.10.6
-numpy==2.0.1
-pandas==2.3.3
-pygad==3.5.0
-PyYAML==6.0.3
-rich==14.2.0
-scipy==1.15.3
-tqdm==4.67.1
-fonttools==4.60.1
+# ============================================================
+# TileSim 理论极限 & 工程可达模型依赖
+# ============================================================
+#
+# 安装: pip install -r requirements.txt
+# 冻结: pip freeze > requirements.lock.txt
 
-pydantic~=2.12.5
+# ---- 数值计算 ----
+numpy>=1.26
+scipy>=1.13
+
+# ---- 数据处理 ----
+pandas>=2.2
+PyYAML>=6.0
+
+# ---- 可视化 & 进度 ----
+matplotlib>=3.9
+tqdm>=4.66
+
+# ---- 优化算法 ----
+pygad>=3.6
+
+# ---- 工具 ----
+fonttools>=4.51    # @deprecated 装饰器 (entity.py)
+
+# ---- 测试 ----
+pytest>=7.4
