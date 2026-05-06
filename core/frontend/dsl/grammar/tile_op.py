@@ -301,6 +301,12 @@ class TileOp:
     def barrier(self):
         pass
 
+    def vf_begin(self, config: dict = None):
+        self.parent.record_call("vf_begin", [], [], config)
+
+    def vf_end(self, config: dict = None):
+        self.parent.record_call("vf_end", [], [], config)
+
     def set_flag(self, config: dict):
         """
         Args:

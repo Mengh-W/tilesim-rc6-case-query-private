@@ -1,6 +1,6 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 from core.backend.backend_entity.backend_entity import TensorEntity
-from core.backend.backend_entity.backend_logistic import SubTaskEntity, OpEntity
+from core.backend.backend_entity.backend_logistic import SubTaskEntity, OpEntity, VFEntity, LogisticEntity
 from core.backend.backend_entity.backend_math import EvalCtxEntity
 from core.backend.engineering_costmodel.evaluation.by_predecessor_pipeline.pipe_tracker import PipeTracker
 from core.backend.engineering_costmodel.evaluation.by_predecessor_pipeline.scheduled_op import ScheduledOp
@@ -19,7 +19,9 @@ def _assign_ctx(sub_task: SubTaskEntity, eval_ctx: EvalCtxEntity) -> EvalCtxEnti
     return ctx
 
 
-def _get_core_units(op: OpEntity) -> list[CoreUnit]:
+def _get_core_units(op: OpEntity | VFEntity) -> list[CoreUnit]:
+    if isinstance(op, VFEntity):
+        return [CoreUnit.VEC]
     if op.op_code == TileOpCode.COPY:
         src_mem = op.inputs[0].mem_loc
         dst_mem = op.outputs[0].mem_loc
@@ -104,7 +106,7 @@ def _build_preds_for_barrier(op: OpEntity, sop: ScheduledOp, core_idx: int,
     return predecessors
 
 
-def _build_preds_for_regular(op: OpEntity, sop: ScheduledOp, core_idx: int,
+def _build_preds_for_regular(op: OpEntity | VFEntity, sop: ScheduledOp, core_idx: int,
                              pipe_tracker: PipeTracker, sync_tracker: SyncTracker,
                              tensor_registry: TensorRegionRegistry) -> list[ScheduledOp]:
     predecessors: list[ScheduledOp] = []
@@ -160,22 +162,22 @@ def build_predecessors(sub_task_list: list[SubTaskEntity],
 
     for sub_task in sub_task_list:
         ctx = _assign_ctx(sub_task, eval_ctx)
-        op_list = sub_task.expand(ctx)
+        op_list: list[LogisticEntity] = sub_task.expand(ctx)
         core_idx = sub_task.core_idx
         tensor_registry = tensor_registries.setdefault(core_idx, TensorRegionRegistry())
 
         for op in op_list:
-            if op.level == OpLevel.HOST_OP:
+            if isinstance(op, OpEntity) and op.level == OpLevel.HOST_OP:
                 continue
 
             sop = ScheduledOp(op=op, sub_task=sub_task)
             all_scheduled_ops.append(sop)
 
-            if op.op_code == TileOpCode.SET_FLAG:
+            if isinstance(op, OpEntity) and op.op_code == TileOpCode.SET_FLAG:
                 preds = _build_preds_for_set_flag(op, sop, core_idx, pipe_tracker, sync_tracker)
-            elif op.op_code == TileOpCode.WAIT_FLAG:
+            elif isinstance(op, OpEntity) and op.op_code == TileOpCode.WAIT_FLAG:
                 preds = _build_preds_for_wait_flag(op, sop, core_idx, sub_task, pipe_tracker, sync_tracker)
-            elif op.op_code == TileOpCode.BARRIER:
+            elif isinstance(op, OpEntity) and op.op_code == TileOpCode.BARRIER:
                 preds = _build_preds_for_barrier(op, sop, core_idx, pipe_tracker, sync_tracker)
             else:
                 preds = _build_preds_for_regular(op, sop, core_idx, pipe_tracker, sync_tracker, tensor_registry)

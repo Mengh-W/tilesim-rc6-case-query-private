@@ -4,13 +4,14 @@ import uuid
 from typing import Tuple
 
 from core.backend.backend_entity.backend_entity import TensorEntity
-from core.backend.backend_entity.backend_logistic import SubTaskEntity, OpEntity
+from core.backend.backend_entity.backend_logistic import SubTaskEntity, OpEntity, VFEntity
 from core.backend.backend_entity.backend_math import EvalCtxEntity
 from core.backend.engineering_costmodel.cache_simulator.cache_simulator import create_cache
 from core.backend.engineering_costmodel.evaluation.by_rule_pipeline.pipe_manager import PipeManager
 from core.backend.engineering_costmodel.evaluation.eng_evaluation import EngEvaluation
 from core.backend.tile_op_costmodel import tile_op_dispatch
 from core.backend.tile_op_costmodel.tile_op_backend_entity import TileOpEntity, TileEntity, TileOpContext
+from core.backend.vf_costmodel.vf_costmodel import build_vf_info_from_entity, predict_vf_latency
 from core.common.backend_config import BackendConfig, FitParamKey
 from core.common.entity import CoreUnit, CoreType, MemLoc, OpLevel
 from core.common.log_format import logging
@@ -48,7 +49,9 @@ def _get_pre_task_ready_time(sub_task: SubTaskEntity):
     return ready_time
 
 
-def _get_core_units(op: OpEntity) -> list[CoreUnit]:
+def _get_core_units(op: OpEntity | VFEntity) -> list[CoreUnit]:
+    if isinstance(op, VFEntity):
+        return [CoreUnit.VEC]
     if op.op_code == TileOpCode.COPY:
         src_mem = op.inputs[0].mem_loc
         dst_mem = op.outputs[0].mem_loc
@@ -209,14 +212,14 @@ class EvalRulePipeImpl(EngEvaluation):
         op_list = sub_task.expand(ctx)
 
         for op in op_list:
-            if op.level == OpLevel.HOST_OP:
+            if isinstance(op, OpEntity) and op.level == OpLevel.HOST_OP:
                 continue
 
-            if op.op_code == TileOpCode.SET_FLAG:
+            if isinstance(op, OpEntity) and op.op_code == TileOpCode.SET_FLAG:
                 self._process_set_flag(op)
                 continue
 
-            if op.op_code == TileOpCode.WAIT_FLAG:
+            if isinstance(op, OpEntity) and op.op_code == TileOpCode.WAIT_FLAG:
                 core_type = sub_task.root_task.core_type  # 当前任务的核类型
                 self._process_wait_flag(op, core_type)
                 continue
@@ -231,8 +234,20 @@ class EvalRulePipeImpl(EngEvaluation):
             tensor_ready = self.pipe_manager.get_pipe(input_tensor_names)
 
             # 计算tile op花费时间
-            tile_op = self._to_tile_op(op, core_units, input_tensor_names)
-            latency = tile_op_dispatch(tile_op=tile_op, op_type=TileOpType.PLAIN)
+            if isinstance(op, VFEntity):
+                vf_info = build_vf_info_from_entity(
+                    op,
+                    TileOpContext(
+                        arc_config=self.arc_config,
+                        core_num=self.backend_config.aiv_core_num,
+                        barrier=self._pipe_barrier(input_tensor_names),
+                        enable_small_pkt_bw=True,
+                    ),
+                )
+                latency = predict_vf_latency(vf_info)
+            else:
+                tile_op = self._to_tile_op(op, core_units, input_tensor_names)
+                latency = tile_op_dispatch(tile_op=tile_op, op_type=TileOpType.PLAIN)
 
             # 时间计算
             start_time = max(pre_task_ready, unit_ready, tensor_ready)
