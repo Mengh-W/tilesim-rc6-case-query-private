@@ -13,8 +13,8 @@ ROW, COL, TM, dtype_x, dtype_y = T.define_symbol(5)
 
 
 def abs_l0(
-        x: Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.GM),
-        y: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.GM),
+    x: Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.GM),
+    y: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.GM),
 ):
     """
     Abs 算子 DSL 实现
@@ -65,7 +65,9 @@ class EngAbs(EngineeringOperator):
         if len(output_shapes) != 1:
             raise ValueError(f"[EngOp.{EngAbs.op_name}]: outputs len must be 1")
         if input_shapes[0] != output_shapes[0]:
-            raise ValueError(f"[EngOp.{EngAbs.op_name}]: input shape {input_shapes[0]} must match output shape {output_shapes[0]}")
+            raise ValueError(
+                f"[EngOp.{EngAbs.op_name}]: input shape {input_shapes[0]} must match output shape {output_shapes[0]}"
+            )
 
     def _set_optim_config(self) -> OptimConfig:
         return OptimConfig(
@@ -112,12 +114,12 @@ if __name__ == "__main__":
     accelerator = "../../../core/config/arc_config/910B1/910B1.yaml"
 
     op_input = {
-        'input_shapes': input_shapes,
-        'output_shapes': output_shapes,
-        'input_dtypes': input_dtypes,
-        'output_dtypes': output_dtypes,
-        'accelerator': accelerator,
-        'aiv_core_num': 48
+        "input_shapes": input_shapes,
+        "output_shapes": output_shapes,
+        "input_dtypes": input_dtypes,
+        "output_dtypes": output_dtypes,
+        "accelerator": accelerator,
+        "aiv_core_num": 48,
     }
 
     op_input_obj = EngAbs.op_input_convert(op_input)
