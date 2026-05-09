@@ -12,7 +12,7 @@ from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 ROW, COL, TM, dtype_x, dtype_y = T.define_symbol(5)
 
 
-def abs_l0(
+def add_l0(
     x1: Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.GM),
     x2: Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.GM),
     y: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.GM),
@@ -55,7 +55,7 @@ class EngAdd(EngineeringOperator):
 
     @property
     def operator_dsl(self):
-        return abs_l0
+        return add_l0
 
     @property
     def optim_type(self) -> OptimType:
