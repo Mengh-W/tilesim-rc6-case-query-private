@@ -77,6 +77,10 @@ class TileOpCode(Enum):
     SET_FLAG = ("set_flag", [])
     WAIT_FLAG = ("wait_flag", [])
 
+    # VF融合标识
+    VF_BEGIN = ("vf_begin", [])
+    VF_END = ("vf_end", [])
+
     # Scalar 操作（例如hivm中arith. 开头的操作，在 AIC_SCALAR 或 AIV_SCALAR 上执行）
     SCALAR_AIC = ("scalar_aic", [CoreUnit.AIC_SCALAR])
     SCALAR_AIV = ("scalar_aiv", [CoreUnit.AIV_SCALAR])

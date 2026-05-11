@@ -1,16 +1,16 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 from dataclasses import dataclass, field
 
-from core.backend.backend_entity.backend_logistic import OpEntity, SubTaskEntity
+from core.backend.backend_entity.backend_logistic import OpEntity, SubTaskEntity, VFEntity
 from core.common.entity import CoreUnit
 
 
 @dataclass
 class ScheduledOp:
-    """Wrap an OpEntity with scheduling metadata."""
+    """Wrap a schedulable backend entity with scheduling metadata."""
 
     # Original op
-    op: OpEntity
+    op: OpEntity | VFEntity
 
     # Owning SubTask
     sub_task: SubTaskEntity

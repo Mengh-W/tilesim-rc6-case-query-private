@@ -2,8 +2,9 @@
 from dataclasses import dataclass
 
 from core.backend.backend_entity.backend_context import EvalCtxEntity
-from core.backend.backend_entity.backend_logistic import TaskEntity, SubTaskEntity, LogisticEntity
-from core.common.entity import DType, MemLoc, OpLevel
+from core.backend.backend_entity.backend_logistic import TaskEntity, SubTaskEntity, LogisticEntity, ForEntity, OpEntity, IfEntity, VFEntity
+from core.common.entity import DType, MemLoc, OpLevel, CoreUnit
+from core.common.tile_op_enum import TileOpCode
 from core.frontend.ir.core.ir import KernelIR
 from core.frontend.ir.core.ir_logistic import TaskIR, OpIR
 
@@ -19,6 +20,71 @@ class BackendEntity:
     sub_task_dict: dict[str, SubTaskEntity] = None
     # 在没有task包裹的时候的入口，主要是理论极限用
     op_list: list[LogisticEntity] = None
+
+
+def _rewrite_vf_entities_in_body(
+        body: list[LogisticEntity],
+        collecting: bool = False,
+        require_close: bool = True
+) -> list[LogisticEntity]:
+    # collecting: 表示是否在VF_BEGIN和VF_END之间
+    # require_close: 表示当前是否需要让VF_BEGIN和VF_END匹配
+    rewritten: list[LogisticEntity] = []
+    current_body: list[LogisticEntity] = []
+    current_cfg: dict = {}
+
+    for lg in body:
+        if isinstance(lg, OpEntity):
+            if lg.op_code == TileOpCode.VF_BEGIN:
+                if collecting:
+                    raise ValueError("Nested VF_BEGIN is not supported.")
+                collecting = True
+                current_body = []
+                current_cfg = lg.config or {}
+                continue
+            if lg.op_code == TileOpCode.VF_END:
+                if not collecting:
+                    raise ValueError("VF_END appears without matching VF_BEGIN.")
+                rewritten.append(VFEntity(body=list(current_body), config=current_cfg))
+                collecting = False
+                current_body = []
+                current_cfg = {}
+                continue
+            if collecting:
+                _validate_vf_region_op(lg)
+
+        if isinstance(lg, ForEntity):
+            new_body = _rewrite_vf_entities_in_body(lg.body, collecting=collecting, require_close=not collecting)
+            if not collecting:
+                lg.body = new_body
+        elif isinstance(lg, IfEntity):
+            new_if_body = _rewrite_vf_entities_in_body(lg.if_body, collecting=collecting, require_close=not collecting)
+            new_else_body = _rewrite_vf_entities_in_body(
+                lg.else_body, collecting=collecting, require_close=not collecting
+            ) if lg.else_body else None
+            if not collecting:
+                lg.if_body = new_if_body
+                lg.else_body = new_else_body
+        if collecting:
+            current_body.append(lg)
+            continue
+        rewritten.append(lg)
+
+    if collecting and require_close:
+        raise ValueError("VF_BEGIN is not closed by VF_END.")
+    return rewritten
+
+
+def _validate_vf_region_op(op: OpEntity):
+    if op.level == OpLevel.HOST_OP:
+        raise ValueError("Host op is not allowed between VF_BEGIN and VF_END.")
+    try:
+        core_units = op.op_code.get_core_units()
+    except TypeError:
+        # e.g. COPY requires src/dst mem args; such op is not a vec op.
+        core_units = []
+    if any(unit != CoreUnit.VEC for unit in core_units):
+        raise ValueError(f"Non-vec op {op.op_code.value} found between VF_BEGIN and VF_END.")
 
 
 def _deal_phi_func(kernel_ir: KernelIR):
@@ -97,7 +163,7 @@ def backend_entity_build(
             complete_env[var_name] = 0
 
     eval_ctx = EvalCtxEntity(env=complete_env, phi_func_by_scope=phi_func_by_scope, phi_func_by_name=phi_func_by_name)
-    return BackendEntity(
+    backend_entity = BackendEntity(
         op_name=kernel_ir.name,
         task_dict=task_dict,
         tensor_dict=tensor_dict,
@@ -105,3 +171,6 @@ def backend_entity_build(
         host_ops=host_ops,
         op_list=op_list,
     )
+    for task in task_dict.values():
+        task.body = _rewrite_vf_entities_in_body(task.body)
+    return backend_entity

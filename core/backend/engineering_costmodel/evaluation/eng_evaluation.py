@@ -2,7 +2,7 @@
 from abc import ABC, abstractmethod
 from copy import copy
 
-from core.backend.backend_entity.backend_logistic import SubTaskEntity, OpEntity
+from core.backend.backend_entity.backend_logistic import SubTaskEntity, OpEntity, VFEntity
 from core.backend.backend_entity.backend_math import EvalCtxEntity
 from core.common.entity import CoreUnit
 from core.common.tile_op_enum import TileOpCode
@@ -40,13 +40,13 @@ class EngEvaluation(ABC):
         self.event_cnt = 0
         self._trace_pids: set = set()  # track which pids+tids already have metadata
 
-    def _add_trace(self, op: OpEntity, start_time: float, duration: float,
+    def _add_trace(self, op: OpEntity | VFEntity, start_time: float, duration: float,
                    core_units: list[CoreUnit], core_idx=0):
         """记录trace — AIC 和 AIV 同核共享同一 pid，按 tid 区分"""
         if duration == 0:
             return
-        event = op.op_code.value
-        if op.op_code == TileOpCode.COPY:
+        event = "VF_SEG" if isinstance(op, VFEntity) else op.op_code.value
+        if isinstance(op, OpEntity) and op.op_code == TileOpCode.COPY:
             event = f"copy_{op.inputs[0].mem_loc.name}→{op.outputs[0].mem_loc.name}"
         pid = f'Core_{core_idx}'
         self._ensure_process_meta(pid, core_idx)
@@ -88,8 +88,9 @@ class EngEvaluation(ABC):
             'args': {'sort_index': sort_idx},
         })
 
-    def _emit_trace_event(self, op: OpEntity, event: str, start_time: float,
+    def _emit_trace_event(self, op: OpEntity | VFEntity, event: str, start_time: float,
                           duration: float, pid: str, tid: str, core_idx: int):
+        op_name = "VF_SEG" if isinstance(op, VFEntity) else op.op_code.value
         self.trace.append({
             'name': event,
             'cat': f"{op.op_id}_{self.event_cnt}",
@@ -99,7 +100,7 @@ class EngEvaluation(ABC):
             'pid': pid,
             'tid': tid,
             'args': {
-                'op': op.op_code.value,
+                'op': op_name,
                 'core': core_idx,
                 'shape_in': str([list(t.shape) for t in op.inputs if hasattr(t, 'shape')]),
                 'shape_out': str([list(t.shape) for t in op.outputs if hasattr(t, 'shape')]),

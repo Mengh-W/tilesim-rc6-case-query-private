@@ -37,7 +37,7 @@ class LogisticEntity(ABC):
         LogisticEntity.OP_ID += 1
 
     @abstractmethod
-    def expand(self, ctx: EvalCtxEntity) -> list['OpEntity']:
+    def expand(self, ctx: EvalCtxEntity) -> list['LogisticEntity']:
         """根据EvalCtxEntity将LogisticEntity中的值确定下来，转化成SimEvent列表"""
         pass
 
@@ -74,7 +74,7 @@ class OpEntity(LogisticEntity):
     def __post_init__(self):
         super().__init__()
 
-    def expand(self, ctx: EvalCtxEntity) -> list['OpEntity']:
+    def expand(self, ctx: EvalCtxEntity) -> list['LogisticEntity']:
         new_op = copy(self)
         inputs = []
 
@@ -123,7 +123,7 @@ class TaskEntity(LogisticEntity):
     def __post_init__(self):
         super().__init__()
 
-    def expand(self, ctx: EvalCtxEntity) -> list['OpEntity']:
+    def expand(self, ctx: EvalCtxEntity) -> list['LogisticEntity']:
         raise NotImplementedError('task should not be expanded, use subtask instead')
 
     def get_ops(self) -> list['OpEntity']:
@@ -149,8 +149,8 @@ class SubTaskEntity(LogisticEntity):
         self.name = f'{self.root_task_name}_subtask_{self.index}'
         super().__init__()
 
-    def expand(self, ctx: EvalCtxEntity) -> list['OpEntity']:
-        op_list = []
+    def expand(self, ctx: EvalCtxEntity) -> list['LogisticEntity']:
+        op_list: list[LogisticEntity] = []
         for op in self.root_task.body:
             op_list.extend(op.expand(ctx))
         return op_list
@@ -171,7 +171,7 @@ class ForEntity(LogisticEntity):
     def __post_init__(self):
         super().__init__()
 
-    def expand(self, ctx: EvalCtxEntity) -> list['OpEntity']:
+    def expand(self, ctx: EvalCtxEntity) -> list['LogisticEntity']:
 
         ctx.activate_phi(self.scope_id)
 
@@ -222,7 +222,7 @@ class IfEntity(LogisticEntity):
     def __post_init__(self):
         super().__init__()
 
-    def expand(self, ctx: EvalCtxEntity) -> list['OpEntity']:
+    def expand(self, ctx: EvalCtxEntity) -> list['LogisticEntity']:
         condition_value = self.condition.eval(ctx)
         ctx.activate_phi(self.scope_id)
 
@@ -241,5 +241,101 @@ class IfEntity(LogisticEntity):
     def get_ops(self) -> list['OpEntity']:
         op_list = []
         for op in self.if_body:
+            op_list.extend(op.get_ops())
+        return op_list
+
+
+@dataclass
+class VFEntity(LogisticEntity):
+    """Represents a vf_begin/vf_end enclosed segment and preserves original op order."""
+    body: list[LogisticEntity]
+    config: dict = None
+    _cached_inputs: list[ObjEntity] | None = field(default=None, init=False, repr=False)
+    _cached_outputs: list[ObjEntity] | None = field(default=None, init=False, repr=False)
+
+    def __post_init__(self):
+        super().__init__()
+
+    def expand(self, ctx: EvalCtxEntity) -> list[LogisticEntity]:
+        def _expand_vf_body(nodes: list[LogisticEntity], cur_ctx: EvalCtxEntity) -> list[LogisticEntity]:
+            expanded: list[LogisticEntity] = []
+            for node in nodes:
+                if isinstance(node, OpEntity):
+                    expanded.extend(node.expand(cur_ctx))
+                    continue
+                if isinstance(node, ForEntity):
+                    cur_ctx.activate_phi(node.scope_id)
+                    range_var: VarEntity = node.range.eval(cur_ctx)
+                    range_value = range_var.value
+                    if not isinstance(range_value, RangeEntity):
+                        raise ValueError('for entity range not evaluated to RangeEntity')
+                    start, end, step = range_value.start, range_value.end, range_value.step
+                    if not isinstance(start, int) or not isinstance(end, int) or not isinstance(step, int):
+                        raise ValueError('range entity not evaluated')
+
+                    tmp_ctx = cur_ctx.create_tmp_ctx()
+                    use_activated_name, activated_name = tmp_ctx.get_version_by_phi(node.range.name)
+                    var_name = activated_name if use_activated_name else bind_version(node.range.name, activated_name)
+                    tmp_ctx.assign(var_name, start)
+
+                    expanded.append(ForEntity(
+                        scope_id=node.scope_id,
+                        range=range_var,
+                        body=_expand_vf_body(node.body, tmp_ctx),
+                    ))
+                    continue
+                if isinstance(node, IfEntity):
+                    # Reuse IfEntity.expand() for branch selection and phi activation.
+                    selected_ops = node.expand(cur_ctx)
+                    expanded.extend(selected_ops)
+                    continue
+                expanded.extend(node.expand(cur_ctx))
+            return expanded
+
+        vf_body = _expand_vf_body(self.body, ctx)
+        return [VFEntity(body=vf_body, config=_eval_config(self.config, ctx))]
+
+    @property
+    def inputs(self) -> list[ObjEntity]:
+        if self._cached_inputs is not None:
+            return self._cached_inputs
+
+        produced = set()
+        external_inputs: list[ObjEntity] = []
+        seen_inputs = set()
+
+        for op in self.get_ops():
+            for inp in op.inputs:
+                key = getattr(inp, "name", None)
+                if key in produced:
+                    continue
+                if key not in seen_inputs:
+                    external_inputs.append(inp)
+                    seen_inputs.add(key)
+            for out in op.outputs:
+                produced.add(getattr(out, "name", None))
+        self._cached_inputs = external_inputs
+        return self._cached_inputs
+
+    @property
+    def outputs(self) -> list[ObjEntity]:
+        if self._cached_outputs is not None:
+            return self._cached_outputs
+
+        outputs: list[ObjEntity] = []
+        seen = set()
+        for op in self.get_ops():
+            for out in op.outputs:
+                key = getattr(out, "name", None)
+                if key in seen:
+                    continue
+                outputs.append(out)
+                seen.add(key)
+        self._cached_outputs = outputs
+        return self._cached_outputs
+
+    def get_ops(self) -> list['OpEntity']:
+        op_list = []
+        for op in self.body:
             op_list.extend(op.get_ops())
         return op_list

@@ -4,7 +4,7 @@ import uuid
 from typing import Tuple
 
 from core.backend.backend_entity.backend_entity import TensorEntity
-from core.backend.backend_entity.backend_logistic import SubTaskEntity, OpEntity
+from core.backend.backend_entity.backend_logistic import SubTaskEntity, OpEntity, VFEntity
 from core.backend.backend_entity.backend_math import EvalCtxEntity
 from core.backend.engineering_costmodel.cache_simulator.cache_simulator import create_cache
 from core.backend.engineering_costmodel.evaluation.by_predecessor_pipeline.build_predecessors import build_predecessors
@@ -13,6 +13,7 @@ from core.backend.engineering_costmodel.evaluation.by_predecessor_pipeline.sched
 from core.backend.engineering_costmodel.evaluation.eng_evaluation import EngEvaluation
 from core.backend.tile_op_costmodel import tile_op_dispatch
 from core.backend.tile_op_costmodel.tile_op_backend_entity import TileOpEntity, TileEntity, TileOpContext
+from core.backend.vf_costmodel.vf_costmodel import build_vf_info_from_entity, predict_vf_latency
 from core.common.backend_config import BackendConfig, FitParamKey
 from core.common.entity import CoreUnit, CoreType, MemLoc
 from core.common.log_format import logging
@@ -23,7 +24,9 @@ from core.pipeline.basic_operator import OperatorResult
 logger = logging.getLogger(__name__)
 
 
-def _get_core_units(op: OpEntity) -> list[CoreUnit]:
+def _get_core_units(op: OpEntity | VFEntity) -> list[CoreUnit]:
+    if isinstance(op, VFEntity):
+        return [CoreUnit.VEC]
     if op.op_code == TileOpCode.COPY:
         src_mem = op.inputs[0].mem_loc
         dst_mem = op.outputs[0].mem_loc
@@ -119,12 +122,11 @@ class EvalByPredecessorImpl(EngEvaluation):
         component_working: dict[CoreUnitPipeKey, float] = {}
 
         sync_op_codes = (TileOpCode.SET_FLAG, TileOpCode.WAIT_FLAG, TileOpCode.BARRIER)
-
         for sop in all_sops:
             op = sop.op
             core_idx = sop.sub_task.core_idx
 
-            if op.op_code in sync_op_codes:
+            if isinstance(op, OpEntity) and op.op_code in sync_op_codes:
                 pred_end = max((p.end_time for p in sop.predecessors), default=0.0)
                 sop.start_time = pred_end
                 sop.end_time = pred_end
@@ -136,8 +138,20 @@ class EvalByPredecessorImpl(EngEvaluation):
 
             # 2. Compute duration via costmodel
             core_units = _get_core_units(op)
-            tile_op = self._to_tile_op(op, core_units)
-            latency = tile_op_dispatch(tile_op=tile_op, op_type=TileOpType.PLAIN)
+            if isinstance(op, VFEntity):
+                vf_info = build_vf_info_from_entity(
+                    op,
+                    TileOpContext(
+                        arc_config=self.arc_config,
+                        core_num=self.backend_config.aiv_core_num,
+                        barrier=False,
+                        enable_small_pkt_bw=True,
+                    ),
+                )
+                latency = predict_vf_latency(vf_info)
+            else:
+                tile_op = self._to_tile_op(op, core_units)
+                latency = tile_op_dispatch(tile_op=tile_op, op_type=TileOpType.PLAIN)
 
             # 3. Schedule
             sop.start_time = pred_end_time
@@ -198,7 +212,7 @@ class EvalByPredecessorImpl(EngEvaluation):
         """Build convergence snapshot of cross-core block_ flag end times."""
         snapshot: dict = {}
         for sop in all_sops:
-            if sop.op.op_code == TileOpCode.SET_FLAG:
+            if isinstance(sop.op, OpEntity) and sop.op.op_code == TileOpCode.SET_FLAG:
                 flag_id = sop.op.config.get("flag_id", "")
                 if flag_id.startswith("block_"):
                     src_unit = sop.op.config.get("src_unit")

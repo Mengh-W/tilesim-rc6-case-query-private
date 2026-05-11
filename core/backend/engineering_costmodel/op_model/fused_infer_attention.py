@@ -491,7 +491,7 @@ class FlashAttentionInner(BasicOperatorModel):
 
     def _task_divide_and_check_flash_decode(self, shapes, tiling_param: list[TilingParam]):
         b, q_n1, kv_n2, q_s1, kv_s2, d1, d2 = shapes
-        aic_num = 24
+        aic_num = tiling_param[0].core_num
         flash_decode_tiling = None
 
         if (b * kv_n2) < aic_num * 0.4:
