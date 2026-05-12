@@ -2,13 +2,7 @@
 PyTorch Adaptor 示例入口。
 
 用法：
-    # 评估一个 PyTorch 模型脚本（需要 torch）
     python -m examples.api.operator_api.pytorch_examples.main --script <model_path>
-
-    # 验证 pipeline（不需要 torch）
-    python -m examples.api.operator_api.pytorch_examples.main --mock
-
-    # 指定加速器
     python -m examples.api.operator_api.pytorch_examples.main --script <model_path> --accelerator core/config/arc_config/910B1/910B1.yaml
 
 脚本格式要求：
@@ -56,17 +50,6 @@ def run_script(args):
     print(f"  AIV VEC:      {result.aiv_vec_time:.2f} us")
 
 
-def run_mock(args):
-    from core.frontend.adaptor.pytorch.pipeline import pt_to_roofline
-
-    result = pt_to_roofline(mock_op="matmul", accelerator=args.accelerator)
-
-    print("── Mock Demo (matmul) ──")
-    print(f"  Latency:      {result.latency:.2f} us")
-    print(f"  AIC CUBE:     {result.aic_cube_time:.2f} us")
-    print(f"  AIV VEC:      {result.aiv_vec_time:.2f} us")
-
-
 def main():
     parser = argparse.ArgumentParser(
         description="PyTorch -> tilesim roofline evaluation",
@@ -76,8 +59,7 @@ def main():
             "See docs/PYTORCH_ADAPTOR.md for details."
         ),
     )
-    parser.add_argument("--script", help="Path to PyTorch model script (requires torch)")
-    parser.add_argument("--mock", action="store_true", help="Run mock demo (no torch needed)")
+    parser.add_argument("--script", required=True, help="Path to PyTorch model script")
     parser.add_argument(
         "--accelerator",
         default="core/config/arc_config/910B4/910B4.yaml",
@@ -85,13 +67,7 @@ def main():
     )
 
     args = parser.parse_args()
-
-    if args.mock:
-        run_mock(args)
-    elif args.script:
-        run_script(args)
-    else:
-        parser.print_help()
+    run_script(args)
 
 
 if __name__ == "__main__":
