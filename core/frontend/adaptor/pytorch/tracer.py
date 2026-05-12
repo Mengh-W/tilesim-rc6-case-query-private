@@ -42,9 +42,6 @@ def trace_model(model_fn: Callable, sample_inputs: list) -> list[NodeInfo]:
     Raises:
         RuntimeError: If torch.fx symbolic tracing fails.
     """
-    import torch
-    import torch.nn as nn
-
     model = _as_module(model_fn, sample_inputs)
     gm = _symbolic_trace(model)
     node_shapes, node_dtypes = _collect_shapes(gm, sample_inputs)
