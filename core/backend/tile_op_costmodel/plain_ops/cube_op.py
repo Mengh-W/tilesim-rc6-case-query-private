@@ -140,15 +140,22 @@ def plain_gemm_based_on_snowcat(tile_op: TileOpEntity) -> TileOpLatency:
     a_matrix, b_matrix = tile_op.i_operand
     c_matrix = tile_op.o_operand[0]
 
-    ma, ka = a_matrix.shape
-    kb, nb = b_matrix.shape
-    mc, nc = c_matrix.shape
+    # Flatten leading dims: A(...,K)→(M,K), B(K,N) or (...,K)→(K,N), C(...,N)→(M,N)
+    ma = math.prod(a_matrix.shape[:-1])
+    ka = a_matrix.shape[-1]
+    nb = b_matrix.shape[-1]
+    kb = b_matrix.shape[-2] if len(b_matrix.shape) >= 2 else b_matrix.shape[0]
+    mc = math.prod(c_matrix.shape[:-1])
+    nc = c_matrix.shape[-1]
 
     if ka != kb:
-        nb, kb = b_matrix.shape
+        nb = b_matrix.shape[-2] if len(b_matrix.shape) >= 2 else b_matrix.shape[0]
+        kb = b_matrix.shape[-1]
 
     if ka != kb or ma != mc or nb != nc:
-        raise Exception("gemm input shape not match")
+        raise Exception(
+            f"gemm input shape not match: A{a_matrix.shape} B{b_matrix.shape} C{c_matrix.shape}"
+        )
 
     m, k, n = ma, ka, nb
     core_time, cube_time, copy_time, data_transfer = _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)

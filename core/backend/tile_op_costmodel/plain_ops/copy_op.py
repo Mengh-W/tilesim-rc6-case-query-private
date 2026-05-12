@@ -24,6 +24,7 @@ def plain_copy(tile_op: TileOpEntity) -> TileOpLatency:
 
     data_transfer = {}
     small_pkt_transfer = {}
+
     if src_mem == MemLoc.UB and dst_mem == MemLoc.UB:
         # VCOPY指令
         arc_config = context.arc_config
