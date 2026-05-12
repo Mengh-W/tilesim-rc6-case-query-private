@@ -78,12 +78,12 @@ class TestBuildIRMatmul:
         assert TileOpCode.GEMM in op_codes
         assert TileOpCode.STORE in op_codes
 
-    def test_gemm_output_in_l0c(self):
+    def test_gemm_output_in_gm(self):
         result = build_ir(self._make_matmul_nodes())
         for op in result.kernel_ir.ops:
             if op.op_code == TileOpCode.GEMM:
                 assert len(op.outputs) == 1
-                assert op.outputs[0].mem_loc == MemLoc.L0C
+                assert op.outputs[0].mem_loc == MemLoc.GM
 
 
 class TestBuildIRAdd:
@@ -97,11 +97,11 @@ class TestBuildIRAdd:
                      ["FP16", "FP16"], ["FP16"], inputs=["a", "b"], outputs=["c"]),
         ]
 
-    def test_add_op_in_ub(self):
+    def test_add_op_in_gm(self):
         result = build_ir(self._make_add_nodes())
         for op in result.kernel_ir.ops:
             if op.op_code == TileOpCode.ADD:
-                assert op.outputs[0].mem_loc == MemLoc.UB
+                assert op.outputs[0].mem_loc == MemLoc.GM
 
 
 class TestBuildIRSoftmax:

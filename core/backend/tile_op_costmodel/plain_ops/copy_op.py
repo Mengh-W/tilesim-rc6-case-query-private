@@ -25,17 +25,6 @@ def plain_copy(tile_op: TileOpEntity) -> TileOpLatency:
     data_transfer = {}
     small_pkt_transfer = {}
 
-    # L0C→UB has no direct path; route through GM: L0C→GM + GM→UB
-    if src_mem == MemLoc.L0C and dst_mem == MemLoc.UB:
-        data_size = math.prod(dst_tile.shape) * dst_tile.data_type_str.size
-        bw_l0c_gm, _ = context.arc_config.lookup_bw(MemLoc.L0C, MemLoc.GM, context.core_num)
-        bw_gm_ub, _ = context.arc_config.lookup_bw(MemLoc.GM, MemLoc.UB, context.core_num)
-        latency = data_size / bw_l0c_gm + data_size / bw_gm_ub
-        core_unit = TileOpCode.COPY.get_core_units(src_mem, dst_mem)[0]
-        data_transfer = {(src_mem, dst_mem): data_size}
-        cycles = int(latency * context.arc_config.clock_freq)
-        return TileOpLatency(latency=latency, unit_latency={core_unit: latency}, data_transfer=data_transfer, cycles=cycles)
-
     if src_mem == MemLoc.UB and dst_mem == MemLoc.UB:
         # VCOPY指令
         arc_config = context.arc_config

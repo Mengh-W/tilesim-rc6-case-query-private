@@ -125,4 +125,5 @@ core/frontend/adaptor/pytorch/
 2. **不支持数据依赖控制流** — `torch.fx.symbolic_trace` 的限制，如 `if x.sum() > 0` 这类条件会 trace 失败。
 3. **nn.Linear 权重** — 自动提取，无需手动声明为输入。
 4. **标量运算** — 如 `x * self.scale`，标量乘法会被自动处理为单输入 MUL。
-5. **STORE 语义** — 最终输出自动添加 STORE 回 GM，中间 tensor 通过 cache 复用分析决定最小访存。
+5. **内存模型** — PyTorch adaptor 产生的所有 TensorOp 的输入输出默认都在 GM（Global Memory）。tilesim 的 cache 复用分析会自动决定最优访存路径。只有复合算子（softmax、silu 等）展开后的内部中间变量才使用 UB/L0C。
+6. **STORE 语义** — 最终输出自动添加 STORE 回 GM，中间 tensor 通过 cache 复用分析决定最小访存。

@@ -92,37 +92,37 @@ class SubOpBuilder:
         return self.tensors[name]
 
     def gemm(self, dst, src1, src2):
-        self.ops.append(("gemm", dst, [src1, src2], {}, MemLoc.L0C))
+        self.ops.append(("gemm", dst, [src1, src2], {}, MemLoc.GM))
 
-    def vadd(self, dst, src1, src2, mem_loc=MemLoc.UB):
+    def vadd(self, dst, src1, src2, mem_loc=MemLoc.GM):
         self.ops.append(("vadd", dst, [src1, src2], {}, mem_loc))
 
     def vsub(self, dst, src1, src2):
-        self.ops.append(("vsub", dst, [src1, src2], {}, MemLoc.UB))
+        self.ops.append(("vsub", dst, [src1, src2], {}, MemLoc.GM))
 
     def vmul(self, dst, src1, src2):
-        self.ops.append(("vmul", dst, [src1, src2], {}, MemLoc.UB))
+        self.ops.append(("vmul", dst, [src1, src2], {}, MemLoc.GM))
 
     def vdiv(self, dst, src1, src2):
-        self.ops.append(("vdiv", dst, [src1, src2], {}, MemLoc.UB))
+        self.ops.append(("vdiv", dst, [src1, src2], {}, MemLoc.GM))
 
     def vexp(self, dst, src):
-        self.ops.append(("vexp", dst, [src], {}, MemLoc.UB))
+        self.ops.append(("vexp", dst, [src], {}, MemLoc.GM))
 
     def reduce_max(self, dst, src, axis):
-        self.ops.append(("reduce_max", dst, [src], {"reduce_axis": axis}, MemLoc.UB))
+        self.ops.append(("reduce_max", dst, [src], {"reduce_axis": axis}, MemLoc.GM))
 
     def reduce_sum(self, dst, src, axis):
-        self.ops.append(("reduce_sum", dst, [src], {"reduce_axis": axis}, MemLoc.UB))
+        self.ops.append(("reduce_sum", dst, [src], {"reduce_axis": axis}, MemLoc.GM))
 
     def broadcast(self, dst, src, shape):
-        self.ops.append(("broadcast", dst, [src], {"broadcast_shape": shape}, MemLoc.UB))
+        self.ops.append(("broadcast", dst, [src], {"broadcast_shape": shape}, MemLoc.GM))
 
     def copy(self, dst, src, src_mem, dst_mem):
         self.ops.append(("copy", dst, [src], {}, dst_mem, src_mem))
 
     def store(self, src):
-        self.ops.append(("store", src, [src], {}, MemLoc.L0C))
+        self.ops.append(("store", src, [src], {}, MemLoc.GM))
 
 
 def expand_softmax(node, inputs, output, dtype_expr, shape_expr) -> SubOpBuilder:
@@ -130,30 +130,30 @@ def expand_softmax(node, inputs, output, dtype_expr, shape_expr) -> SubOpBuilder
     b = SubOpBuilder()
 
     row_max_name = b._fresh("row_max")
-    b._declare_tensor(row_max_name, [shape_expr[0], 1], dtype_expr, MemLoc.UB)
+    b._declare_tensor(row_max_name, [shape_expr[0], 1], dtype_expr, MemLoc.GM)
     b.reduce_max(row_max_name, inputs[0], axis=1)
 
     row_max_bc_name = b._fresh("row_max_bc")
-    b._declare_tensor(row_max_bc_name, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(row_max_bc_name, shape_expr, dtype_expr, MemLoc.GM)
     b.broadcast(row_max_bc_name, row_max_name, shape_expr)
 
     shifted_name = b._fresh("shifted")
-    b._declare_tensor(shifted_name, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(shifted_name, shape_expr, dtype_expr, MemLoc.GM)
     b.vsub(shifted_name, inputs[0], row_max_bc_name)
 
     exp_name = b._fresh("exp")
-    b._declare_tensor(exp_name, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(exp_name, shape_expr, dtype_expr, MemLoc.GM)
     b.vexp(exp_name, shifted_name)
 
     row_sum_name = b._fresh("row_sum")
-    b._declare_tensor(row_sum_name, [shape_expr[0], 1], dtype_expr, MemLoc.UB)
+    b._declare_tensor(row_sum_name, [shape_expr[0], 1], dtype_expr, MemLoc.GM)
     b.reduce_sum(row_sum_name, exp_name, axis=1)
 
     row_sum_bc_name = b._fresh("row_sum_bc")
-    b._declare_tensor(row_sum_bc_name, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(row_sum_bc_name, shape_expr, dtype_expr, MemLoc.GM)
     b.broadcast(row_sum_bc_name, row_sum_name, shape_expr)
 
-    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.GM)
     b.vdiv(output, exp_name, row_sum_bc_name)
     return b
 
@@ -163,18 +163,18 @@ def expand_rms_norm(node, inputs, output, dtype_expr, shape_expr) -> SubOpBuilde
     b = SubOpBuilder()
 
     pow_name = b._fresh("pow")
-    b._declare_tensor(pow_name, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(pow_name, shape_expr, dtype_expr, MemLoc.GM)
     b.vmul(pow_name, inputs[0], inputs[0])
 
     mean_name = b._fresh("mean")
-    b._declare_tensor(mean_name, [1], dtype_expr, MemLoc.UB)
+    b._declare_tensor(mean_name, [1], dtype_expr, MemLoc.GM)
     b.reduce_sum(mean_name, pow_name, axis=-1)
 
     sqrt_name = b._fresh("sqrt")
-    b._declare_tensor(sqrt_name, [1], dtype_expr, MemLoc.UB)
-    b.ops.append(("vsqrt", sqrt_name, [mean_name], {}, MemLoc.UB))
+    b._declare_tensor(sqrt_name, [1], dtype_expr, MemLoc.GM)
+    b.ops.append(("vsqrt", sqrt_name, [mean_name], {}, MemLoc.GM))
 
-    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.GM)
     b.vdiv(output, inputs[0], sqrt_name)
     return b
 
@@ -184,18 +184,18 @@ def expand_silu(node, inputs, output, dtype_expr, shape_expr) -> SubOpBuilder:
     b = SubOpBuilder()
 
     exp_name = b._fresh("exp")
-    b._declare_tensor(exp_name, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(exp_name, shape_expr, dtype_expr, MemLoc.GM)
     b.vexp(exp_name, inputs[0])
 
     plus1_name = b._fresh("plus1")
-    b._declare_tensor(plus1_name, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(plus1_name, shape_expr, dtype_expr, MemLoc.GM)
     b.vadd(plus1_name, exp_name, exp_name)
 
     sig_name = b._fresh("sigmoid")
-    b._declare_tensor(sig_name, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(sig_name, shape_expr, dtype_expr, MemLoc.GM)
     b.vdiv(sig_name, exp_name, plus1_name)
 
-    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.UB)
+    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.GM)
     b.vmul(output, inputs[0], sig_name)
     return b
 
@@ -227,23 +227,22 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
     2. Add a composite expansion in EXPANSIONS above.
     """
     # 1. Check direct mapping
+    # All PyTorch tensor ops start/end at GM; tilesim's cache reuse analysis
+    # determines the optimal memory movement automatically.
     tile_op = _to_tile_opcode(pt_op_name)
     if tile_op is not None:
-        if tile_op == TileOpCode.GEMM:
-            return OpMapping(tile_op, MemLoc.GM, MemLoc.L0C)
-        elif tile_op in (TileOpCode.REDUCE_SUM, TileOpCode.REDUCE_MAX, TileOpCode.REDUCE_MIN):
-            return OpMapping(tile_op, MemLoc.UB, MemLoc.UB)
-        else:
-            return OpMapping(tile_op, MemLoc.UB, MemLoc.UB)
+        return OpMapping(tile_op, MemLoc.GM, MemLoc.GM)
 
     # 2. Check composite expansion
+    # Composite ops expand into sub-ops with internal UB/L0C intermediates,
+    # but the top-level input/output remains GM.
     if pt_op_name in EXPANSIONS:
         expand_fn = EXPANSIONS[pt_op_name]
         builder = expand_fn(node, input_names, output_name, dtype_expr, shape_expr)
         return OpMapping(
             tile_op=None,
-            input_memloc=MemLoc.UB,
-            output_memloc=MemLoc.UB,
+            input_memloc=MemLoc.GM,
+            output_memloc=MemLoc.GM,
             is_expanded=True,
             sub_ops=builder.ops,
         )

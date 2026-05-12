@@ -67,13 +67,13 @@ class TestMapOp:
         m = map_op("matmul", None, None, (1024, 256), ["x", "w"], "out")
         assert m.tile_op == TileOpCode.GEMM
         assert m.input_memloc == MemLoc.GM
-        assert m.output_memloc == MemLoc.L0C
+        assert m.output_memloc == MemLoc.GM
         assert not m.is_expanded
 
     def test_vec_op_mapping(self):
         m = map_op("add", None, None, (4096,), ["a", "b"], "out")
         assert m.tile_op == TileOpCode.ADD
-        assert m.output_memloc == MemLoc.UB
+        assert m.output_memloc == MemLoc.GM
 
     def test_softmax_expanded(self):
         m = map_op("softmax", None, None, (128, 64), ["x"], "out")
