@@ -50,7 +50,7 @@ class EngMoeInitRouting(EngineeringOperator):
 
     def _input_check(self):
         if self.op_input.input_dict:
-            required_keys = {"row", "col", "input_dtype"}
+            required_keys = {"n", "num_experts", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
                     raise ValueError(f"[EngOp.{EngMoeInitRouting.op_name}]: missing required input_dict key '{key}'")
@@ -71,7 +71,7 @@ class EngMoeInitRouting(EngineeringOperator):
             task_index_config={
                 "moe_init_routing": [
                     TaskIndexConfig(
-                        index_name="i",
+                        index_name="e_idx",
                         seq_num=0,
                         split_core_stride=1,
                         enable_swizzle=False,
@@ -105,8 +105,8 @@ class EngMoeInitRouting(EngineeringOperator):
 if __name__ == "__main__":
     input_shapes = [[32]]
     output_shapes = [[8]]
-    input_dtypes = [DType.FP16.name]
-    output_dtypes = [DType.FP16.name]
+    input_dtypes = [DType.INT32.name]
+    output_dtypes = [DType.INT32.name]
 
     accelerator = "../../../core/config/arc_config/910B1/910B1.yaml"
 

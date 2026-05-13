@@ -29,10 +29,10 @@ def moe_gating_topk(
     row_tiles = T.ceil(ROW / TM)
 
     x_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
-    neg_x = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
-    exp_neg_x = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
-    one_tensor = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
-    one_plus_exp = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
+    neg_x = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
+    exp_neg_x = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
+    one_tensor = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
+    one_plus_exp = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
     y_tile = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
 
     with T.Task(name="moe_gating_topk", range=[row_tiles]) as ([i]):
@@ -51,7 +51,7 @@ def moe_gating_topk(
         
         T.TileOp.sub(neg_x_valid, one_tensor_valid, x_tile_valid)
         T.TileOp.exp(exp_neg_x_valid, neg_x_valid)
-        T.TileOp.add(one_plus_exp_valid, one_tensor_valid, exp_neg_x_valid)
+        T.TileOp.adds(one_plus_exp_valid, exp_neg_x_valid)
         T.TileOp.div(y_tile_valid, one_tensor_valid, one_plus_exp_valid)
         T.TileOp.copy(y[row_start:row_end, :], y_tile_valid)
         
