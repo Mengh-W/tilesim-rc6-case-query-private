@@ -14,7 +14,7 @@ ROW, COL, TM, dtype_x, dtype_y = T.define_symbol(5)
 
 def dynamic_quant(
     x: Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.GM),
-    scale: Tensor(shape=[COL], dtype=dtype_x, mem_loc=MemLoc.GM),
+    scale: Tensor(shape=[ROW, 1], dtype=dtype_y, mem_loc=MemLoc.GM),
     y: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.GM),
 ):
     """
@@ -25,15 +25,16 @@ def dynamic_quant(
     - y = quantize(x, scale)
     
     输入:
-        x: [ROW, COL] 形状的输入张量，数据类型为
+        x: [ROW, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
     输出:
         y: [ROW, COL] 形状的输出张量，数据类型为 dtype_y，存储位置为 GM
+        scale: [ROW, 1] 形状的缩放张量，数据类型为 dtype_y，存储位置为 GM
     """
     row_tiles = T.ceil(ROW / TM)
 
     x_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     x_abs = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
-    row_max = Tensor(shape=[TM], dtype=dtype_x, mem_loc=MemLoc.UB)
+    row_max = Tensor(shape=[TM, 1], dtype=dtype_x, mem_loc=MemLoc.UB)
     y_tile = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
 
     with T.Task(name="dynamic_quant", range=[row_tiles]) as ([i]):
