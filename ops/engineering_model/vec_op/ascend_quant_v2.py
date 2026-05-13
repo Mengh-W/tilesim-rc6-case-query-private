@@ -73,17 +73,23 @@ class EngAscendQuantV2(EngineeringOperator):
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
-                    raise ValueError(f"[EngOp.{EngAscendQuantV2.op_name}]: missing required input_dict key '{key}'")
+                    raise ValueError(
+                        f"[EngOp.{EngAscendQuantV2.op_name}]: missing required input_dict key '{key}'"
+                    )
             return
 
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
         if len(input_shapes) != 3:
-            raise ValueError(f"[EngOp.{EngAscendQuantV2.op_name}]: inputs len must be 3")
+            raise ValueError(
+                f"[EngOp.{EngAscendQuantV2.op_name}]: inputs len must be 3"
+            )
         if len(output_shapes) != 1:
-            raise ValueError(f"[EngOp.{EngAscendQuantV2.op_name}]: outputs len must be 1")
-        
+            raise ValueError(
+                f"[EngOp.{EngAscendQuantV2.op_name}]: outputs len must be 1"
+            )
+
         row = math.prod(input_shapes[0][:-1])
         col = input_shapes[0][-1]
         if col != input_shapes[1][0]:
@@ -94,7 +100,6 @@ class EngAscendQuantV2(EngineeringOperator):
             raise ValueError(
                 f"[EngOp.{EngAscendQuantV2.op_name}]: offset shape {input_shapes[2]} is not compatible with input shape {input_shapes[0]}"
             )
-        
 
     def _set_optim_config(self) -> OptimConfig:
         return OptimConfig(

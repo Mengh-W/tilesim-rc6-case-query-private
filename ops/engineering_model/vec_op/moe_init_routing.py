@@ -14,11 +14,11 @@ N, NUM_EXPERTS, dtype_x, dtype_y = T.define_symbol(4)
 
 def moe_init_routing(
     expertIdx: Tensor(shape=[N], dtype=dtype_x, mem_loc=MemLoc.GM),
-    y: Tensor(shape=[NUM_EXPERTS], dtype=dtype_y, mem_loc=MemLoc.GM),  
+    y: Tensor(shape=[NUM_EXPERTS], dtype=dtype_y, mem_loc=MemLoc.GM),
 ):
     """
     MoEInitRouting 算子 DSL 实现
-    
+
     功能: 统计每个expert处理的token数量
     输入: expertIdx [N] - 每个token分配的 expert ID
     输出: y [NUM_EXPERTS] - 每个expert处理的token数量
@@ -29,13 +29,13 @@ def moe_init_routing(
         expert_id_scalar = Tensor(shape=[1], dtype=dtype_x, mem_loc=MemLoc.UB)
         is_match_ub = Tensor(shape=[N], dtype=dtype_y, mem_loc=MemLoc.UB)
         count_ub = Tensor(shape=[1], dtype=dtype_y, mem_loc=MemLoc.UB)
-        
-        T.TileOp.copy(expert_id_scalar, expertIdx[e_idx:e_idx+1])
+
+        T.TileOp.copy(expert_id_scalar, expertIdx[e_idx : e_idx + 1])
         T.TileOp.equal(is_match_ub, expertIdx_ub, expert_id_scalar)
         T.TileOp.reduce_sum(count_ub, is_match_ub)
-        T.TileOp.copy(y[e_idx:e_idx+1], count_ub)
-        
-        
+        T.TileOp.copy(y[e_idx : e_idx + 1], count_ub)
+
+
 @op_registry.register(OpType.MoeInitRouting, BackendType.ENG)
 class EngMoeInitRouting(EngineeringOperator):
     """MoeInitRouting 算子的工程表示"""
@@ -53,16 +53,22 @@ class EngMoeInitRouting(EngineeringOperator):
             required_keys = {"n", "num_experts", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
-                    raise ValueError(f"[EngOp.{EngMoeInitRouting.op_name}]: missing required input_dict key '{key}'")
+                    raise ValueError(
+                        f"[EngOp.{EngMoeInitRouting.op_name}]: missing required input_dict key '{key}'"
+                    )
             return
 
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
         if len(input_shapes) != 1:
-            raise ValueError(f"[EngOp.{EngMoeInitRouting.op_name}]: inputs len must be 1")
+            raise ValueError(
+                f"[EngOp.{EngMoeInitRouting.op_name}]: inputs len must be 1"
+            )
         if len(output_shapes) != 1:
-            raise ValueError(f"[EngOp.{EngMoeInitRouting.op_name}]: outputs len must be 1")
+            raise ValueError(
+                f"[EngOp.{EngMoeInitRouting.op_name}]: outputs len must be 1"
+            )
 
     def _set_optim_config(self) -> OptimConfig:
         return OptimConfig(

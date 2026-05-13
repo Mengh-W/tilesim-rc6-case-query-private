@@ -20,10 +20,10 @@ def moe_distribute_combine(
 ):
     """
     MoEDistributeCombine 算子 DSL 实现
-    
+
     操作:
     - y = x * scale + bias
-    
+
     输入:
         x: [ROW, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
         scale: [1] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
@@ -52,12 +52,12 @@ def moe_distribute_combine(
         T.TileOp.copy(x_tile_valid, x[row_start:row_end, :])
         T.TileOp.copy(bias_tile_valid, bias[row_start:row_end, :])
         T.TileOp.copy(scale_tile, scale)
-        
+
         T.TileOp.mul(x_scaled_valid, x_tile_valid, scale_tile)
         T.TileOp.add(y_tile_valid, x_scaled_valid, bias_tile_valid)
         T.TileOp.copy(y[row_start:row_end, :], y_tile_valid)
-        
-        
+
+
 @op_registry.register(OpType.MoeDistributeCombineV2, BackendType.ENG)
 class EngMoeDistributeCombine(EngineeringOperator):
     """MoeDistributeCombine 算子的工程表示"""
@@ -75,21 +75,29 @@ class EngMoeDistributeCombine(EngineeringOperator):
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
-                    raise ValueError(f"[EngOp.{EngMoeDistributeCombine.op_name}]: missing required input_dict key '{key}'")
+                    raise ValueError(
+                        f"[EngOp.{EngMoeDistributeCombine.op_name}]: missing required input_dict key '{key}'"
+                    )
             return
 
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
         if len(input_shapes) != 3:
-            raise ValueError(f"[EngOp.{EngMoeDistributeCombine.op_name}]: inputs len must be 3")
+            raise ValueError(
+                f"[EngOp.{EngMoeDistributeCombine.op_name}]: inputs len must be 3"
+            )
         if len(output_shapes) != 1:
-            raise ValueError(f"[EngOp.{EngMoeDistributeCombine.op_name}]: outputs len must be 1")
-        
+            raise ValueError(
+                f"[EngOp.{EngMoeDistributeCombine.op_name}]: outputs len must be 1"
+            )
+
         row = math.prod(input_shapes[0][:-1])
         col = input_shapes[0][-1]
         if input_shapes[1] != [1]:
-            raise ValueError(f"[EngOp.{EngMoeDistributeCombine.op_name}]: scale shape must be [1]")
+            raise ValueError(
+                f"[EngOp.{EngMoeDistributeCombine.op_name}]: scale shape must be [1]"
+            )
 
     def _set_optim_config(self) -> OptimConfig:
         return OptimConfig(

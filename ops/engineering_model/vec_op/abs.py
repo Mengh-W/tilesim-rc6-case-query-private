@@ -57,6 +57,14 @@ class EngAbs(EngineeringOperator):
         return OptimType.GENERAL_BY_SEQ_OPTIM
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"row", "col", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[EngOp.{EngAbs.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
@@ -86,13 +94,17 @@ class EngAbs(EngineeringOperator):
         )
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
-        input_shapes = self.op_input.input_shapes
-        input_dtypes = self.op_input.input_dtypes
+        if self.op_input.input_dict:
+            row = int(self.op_input.input_dict["row"])
+            col = int(self.op_input.input_dict["col"])
+            dtype_x_val = DType.from_str(self.op_input.input_dict["input_dtype"])
+        else:
+            input_shapes = self.op_input.input_shapes
+            input_dtypes = self.op_input.input_dtypes
 
-        row = math.prod(input_shapes[0][:-1])
-        col = input_shapes[0][-1]
-        dtype_x_val = input_dtypes[0]
-        dtype_y_val = self.op_input.output_dtypes[0]
+            row = math.prod(input_shapes[0][:-1])
+            col = input_shapes[0][-1]
+            dtype_x_val = input_dtypes[0]
 
         tile_m = max(1, 13000 // col)
 
@@ -101,7 +113,7 @@ class EngAbs(EngineeringOperator):
             "COL": col,
             "TM": tile_m,
             "dtype_x": dtype_x_val,
-            "dtype_y": dtype_y_val,
+            "dtype_y": self.op_input.output_dtypes[0],
         }
 
 

@@ -61,7 +61,9 @@ class EngLog(EngineeringOperator):
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
-                    raise ValueError(f"[EngOp.{EngLog.op_name}]: missing required input_dict key '{key}'")
+                    raise ValueError(
+                        f"[EngOp.{EngLog.op_name}]: missing required input_dict key '{key}'"
+                    )
             return
 
         input_shapes = self.op_input.input_shapes

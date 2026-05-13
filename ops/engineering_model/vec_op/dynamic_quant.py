@@ -23,7 +23,7 @@ def dynamic_quant(
     操作:
     - scale = max(abs(x)) 沿 axis=1
     - y = quantize(x, scale)
-    
+
     输入:
         x: [ROW, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
     输出:
@@ -72,7 +72,9 @@ class EngDynamicQuant(EngineeringOperator):
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
-                    raise ValueError(f"[EngOp.{EngDynamicQuant.op_name}]: missing required input_dict key '{key}'")
+                    raise ValueError(
+                        f"[EngOp.{EngDynamicQuant.op_name}]: missing required input_dict key '{key}'"
+                    )
             return
 
         input_shapes = self.op_input.input_shapes
@@ -81,8 +83,10 @@ class EngDynamicQuant(EngineeringOperator):
         if len(input_shapes) != 1:
             raise ValueError(f"[EngOp.{EngDynamicQuant.op_name}]: inputs len must be 1")
         if len(output_shapes) != 2:
-            raise ValueError(f"[EngOp.{EngDynamicQuant.op_name}]: outputs len must be 2")
-        
+            raise ValueError(
+                f"[EngOp.{EngDynamicQuant.op_name}]: outputs len must be 2"
+            )
+
         row = math.prod(input_shapes[0][:-1])
         col = input_shapes[0][-1]
         scale_shape = output_shapes[0]
@@ -90,9 +94,8 @@ class EngDynamicQuant(EngineeringOperator):
         out_col = scale_shape[-1]
         if out_row != row or out_col != 1:
             raise ValueError(
-                f"[EngOp.{EngDynamicQuant.op_name}]: scale shape {scale_shape} is not compatible with input shape {input_shapes[0]}"    
+                f"[EngOp.{EngDynamicQuant.op_name}]: scale shape {scale_shape} is not compatible with input shape {input_shapes[0]}"
             )
-        
 
     def _set_optim_config(self) -> OptimConfig:
         return OptimConfig(

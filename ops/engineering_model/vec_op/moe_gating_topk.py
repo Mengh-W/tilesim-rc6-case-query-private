@@ -18,9 +18,9 @@ def moe_gating_topk(
 ):
     """
     MoEGatingTopK 算子 DSL 实现
-    
+
     操作: sigmoid(x) = 1 / (1 + exp(-x)))
-    
+
     输入:
         x: [ROW, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
     输出:
@@ -46,16 +46,16 @@ def moe_gating_topk(
         one_tensor_valid = one_tensor[0:row_size, :]
         one_plus_exp_valid = one_plus_exp[0:row_size, :]
         y_tile_valid = y_tile[0:row_size, :]
-        
+
         T.TileOp.copy(x_tile_valid, x[row_start:row_end, :])
-        
+
         T.TileOp.sub(neg_x_valid, one_tensor_valid, x_tile_valid)
         T.TileOp.exp(exp_neg_x_valid, neg_x_valid)
         T.TileOp.adds(one_plus_exp_valid, exp_neg_x_valid)
         T.TileOp.div(y_tile_valid, one_tensor_valid, one_plus_exp_valid)
         T.TileOp.copy(y[row_start:row_end, :], y_tile_valid)
-        
-        
+
+
 @op_registry.register(OpType.MoeGatingTopK, BackendType.ENG)
 class EngMoeGatingTopK(EngineeringOperator):
     """MoeGatingTopK 算子的工程表示"""
@@ -73,16 +73,22 @@ class EngMoeGatingTopK(EngineeringOperator):
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
-                    raise ValueError(f"[EngOp.{EngMoeGatingTopK.op_name}]: missing required input_dict key '{key}'")
+                    raise ValueError(
+                        f"[EngOp.{EngMoeGatingTopK.op_name}]: missing required input_dict key '{key}'"
+                    )
             return
 
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
         if len(input_shapes) != 1:
-            raise ValueError(f"[EngOp.{EngMoeGatingTopK.op_name}]: inputs len must be 1")
+            raise ValueError(
+                f"[EngOp.{EngMoeGatingTopK.op_name}]: inputs len must be 1"
+            )
         if len(output_shapes) != 1:
-            raise ValueError(f"[EngOp.{EngMoeGatingTopK.op_name}]: outputs len must be 1")
+            raise ValueError(
+                f"[EngOp.{EngMoeGatingTopK.op_name}]: outputs len must be 1"
+            )
 
     def _set_optim_config(self) -> OptimConfig:
         return OptimConfig(
