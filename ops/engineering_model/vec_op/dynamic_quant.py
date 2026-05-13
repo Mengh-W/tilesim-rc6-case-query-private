@@ -48,7 +48,7 @@ def dynamic_quant(
 
         T.TileOp.copy(x_tile_valid, x[row_start:row_end, :])
         T.TileOp.abs(x_abs_valid, x_tile_valid)
-        T.TileOp.reduce_max(row_max_valid, x_abs_valid, axis=1)
+        T.TileOp.reduce_max(row_max_valid, x_abs_valid, axis=-1)
         T.TileOp.div(y_tile_valid, x_tile_valid, row_max_valid)
         T.TileOp.copy(y[row_start:row_end, :], y_tile_valid)
         T.TileOp.copy(scale[row_start:row_end, :], row_max_valid)
@@ -112,8 +112,8 @@ class EngDynamicQuant(EngineeringOperator):
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
         if input_dict:
-            row = input_dict["row"]
-            col = input_dict["col"]
+            row = int(input_dict["row"])
+            col = int(input_dict["col"])
             dtype_x_val = DType.from_str(input_dict["input_dtype"])
         else:
             input_shapes = self.op_input.input_shapes

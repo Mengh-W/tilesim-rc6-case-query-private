@@ -115,8 +115,8 @@ class EngAscendQuantV2(EngineeringOperator):
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
         if input_dict:
-            row = input_dict["row"]
-            col = input_dict["col"]
+            row = int(input_dict["row"])
+            col = int(input_dict["col"])
             dtype_x_val = DType.from_str(input_dict["input_dtype"])
         else:
             input_shapes = self.op_input.input_shapes
