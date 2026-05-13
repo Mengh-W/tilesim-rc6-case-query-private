@@ -97,6 +97,9 @@ class TileOp:
 
     def greater_equal(self, dst: Tensor, src1: Tensor, src2: Tensor, config: dict = None):
         self._basic_binocular_vector_op_validation(dst, src1, src2, "greater_equal", config)
+        
+    def equal(self, dst: Tensor, src1: Tensor, src2: Tensor, config: dict = None):
+        self._basic_binocular_vector_op_validation(dst, src1, src2, "equal", config)
 
     ###################################向量标量运算类类########################################
     def _basic_scalar_vector_op_validation(self, dst: Tensor, src1: Tensor, src2: Tensor, op_name: str, config):
