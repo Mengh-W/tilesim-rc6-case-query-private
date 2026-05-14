@@ -8,6 +8,7 @@ from core.backend.engineering_costmodel.op_model.pto.cce.config.configs import u
 from core.backend.tile_op_costmodel.tile_op_backend_entity import TileEntity, TileOpEntity, TileOpLatency, TileOpContext
 from core.backend.tile_op_costmodel.tile_op_registry import TileOpCode
 from core.common import DType, MemLoc
+from core.common.entity import TileFormat
 from core.config.arc_spec import load_arc_config
 
 # 驼峰字段名映射 (snake_case -> camelCase)
@@ -43,6 +44,7 @@ class TilePredictRequest:
     shape: List[int]
     raw_magic: int
     raw_shape: List[int]
+    tile_format: TileFormat | str
 
     @classmethod
     def model_validate(cls, data: dict) -> 'TilePredictRequest':
@@ -60,6 +62,7 @@ class TilePredictRequest:
             shape=processed_data.get('shape', []),
             raw_magic=processed_data.get('raw_magic', 0),
             raw_shape=processed_data.get('raw_shape', []),
+            tile_format=processed_data.get('tile_format', TileFormat.ND),
         )
 
     def model_dump(self, by_alias: bool = False) -> dict:
@@ -94,6 +97,7 @@ class TilePredictRequest:
             shape=list(self.shape),
             raw_magic=self.raw_magic,
             raw_shape=list(self.raw_shape),
+            tile_format=TileFormat.from_str(self.tile_format)
         )
 
 

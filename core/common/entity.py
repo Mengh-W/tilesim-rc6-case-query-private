@@ -417,6 +417,28 @@ class VecOpType(Enum):
         vec_op_type_str
 
 
+class TileFormat(Enum):
+    ND = (0, "ND")
+    NZ = (1, "NZ")
+    NCHW = (2, "NCHW")
+    NHWC = (3, "NHWC")
+    NC1HWC0 = (4, "NC1HWC0")
+
+    def __init__(self, order, desc):
+        self.order = order
+        self.desc = desc
+
+    @staticmethod
+    def from_str(format_str: "'TileFormat' | str"):
+        if isinstance(format_str, TileFormat):
+            return format_str
+        else:
+            for tile_format in TileFormat:
+                if tile_format.desc == format_str:
+                    return tile_format
+            raise ValueError(f"TileFormat.from_str, {format_str} is not a valid TileFormat")
+
+
 class DType(Enum):
     FP16 = (2, "FP16")
     FP8 = (1, "FP8")
