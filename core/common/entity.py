@@ -417,6 +417,18 @@ class VecOpType(Enum):
         vec_op_type_str
 
 
+class TileFormat(Enum):
+    ND = (0, "ND")
+    NZ = (1, "NZ")
+    NCHW = (2, "NCHW")
+    NHWC = (3, "NHWC")
+    NC1HWC0 = (4, "NC1HWC0")
+
+    def __init__(self, order, desc):
+        self.order = order
+        self.desc = desc
+
+
 class DType(Enum):
     FP16 = (2, "FP16")
     FP8 = (1, "FP8")
