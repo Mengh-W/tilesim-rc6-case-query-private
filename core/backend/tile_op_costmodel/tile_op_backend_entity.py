@@ -48,7 +48,6 @@ class TileEntity:
                 self.buffer_type == other.buffer_type and
                 tuple(self.shape) == tuple(other.shape) and
                 (tuple(self.offset) if self.offset else None) == (tuple(other.offset) if other.offset else None) and
-                self.raw_magic == other.raw_magic and
                 (tuple(self.raw_shape) if self.raw_shape else None) == (tuple(other.raw_shape) if other.raw_shape else None) and
                 self.start_addr == other.start_addr and
                 self.tile_format == other.tile_format)
@@ -56,7 +55,6 @@ class TileEntity:
     def __hash__(self):
         return hash((self.data_type_str, self.buffer_type, tuple(self.shape),
                       tuple(self.offset) if self.offset else None,
-                      self.raw_magic,
                       tuple(self.raw_shape) if self.raw_shape else None,
                       self.start_addr, self.tile_format))
 
