@@ -10,7 +10,8 @@
         "rawShape": [32, 32],
         "dataTypeStr": "FP32",
         "bufferType": "GM",
-        "offset": [0, 0]
+        "offset": [0, 0],
+        "tileFormat": "ND"
       }
     ],
     "oOperand": [
@@ -21,7 +22,8 @@
         "rawShape": [32, 32],
         "dataTypeStr": "FP32",
         "bufferType": "UB",
-        "offset": [0, 0]
+        "offset": [0, 0],
+        "tileFormat": "NZ"
       }
     ]
   },

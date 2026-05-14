@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 
 from core.backend.backend_entity.backend_entity import TensorEntity
-from core.common.entity import DType, MemLoc, CoreUnit
+from core.common.entity import DType, MemLoc, CoreUnit, TileFormat
 from core.common.tile_op_enum import TileOpCode
 from core.config.arc_spec import ArcConfig
 
@@ -25,9 +25,12 @@ class TileEntity:
     raw_shape: list[int] = None
     # 地址信息：十进制地址，默认0x0
     start_addr: int = 0
+    # 布局格式
+    tile_format: TileFormat = TileFormat.ND
 
     @staticmethod
     def from_op_entity(tensor: TensorEntity) -> 'TileEntity':
+        # NEXT kay: 需要给TensorEntity也补充上 tile_format
         return TileEntity(
             magic=tensor.name,
             data_type_str=tensor.dtype,
