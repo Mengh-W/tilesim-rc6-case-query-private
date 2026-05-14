@@ -9,8 +9,12 @@ from core.backend.theoretical_costmodel.basic_stage_roofline.basic_cost_api impo
 from core.common.entity import OpLevel, DType, MemLoc
 from core.frontend.dsl.parse.dsl_to_expr_ir import expr_parse
 from core.frontend.ir.core.ir_math import RangeIR, ConstExprIR
-from ops.theoretical_model.ttir_op.loop_analyzer import create_mlir_loop_calculator
-from ops.theoretical_model.ttir_op.ttir_adapter import analyze_mlir_code
+from ops.theoretical_model.ttir_op.ttir_adapter import (
+    count_events_in_line_range,
+    extract_arith_operations_as_tensor_data,
+    find_module_body_lines,
+    get_loop_layout,
+)
 from ops.theoretical_model.ttir_op.ttir_utils import init_logger
 from core.frontend.ir.core.ir import KernelIR
 from core.frontend.ir.core.ir_entity import TensorIR, VarIR
@@ -49,6 +53,8 @@ class TTIRToIrBuilder:
         self.task_id = 0
         self.kernel_ir = KernelIR("TTIR")
         self.all_tensors = {}
+        self._inst_events = []
+        self._event_cursor = 0
 
     def _is_memloc_coretype_different(self, memloc_1, memloc_2):
         aiv_set = {'UB'}
@@ -172,68 +178,114 @@ class TTIRToIrBuilder:
                     task.body.insert(i + pos_offset, null_op)
                     pos_offset += 1
 
-    def _parse_loops(self, task: TaskIR) -> ForIR | TaskIR:
-        """解析ttir中的循环，如果成功解析则返回最外层的ForIR，否则返回TaskIR"""
-        try:
-            calculator = create_mlir_loop_calculator(self.mlir_code, self.sim_config.aiv_core_num)
-            all_loops = calculator['formulas']['all_loops']
-            if not all_loops:
-                return task
-            for_ir_dict = {}
-            for loop_id, loop in all_loops.items():
-                for_range = VarIR(
-                    name=loop['variable'],
-                    value=RangeIR(
-                        start=self._str_to_expr_ir(loop['start_formula']),
-                        end=self._str_to_expr_ir(loop['end_formula']),
-                        step=self._str_to_expr_ir(loop['step_formula'])
-                    ))
-                for_ir_dict[loop_id] = ForIR("", range=for_range, body=[])
-            for loop_id, for_ir in for_ir_dict.items():
-                for_ir.body = [for_ir_dict.get(child_loops) for child_loops in all_loops[loop_id]['child']]
-                if for_ir.body:
-                    # 如果有子循环，则不处理
-                    continue
-                self._add_host_op(task, for_ir.range)
-                for_ir.body = task.body
-                return_value = all_loops[loop_id]['return_value']
-                if return_value is None:
-                    continue
-                yield_data_list = all_loops[loop_id]['yield_data']
-                yield_tensor_ir = [self.convert_tensor(self.all_tensors[yield_data]) for yield_data in yield_data_list]
-                # NEXT - 对于多返回值的情况需要适配
-                return_tensor_ir = TensorIR(return_value, yield_tensor_ir[0].shape, yield_tensor_ir[0].dtype,
-                                            yield_tensor_ir[0].mem_loc)
-                op_ir = OpIR(OpLevel.TILE_OP, TileOpCode.NULL_OP, yield_tensor_ir, [return_tensor_ir])
-                for_ir.body.append(op_ir)
-            return for_ir_dict.get(calculator['formulas']['top_level_loops'][0])
-        except ValueError as e:
-            logger.warning(e)
-            logger.warning("循环解析出错，可能导致预测时延异常")
-            return task
-
-    def parse_ttir_lines(self):
-        inst_event_list = analyze_mlir_code(self.mlir_code)
-        task = TaskIR(indices=[], body=[], task_name='ttir_task')
+    def _build_op_irs_from_events(self, inst_event_list, task: TaskIR):
         for inst_event in inst_event_list:
             if 'tt.load' in inst_event.raw_inst_name:
                 self._parse_tensors(inst_event.input_tensors, task, flush_tensor=True)
                 continue
-            elif 'tt.store' in inst_event.raw_inst_name:
+            if 'tt.store' in inst_event.raw_inst_name:
                 self._parse_tensors(inst_event.input_tensors, task)
                 continue
+            op_type = TileOpCode.NULL_OP if '(raw)' in inst_event.inst_name else ttir_to_tile_op.get(
+                inst_event.raw_inst_name, TileOpCode.NULL_OP)
+            input_tensors = self._parse_tensors(inst_event.input_tensors, task)
+            output_tensors = self._parse_tensors(inst_event.output_tensors, flush_tensor=True)
+            task.body.append(OpIR(OpLevel.TILE_OP, op_type, input_tensors, output_tensors))
+
+    def _parse_segment_ops(self, lines: list[str], start_line: int, end_line: int) -> list[OpIR]:
+        if start_line > end_line:
+            return []
+        seg_event_num = count_events_in_line_range(self.mlir_code, lines, start_line, end_line)
+        seg_events = self._inst_events[self._event_cursor: self._event_cursor + seg_event_num]
+        self._event_cursor += seg_event_num
+        seg_task = TaskIR(indices=[], body=[], task_name='ttir_segment')
+        self._build_op_irs_from_events(seg_events, seg_task)
+        return seg_task.body
+
+    @staticmethod
+    def _infer_loop_body_start(lines: list[str], start_line: int) -> int:
+        line = lines[start_line].strip()
+        if line.endswith('{'):
+            return start_line + 1
+        if start_line + 1 < len(lines) and lines[start_line + 1].strip().startswith('{'):
+            return start_line + 2
+        return start_line + 1
+
+    def _build_body_with_loops(self, lines: list[str], all_loops: dict, loop_ids: list[int], start_line: int, end_line: int):
+        body = []
+        sorted_loop_ids = sorted(loop_ids, key=lambda x: all_loops[x]['start_line'])
+        cursor = start_line
+        for loop_id in sorted_loop_ids:
+            loop = all_loops[loop_id]
+            loop_start, loop_end = loop['start_line'], loop['end_line']
+            if cursor <= loop_start - 1:
+                body.extend(self._parse_segment_ops(lines, cursor, loop_start - 1))
+
+            for_range = VarIR(
+                name=loop['variable'],
+                value=RangeIR(
+                    start=self._str_to_expr_ir(loop['start_formula']),
+                    end=self._str_to_expr_ir(loop['end_formula']),
+                    step=self._str_to_expr_ir(loop['step_formula'])
+                )
+            )
+
+            child_ids = loop.get('child', [])
+            body_start = self._infer_loop_body_start(lines, loop_start)
+            body_end = loop_end - 1
+            if body_start > body_end:
+                loop_body = []
             else:
-                op_type = TileOpCode.NULL_OP if '(raw)' in inst_event.inst_name else ttir_to_tile_op.get(
-                    inst_event.raw_inst_name, TileOpCode.NULL_OP)
-                input_tensors = self._parse_tensors(inst_event.input_tensors, task)
-                output_tensors = self._parse_tensors(inst_event.output_tensors, flush_tensor=True)
-            op_ir = OpIR(OpLevel.TILE_OP, op_type, input_tensors, output_tensors)
-            task.body.append(op_ir)
-        loop_contain_task = self._parse_loops(task)
-        if isinstance(loop_contain_task, ForIR):
-            out_task = TaskIR([], [loop_contain_task], 'ttir_out_task')
-        else:
-            out_task = loop_contain_task
+                loop_body = self._build_body_with_loops(lines, all_loops, child_ids, body_start, body_end)
+
+            if not child_ids:
+                loop_task = TaskIR(indices=[], body=list(loop_body), task_name='ttir_leaf_loop')
+                self._add_host_op(loop_task, for_range)
+                loop_body = loop_task.body
+
+            return_value = loop.get('return_value')
+            if return_value is not None:
+                yield_data_list = loop.get('yield_data') or []
+                yield_tensor_ir = [self.convert_tensor(self.all_tensors[yield_data])
+                                   for yield_data in yield_data_list if yield_data in self.all_tensors]
+                if yield_tensor_ir:
+                    return_tensor_ir = TensorIR(return_value, yield_tensor_ir[0].shape, yield_tensor_ir[0].dtype,
+                                                yield_tensor_ir[0].mem_loc)
+                    loop_body.append(OpIR(OpLevel.TILE_OP, TileOpCode.NULL_OP, yield_tensor_ir, [return_tensor_ir]))
+
+            body.append(ForIR("", range=for_range, body=loop_body))
+            cursor = loop_end + 1
+
+        if cursor <= end_line:
+            body.extend(self._parse_segment_ops(lines, cursor, end_line))
+        return body
+
+    def parse_ttir_lines(self):
+        # eng侧需要按module完整内容构建IR，因此使用module范围的全量event流
+        self._inst_events = extract_arith_operations_as_tensor_data(self.mlir_code)
+        self._event_cursor = 0
+
+        lines = self.mlir_code.strip().split('\n')
+        module_start, module_end = find_module_body_lines(self.mlir_code)
+        out_task = TaskIR(indices=[], body=[], task_name='ttir_out_task')
+        try:
+            layout = get_loop_layout(self.mlir_code, self.sim_config.aiv_core_num)
+            all_loops = layout['all_loops']
+            top_level_loops = layout['top_level_loops']
+            if all_loops and top_level_loops:
+                out_task.body = self._build_body_with_loops(
+                    lines, all_loops, top_level_loops, module_start, module_end
+                )
+            else:
+                out_task.body = self._parse_segment_ops(lines, module_start, module_end)
+        except ValueError as e:
+            logger.warning(e)
+            logger.warning("循环解析出错，按无循环路径解析")
+            out_task.body = self._parse_segment_ops(lines, module_start, module_end)
+
+        # 防御性检查：确保event消费完毕
+        if self._event_cursor != len(self._inst_events):
+            logger.warning(f"TTIR event消费未对齐: consumed={self._event_cursor}, total={len(self._inst_events)}")
         self.kernel_ir.add_op(out_task)
         return self.kernel_ir
 

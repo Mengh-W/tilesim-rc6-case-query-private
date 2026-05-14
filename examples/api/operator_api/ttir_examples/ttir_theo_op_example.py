@@ -14,7 +14,7 @@ def main():
 
     op_output_dict = {}
     for op_input_data in op_input_example:
-        result, _ = op_latency_predict(op_input_data)
+        result = op_latency_predict(op_input_data)
         ttir_path = op_input_data.get('extra_param').get('ttir_path')
         basename = os.path.basename(ttir_path)
         op_name = os.path.splitext(basename)[0]
