@@ -199,3 +199,61 @@ class TestTracerEdgeCases:
         for ops in [ops_pos, ops_neg]:
             assert "sum" not in ops
             assert "gt" not in ops
+
+    def test_data_dependent_max_condition(self):
+        """Data-dependent branch with max() condition."""
+        class MaxBranchModel(torch.nn.Module):
+            def forward(self, x):
+                if x.max() > 0:
+                    return torch.relu(x)
+                return torch.abs(x)
+
+        x_pos = torch.full((8,), 1.0, dtype=torch.float16)
+        nodes = trace_model(MaxBranchModel(), [x_pos])
+        ops = [n.op for n in nodes]
+        assert "relu" in ops
+        assert "amax" not in ops  # max condition op filtered
+
+    def test_data_dependent_mean_condition(self):
+        """Data-dependent branch with mean() condition."""
+        class MeanBranchModel(torch.nn.Module):
+            def forward(self, x):
+                if x.mean() > 0:
+                    return x * 2
+                return x * 3
+
+        x_pos = torch.full((8,), 1.0, dtype=torch.float16)
+        nodes = trace_model(MeanBranchModel(), [x_pos])
+        ops = [n.op for n in nodes]
+        assert "mul" in ops
+        assert "mean" not in ops  # mean condition op filtered
+
+    def test_data_dependent_condition_reused_in_compute(self):
+        """Condition value also used in computation — should be kept as compute op."""
+        class ReuseModel(torch.nn.Module):
+            def forward(self, x):
+                s = x.sum()
+                if s > 0:
+                    return x + s  # s used in both condition and compute
+                return x - s
+
+        x_pos = torch.full((8,), 1.0, dtype=torch.float16)
+        nodes = trace_model(ReuseModel(), [x_pos])
+        ops = [n.op for n in nodes]
+        assert "add" in ops  # compute op kept
+        assert "sum" in ops  # sum kept because it feeds into add (not just condition)
+
+    def test_data_dependent_nested_branch(self):
+        """Nested data-dependent branches."""
+        class NestedModel(torch.nn.Module):
+            def forward(self, x):
+                if x.sum() > 0:
+                    if x.max() > 0.5:
+                        return torch.relu(x)
+                    return torch.exp(x)
+                return torch.neg(x)
+
+        x_pos = torch.full((8,), 2.0, dtype=torch.float16)
+        nodes = trace_model(NestedModel(), [x_pos])
+        ops = [n.op for n in nodes]
+        assert "relu" in ops  # took the innermost branch

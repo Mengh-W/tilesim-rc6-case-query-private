@@ -69,6 +69,10 @@ DIRECT_MAP = {
     "rsqrt": TileOpCode.RSQRT,
     "neg": TileOpCode.MUL,  # mul by -1
 
+    # Comparison
+    "ne": TileOpCode.NOT_EQUAL,
+    "ge": TileOpCode.GREATER_EQUAL,
+
     # Layout
     "transpose": TileOpCode.TRANSPOSE,
 
