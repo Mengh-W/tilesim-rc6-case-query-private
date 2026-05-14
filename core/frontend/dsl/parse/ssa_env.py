@@ -143,11 +143,26 @@ class SSAEnv:
         current_scope = self._scope[-2]
         merged_version_map = {}
         var_entity_map = {}
-        activation_map = {}
+        # Track scope_id → version_name per variable, for phi scope_referrers.
+        # Unlike a simple activation_map (version→scope_id), this correctly
+        # handles multiple scopes mapping to the same version.
+        var_scope_map: dict[str, dict[str, str]] = {}
 
-        # Collect variables from the popped scope
+        # Collect variables from the popped scope.
+        # When sub-scopes exist, skip entries that overlap with sub-scope
+        # variables — they were propagated via update_var_map during
+        # sub-scope pops and are not independent versions.
+        if last_scope.sub_scopes:
+            sub_scope_var_names: set[str] = set()
+            for scope in last_scope.sub_scopes:
+                sub_scope_var_names.update(scope.version_map.keys())
+        else:
+            sub_scope_var_names = set()
+
         for k, v in last_scope.version_map.items():
-            activation_map[v] = last_scope.scope_id
+            if k in sub_scope_var_names:
+                continue
+            var_scope_map.setdefault(k, {})[last_scope.scope_id] = v
             merged_version_map[k] = {v}
             var_entity_map.update({v: last_scope.var_map[k]})
 
@@ -161,7 +176,7 @@ class SSAEnv:
         all_versions = {k: set() for k in merged_version_map.keys()}
         for scope in last_scope.sub_scopes:
             for k, v in scope.version_map.items():
-                activation_map[v] = scope.scope_id
+                var_scope_map.setdefault(k, {})[scope.scope_id] = v
                 if k in all_versions:
                     all_versions[k].add(v)
                 else:
@@ -172,6 +187,32 @@ class SSAEnv:
         for k, v in last_scope.version_map.items():
             all_versions[k].add(v)
 
+        # Handle partially-modified variables: if a variable was modified in
+        # some sub-scopes but not all (e.g. only in the else-branch of an
+        # if/else), the unmodified sub-scopes should still see the pre-scope
+        # version.  Without this, no phi function is created and the variable
+        # always resolves to the modified branch's version regardless of which
+        # branch was actually taken at runtime.
+        all_sub_scope_ids = {s.scope_id for s in last_scope.sub_scopes}
+        for var_name in list(all_versions.keys()):
+            scopes_with = {s.scope_id for s in last_scope.sub_scopes
+                           if var_name in s.version_map}
+            scopes_without = all_sub_scope_ids - scopes_with
+
+            if scopes_without and scopes_with:
+                # Look up the version visible before entering the sub-scopes
+                pre_scope_var = None
+                for s in reversed(self._scope[:-1]):  # skip last_scope itself
+                    pre_scope_var = s.lookup(var_name)
+                    if pre_scope_var is not None:
+                        break
+                if pre_scope_var is not None:
+                    pre_name = pre_scope_var.name
+                    all_versions[var_name].add(pre_name)
+                    var_entity_map.setdefault(pre_name, pre_scope_var)
+                    for sid in scopes_without:
+                        var_scope_map.setdefault(var_name, {})[sid] = pre_name
+
         # Insert phi functions
         final_version_map = {}
         for var_name, versions in all_versions.items():
@@ -181,7 +222,7 @@ class SSAEnv:
                 continue
 
             # Multiple versions - need phi function
-            scope_referrers = {activation_map[v]: v for v in versions}
+            scope_referrers = var_scope_map.get(var_name, {})
 
             # Get the variable before the merge (from parent scope)
             try:
