@@ -37,7 +37,7 @@ def _parse_stmt(stmt: ast.stmt, env: SSAEnv) -> LogisticIR | None:
             else:
                 raise ValueError("未知的tensor赋值类型")
         else:
-            obj = var_parse(stmt)
+            obj = var_parse(stmt, env=env)
             logistic_ir = generate_allocate_op(obj)
     else:
         logger.info(f"不支持/忽略的语句类型{type(stmt)}")
@@ -80,7 +80,7 @@ def _task_parse(node, env: SSAEnv) -> TaskIR:
     else:
         task_name = f"task_{id(node)}"
 
-    max_value = _attr_list_parse(range_kw.value.elts)
+    max_value = _attr_list_parse(range_kw.value.elts, env)
     index_list = [v.id for v in item.optional_vars.elts]
     indices = []
     for idx, r in zip(index_list, max_value):
@@ -110,7 +110,7 @@ def _for_parse(node: ast.For, env: SSAEnv) -> ForIR:
     env.push_stack(scope_id)  # push 1: loop scope
     idx = node.target.id
     range_call = node.iter
-    range_var = VarIR(idx, range_parse(range_call))
+    range_var = VarIR(idx, range_parse(range_call, env))
 
     # Write the loop index variable
     env.write_var(range_var)
@@ -152,7 +152,7 @@ def _if_parse(node: ast.If, env: SSAEnv) -> IfIR:
     """IF语句解析"""
     scope_id = uuid.uuid4().__str__()
     env.push_stack(scope_id)
-    cond = expr_parse(node.test)
+    cond = expr_parse(node.test, env)
 
     if_scope = uuid.uuid4().__str__()
     env.push_stack(if_scope)

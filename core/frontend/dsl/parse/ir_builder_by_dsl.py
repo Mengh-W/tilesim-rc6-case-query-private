@@ -36,9 +36,9 @@ class IrBuilder:
             # 变量 & Tensor赋值
             tensor_def_type = get_tensor_assign_type(arg)
             if tensor_def_type > 0:
-                obj = tensor_parse(arg)
+                obj = tensor_parse(arg, env=self.env)
             else:
-                obj = var_parse(arg, default_value)
+                obj = var_parse(arg, default_value, env=self.env)
 
             self.env.write_var(obj)
             self.kernel_ir.add_op(generate_allocate_op(obj))

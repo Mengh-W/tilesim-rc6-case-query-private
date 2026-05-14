@@ -12,18 +12,19 @@ from core.frontend.ir.core.ir_math import ExprIR, VarExprIR, RangeIR, ConstExprI
 # -----------------------------------------
 # Tensor属性转换工具方法
 # -----------------------------------------
-def _attr_list_parse(elts: list) -> list:
+def _attr_list_parse(elts: list, env: 'SSAEnv | None' = None) -> list:
     """张量定义中的多个属性，构成了一个list，转换逻辑"""
     res = []
     for elt in elts:
-        res.append(_attr_parse(elt))
+        res.append(_attr_parse(elt, env))
     return res
 
 
-def _attr_parse(node) -> ExprIR | DType | MemLoc:
+def _attr_parse(node, env: 'SSAEnv | None' = None) -> ExprIR | DType | MemLoc:
     """张量定义中的：shape/mem_loc/dtype的转换"""
     if isinstance(node, ast.Name):
-        attr = VarExprIR(node.id)
+        from core.frontend.dsl.parse.dsl_to_expr_ir import _resolve_name
+        attr = VarExprIR(_resolve_name(node.id, env))
     elif isinstance(node, ast.Attribute):
         if node.value.id == 'MemLoc':
             return MemLoc.from_str(node.attr)
@@ -31,7 +32,7 @@ def _attr_parse(node) -> ExprIR | DType | MemLoc:
             return DType.from_str(node.attr)
         raise ValueError(f"Unsupported attr: {ast.dump(node)}")
     elif isinstance(node, ast.expr):
-        attr = expr_parse(node)
+        attr = expr_parse(node, env)
     else:
         attr = node.value
     return attr
@@ -43,14 +44,14 @@ def _attr_parse(node) -> ExprIR | DType | MemLoc:
 # 二、view_range : q_tile = q[i:i+n, j:j+m]
 # 三、view_op: q_tile = q.view([n, m])
 # -----------------------------------------
-def _tensor_parse_by_tensor_def(call: ast.Call, tensor_name: str) -> TensorIR:
+def _tensor_parse_by_tensor_def(call: ast.Call, tensor_name: str, env: 'SSAEnv | None' = None) -> TensorIR:
     """解析函数定义中的tensor类型入参： def kernel(X: Tensor(shape=[128,128], dtype="FP32")):"""
     kwargs = {}
     for kw in call.keywords:
         if kw.arg == "shape":
-            kwargs[kw.arg] = _attr_list_parse(kw.value.elts)
+            kwargs[kw.arg] = _attr_list_parse(kw.value.elts, env)
         elif kw.arg == "dtype" or kw.arg == "mem_loc":
-            kwargs[kw.arg] = _attr_parse(kw.value)
+            kwargs[kw.arg] = _attr_parse(kw.value, env)
 
     tensor_ir = TensorIR(
         name=tensor_name,
@@ -106,10 +107,10 @@ def _tensor_parse_by_view_range(node: ast.Subscript, env: SSAEnv, local_tensor_n
             if isinstance(d, ast.Constant) and d.value is Ellipsis:
                 dims.extend([full_range] * ellipsis_count)
             else:
-                dims.append(subscript_dim_parse(d))
+                dims.append(subscript_dim_parse(d, env))
     else:
         # 解析所有维度
-        dims = [subscript_dim_parse(d) for d in raw_dims]
+        dims = [subscript_dim_parse(d, env) for d in raw_dims]
 
         # 补充缺少的尾部维度（Python语义：缺少的尾部维度等价于 :）
         subscript_ndim = len(dims)
@@ -145,7 +146,7 @@ def _tensor_parse_by_view_op(node: ast.Call, env: SSAEnv, local_tensor_name: str
     dims = []
     dim_elts = args[0].elts
     for dim in dim_elts:
-        dims.append(expr_parse(dim))
+        dims.append(expr_parse(dim, env))
 
     local_tensor = TensorIR(
         name=local_tensor_name,
@@ -188,7 +189,7 @@ def tensor_parse_inline(node: ast.Call | ast.Subscript | ast.arg | ast.Name, env
     if isinstance(node, ast.Call):
         # 1） 以Tensor定义的方式给出
         if isinstance(node.func, ast.Name) and node.func.id == "Tensor":
-            return _tensor_parse_by_tensor_def(node, tensor_name)
+            return _tensor_parse_by_tensor_def(node, tensor_name, env)
 
         # 2） 以view的形式给出
         if isinstance(node.func, ast.Attribute) and node.func.attr == 'view':
