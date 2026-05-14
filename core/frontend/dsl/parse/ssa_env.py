@@ -196,7 +196,7 @@ class SSAEnv:
         all_sub_scope_ids = {s.scope_id for s in last_scope.sub_scopes}
         for var_name in list(all_versions.keys()):
             scopes_with = {s.scope_id for s in last_scope.sub_scopes
-                          if var_name in s.version_map}
+                           if var_name in s.version_map}
             scopes_without = all_sub_scope_ids - scopes_with
 
             if scopes_without and scopes_with:

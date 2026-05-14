@@ -3,7 +3,7 @@ import ast
 from copy import copy
 
 from core.common.entity import DType, MemLoc
-from core.frontend.dsl.parse.dsl_to_expr_ir import expr_parse, subscript_dim_parse
+from core.frontend.dsl.parse.dsl_to_expr_ir import expr_parse, subscript_dim_parse, _resolve_name
 from core.frontend.dsl.parse.ssa_env import SSAEnv
 from core.frontend.ir.core.ir_entity import TensorIR
 from core.frontend.ir.core.ir_math import ExprIR, VarExprIR, RangeIR, ConstExprIR
@@ -23,7 +23,6 @@ def _attr_list_parse(elts: list, env: 'SSAEnv | None' = None) -> list:
 def _attr_parse(node, env: 'SSAEnv | None' = None) -> ExprIR | DType | MemLoc:
     """张量定义中的：shape/mem_loc/dtype的转换"""
     if isinstance(node, ast.Name):
-        from core.frontend.dsl.parse.dsl_to_expr_ir import _resolve_name
         attr = VarExprIR(_resolve_name(node.id, env))
     elif isinstance(node, ast.Attribute):
         if node.value.id == 'MemLoc':

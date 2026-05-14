@@ -1,12 +1,8 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import ast
-from typing import TYPE_CHECKING
 
 from core.frontend.dsl.parse.dsl_to_expr_ir import expr_parse
 from core.frontend.ir.core.ir_entity import VarIR
-
-if TYPE_CHECKING:
-    from core.frontend.dsl.parse.ssa_env import SSAEnv
 
 
 def _var_parse_by_arg(node: ast.arg, default_value=None, env: 'SSAEnv | None' = None) -> VarIR:

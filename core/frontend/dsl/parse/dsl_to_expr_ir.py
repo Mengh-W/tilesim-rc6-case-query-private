@@ -1,14 +1,10 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import ast
 import math
-from typing import TYPE_CHECKING
 
 from core.backend.backend_entity.backend_math import ExprOpEnum, ExprFunc
 from core.frontend.ir.core.ir_math import ExprIR, ConstExprIR, VarExprIR, OpExprIR, CallExprIR, \
     RangeIR, CompareExprIR, LogicalExprIR
-
-if TYPE_CHECKING:
-    from core.frontend.dsl.parse.ssa_env import SSAEnv
 
 
 def _op_type_parse(op_node: ast.operator) -> ExprOpEnum:
@@ -44,6 +40,7 @@ def _resolve_name(name: str, env: 'SSAEnv | None') -> str:
     """Resolve a raw Python variable name to its SSA-versioned name."""
     if env is None:
         return name
+
     try:
         var = env.read_var(name)
         return var.name
