@@ -48,7 +48,7 @@ def _resolve_name(name: str, env: 'SSAEnv | None') -> str:
         var = env.read_var(name)
         return var.name
     except NameError:
-        return name
+        raise ValueError(f"Use undefined name: {var.name}")
 
 
 def expr_parse(node: ast.expr, env: 'SSAEnv | None' = None) -> ExprIR:
