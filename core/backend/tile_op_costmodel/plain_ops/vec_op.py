@@ -29,6 +29,7 @@ tile_op_to_inst = {
     TileOpCode.SELECT: VecOpType.VSEL,
     TileOpCode.NOT_EQUAL: VecOpType.VCMPV_NE,
     TileOpCode.GREATER_EQUAL: VecOpType.VCMPV_GE,
+    TileOpCode.EQUAL: VecOpType.CMPV_EQ,
     TileOpCode.LOG: VecOpType.LOG,
     TileOpCode.TRANSPOSE: VecOpType.VTRANS
 }
@@ -38,7 +39,7 @@ tile_op_to_inst = {
                          TileOpCode.ABS, TileOpCode.EXP, TileOpCode.SQRT, TileOpCode.RELU, TileOpCode.LOG,
                          TileOpCode.MULS, TileOpCode.ADDS, TileOpCode.SUBS, TileOpCode.DIVS, TileOpCode.MAXS,
                          TileOpCode.MINS, TileOpCode.BROADCAST, TileOpCode.SELECT, TileOpCode.NOT_EQUAL,
-                         TileOpCode.GREATER_EQUAL, TileOpCode.TRANSPOSE
+                         TileOpCode.EQUAL, TileOpCode.GREATER_EQUAL, TileOpCode.TRANSPOSE
                          ],
                  op_type=TileOpType.PLAIN)
 def plain_simple_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:

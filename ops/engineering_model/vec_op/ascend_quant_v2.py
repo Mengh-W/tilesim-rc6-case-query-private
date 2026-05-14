@@ -33,9 +33,13 @@ def ascend_quant_v2(
     row_tiles = T.ceil(ROW / TM)
 
     x_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
-    scale_tile = Tensor(shape=[COL], dtype=dtype_x, mem_loc=MemLoc.UB)
-    offset_tile = Tensor(shape=[COL], dtype=dtype_x, mem_loc=MemLoc.UB)
-    x_scaled = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
+    scale_tile = Tensor(shape=[COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    offset_tile = Tensor(shape=[COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    x_fp32 = Tensor(shape=[TM, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    x_scaled = Tensor(shape=[TM, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    x_bias = Tensor(shape=[TM, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    x_int32 = Tensor(shape=[TM, COL], dtype=DType.INT32, mem_loc=MemLoc.UB)
+    x_fp16 = Tensor(shape=[TM, COL], dtype=DType.FP16, mem_loc=MemLoc.UB)
     y_tile = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
 
     with T.Task(name="ascend_quant_v2", range=[row_tiles]) as ([i]):
@@ -44,15 +48,23 @@ def ascend_quant_v2(
         row_size = row_end - row_start
 
         x_tile_valid = x_tile[0:row_size, :]
+        x_fp32_valid = x_fp32[0:row_size, :]
         x_scaled_valid = x_scaled[0:row_size, :]
+        x_bias_valid = x_bias[0:row_size, :]
+        x_int32_valid = x_int32[0:row_size, :]
+        x_fp16_valid = x_fp16[0:row_size, :]
         y_tile_valid = y_tile[0:row_size, :]
 
         T.TileOp.copy(x_tile_valid, x[row_start:row_end, :])
         T.TileOp.copy(scale_tile, scale)
         T.TileOp.copy(offset_tile, offset)
 
-        T.TileOp.mul(x_scaled_valid, x_tile_valid, scale_tile)
-        T.TileOp.add(y_tile_valid, x_scaled_valid, offset_tile)
+        T.TileOp.cast(x_fp32_valid, x_tile_valid)
+        T.TileOp.mul(x_scaled_valid, x_fp32_valid, scale_tile)
+        T.TileOp.add(x_bias_valid, x_scaled_valid, offset_tile)
+        T.TileOp.cast(x_int32_valid, x_bias_valid)
+        T.TileOp.cast(x_fp16_valid, x_int32_valid)
+        T.TileOp.cast(y_tile_valid, x_fp16_valid)
         T.TileOp.copy(y[row_start:row_end, :], y_tile_valid)
 
 
@@ -100,6 +112,14 @@ class EngAscendQuantV2(EngineeringOperator):
             raise ValueError(
                 f"[EngOp.{EngAscendQuantV2.op_name}]: offset shape {input_shapes[2]} is not compatible with input shape {input_shapes[0]}"
             )
+        if self.op_input.input_dtypes[1] != DType.FP32:
+            raise ValueError(
+                f"[EngOp.{EngAscendQuantV2.op_name}]: scale dtype must be FP32"
+            )
+        if self.op_input.input_dtypes[2] != DType.FP32:
+            raise ValueError(
+                f"[EngOp.{EngAscendQuantV2.op_name}]: offset dtype must be FP32"
+            )
 
     def _set_optim_config(self) -> OptimConfig:
         return OptimConfig(
@@ -123,13 +143,16 @@ class EngAscendQuantV2(EngineeringOperator):
             row = int(input_dict["row"])
             col = int(input_dict["col"])
             dtype_x_val = DType.from_str(input_dict["input_dtype"])
+            dtype_y_val = self.op_input.output_dtypes[0]
         else:
             input_shapes = self.op_input.input_shapes
             input_dtypes = self.op_input.input_dtypes
+            output_dtypes = self.op_input.output_dtypes
 
             row = math.prod(input_shapes[0][:-1])
             col = input_shapes[0][-1]
             dtype_x_val = input_dtypes[0]
+            dtype_y_val = output_dtypes[0]
 
         tile_m = max(1, 13000 // col)
 
@@ -138,15 +161,15 @@ class EngAscendQuantV2(EngineeringOperator):
             "COL": col,
             "TM": tile_m,
             "dtype_x": dtype_x_val,
-            "dtype_y": self.op_input.output_dtypes[0],
+            "dtype_y": dtype_y_val,
         }
 
 
 if __name__ == "__main__":
     input_shapes = [[32, 128], [128], [128]]
     output_shapes = [[32, 128]]
-    input_dtypes = [DType.FP16.name, DType.FP16.name, DType.FP16.name]
-    output_dtypes = [DType.FP16.name]
+    input_dtypes = [DType.FP16.name, DType.FP32.name, DType.FP32.name]
+    output_dtypes = [DType.INT8.name]
 
     accelerator = "../../../core/config/arc_config/910B1/910B1.yaml"
 

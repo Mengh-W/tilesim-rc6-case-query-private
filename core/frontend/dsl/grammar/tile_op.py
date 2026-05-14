@@ -329,7 +329,12 @@ class TileOp:
         self.parent.record_call("copy", dst, src, config)
 
     def cast(self, dst: Tensor, src: Tensor, config: dict = None):
-        pass
+        _tile_op_loc_validation(dst, [src], CoreType.AIV)
+        tensor_op = 'TileOp.cast'
+        self.parent.record_call(tensor_op, [dst.__str__()], [src.__str__()], config)
+
+        if dst.shape != src.shape:
+            raise ValueError(f"{tensor_op} tensor shape mismatch")
 
     def view(self, dst: Tensor, src: Tensor, offset: list[int]):
         if dst.mem_loc != src.mem_loc:

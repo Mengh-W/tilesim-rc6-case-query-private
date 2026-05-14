@@ -38,6 +38,10 @@ def moe_distribute_combine(
     bias_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     x_scaled = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
     y_tile = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
+    shm_x_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.SHM)
+    shm_bias_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.SHM)
+    shm_scale = Tensor(shape=[1], dtype=dtype_x, mem_loc=MemLoc.SHM)
+    shm_y_tile = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.SHM)
 
     with T.Task(name="moe_distribute_combine", range=[row_tiles]) as ([i]):
         row_start = i * TM
@@ -48,14 +52,22 @@ def moe_distribute_combine(
         bias_tile_valid = bias_tile[0:row_size, :]
         x_scaled_valid = x_scaled[0:row_size, :]
         y_tile_valid = y_tile[0:row_size, :]
+        shm_x_tile_valid = shm_x_tile[0:row_size, :]
+        shm_bias_tile_valid = shm_bias_tile[0:row_size, :]
+        shm_y_tile_valid = shm_y_tile[0:row_size, :]
 
-        T.TileOp.copy(x_tile_valid, x[row_start:row_end, :])
-        T.TileOp.copy(bias_tile_valid, bias[row_start:row_end, :])
-        T.TileOp.copy(scale_tile, scale)
+        T.TileOp.copy(shm_x_tile_valid, x[row_start:row_end, :])
+        T.TileOp.copy(shm_bias_tile_valid, bias[row_start:row_end, :])
+        T.TileOp.copy(shm_scale, scale)
+
+        T.TileOp.copy(x_tile_valid, shm_x_tile_valid)
+        T.TileOp.copy(bias_tile_valid, shm_bias_tile_valid)
+        T.TileOp.copy(scale_tile, shm_scale)
 
         T.TileOp.mul(x_scaled_valid, x_tile_valid, scale_tile)
         T.TileOp.add(y_tile_valid, x_scaled_valid, bias_tile_valid)
-        T.TileOp.copy(y[row_start:row_end, :], y_tile_valid)
+        T.TileOp.copy(shm_y_tile_valid, y_tile_valid)
+        T.TileOp.copy(y[row_start:row_end, :], shm_y_tile_valid)
 
 
 @op_registry.register(OpType.MoeDistributeCombineV2, BackendType.ENG)
