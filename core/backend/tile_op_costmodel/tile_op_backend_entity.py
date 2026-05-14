@@ -46,10 +46,17 @@ class TileEntity:
             return False
         return (self.data_type_str == other.data_type_str and
                 self.buffer_type == other.buffer_type and
-                tuple(self.shape) == tuple(other.shape))
+                tuple(self.shape) == tuple(other.shape) and
+                (tuple(self.offset) if self.offset else None) == (tuple(other.offset) if other.offset else None) and
+                (tuple(self.raw_shape) if self.raw_shape else None) == (tuple(other.raw_shape) if other.raw_shape else None) and
+                self.start_addr == other.start_addr and
+                self.tile_format == other.tile_format)
 
     def __hash__(self):
-        return hash((self.data_type_str, self.buffer_type, tuple(self.shape)))
+        return hash((self.data_type_str, self.buffer_type, tuple(self.shape),
+                      tuple(self.offset) if self.offset else None,
+                      tuple(self.raw_shape) if self.raw_shape else None,
+                      self.start_addr, self.tile_format))
 
 
 @dataclass
@@ -88,6 +95,9 @@ class TileOpEntity:
     # 建模用到的额外入参
     context: TileOpContext = None
 
+    def __hash__(self):
+        return hash((self.opcode, tuple(self.i_operand), tuple(self.o_operand), self.context))
+
     def __eq__(self, other):
         if not isinstance(other, TileOpEntity):
             return False
@@ -95,9 +105,6 @@ class TileOpEntity:
                 tuple(self.i_operand) == tuple(other.i_operand) and
                 tuple(self.o_operand) == tuple(other.o_operand) and
                 self.context == other.context)
-
-    def __hash__(self):
-        return hash((self.opcode, tuple(self.i_operand), tuple(self.o_operand), self.context))
 
 
 @dataclass
