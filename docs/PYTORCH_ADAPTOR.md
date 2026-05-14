@@ -95,34 +95,98 @@ def get_inputs():
 
 ### 严格模式
 
-**任何不在上述映射表中的算子会导致报错。** 错误信息会明确告诉你：
+**任何不在上述映射表中的算子会导致报错。** 错误信息会明确告诉你如何添加支持。
 
-```
-ValueError: Unsupported PyTorch op: 'xxx'.
-To fix, add a mapping in core/frontend/adaptor/pytorch/op_mapper.py:
-  - Direct op: add 'xxx' to _OP_TABLE
-  - Composite op: add expand_xxx() and register in EXPANSIONS
+## 新增算子支持
+
+### 方式一：直接映射（单算子对应）
+
+如果 PyTorch 算子可以直接映射到一个 `TileOpCode`，在 `op_mapper.py` 的 `DIRECT_MAP` 中添加一行即可：
+
+```python
+# core/frontend/adaptor/pytorch/op_mapper.py
+
+DIRECT_MAP = {
+    # ... 已有映射 ...
+    "sigmoid": TileOpCode.SIGMOID,   # 新增
+}
 ```
 
-修复方式：
-1. **直接映射** — 在 `op_mapper.py` 的 `_OP_TABLE` 中添加一行
-2. **复合展开** — 写一个 `expand_xxx()` 函数并注册到 `EXPANSIONS`
+### 方式二：复合算子展开（分解为子操作序列）
+
+如果算子需要分解为多个子操作（如 softmax 分解为 reduce + exp + div），使用 `@register_expansion` 装饰器：
+
+**1. 在 `expansions/` 下新建文件：**
+
+```python
+# core/frontend/adaptor/pytorch/expansions/gelu.py
+
+from core.common.entity import MemLoc
+from core.frontend.adaptor.pytorch.op_mapper import SubOpBuilder
+from .registry import register_expansion
+
+
+@register_expansion("gelu")
+def expand_gelu(node, inputs, output, dtype_expr, shape_expr) -> SubOpBuilder:
+    """Expand GELU: x * 0.5 * (1 + erf(x / sqrt(2)))."""
+    b = SubOpBuilder()
+
+    # 使用 SubOpBuilder 的方法构建子操作序列
+    # 可用方法: gemm, vadd, vsub, vmul, vdiv, vexp, reduce_max,
+    #          reduce_sum, broadcast, copy, store
+    # 也可直接 append tuple: ("vsqrt", dst, [src], {}, MemLoc.GM)
+
+    div_name = b._fresh("div")
+    b._declare_tensor(div_name, shape_expr, dtype_expr, MemLoc.GM)
+    b.vdiv(div_name, inputs[0], ...)  # x / sqrt(2)
+
+    # ... 更多子操作 ...
+
+    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.GM)
+    b.vmul(output, inputs[0], ...)
+    return b
+```
+
+**2. 在 `expansions/__init__.py` 中添加导入：**
+
+```python
+from . import gelu  # noqa: F401
+```
+
+只需这两步，不需要修改其他任何文件。
+
+### 方式三：aten 算子别名
+
+如果 aten 层算子名与 canonical 名不同（如 `t` → `transpose`），在 `op_mapper.py` 的 `ATEN_ALIASES` 中添加：
+
+```python
+ATEN_ALIASES = {
+    # ... 已有别名 ...
+    "erf": "erf",   # 示例：如果 aten 名与 canonical 名相同则不需要添加
+}
+```
 
 ## 架构
 
 ```
 core/frontend/adaptor/pytorch/
-├── __init__.py     # 公共 API（pt_to_roofline）
-├── tracer.py       # torch.fx trace → NodeInfo
-├── op_mapper.py    # Op 映射 + 复合算子展开
-├── ir_builder.py   # NodeInfo → KernelIR
-└── pipeline.py     # 端到端 pipeline（组装上述三步）
+├── __init__.py      # 公共 API（pt_to_roofline）
+├── tracer.py        # 图追踪：symbolic trace + concrete trace fallback
+├── op_mapper.py     # 算子注册表（DIRECT_MAP / METADATA_OPS / SUB_OP_MAP）+ SubOpBuilder
+├── ir_builder.py    # NodeInfo → KernelIR
+├── pipeline.py      # 端到端 pipeline
+└── expansions/      # 复合算子展开（插件式，每个算子一个文件）
+    ├── __init__.py   # 自动导入所有 expand 模块
+    ├── registry.py   # @register_expansion 装饰器
+    ├── softmax.py
+    ├── rmsnorm.py
+    └── silu.py
 ```
 
 ## 注意事项
 
 1. **Dtype 一致性** — 输入 tensor 的 dtype 必须与模型参数的 dtype 匹配。如果输入是 `fp16`，需调用 `model.half()` 转换模型参数。
-2. **不支持数据依赖控制流** — `torch.fx.symbolic_trace` 的限制，如 `if x.sum() > 0` 这类条件会 trace 失败。
+2. **数据依赖控制流** — 支持 `if x.sum() > 0` 等 tensor 条件分支。优先使用 `torch.fx` symbolic trace（无需实跑），遇到 tensor 条件分支时自动 fallback 到 concrete tracing（用真实输入执行，自动过滤条件判断 ops，只保留贡献到最终输出的计算 ops）。
 3. **nn.Linear 权重** — 自动提取，无需手动声明为输入。
 4. **标量运算** — 如 `x * self.scale`，标量乘法会被自动处理为单输入 MUL。
 5. **内存模型** — PyTorch adaptor 产生的所有 TensorOp 的输入输出默认都在 GM（Global Memory）。tilesim 的 cache 复用分析会自动决定最优访存路径。只有复合算子（softmax、silu 等）展开后的内部中间变量才使用 UB/L0C。
