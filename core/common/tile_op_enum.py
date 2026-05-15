@@ -69,6 +69,7 @@ class TileOpCode(Enum):
     EQUAL = ("equal", [CoreUnit.VEC])
     GREATER_EQUAL = ("greater_equal", [CoreUnit.VEC])
     LOG = ("log", [CoreUnit.VEC])
+    TOPK = ("topk", [CoreUnit.VEC])
     TRANSPOSE = ("transpose", [CoreUnit.VEC])
     MMAD = ("mmad", [CoreUnit.CUBE])
     CONV2D = ("conv2d", [CoreUnit.AIC_MTE1, CoreUnit.CUBE])

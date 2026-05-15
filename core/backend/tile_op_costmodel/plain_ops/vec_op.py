@@ -116,6 +116,11 @@ def plain_reduce_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
 
+@tile_op_handler(opcode=TileOpCode.TOPK, op_type=TileOpType.PLAIN)
+def plain_topk(tile_op: TileOpEntity) -> TileOpLatency:
+    return TileOpLatency(latency=0, unit_latency={}, cycles=0)
+
+
 @tile_op_handler(opcode=TileOpCode.CAST, op_type=TileOpType.PLAIN)
 def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
     src_tensor = tile_op.i_operand[0]

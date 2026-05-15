@@ -155,6 +155,9 @@ class TileOp:
     def log(self, dst: Tensor, src: Tensor, config: dict = None):
         self.__basic_monocular_vector_op_validation(dst, src, "log", config)
 
+    def topk(self, dst: Tensor, src: Tensor, config: dict = None):
+        self.__basic_monocular_vector_op_validation(dst, src, "topk", config)
+
     ###################################规约运算类########################################
     def __basic_reduce_vector_op_validation(self, dst: Tensor, src: Tensor, op_name: str, config):
         """

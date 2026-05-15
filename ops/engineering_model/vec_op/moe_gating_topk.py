@@ -21,7 +21,7 @@ def moe_gating_topk(
 
     操作:
     - sigmoid(x) = 1 / (1 + exp(-x))
-    - 近似 TopK：在 sigmoid 结果上叠加若干 max/min/mul 运算模拟计算量
+    - TopK：占位 TileOp.topk
 
     输入:
         x: [ROW, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
@@ -36,8 +36,6 @@ def moe_gating_topk(
     one_tensor = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
     one_plus_exp = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
     y_tile = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
-    topk_tmp1 = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
-    topk_tmp2 = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
 
     with T.Task(name="moe_gating_topk", range=[row_tiles]) as ([i]):
         row_start = i * TM
@@ -58,11 +56,7 @@ def moe_gating_topk(
         T.TileOp.add(one_plus_exp_valid, exp_neg_x_valid, one_tensor_valid)
         T.TileOp.div(y_tile_valid, one_tensor_valid, one_plus_exp_valid)
 
-        for _ in range(2):
-            T.TileOp.mul(topk_tmp1, y_tile_valid, y_tile_valid)
-            T.TileOp.max(topk_tmp2, topk_tmp1, y_tile_valid)
-            T.TileOp.min(topk_tmp1, topk_tmp2, y_tile_valid)
-            T.TileOp.mul(y_tile_valid, topk_tmp1, y_tile_valid)
+        T.TileOp.topk(y_tile_valid, y_tile_valid, config={'k': COL})
         T.TileOp.copy(y[row_start:row_end, :], y_tile_valid)
 
 
