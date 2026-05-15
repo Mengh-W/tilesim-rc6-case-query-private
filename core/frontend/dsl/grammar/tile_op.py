@@ -97,6 +97,9 @@ class TileOp:
 
     def greater_equal(self, dst: Tensor, src1: Tensor, src2: Tensor, config: dict = None):
         self._basic_binocular_vector_op_validation(dst, src1, src2, "greater_equal", config)
+        
+    def equal(self, dst: Tensor, src1: Tensor, src2: Tensor, config: dict = None):
+        self._basic_binocular_vector_op_validation(dst, src1, src2, "equal", config)
 
     ###################################向量标量运算类类########################################
     def _basic_scalar_vector_op_validation(self, dst: Tensor, src1: Tensor, src2: Tensor, op_name: str, config):
@@ -151,6 +154,9 @@ class TileOp:
 
     def log(self, dst: Tensor, src: Tensor, config: dict = None):
         self.__basic_monocular_vector_op_validation(dst, src, "log", config)
+
+    def topk(self, dst: Tensor, src: Tensor, config: dict = None):
+        self.__basic_monocular_vector_op_validation(dst, src, "topk", config)
 
     ###################################规约运算类########################################
     def __basic_reduce_vector_op_validation(self, dst: Tensor, src: Tensor, op_name: str, config):
@@ -332,7 +338,12 @@ class TileOp:
         self.parent.record_call("copy", dst, src, config)
 
     def cast(self, dst: Tensor, src: Tensor, config: dict = None):
-        pass
+        _tile_op_loc_validation(dst, [src], CoreType.AIV)
+        tensor_op = 'TileOp.cast'
+        self.parent.record_call(tensor_op, [dst.__str__()], [src.__str__()], config)
+
+        if dst.shape != src.shape:
+            raise ValueError(f"{tensor_op} tensor shape mismatch")
 
     def view(self, dst: Tensor, src: Tensor, offset: list[int]):
         if dst.mem_loc != src.mem_loc:

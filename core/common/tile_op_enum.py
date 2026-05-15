@@ -66,8 +66,10 @@ class TileOpCode(Enum):
     NULL_OP = ("null_op", [])
     SELECT = ("select", [CoreUnit.VEC])
     NOT_EQUAL = ("not_equal", [CoreUnit.VEC])
+    EQUAL = ("equal", [CoreUnit.VEC])
     GREATER_EQUAL = ("greater_equal", [CoreUnit.VEC])
     LOG = ("log", [CoreUnit.VEC])
+    TOPK = ("topk", [CoreUnit.VEC])
     TRANSPOSE = ("transpose", [CoreUnit.VEC])
     MMAD = ("mmad", [CoreUnit.CUBE])
     CONV2D = ("conv2d", [CoreUnit.AIC_MTE1, CoreUnit.CUBE])
@@ -107,17 +109,24 @@ class TileOpCode(Enum):
         if src_mem is None or dst_mem is None:
             raise ValueError("src_mem and dst_mem cannot be None when opcode is copy")
 
-        if src_mem in [MemLoc.GM, MemLoc.L2]:
+        if src_mem in [MemLoc.GM, MemLoc.L2, MemLoc.SHM]:
             if dst_mem == MemLoc.UB:
                 return [CoreUnit.AIV_MTE2]
+            elif dst_mem == MemLoc.SHM:
+                return [CoreUnit.AIV_MTE2]
+            elif dst_mem == MemLoc.GM:
+                return [CoreUnit.AIV_MTE3]
             elif dst_mem in [MemLoc.L1, MemLoc.L0A, MemLoc.L0B]:
                 return [CoreUnit.AIC_MTE2]
 
         elif src_mem == MemLoc.UB:
-            if dst_mem in [MemLoc.L1, MemLoc.GM, MemLoc.L2]:
+            if dst_mem in [MemLoc.L1, MemLoc.GM, MemLoc.L2, MemLoc.SHM]:
                 return [CoreUnit.AIV_MTE3]
             elif dst_mem == MemLoc.UB:
                 return [CoreUnit.VEC]
+        elif src_mem == MemLoc.SHM:
+            if dst_mem in [MemLoc.GM, MemLoc.L2, MemLoc.UB]:
+                return [CoreUnit.AIV_MTE3]
 
         elif src_mem == MemLoc.L1:
             if dst_mem in [MemLoc.GM, MemLoc.L2]:
