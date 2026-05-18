@@ -14,7 +14,7 @@ def expand_softmax(node, inputs, output, dtype_expr, shape_expr) -> list:
     row_sum = "softmax_row_sum"
     row_sum_bc = "softmax_row_sum_bc"
     return [
-        (TileOpCode.REDUCE_MAX, row_max, [inputs[0]], {"reduce_axis": 1}, MemLoc.GM),
+        (TileOpCode.REDUCE_MAX, row_max, [inputs[0]], {"reduce_axis": -1}, MemLoc.GM),
         (TileOpCode.BROADCAST, row_max_bc, [row_max], {"broadcast_shape": shape_expr}, MemLoc.GM),
         (TileOpCode.SUB, shifted, [inputs[0], row_max_bc], {}, MemLoc.GM),
         (TileOpCode.EXP, exp, [shifted], {}, MemLoc.GM),

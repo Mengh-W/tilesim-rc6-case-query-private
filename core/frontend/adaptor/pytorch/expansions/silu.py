@@ -12,7 +12,7 @@ def expand_silu(node, inputs, output, dtype_expr, shape_expr) -> list:
     sig_name = "silu_sig"
     return [
         (TileOpCode.EXP, exp_name, [inputs[0]], {}, MemLoc.GM),
-        (TileOpCode.ADD, plus1_name, [exp_name, exp_name], {}, MemLoc.GM),
+        (TileOpCode.ADDS, plus1_name, [exp_name, exp_name], {}, MemLoc.GM),
         (TileOpCode.DIV, sig_name, [exp_name, plus1_name], {}, MemLoc.GM),
         (TileOpCode.MUL, output, [inputs[0], sig_name], {}, MemLoc.GM),
     ]

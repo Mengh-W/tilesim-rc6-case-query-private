@@ -1,6 +1,7 @@
 import re
 from typing import Any, Dict, List, Optional, Tuple
 from core.backend.theoretical_costmodel.basic_stage_roofline.basic_cost_api import InstEvent, TensorData
+from ops.theoretical_model.ttir_op.loop_analyzer import create_mlir_loop_calculator
 from ops.theoretical_model.ttir_op.ttir_utils import init_logger, data_type_mapping
 
 logger = init_logger()
@@ -279,15 +280,15 @@ def _parse_multi_line_operation(lines, start_idx, operation_count):
     return inst_event, multi_line_num
 
 
-def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, load_line, store_line) -> List[InstEvent]:
+def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, end_line) -> List[InstEvent]:
     # 提取操作并转换为TensorData
     inst_event_list = []
     operation_count = 0
     output_tensor_from_event = {}  # ttir tensor标识 : event_id, 用于构建event前序依赖
     tensor_shapes = extract_tensor_shapes(mlir_code)
 
-    i = load_line
-    while i < min(store_line + 1, len(lines)):
+    i = start_line
+    while i < min(end_line + 1, len(lines)):
         if not (line := lines[i].strip()) or 'scf.for' in line or 'scf.yield' in line:
             i += 1
             continue
@@ -399,8 +400,88 @@ def find_innermost_loop(mlir_code):
     return innermost_loop
 
 
+def _find_module_body_lines(lines: List[str]) -> Tuple[int, int]:
+    """查找module最外层花括号内的行范围（含起止行）"""
+    module_line = -1
+    open_brace_line = -1
+
+    for i, line in enumerate(lines):
+        if 'module' in line:
+            module_line = i
+            if '{' in line:
+                open_brace_line = i
+            break
+
+    if module_line == -1:
+        raise ValueError("未找到module定义，无法解析TTIR")
+
+    if open_brace_line == -1:
+        for i in range(module_line + 1, len(lines)):
+            if '{' in lines[i]:
+                open_brace_line = i
+                break
+
+    if open_brace_line == -1:
+        raise ValueError("未找到module起始花括号，无法解析TTIR")
+
+    depth = 0
+    close_brace_line = -1
+    for i in range(open_brace_line, len(lines)):
+        depth += lines[i].count('{')
+        depth -= lines[i].count('}')
+        if depth == 0:
+            close_brace_line = i
+            break
+
+    if close_brace_line == -1 or close_brace_line <= open_brace_line:
+        raise ValueError("未找到module结束花括号，无法解析TTIR")
+
+    start_line = open_brace_line + 1
+    end_line = close_brace_line - 1
+    if start_line > end_line:
+        raise ValueError("module内容为空，无法解析TTIR")
+    logger.info(f"ttir分析范围: module内部第{start_line}行到第{end_line}行")
+    return start_line, end_line
+
+
+def find_module_body_lines(mlir_code: str) -> Tuple[int, int]:
+    """对外接口：查找module最外层花括号内的行范围。"""
+    lines = mlir_code.strip().split('\n')
+    return _find_module_body_lines(lines)
+
+
+def get_loop_layout(mlir_code: str, aiv_core_num: int) -> dict:
+    """对外接口：获取循环布局信息（all_loops/top_level_loops/module范围）。"""
+    lines = mlir_code.strip().split('\n')
+    module_start, module_end = _find_module_body_lines(lines)
+    calculator = create_mlir_loop_calculator(mlir_code, aiv_core_num)
+    formulas = calculator['formulas']
+    return {
+        'lines': lines,
+        'module_start': module_start,
+        'module_end': module_end,
+        'all_loops': formulas.get('all_loops', {}),
+        'top_level_loops': formulas.get('top_level_loops', [])
+    }
+
+
+def count_events_in_line_range(mlir_code: str, lines: List[str], start_line: int, end_line: int) -> int:
+    """统计指定行范围内解析出的event数量（包含load/store）。"""
+    if start_line > end_line:
+        return 0
+    events = _extract_arith_operations_as_tensor_data(mlir_code, lines, start_line, end_line)
+    return len(events)
+
+
 def extract_arith_operations_as_tensor_data(mlir_code: str) -> List[InstEvent]:
-    """提取arith操作并转换为TensorData列表"""
+    """提取module花括号内所有操作并转换为TensorData列表"""
+    lines = mlir_code.strip().split('\n')
+    start_line, end_line = _find_module_body_lines(lines)
+    return _extract_arith_operations_as_tensor_data(mlir_code, lines, start_line, end_line)
+
+
+def extract_load_store_window_operations_as_tensor_data(mlir_code: str) -> List[InstEvent]:
+    """提取load到store窗口的操作（兼容原theo链路假设）。"""
     lines, load_line, store_line = find_load_store_lines(mlir_code, None)
     return _extract_arith_operations_as_tensor_data(mlir_code, lines, load_line, store_line)
 
@@ -876,7 +957,8 @@ def analyze_mlir_code(mlir_code: str) -> List[InstEvent]:
     """分析MLIR代码并返回TensorData列表"""
     logger.info("开始分析MLIR代码...")
 
-    ints_event_list = extract_arith_operations_as_tensor_data(mlir_code)
+    # theo链路要求首个event为MTE2，保持原有load->store分析窗口
+    ints_event_list = extract_load_store_window_operations_as_tensor_data(mlir_code)
     logger.info(f"分析完成，共提取{len(ints_event_list)}个算子")
     return ints_event_list
 
