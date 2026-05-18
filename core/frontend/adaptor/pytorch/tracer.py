@@ -325,6 +325,11 @@ def _concrete_trace(model, sample_inputs):
                     in_ids.append(id(a))
                     in_shapes.append(tuple(a.shape))
                     in_dtypes.append(_torch_dtype_to_dtype(a.dtype, strict=False))
+            for v in kwargs.values():
+                if isinstance(v, torch.Tensor):
+                    in_ids.append(id(v))
+                    in_shapes.append(tuple(v.shape))
+                    in_dtypes.append(_torch_dtype_to_dtype(v.dtype, strict=False))
 
             result = func(*args, **kwargs)
 
