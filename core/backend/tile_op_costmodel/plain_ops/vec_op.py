@@ -29,6 +29,7 @@ tile_op_to_inst = {
     TileOpCode.SELECT: VecOpType.VSEL,
     TileOpCode.NOT_EQUAL: VecOpType.VCMPV_NE,
     TileOpCode.GREATER_EQUAL: VecOpType.VCMPV_GE,
+    TileOpCode.EQUAL: VecOpType.CMPV_EQ,
     TileOpCode.LOG: VecOpType.LOG,
     TileOpCode.TRANSPOSE: VecOpType.VTRANS
 }
@@ -38,7 +39,7 @@ tile_op_to_inst = {
                          TileOpCode.ABS, TileOpCode.EXP, TileOpCode.SQRT, TileOpCode.RELU, TileOpCode.LOG,
                          TileOpCode.MULS, TileOpCode.ADDS, TileOpCode.SUBS, TileOpCode.DIVS, TileOpCode.MAXS,
                          TileOpCode.MINS, TileOpCode.BROADCAST, TileOpCode.SELECT, TileOpCode.NOT_EQUAL,
-                         TileOpCode.GREATER_EQUAL, TileOpCode.TRANSPOSE
+                         TileOpCode.EQUAL, TileOpCode.GREATER_EQUAL, TileOpCode.TRANSPOSE
                          ],
                  op_type=TileOpType.PLAIN)
 def plain_simple_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
@@ -113,6 +114,11 @@ def plain_reduce_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
         cycles += compute_cycle_reduce + interval_cycle_reduce
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
+
+
+@tile_op_handler(opcode=TileOpCode.TOPK, op_type=TileOpType.PLAIN)
+def plain_topk(tile_op: TileOpEntity) -> TileOpLatency:
+    return TileOpLatency(latency=0, unit_latency={}, cycles=0)
 
 
 @tile_op_handler(opcode=TileOpCode.CAST, op_type=TileOpType.PLAIN)

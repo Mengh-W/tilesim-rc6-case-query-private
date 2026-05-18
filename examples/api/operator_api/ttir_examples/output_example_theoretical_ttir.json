@@ -24,7 +24,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "1_triton_unk_fused_cat_5": {
     "op_name": "TheoTriton",
@@ -51,7 +52,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "2_triton_unk_fused_cat_6": {
     "op_name": "TheoTriton",
@@ -78,7 +80,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "3_triton_unk_fused_cat_7": {
     "op_name": "TheoTriton",
@@ -105,7 +108,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "4_triton_unk_fused_addmm_relu_0": {
     "op_name": "TheoTriton",
@@ -132,7 +136,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "5_triton_unk_fused_addmm_relu_1": {
     "op_name": "TheoTriton",
@@ -159,7 +164,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "6_triton_unk_fused_addmm_relu_2": {
     "op_name": "TheoTriton",
@@ -186,7 +192,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "7_triton_unk_fused_addmm_sigmoid_9": {
     "op_name": "TheoTriton",
@@ -213,7 +220,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "8_triton_unk_fused_sum_3": {
     "op_name": "TheoTriton",
@@ -240,7 +248,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "9_hc_split_sinkhorn_kernel": {
     "op_name": "TheoTriton",
@@ -267,7 +276,8 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   },
   "10_compute_position_kernel": {
     "op_name": "TheoTriton",
@@ -294,6 +304,7 @@
     "ideal_time_by_mem": 0.0,
     "ideal_time_by_cube": 0.0,
     "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "ideal_ratio": 0.0,
+    "optimization_hints": []
   }
 }
