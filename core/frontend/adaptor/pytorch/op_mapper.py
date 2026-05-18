@@ -17,6 +17,9 @@ from typing import Optional
 
 from core.common.entity import MemLoc
 from core.common.tile_op_enum import TileOpCode
+from core.common.log_format import logging
+
+logger = logging.getLogger(__name__)
 
 
 # ── Op Classification ──
@@ -163,4 +166,5 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
     hint += (f"Currently supported:\n"
              f"  Direct: {sorted(DIRECT_MAP.keys())}\n"
              f"  Composite: {sorted(EXPANSIONS.keys())}")
+    logger.info(f'NOT SUPPORTED PT NAME RECORD: {pt_op_name}')
     raise ValueError(hint)

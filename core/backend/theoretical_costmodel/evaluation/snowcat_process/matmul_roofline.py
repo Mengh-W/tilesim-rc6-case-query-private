@@ -114,8 +114,7 @@ class MatmulRoofline:
         gm_l2_data_size = 0
 
         # GM-->L2-->计算核
-        try:
-
+        if self.arc_config.bandwidth_exist(MemLoc.GM, MemLoc.L2):
             res_roofline_matmul_gm_l2 = self._calc_roofline(tiling, MemLoc.GM, MemLoc.L2)
 
             # 两段取瓶颈
@@ -126,7 +125,4 @@ class MatmulRoofline:
             l2_l1_time = res_roofline_matmul_l2_l1[2]
             gm_l2_time = res_roofline_matmul_gm_l2[2]
             gm_l2_data_size = res_roofline_matmul_gm_l2[3]
-        except KeyError as e:
-            # 可能不存在GM——L2的通路
-            logger.warning("KeyError: %s", e)
         return [cube_core_time, cube_time, gm_l2_time, l2_l1_time, gm_l2_data_size, l2_l1_data_size]
