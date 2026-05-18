@@ -152,10 +152,11 @@ class TestExpandRmsNorm:
         ops = expand_rms_norm(None, ["x"], "out", None, [4096])
         op_codes = [op[0] for op in ops]
 
-        assert TileOpCode.MUL in ops[0]        # x^2
-        assert TileOpCode.REDUCE_SUM in op_codes  # sum(x^2)
-        assert TileOpCode.SQRT in op_codes       # sqrt(mean)
-        assert TileOpCode.DIV in op_codes        # x / sqrt(mean)
+        assert TileOpCode.MUL in ops[0]             # x^2
+        assert TileOpCode.REDUCE_SUM in op_codes     # sum(x^2)
+        assert TileOpCode.DIVS in op_codes           # sum / n = mean
+        assert TileOpCode.SQRT in op_codes           # sqrt(mean)
+        assert TileOpCode.DIV in op_codes            # x / sqrt(mean)
 
     def test_no_exp(self):
         """RMSNorm should use sqrt + div, NOT exp."""
@@ -179,8 +180,8 @@ class TestExpandSilu:
         op_codes = [op[0] for op in ops]
 
         assert TileOpCode.EXP in op_codes    # exp(x)
-        assert TileOpCode.ADD in op_codes    # exp(x) + 1
-        assert TileOpCode.DIV in op_codes    # exp / (exp+1)
+        assert TileOpCode.ADDS in op_codes   # exp(x) + exp(x) (scalar add)
+        assert TileOpCode.DIV in op_codes    # exp / (exp+exp)
         assert TileOpCode.MUL in op_codes    # x * sigmoid
 
     def test_no_constant_tensors(self):
