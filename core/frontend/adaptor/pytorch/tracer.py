@@ -3,12 +3,19 @@ PyTorch computation graph tracer.
 
 Uses torch.fx.symbolic_trace + ShapeCaptureInterpreter to extract computation
 graphs with concrete shapes and dtypes from PyTorch models/functions.
+Falls back to concrete tracing (TorchDispatchMode) for data-dependent branches.
 
 Requires: torch >= 2.0
 """
 
 from dataclasses import dataclass, field
 from typing import Optional, Callable
+
+from core.common.entity import DType
+from core.frontend.adaptor.pytorch.op_mapper import (
+    METADATA_OPS, RESOLVE_THROUGH_OPS, ATEN_ALIASES,
+    classify_op, normalize_aten_name,
+)
 
 
 @dataclass
@@ -17,35 +24,61 @@ class NodeInfo:
     op: str
     input_shapes: list[tuple[int, ...]]
     output_shapes: list[tuple[int, ...]]
-    input_dtypes: list[str]
-    output_dtypes: list[str]
+    input_dtypes: list[DType]
+    output_dtypes: list[DType]
     inputs: list[str] = field(default_factory=list)
     outputs: list[str] = field(default_factory=list)
     target: Optional[str] = None
     kwargs: dict = field(default_factory=dict)
 
 
-# Ops that are metadata-only (no compute, just shape/location changes).
-SKIP_OPS = {"view", "reshape", "transpose", "permute", "contiguous",
-            "identity", "dropout", "expand", "repeat", "getattr", "getitem"}
-
-# Ops whose outputs don't change shape; resolve through them to the real tensor.
-RESOLVE_THROUGH_OPS = {"getitem", "getattr"}
-
-
 def trace_model(model_fn: Callable, sample_inputs: list) -> list[NodeInfo]:
     """
     Trace a PyTorch model/function to extract computation graph.
 
+    Strategy:
+    1. Try torch.fx symbolic_trace first (no real execution needed).
+    2. If data-dependent control flow is detected (TraceError), fall back to
+       concrete tracing: run with real inputs to resolve branches.
+
     Returns:
         List of NodeInfo describing each operation in the graph.
     Raises:
-        RuntimeError: If torch.fx symbolic tracing fails.
+        RuntimeError: If tracing fails for reasons other than data-dependent branches.
     """
     model = _as_module(model_fn, sample_inputs)
-    gm = _symbolic_trace(model)
-    node_shapes, node_dtypes = _collect_shapes(gm, sample_inputs)
-    return _build_node_list(gm, node_shapes, node_dtypes, sample_inputs)
+
+    try:
+        gm = _symbolic_trace(model)
+        node_tensor_info = _collect_tensor_info(gm, sample_inputs)
+        return _build_node_list(gm, node_tensor_info, sample_inputs)
+    except Exception as e:
+        import torch.fx.proxy
+        if isinstance(e, torch.fx.proxy.TraceError):
+            return _concrete_trace(model, sample_inputs)
+        raise
+
+
+# ── torch dtype -> DType conversion ──
+
+def _torch_dtype_to_dtype(torch_dtype, strict=True) -> DType:
+    """Convert torch dtype to tilesim DType enum. Lenient for concrete tracing."""
+    import torch
+    _MAP = {
+        torch.float32: DType.FP32, torch.float16: DType.FP16,
+        torch.bfloat16: DType.BF16, torch.int32: DType.INT32,
+        torch.int8: DType.INT8, torch.int64: DType.INT64,
+        torch.bool: DType.BOOL,
+    }
+    result = _MAP.get(torch_dtype)
+    if result is None:
+        if strict:
+            raise ValueError(
+                f"Unsupported torch dtype: {torch_dtype}. "
+                f"Supported: float16, float32, bfloat16, int32, int8, float64, int64."
+            )
+        return DType.UNDEFINED
+    return result
 
 
 # ── Step 1: Ensure model is an nn.Module ──
@@ -76,6 +109,8 @@ def _symbolic_trace(model):
     import torch.fx
     try:
         return torch.fx.symbolic_trace(model)
+    except torch.fx.proxy.TraceError:
+        raise  # Data-dependent control flow: let trace_model fallback to concrete trace
     except Exception as e:
         raise RuntimeError(
             f"Tracing failed: {e}.\n"
@@ -86,22 +121,18 @@ def _symbolic_trace(model):
 
 # ── Step 2: Collect shapes and dtypes via interpreter ──
 
-def _collect_shapes(gm, sample_inputs):
+def _collect_tensor_info(gm, sample_inputs):
     """Run ShapeCaptureInterpreter to gather per-node shapes and dtypes."""
     import torch
     import torch.fx
 
-    node_shapes = {}
-    node_dtypes = {}
+    node_info = {}
 
     class ShapeCaptureInterpreter(torch.fx.Interpreter):
         def run_node(self, n):
             result = super().run_node(n)
             if n.op in ("call_function", "call_method", "call_module", "get_attr"):
-                ins_shapes, out_shapes = _extract_shapes(n.args, result, self.env, torch, torch.fx.Node)
-                ins_dt, out_dt = _extract_dtypes(n.args, result, self.env, torch, torch.fx.Node)
-                node_shapes[n.name] = (ins_shapes, out_shapes)
-                node_dtypes[n.name] = (ins_dt, out_dt)
+                node_info[n.name] = _extract_tensor_info(n.args, result, self.env, torch, torch.fx.Node)
             return result
 
     try:
@@ -109,47 +140,38 @@ def _collect_shapes(gm, sample_inputs):
     except Exception:
         pass
 
-    # Use meta tensors: capture shapes/dtypes without executing real computation.
     meta_inputs = [inp.to("meta") if torch.is_tensor(inp) else inp for inp in sample_inputs]
-
     interp = ShapeCaptureInterpreter(gm)
     interp.run(*meta_inputs)
-    return node_shapes, node_dtypes
+    return node_info
 
 
-def _extract_shapes(args, result, env, torch, fx_node_type):
-    """Extract input/output shape tuples from an interpreter node."""
-    inputs = []
+def _extract_tensor_info(args, result, env, torch, fx_node_type):
+    """Extract input/output shapes and dtypes from an interpreter node."""
+    in_shapes, out_shapes = [], []
+    in_dtypes, out_dtypes = [], []
+
     for a in args:
         val = env.get(a, None) if isinstance(a, fx_node_type) else a
         if torch.is_tensor(val):
-            inputs.append(tuple(val.shape))
-    outputs = []
-    if torch.is_tensor(result):
-        outputs.append(tuple(result.shape))
-    elif isinstance(result, (list, tuple)):
-        outputs.extend(tuple(it.shape) for it in result if torch.is_tensor(it))
-    return inputs, outputs
+            in_shapes.append(tuple(val.shape))
+            in_dtypes.append(_torch_dtype_to_dtype(val.dtype))
 
-
-def _extract_dtypes(args, result, env, torch, fx_node_type):
-    """Extract input/output dtype strings from an interpreter node."""
-    inputs = []
-    for a in args:
-        val = env.get(a, None) if isinstance(a, fx_node_type) else a
-        if torch.is_tensor(val):
-            inputs.append(_dtype_to_str(val.dtype))
-    outputs = []
     if torch.is_tensor(result):
-        outputs.append(_dtype_to_str(result.dtype))
+        out_shapes.append(tuple(result.shape))
+        out_dtypes.append(_torch_dtype_to_dtype(result.dtype))
     elif isinstance(result, (list, tuple)):
-        outputs.extend(_dtype_to_str(it.dtype) for it in result if torch.is_tensor(it))
-    return inputs, outputs
+        for it in result:
+            if torch.is_tensor(it):
+                out_shapes.append(tuple(it.shape))
+                out_dtypes.append(_torch_dtype_to_dtype(it.dtype))
+
+    return (in_shapes, out_shapes, in_dtypes, out_dtypes)
 
 
 # ── Step 3: Build NodeInfo list from traced graph ──
 
-def _build_node_list(gm, node_shapes, node_dtypes, sample_inputs):
+def _build_node_list(gm, node_tensor_info, sample_inputs):
     """Iterate traced graph nodes and produce NodeInfo list."""
     fx_map = {n.name: n for n in gm.graph.nodes}
     node_list = []
@@ -164,10 +186,7 @@ def _build_node_list(gm, node_shapes, node_dtypes, sample_inputs):
             pass
         elif node.op in ("call_function", "call_method", "call_module"):
             node_op = _normalize_op(node)
-            if node_op in SKIP_OPS:
-                _append_skip_node(node_list, node, node_op, node_shapes, node_dtypes, fx_map)
-            else:
-                _append_compute_node(node_list, node, node_op, node_shapes, node_dtypes, fx_map)
+            _append_node(node_list, node, node_op, node_tensor_info, fx_map)
 
     return node_list
 
@@ -177,7 +196,7 @@ def _make_input_node(node, sample_input):
     return NodeInfo(
         name=node.name, op="input",
         input_shapes=[], output_shapes=[tuple(sample_input.shape)],
-        input_dtypes=[], output_dtypes=[_dtype_to_str(sample_input.dtype)],
+        input_dtypes=[], output_dtypes=[_torch_dtype_to_dtype(sample_input.dtype)],
         outputs=[node.name],
     )
 
@@ -196,31 +215,18 @@ def _resolve_input(node_name, fx_map, depth=0):
     return node_name
 
 
-def _append_skip_node(node_list, node, node_op, node_shapes, node_dtypes, fx_map):
-    """Append a metadata-only (skip) node to the list."""
-    sh = node_shapes.get(node.name, ([], []))
-    dt = node_dtypes.get(node.name, ([], []))
-    if not sh[1]:
+def _append_node(node_list, node, node_op, node_tensor_info, fx_map):
+    """Append a node (metadata or compute) to the list."""
+    info = node_tensor_info.get(node.name, ([], [], [], []))
+    in_shapes, out_shapes, in_dtypes, out_dtypes = info
+
+    if not out_shapes:
         return
-    raw = [i.name for i in node.all_input_nodes if i.op != "output"]
-    resolved = [_resolve_input(n, fx_map) for n in raw]
-    node_list.append(NodeInfo(
-        name=node.name, op=node_op,
-        input_shapes=sh[0], output_shapes=sh[1],
-        input_dtypes=dt[0], output_dtypes=dt[1],
-        inputs=resolved, outputs=[node.name],
-    ))
-
-
-def _append_compute_node(node_list, node, node_op, node_shapes, node_dtypes, fx_map):
-    """Append a compute node, supplementing nn.Linear weight if needed."""
-    sh = node_shapes.get(node.name, ([], []))
-    dt = node_dtypes.get(node.name, ([], []))
 
     raw = [i.name for i in node.all_input_nodes if i.op != "output"]
     resolved = [_resolve_input(n, fx_map) for n in raw]
-    input_shapes = list(sh[0])
-    input_dtypes = list(dt[0])
+    input_shapes = list(in_shapes)
+    input_dtypes = list(in_dtypes)
 
     # Supplement nn.Linear weight as a synthetic input
     if node.op == "call_module" and node_op == "linear":
@@ -228,8 +234,8 @@ def _append_compute_node(node_list, node, node_op, node_shapes, node_dtypes, fx_
 
     node_list.append(NodeInfo(
         name=node.name, op=node_op,
-        input_shapes=input_shapes, output_shapes=sh[1],
-        input_dtypes=input_dtypes, output_dtypes=dt[1],
+        input_shapes=input_shapes, output_shapes=out_shapes,
+        input_dtypes=input_dtypes, output_dtypes=out_dtypes,
         inputs=resolved, outputs=[node.name],
         target=_get_target(node), kwargs=_extract_kwargs(node),
     ))
@@ -241,7 +247,7 @@ def _supplement_linear_weight(node_list, node, input_shapes, input_dtypes, resol
     if not hasattr(sub, 'weight') or sub.weight is None:
         return
     w_shape = tuple(sub.weight.shape)
-    w_dtype = _dtype_to_str(sub.weight.dtype)
+    w_dtype = _torch_dtype_to_dtype(sub.weight.dtype)
     w_name = f"_param_{node.target}_weight"
     input_shapes.append(w_shape)
     input_dtypes.append(w_dtype)
@@ -252,6 +258,201 @@ def _supplement_linear_weight(node_list, node, input_shapes, input_dtypes, resol
         input_dtypes=[], output_dtypes=[w_dtype],
         outputs=[w_name],
     ))
+
+
+# ── Concrete tracing (fallback for data-dependent control flow) ──
+
+def _concrete_trace(model, sample_inputs):
+    """
+    Trace model by running with real inputs to resolve data-dependent branches.
+
+    Uses TorchDispatchMode to intercept aten-level ops, then backward reachability
+    to filter out condition evaluation ops (e.g., sum->gt->scalar used in if/else).
+    Only ops that contribute to the final output tensor(s) are kept.
+    """
+    import torch
+    try:
+        from torch.utils._python_dispatch import TorchDispatchMode
+    except ImportError:
+        raise RuntimeError(
+            "Concrete tracing requires PyTorch >= 2.0 with TorchDispatchMode. "
+            "Please upgrade PyTorch or avoid data-dependent control flow in your model."
+        )
+
+    # Register model parameters by tensor ID
+    param_names = {}
+    param_nodes = []
+    for name, param in model.named_parameters():
+        pname = f"_param_{name.replace('.', '_')}"
+        param_names[id(param)] = pname
+        param_nodes.append(NodeInfo(
+            name=pname, op="input",
+            input_shapes=[], output_shapes=[tuple(param.shape)],
+            input_dtypes=[], output_dtypes=[_torch_dtype_to_dtype(param.dtype, strict=False)],
+            outputs=[pname],
+        ))
+
+    # Register sample inputs by tensor ID
+    input_names = {}
+    input_nodes = []
+    for i, inp in enumerate(sample_inputs):
+        if isinstance(inp, torch.Tensor):
+            iname = f"input_{i}"
+            input_names[id(inp)] = iname
+            input_nodes.append(NodeInfo(
+                name=iname, op="input",
+                input_shapes=[], output_shapes=[tuple(inp.shape)],
+                input_dtypes=[], output_dtypes=[_torch_dtype_to_dtype(inp.dtype, strict=False)],
+                outputs=[iname],
+            ))
+
+    known_ids = {**param_names, **input_names}
+
+    # ── Record ops via TorchDispatchMode ──
+    recorded = []
+    _kept = []  # Strong refs to prevent tensor ID reuse by GC
+
+    class _Recorder(TorchDispatchMode):
+        def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+            kwargs = kwargs or {}
+            op_name = func.overloadpacket.__name__ if hasattr(func, 'overloadpacket') else str(func)
+
+            in_ids = []
+            in_shapes = []
+            in_dtypes = []
+            for a in args:
+                if isinstance(a, torch.Tensor):
+                    in_ids.append(id(a))
+                    in_shapes.append(tuple(a.shape))
+                    in_dtypes.append(_torch_dtype_to_dtype(a.dtype, strict=False))
+            for v in kwargs.values():
+                if isinstance(v, torch.Tensor):
+                    in_ids.append(id(v))
+                    in_shapes.append(tuple(v.shape))
+                    in_dtypes.append(_torch_dtype_to_dtype(v.dtype, strict=False))
+
+            result = func(*args, **kwargs)
+
+            out_ids = []
+            out_shapes = []
+            out_dtypes = []
+            results = [result] if isinstance(result, torch.Tensor) else []
+            if isinstance(result, (list, tuple)):
+                results = [r for r in result if isinstance(r, torch.Tensor)]
+
+            for r in results:
+                _kept.append(r)
+                out_ids.append(id(r))
+                out_shapes.append(tuple(r.shape))
+                out_dtypes.append(_torch_dtype_to_dtype(r.dtype, strict=False))
+
+            recorded.append({
+                'op': op_name,
+                'in_ids': list(in_ids), 'out_ids': list(out_ids),
+                'in_shapes': in_shapes, 'out_shapes': out_shapes,
+                'in_dtypes': in_dtypes, 'out_dtypes': out_dtypes,
+            })
+            return result
+
+    with torch.no_grad(), _Recorder():
+        output = model(*sample_inputs)
+
+    if not recorded:
+        raise RuntimeError("Concrete trace recorded no operations.")
+
+    # Capture final output tensor IDs
+    final_ids = set()
+    if isinstance(output, torch.Tensor):
+        _kept.append(output)
+        final_ids.add(id(output))
+    elif isinstance(output, (list, tuple)):
+        for t in output:
+            if isinstance(t, torch.Tensor):
+                _kept.append(t)
+                final_ids.add(id(t))
+
+    if not final_ids:
+        raise RuntimeError("Concrete trace: no output tensors captured.")
+
+    # ── Backward reachability from final output(s) ──
+    tid_to_op = {}
+    for i, rec in enumerate(recorded):
+        for tid in rec['out_ids']:
+            tid_to_op[tid] = i
+
+    reachable = set()
+    queue = list(final_ids)
+    visited = set()
+    while queue:
+        tid = queue.pop()
+        if tid in visited:
+            continue
+        visited.add(tid)
+        if tid in tid_to_op:
+            idx = tid_to_op[tid]
+            reachable.add(idx)
+            queue.extend(recorded[idx]['in_ids'])
+
+    if not reachable:
+        raise RuntimeError("Concrete trace: no reachable ops from final output.")
+
+    # ── Assign names to intermediate tensors ──
+    tensor_name_map = dict(known_ids)
+    counter = 0
+    for idx in sorted(reachable):
+        rec = recorded[idx]
+        norm = normalize_aten_name(rec['op'])
+        for tid in rec['out_ids']:
+            if tid not in tensor_name_map:
+                tensor_name_map[tid] = f"{norm}_{counter}"
+                counter += 1
+
+    # ── Build NodeInfo list ──
+    node_list = list(param_nodes) + list(input_nodes)
+
+    for idx in sorted(reachable):
+        rec = recorded[idx]
+        norm_op = normalize_aten_name(rec['op'])
+
+        input_name_list = []
+        for tid in rec['in_ids']:
+            name = tensor_name_map.get(tid)
+            if name is None:
+                name = f"_const_{counter}"
+                tensor_name_map[tid] = name
+                counter += 1
+                const_shape = _find_const_shape(tid, recorded, reachable)
+                node_list.append(NodeInfo(
+                    name=name, op="input",
+                    input_shapes=[], output_shapes=[const_shape],
+                    input_dtypes=[], output_dtypes=[DType.UNDEFINED],
+                    outputs=[name],
+                ))
+            input_name_list.append(name)
+
+        output_name_list = [tensor_name_map[tid] for tid in rec['out_ids']]
+
+        node_list.append(NodeInfo(
+            name=f"{norm_op}_{idx}",
+            op=norm_op,
+            input_shapes=rec['in_shapes'],
+            output_shapes=rec['out_shapes'],
+            input_dtypes=rec['in_dtypes'],
+            output_dtypes=rec['out_dtypes'],
+            inputs=input_name_list,
+            outputs=output_name_list,
+        ))
+
+    return node_list
+
+
+def _find_const_shape(tid, recorded, reachable):
+    """Find the shape of a constant tensor by scanning recorded ops."""
+    for idx in reachable:
+        for i, in_tid in enumerate(recorded[idx]['in_ids']):
+            if in_tid == tid:
+                return recorded[idx]['in_shapes'][i]
+    return ()
 
 
 # ── Helpers ──
@@ -283,18 +484,3 @@ def _get_target(node) -> Optional[str]:
 
 def _extract_kwargs(node) -> dict:
     return dict(node.kwargs) if hasattr(node, "kwargs") and node.kwargs else {}
-
-
-def _dtype_to_str(dtype) -> str:
-    import torch
-    m = {
-        torch.float32: "FP32", torch.float16: "FP16", torch.bfloat16: "BF16",
-        torch.int32: "INT32", torch.int8: "INT8", torch.float64: "FP64",
-        torch.int64: "INT64",
-    }
-    if dtype not in m:
-        raise ValueError(
-            f"Unsupported torch dtype: {dtype}. "
-            f"Supported: float16, float32, bfloat16, int32, int8, float64, int64."
-        )
-    return m[dtype]

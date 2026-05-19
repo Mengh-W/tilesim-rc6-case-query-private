@@ -215,6 +215,8 @@ class ArcConfig:
             return MemType.LOCAL_MEM
         elif mem_loc in self.share_mem.keys():
             return MemType.SHARE_MEM
+        elif mem_loc == MemLoc.GM:
+            return MemType.SHARE_MEM
 
         raise KeyError(f"Do not have {mem_loc} config")
 
@@ -236,6 +238,18 @@ class ArcConfig:
             return MemType.SHARE_MEM, float('inf')
 
         raise KeyError(f"Do not have {mem_loc} config")
+
+    def bandwidth_exist(self, src_mem: MemLoc, dst_mem: MemLoc, core_num: int = -1, pkt_size: int = -1,
+                        mode: BandwidthMode = BandwidthMode.NORMAL):
+        key = (src_mem, dst_mem, core_num, pkt_size, mode)
+        if key in self.bandwidth_dict:
+            return True
+        else:
+            default_key = (src_mem, dst_mem, -1, -1, mode)
+            if default_key in self.bandwidth_dict:  # 核数无关的默认值
+                return True
+            else:
+                return False
 
     def lookup_bw(self, src_mem: MemLoc, dst_mem: MemLoc, core_num: int = -1,
                   pkt_size: int = -1, mode: BandwidthMode = BandwidthMode.NORMAL) -> tuple[float, bool]:
@@ -262,7 +276,6 @@ class ArcConfig:
         else:
             default_key = (src_mem, dst_mem, -1, -1, mode)
             if default_key in self.bandwidth_dict:  # 核数无关的默认值
-                logger.warning(f"Bandwidth param {key} not in {self.bandwidth}, use default with core_num -1")
                 ret = self.bandwidth_dict[default_key].bw
             else:
                 raise KeyError(f"Bandwidth param {key} not in {self.bandwidth}")

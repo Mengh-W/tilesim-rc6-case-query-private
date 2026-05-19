@@ -6,9 +6,8 @@ generation + AST parsing step.
 """
 
 from dataclasses import dataclass, field
-from typing import Any
 
-from core.common.entity import MemLoc, DType, OpLevel
+from core.common.entity import MemLoc, OpLevel
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.ir.core.ir import KernelIR
 from core.frontend.ir.core.ir_entity import TensorIR
@@ -16,27 +15,7 @@ from core.frontend.ir.core.ir_logistic import OpIR
 from core.frontend.ir.core.ir_math import VarExprIR
 
 from core.frontend.adaptor.pytorch.tracer import NodeInfo
-from core.frontend.adaptor.pytorch.op_mapper import map_op
-
-# Ops that are metadata-only (handled in tracer, double-check here).
-METADATA_OPS = frozenset({
-    "view", "reshape", "transpose", "permute", "contiguous",
-    "expand", "repeat", "identity", "dropout",
-})
-
-# Sub-op type -> TileOpCode for composite expansions.
-_SUB_OP_CODE_MAP = {
-    "gemm": TileOpCode.GEMM,
-    "vadd": TileOpCode.ADD,
-    "vsub": TileOpCode.SUB,
-    "vmul": TileOpCode.MUL,
-    "vdiv": TileOpCode.DIV,
-    "vexp": TileOpCode.EXP,
-    "vsqrt": TileOpCode.SQRT,
-    "reduce_max": TileOpCode.REDUCE_MAX,
-    "reduce_sum": TileOpCode.REDUCE_SUM,
-    "broadcast": TileOpCode.BROADCAST,
-}
+from core.frontend.adaptor.pytorch.op_mapper import METADATA_OPS, map_op
 
 
 @dataclass
@@ -57,7 +36,7 @@ def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden") -> IrBuildRe
     registry = {}
 
     for node in node_list:
-        _process_node(node, ops, registry, dim_to_symbol, symbol_values)
+        _process_node(node, ops, registry, dim_to_symbol)
 
     _emit_store_ops(node_list, ops, registry)
     kernel_ir.add_op(ops)
@@ -67,7 +46,7 @@ def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden") -> IrBuildRe
 
 # ── Node dispatch ──
 
-def _process_node(node, ops, registry, dim_map, sym_vals):
+def _process_node(node, ops, registry, dim_map):
     """Dispatch a single node to the appropriate handler."""
     if node.op == "input":
         _handle_input(node, ops, registry, dim_map)
@@ -79,11 +58,11 @@ def _process_node(node, ops, registry, dim_map, sym_vals):
 
 def _handle_input(node, ops, registry, dim_map):
     """Register an input tensor and emit ALLOC op."""
-    for out_name, shape, dt_str in zip(node.outputs, node.output_shapes, node.output_dtypes):
+    for out_name, shape, dt in zip(node.outputs, node.output_shapes, node.output_dtypes):
         tir = TensorIR(
             name=out_name,
             shape=_shape_to_expr(shape, dim_map),
-            dtype=_dtype_str_to_enum(dt_str),
+            dtype=dt,
             mem_loc=MemLoc.GM,
         )
         registry[out_name] = tir
@@ -97,9 +76,8 @@ def _handle_metadata(node, registry, dim_map):
         return
     out_name = node.outputs[0]
     if not node.output_dtypes:
-        raise ValueError(f"Node '{node.name}' (op={node.op}) has no output dtype. "
-                         f"Ensure all traced nodes have a determinable dtype.")
-    dt = _dtype_str_to_enum(node.output_dtypes[0])
+        raise ValueError(f"Node '{node.name}' (op={node.op}) has no output dtype.")
+    dt = node.output_dtypes[0]
     src_mem = registry[node.inputs[0]].mem_loc if node.inputs and node.inputs[0] in registry else MemLoc.GM
     registry[out_name] = TensorIR(
         name=out_name,
@@ -114,9 +92,8 @@ def _handle_compute(node, ops, registry, dim_map):
     input_names = node.inputs
     output_name = node.outputs[0] if node.outputs else f"out_{node.name}"
     if not node.output_dtypes:
-        raise ValueError(f"Node '{node.name}' (op={node.op}) has no output dtype. "
-                         f"Ensure all traced nodes have a determinable dtype.")
-    dtype = _dtype_str_to_enum(node.output_dtypes[0])
+        raise ValueError(f"Node '{node.name}' (op={node.op}) has no output dtype.")
+    dtype = node.output_dtypes[0]
     output_shape = node.output_shapes[0] if node.output_shapes else ()
 
     mapping = map_op(pt_op, node, dtype, output_shape, input_names, output_name)
@@ -139,16 +116,15 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
             registry[node.outputs[0]] = TensorIR(
                 name=node.outputs[0],
                 shape=_shape_to_expr(node.output_shapes[0], dim_map),
-                dtype=_dtype_str_to_enum(node.output_dtypes[0]),
+                dtype=node.output_dtypes[0],
                 mem_loc=mapping.output_memloc,
             )
         return
 
     out_shape = _shape_to_expr(node.output_shapes[0], dim_map) if node.output_shapes else input_tirs[0].shape
     if not node.output_dtypes:
-        raise ValueError(f"Node '{node.name}' (op={node.op}) has no output dtype. "
-                         f"Ensure all traced nodes have a determinable dtype.")
-    dtype = _dtype_str_to_enum(node.output_dtypes[0])
+        raise ValueError(f"Node '{node.name}' (op={node.op}) has no output dtype.")
+    dtype = node.output_dtypes[0]
     tir = TensorIR(name=node.outputs[0], shape=out_shape, dtype=dtype, mem_loc=mapping.output_memloc)
     registry[node.outputs[0]] = tir
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=mapping.tile_op,
@@ -160,11 +136,11 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
 def _expand_sub_ops(sub_ops, ops, registry, dtype, output_shape, output_name, dim_map):
     """Process sub-ops from a composite op expansion."""
     for sub_op in sub_ops:
-        op_type = sub_op[0]
+        op_code = sub_op[0]
 
-        if op_type == "store":
+        if op_code == TileOpCode.STORE:
             _emit_sub_store(sub_op, ops, registry)
-        elif op_type == "copy":
+        elif op_code == TileOpCode.COPY:
             _emit_sub_copy(sub_op, ops, registry)
         else:
             _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, dim_map)
@@ -192,7 +168,7 @@ def _emit_sub_copy(sub_op, ops, registry):
 
 def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, dim_map):
     """Emit a compute sub-op from expansion."""
-    op_type, dst_name = sub_op[0], sub_op[1]
+    op_code, dst_name = sub_op[0], sub_op[1]
     src_names = sub_op[2]
     config = sub_op[3] if len(sub_op) > 3 else {}
     mem_loc = sub_op[4] if len(sub_op) > 4 else MemLoc.GM
@@ -208,10 +184,8 @@ def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, d
     tir = TensorIR(name=dst_name, shape=dst_shape, dtype=dtype, mem_loc=mem_loc)
     registry[dst_name] = tir
 
-    tile_op = _SUB_OP_CODE_MAP.get(op_type)
-    if tile_op is not None:
-        ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=tile_op,
-                        inputs=src_tirs, outputs=[tir], config=config))
+    ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=op_code,
+                    inputs=src_tirs, outputs=[tir], config=config))
 
 
 def _resolve_sub_srcs(src_names, registry):
@@ -241,22 +215,7 @@ def _emit_store_ops(node_list, ops, registry):
                     return
 
 
-# ── Symbol / dtype helpers ──
-
-def _dtype_str_to_enum(dt: str) -> DType:
-    m = {
-        "FP32": DType.FP32, "FP16": DType.FP16, "BF16": DType.BF16,
-        "INT32": DType.INT32, "INT8": DType.INT8,
-        "INT64": DType.INT64, "float32": DType.FP32, "float16": DType.FP16,
-        "bfloat16": DType.BF16, "int32": DType.INT32, "int8": DType.INT8,
-    }
-    if dt not in m:
-        raise ValueError(
-            f"Unknown dtype '{dt}'. Supported: {sorted(m.keys())}. "
-            f"Ensure your model uses a supported dtype (FP16, FP32, BF16, INT32, INT8)."
-        )
-    return m[dt]
-
+# ── Symbol helpers ──
 
 def _generate_symbols(node_list: list[NodeInfo]):
     """Generate dimension symbols from traced shapes. Returns (dim_to_symbol, unique, values)."""
@@ -280,7 +239,6 @@ def _generate_symbols(node_list: list[NodeInfo]):
                     symbol_name_to_value[name] = dim_val
                     counter += 1
 
-    value_to_symbol = {v: n for n, v in symbol_name_to_value.items() if v not in dict.__new__(dict)}
     value_to_symbol = {}
     for n, v in symbol_name_to_value.items():
         if v not in value_to_symbol:
@@ -293,7 +251,7 @@ def _bind_dtype_symbol(node_list, symbol_values):
     """Find the first output dtype and bind it as a symbol."""
     for node in node_list:
         if node.output_dtypes:
-            symbol_values["d_type"] = _dtype_str_to_enum(node.output_dtypes[0])
+            symbol_values["d_type"] = node.output_dtypes[0]
             return
 
 

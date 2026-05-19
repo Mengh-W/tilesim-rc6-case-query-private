@@ -1,7 +1,7 @@
 """
 Unit tests for tools/pt_to_ir/tracer.py
 
-Tests torch.fx trace → NodeInfo extraction for various PyTorch patterns.
+Tests torch.fx trace -> NodeInfo extraction for various PyTorch patterns.
 Requires torch installed; skipped otherwise.
 """
 
@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 
 torch = pytest.importorskip("torch")
 
+from core.common.entity import DType
 from core.frontend.adaptor.pytorch.tracer import trace_model, NodeInfo
 
 
@@ -33,7 +34,7 @@ class TestTracerBasic:
         assert nodes[2].op == "matmul"
         assert nodes[2].input_shapes == [(64, 32), (32, 16)]
         assert nodes[2].output_shapes == [(64, 16)]
-        assert nodes[2].input_dtypes == ["FP16", "FP16"]
+        assert nodes[2].input_dtypes == [DType.FP16, DType.FP16]
 
     def test_add(self):
         def fn(a, b):
@@ -65,7 +66,7 @@ class TestTracerBasic:
         nodes = trace_model(fn, [x])
 
         assert nodes[1].op == "exp"
-        assert nodes[1].output_dtypes == ["FP16"]
+        assert nodes[1].output_dtypes == [DType.FP16]
 
     def test_softmax(self):
         def fn(x):
@@ -146,8 +147,8 @@ class TestTracerDtypes:
         b = torch.randn(16, 8, dtype=torch.float32)
         nodes = trace_model(fn, [a, b])
 
-        assert nodes[2].input_dtypes == ["FP32", "FP32"]
-        assert nodes[2].output_dtypes == ["FP32"]
+        assert nodes[2].input_dtypes == [DType.FP32, DType.FP32]
+        assert nodes[2].output_dtypes == [DType.FP32]
 
     def test_bf16(self):
         def fn(a, b):
@@ -157,7 +158,7 @@ class TestTracerDtypes:
         b = torch.randn(16, 8, dtype=torch.bfloat16)
         nodes = trace_model(fn, [a, b])
 
-        assert nodes[2].input_dtypes == ["BF16", "BF16"]
+        assert nodes[2].input_dtypes == [DType.BF16, DType.BF16]
 
 
 class TestTracerEdgeCases:
@@ -174,14 +175,85 @@ class TestTracerEdgeCases:
         assert nodes[0].op == "input"
         assert nodes[1].op == "relu"
 
-    def test_unsupported_op_raises(self):
-        """Data-dependent control flow should raise."""
-        class BadModel(torch.nn.Module):
+    def test_data_dependent_branch_fallback(self):
+        """Data-dependent control flow should fall back to concrete tracing."""
+        class BranchModel(torch.nn.Module):
             def forward(self, x):
                 if x.sum() > 0:
-                    return x
-                return -x
+                    return torch.relu(x)
+                return torch.neg(x)
 
-        x = torch.randn(16, dtype=torch.float16)
-        with pytest.raises(RuntimeError, match="Tracing failed"):
-            trace_model(BadModel(), [x])
+        # Positive input -> relu branch
+        x_pos = torch.full((16,), 1.0, dtype=torch.float16)
+        nodes_pos = trace_model(BranchModel(), [x_pos])
+        ops_pos = [n.op for n in nodes_pos]
+        assert "relu" in ops_pos
+
+        # Negative input -> neg branch
+        x_neg = torch.full((16,), -1.0, dtype=torch.float16)
+        nodes_neg = trace_model(BranchModel(), [x_neg])
+        ops_neg = [n.op for n in nodes_neg]
+        assert "neg" in ops_neg
+
+        # Condition ops (sum, gt) should be filtered by reachability
+        for ops in [ops_pos, ops_neg]:
+            assert "sum" not in ops
+            assert "gt" not in ops
+
+    def test_data_dependent_max_condition(self):
+        """Data-dependent branch with max() condition."""
+        class MaxBranchModel(torch.nn.Module):
+            def forward(self, x):
+                if x.max() > 0:
+                    return torch.relu(x)
+                return torch.abs(x)
+
+        x_pos = torch.full((8,), 1.0, dtype=torch.float16)
+        nodes = trace_model(MaxBranchModel(), [x_pos])
+        ops = [n.op for n in nodes]
+        assert "relu" in ops
+        assert "amax" not in ops  # max condition op filtered
+
+    def test_data_dependent_mean_condition(self):
+        """Data-dependent branch with mean() condition."""
+        class MeanBranchModel(torch.nn.Module):
+            def forward(self, x):
+                if x.mean() > 0:
+                    return x * 2
+                return x * 3
+
+        x_pos = torch.full((8,), 1.0, dtype=torch.float16)
+        nodes = trace_model(MeanBranchModel(), [x_pos])
+        ops = [n.op for n in nodes]
+        assert "mul" in ops
+        assert "mean" not in ops  # mean condition op filtered
+
+    def test_data_dependent_condition_reused_in_compute(self):
+        """Condition value also used in computation — should be kept as compute op."""
+        class ReuseModel(torch.nn.Module):
+            def forward(self, x):
+                s = x.sum()
+                if s > 0:
+                    return x + s  # s used in both condition and compute
+                return x - s
+
+        x_pos = torch.full((8,), 1.0, dtype=torch.float16)
+        nodes = trace_model(ReuseModel(), [x_pos])
+        ops = [n.op for n in nodes]
+        assert "add" in ops  # compute op kept
+        assert "sum" in ops  # sum kept because it feeds into add (not just condition)
+
+    def test_data_dependent_nested_branch(self):
+        """Nested data-dependent branches."""
+        class NestedModel(torch.nn.Module):
+            def forward(self, x):
+                if x.sum() > 0:
+                    if x.max() > 0.5:
+                        return torch.relu(x)
+                    return torch.exp(x)
+                return torch.neg(x)
+
+        x_pos = torch.full((8,), 2.0, dtype=torch.float16)
+        nodes = trace_model(NestedModel(), [x_pos])
+        ops = [n.op for n in nodes]
+        assert "relu" in ops  # took the innermost branch

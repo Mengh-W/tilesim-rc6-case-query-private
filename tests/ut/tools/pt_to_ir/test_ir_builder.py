@@ -22,10 +22,10 @@ class TestGenerateSymbols:
 
     def test_single_matmul(self):
         nodes = [
-            NodeInfo("x", "input", [], [(1024, 512)], [], ["FP16"], outputs=["x"]),
-            NodeInfo("w", "input", [], [(512, 256)], [], ["FP16"], outputs=["w"]),
+            NodeInfo("x", "input", [], [(1024, 512)], [], [DType.FP16], outputs=["x"]),
+            NodeInfo("w", "input", [], [(512, 256)], [], [DType.FP16], outputs=["w"]),
             NodeInfo("gemm", "matmul", [(1024, 512), (512, 256)], [(1024, 256)],
-                     ["FP16", "FP16"], ["FP16"], inputs=["x", "w"], outputs=["gemm"]),
+                     [DType.FP16, DType.FP16], [DType.FP16], inputs=["x", "w"], outputs=["gemm"]),
         ]
         dim_map, unique, values = _generate_symbols(nodes)
 
@@ -37,9 +37,9 @@ class TestGenerateSymbols:
 
     def test_return_values_match(self):
         nodes = [
-            NodeInfo("a", "input", [], [(64,)], [], ["FP16"], outputs=["a"]),
+            NodeInfo("a", "input", [], [(64,)], [], [DType.FP16], outputs=["a"]),
             NodeInfo("b", "add", [(64,), (64,)], [(64,)],
-                     ["FP16", "FP16"], ["FP16"], inputs=["a", "a"], outputs=["b"]),
+                     [DType.FP16, DType.FP16], [DType.FP16], inputs=["a", "a"], outputs=["b"]),
         ]
         dim_map, unique, values = _generate_symbols(nodes)
 
@@ -54,10 +54,10 @@ class TestBuildIRMatmul:
 
     def _make_matmul_nodes(self):
         return [
-            NodeInfo("x", "input", [], [(64, 32)], [], ["FP16"], outputs=["x"]),
-            NodeInfo("w", "input", [], [(32, 16)], [], ["FP16"], outputs=["w"]),
+            NodeInfo("x", "input", [], [(64, 32)], [], [DType.FP16], outputs=["x"]),
+            NodeInfo("w", "input", [], [(32, 16)], [], [DType.FP16], outputs=["w"]),
             NodeInfo("gemm", "matmul", [(64, 32), (32, 16)], [(64, 16)],
-                     ["FP16", "FP16"], ["FP16"], inputs=["x", "w"], outputs=["gemm"]),
+                     [DType.FP16, DType.FP16], [DType.FP16], inputs=["x", "w"], outputs=["gemm"]),
         ]
 
     def test_kernel_ir_created(self):
@@ -91,10 +91,10 @@ class TestBuildIRAdd:
 
     def _make_add_nodes(self):
         return [
-            NodeInfo("a", "input", [], [(256,)], [], ["FP16"], outputs=["a"]),
-            NodeInfo("b", "input", [], [(256,)], [], ["FP16"], outputs=["b"]),
+            NodeInfo("a", "input", [], [(256,)], [], [DType.FP16], outputs=["a"]),
+            NodeInfo("b", "input", [], [(256,)], [], [DType.FP16], outputs=["b"]),
             NodeInfo("c", "add", [(256,), (256,)], [(256,)],
-                     ["FP16", "FP16"], ["FP16"], inputs=["a", "b"], outputs=["c"]),
+                     [DType.FP16, DType.FP16], [DType.FP16], inputs=["a", "b"], outputs=["c"]),
         ]
 
     def test_add_op_in_gm(self):
@@ -109,9 +109,9 @@ class TestBuildIRSoftmax:
 
     def _make_softmax_nodes(self):
         return [
-            NodeInfo("x", "input", [], [(32, 16)], [], ["FP16"], outputs=["x"]),
+            NodeInfo("x", "input", [], [(32, 16)], [], [DType.FP16], outputs=["x"]),
             NodeInfo("smax", "softmax", [(32, 16)], [(32, 16)],
-                     ["FP16"], ["FP16"], inputs=["x"], outputs=["smax"]),
+                     [DType.FP16], [DType.FP16], inputs=["x"], outputs=["smax"]),
         ]
 
     def test_softmax_expands_to_multiple_ops(self):
@@ -133,15 +133,15 @@ class TestBuildIRFlashAttn:
 
     def _make_flash_attn_nodes(self):
         return [
-            NodeInfo("q", "input", [], [(128, 64)], [], ["FP16"], outputs=["q"]),
-            NodeInfo("k", "input", [], [(128, 64)], [], ["FP16"], outputs=["k"]),
-            NodeInfo("v", "input", [], [(128, 64)], [], ["FP16"], outputs=["v"]),
+            NodeInfo("q", "input", [], [(128, 64)], [], [DType.FP16], outputs=["q"]),
+            NodeInfo("k", "input", [], [(128, 64)], [], [DType.FP16], outputs=["k"]),
+            NodeInfo("v", "input", [], [(128, 64)], [], [DType.FP16], outputs=["v"]),
             NodeInfo("scores", "matmul", [(128, 64), (64, 128)], [(128, 128)],
-                     ["FP16", "FP16"], ["FP16"], inputs=["q", "k"], outputs=["scores"]),
+                     [DType.FP16, DType.FP16], [DType.FP16], inputs=["q", "k"], outputs=["scores"]),
             NodeInfo("smax", "softmax", [(128, 128)], [(128, 128)],
-                     ["FP16"], ["FP16"], inputs=["scores"], outputs=["smax"]),
+                     [DType.FP16], [DType.FP16], inputs=["scores"], outputs=["smax"]),
             NodeInfo("out", "matmul", [(128, 128), (128, 64)], [(128, 64)],
-                     ["FP16", "FP16"], ["FP16"], inputs=["smax", "v"], outputs=["out"]),
+                     [DType.FP16, DType.FP16], [DType.FP16], inputs=["smax", "v"], outputs=["out"]),
         ]
 
     def test_flash_attn_builds(self):
@@ -159,9 +159,9 @@ class TestBuildIRErrors:
     def test_all_inputs_missing_creates_alias(self):
         """When no inputs are resolvable (e.g., scalar-only op), output is registered as alias."""
         nodes = [
-            NodeInfo("a", "input", [], [(64,)], [], ["FP16"], outputs=["a"]),
+            NodeInfo("a", "input", [], [(64,)], [], [DType.FP16], outputs=["a"]),
             NodeInfo("c", "mul", [(64,)], [(64,)],
-                     ["FP16"], ["FP16"], inputs=["a"], outputs=["c"]),
+                     [DType.FP16], [DType.FP16], inputs=["a"], outputs=["c"]),
         ]
         result = build_ir(nodes)
         # "c" should be in tensor_registry even though mul has only one tensor input

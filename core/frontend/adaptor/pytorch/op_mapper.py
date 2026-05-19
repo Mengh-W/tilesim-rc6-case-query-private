@@ -1,48 +1,55 @@
 """
-PyTorch op -> tilesim TileOpCode mapping.
+PyTorch op -> tilesim mapping registry.
 
-Maps each PyTorch operation to tilesim constructs:
-  - Direct mapping: single TileOpCode (e.g., matmul -> GEMM)
-  - Composite expansion: decompose into sub-ops (e.g., softmax -> reduce+exp+div)
+Single source of truth for:
+  - Op classification: metadata / direct / composite
+  - Direct mapping: PyTorch op name -> TileOpCode
+  - Composite expansion: decompose into sub-ops (TileOpCode tuples)
+  - aten alias: aten op name -> canonical name
 
-STRICT MODE: Any op not in the mapping table will raise ValueError.
-To support a new op, add it to _OP_TABLE (direct) or EXPANSIONS (composite).
+STRICT MODE: Any op not in the registry will raise ValueError.
+To support a new op, add it to DIRECT_MAP (direct) or EXPANSIONS (composite).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from enum import Enum
 from typing import Optional
 
 from core.common.entity import MemLoc
 from core.common.tile_op_enum import TileOpCode
+from core.common.log_format import logging
+
+logger = logging.getLogger(__name__)
 
 
-# ── Op Mapping Result ──
+# ── Op Classification ──
 
-@dataclass
-class OpMapping:
-    """Result of mapping a single PyTorch op to tilesim constructs."""
-    tile_op: TileOpCode
-    input_memloc: MemLoc
-    output_memloc: MemLoc
-    is_expanded: bool = False
-    sub_ops: list = None
-    config: dict = None
-
-    def __init__(self, tile_op, input_memloc, output_memloc,
-                 is_expanded=False, sub_ops=None, config=None):
-        self.tile_op = tile_op
-        self.input_memloc = input_memloc
-        self.output_memloc = output_memloc
-        self.is_expanded = is_expanded
-        self.sub_ops = sub_ops or []
-        self.config = config or {}
+class OpKind(Enum):
+    METADATA = "metadata"     # Shape-only, no compute
+    DIRECT = "direct"         # Maps to single TileOpCode
+    COMPOSITE = "composite"   # Needs expansion into sub-ops
 
 
-# ── Direct Op Mapping Table ──
+# Ops that only change shape/layout, no actual compute.
+METADATA_OPS = frozenset({
+    "view", "reshape", "permute", "contiguous",
+    "identity", "dropout", "expand", "repeat",
+})
+
+# FX graph ops to resolve through (their output is the same tensor).
+RESOLVE_THROUGH_OPS = frozenset({"getitem", "getattr"})
+
+# aten op name -> canonical name (only ops whose aten name differs).
+ATEN_ALIASES = {
+    "t": "transpose",
+    "_unsafe_view": "view",
+    "_softmax": "softmax",
+}
+
+# ── Direct Op Mapping ──
 # Maps PyTorch canonical op name -> TileOpCode
-# ops not listed here MUST be added as composite expansions (see EXPANSIONS below)
 
-_OP_TABLE = {
+DIRECT_MAP = {
     # Linear algebra
     "matmul": TileOpCode.GEMM,
     "mm": TileOpCode.GEMM,
@@ -65,6 +72,13 @@ _OP_TABLE = {
     "rsqrt": TileOpCode.RSQRT,
     "neg": TileOpCode.MUL,  # mul by -1
 
+    # Comparison
+    "ne": TileOpCode.NOT_EQUAL,
+    "ge": TileOpCode.GREATER_EQUAL,
+
+    # Layout
+    "transpose": TileOpCode.TRANSPOSE,
+
     # Reduction
     "sum": TileOpCode.REDUCE_SUM,
     "mean": TileOpCode.REDUCE_SUM,  # sum + div
@@ -73,147 +87,43 @@ _OP_TABLE = {
 }
 
 
+# ── Op Mapping Result ──
+
+@dataclass
+class OpMapping:
+    """Result of mapping a single PyTorch op to tilesim constructs."""
+    tile_op: Optional[TileOpCode] = None
+    input_memloc: MemLoc = MemLoc.GM
+    output_memloc: MemLoc = MemLoc.GM
+    is_expanded: bool = False
+    sub_ops: list = field(default_factory=list)
+    config: dict = field(default_factory=dict)
+
+
 # ── Composite Op Expansion ──
 
-class SubOpBuilder:
-    """Helper to build sub-operation descriptions during composite op expansion."""
-
-    def __init__(self):
-        self.ops = []
-        self.tensors = {}
-        self.counter = 0
-
-    def _fresh(self, name: str) -> str:
-        self.counter += 1
-        return f"{name}_{self.counter}"
-
-    def _declare_tensor(self, name, shape_expr, dtype_expr, mem_loc):
-        self.tensors[name] = (shape_expr, dtype_expr, mem_loc)
-        return self.tensors[name]
-
-    def gemm(self, dst, src1, src2):
-        self.ops.append(("gemm", dst, [src1, src2], {}, MemLoc.GM))
-
-    def vadd(self, dst, src1, src2, mem_loc=MemLoc.GM):
-        self.ops.append(("vadd", dst, [src1, src2], {}, mem_loc))
-
-    def vsub(self, dst, src1, src2):
-        self.ops.append(("vsub", dst, [src1, src2], {}, MemLoc.GM))
-
-    def vmul(self, dst, src1, src2):
-        self.ops.append(("vmul", dst, [src1, src2], {}, MemLoc.GM))
-
-    def vdiv(self, dst, src1, src2):
-        self.ops.append(("vdiv", dst, [src1, src2], {}, MemLoc.GM))
-
-    def vexp(self, dst, src):
-        self.ops.append(("vexp", dst, [src], {}, MemLoc.GM))
-
-    def reduce_max(self, dst, src, axis):
-        self.ops.append(("reduce_max", dst, [src], {"reduce_axis": axis}, MemLoc.GM))
-
-    def reduce_sum(self, dst, src, axis):
-        self.ops.append(("reduce_sum", dst, [src], {"reduce_axis": axis}, MemLoc.GM))
-
-    def broadcast(self, dst, src, shape):
-        self.ops.append(("broadcast", dst, [src], {"broadcast_shape": shape}, MemLoc.GM))
-
-    def copy(self, dst, src, src_mem, dst_mem):
-        self.ops.append(("copy", dst, [src], {}, dst_mem, src_mem))
-
-    def store(self, src):
-        self.ops.append(("store", src, [src], {}, MemLoc.GM))
 
 
-def expand_softmax(node, inputs, output, dtype_expr, shape_expr) -> SubOpBuilder:
-    """Expand softmax into reduce_max + broadcast + sub + exp + reduce_sum + broadcast + div."""
-    b = SubOpBuilder()
-
-    row_max_name = b._fresh("row_max")
-    b._declare_tensor(row_max_name, [shape_expr[0], 1], dtype_expr, MemLoc.GM)
-    b.reduce_max(row_max_name, inputs[0], axis=1)
-
-    row_max_bc_name = b._fresh("row_max_bc")
-    b._declare_tensor(row_max_bc_name, shape_expr, dtype_expr, MemLoc.GM)
-    b.broadcast(row_max_bc_name, row_max_name, shape_expr)
-
-    shifted_name = b._fresh("shifted")
-    b._declare_tensor(shifted_name, shape_expr, dtype_expr, MemLoc.GM)
-    b.vsub(shifted_name, inputs[0], row_max_bc_name)
-
-    exp_name = b._fresh("exp")
-    b._declare_tensor(exp_name, shape_expr, dtype_expr, MemLoc.GM)
-    b.vexp(exp_name, shifted_name)
-
-    row_sum_name = b._fresh("row_sum")
-    b._declare_tensor(row_sum_name, [shape_expr[0], 1], dtype_expr, MemLoc.GM)
-    b.reduce_sum(row_sum_name, exp_name, axis=1)
-
-    row_sum_bc_name = b._fresh("row_sum_bc")
-    b._declare_tensor(row_sum_bc_name, shape_expr, dtype_expr, MemLoc.GM)
-    b.broadcast(row_sum_bc_name, row_sum_name, shape_expr)
-
-    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.GM)
-    b.vdiv(output, exp_name, row_sum_bc_name)
-    return b
+# Import expansion registry (auto-populated by @register_expansion decorators).
+from core.frontend.adaptor.pytorch.expansions import EXPANSIONS  # noqa: E402
 
 
-def expand_rms_norm(node, inputs, output, dtype_expr, shape_expr) -> SubOpBuilder:
-    """Expand RMSNorm: x / sqrt(mean(x^2))."""
-    b = SubOpBuilder()
+# ── Registry API ──
 
-    pow_name = b._fresh("pow")
-    b._declare_tensor(pow_name, shape_expr, dtype_expr, MemLoc.GM)
-    b.vmul(pow_name, inputs[0], inputs[0])
-
-    mean_name = b._fresh("mean")
-    b._declare_tensor(mean_name, [1], dtype_expr, MemLoc.GM)
-    b.reduce_sum(mean_name, pow_name, axis=-1)
-
-    sqrt_name = b._fresh("sqrt")
-    b._declare_tensor(sqrt_name, [1], dtype_expr, MemLoc.GM)
-    b.ops.append(("vsqrt", sqrt_name, [mean_name], {}, MemLoc.GM))
-
-    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.GM)
-    b.vdiv(output, inputs[0], sqrt_name)
-    return b
+def classify_op(op_name: str) -> Optional[OpKind]:
+    """Classify an op by its canonical name."""
+    if op_name in METADATA_OPS:
+        return OpKind.METADATA
+    if op_name in DIRECT_MAP:
+        return OpKind.DIRECT
+    if op_name in EXPANSIONS:
+        return OpKind.COMPOSITE
+    return None
 
 
-def expand_silu(node, inputs, output, dtype_expr, shape_expr) -> SubOpBuilder:
-    """Expand SiLU: x * sigmoid(x) = x * exp(x) / (exp(x) + 1)."""
-    b = SubOpBuilder()
-
-    exp_name = b._fresh("exp")
-    b._declare_tensor(exp_name, shape_expr, dtype_expr, MemLoc.GM)
-    b.vexp(exp_name, inputs[0])
-
-    plus1_name = b._fresh("plus1")
-    b._declare_tensor(plus1_name, shape_expr, dtype_expr, MemLoc.GM)
-    b.vadd(plus1_name, exp_name, exp_name)
-
-    sig_name = b._fresh("sigmoid")
-    b._declare_tensor(sig_name, shape_expr, dtype_expr, MemLoc.GM)
-    b.vdiv(sig_name, exp_name, plus1_name)
-
-    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.GM)
-    b.vmul(output, inputs[0], sig_name)
-    return b
-
-
-# ── Composite op expansion registry ──
-# Add new composite expansions here. The key must match the PyTorch op name
-# as produced by tracer._normalize_op().
-
-EXPANSIONS = {
-    "softmax": expand_softmax,
-    "rmsnorm": expand_rms_norm,
-    "silu": expand_silu,
-}
-
-
-def _to_tile_opcode(pt_op_name: str) -> Optional[TileOpCode]:
-    """Map PyTorch op name to TileOpCode. Returns None if not directly mapped."""
-    return _OP_TABLE.get(pt_op_name)
+def normalize_aten_name(aten_name: str) -> str:
+    """Normalize an aten op name to canonical name."""
+    return ATEN_ALIASES.get(aten_name, aten_name)
 
 
 def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_name) -> OpMapping:
@@ -223,36 +133,38 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
     STRICT MODE: raises ValueError for any unmapped op.
 
     To support a new op, either:
-    1. Add a direct mapping in _OP_TABLE above, or
+    1. Add a direct mapping in DIRECT_MAP above, or
     2. Add a composite expansion in EXPANSIONS above.
     """
-    # 1. Check direct mapping
-    # All PyTorch tensor ops start/end at GM; tilesim's cache reuse analysis
-    # determines the optimal memory movement automatically.
-    tile_op = _to_tile_opcode(pt_op_name)
+    # 1. Direct mapping
+    tile_op = DIRECT_MAP.get(pt_op_name)
     if tile_op is not None:
-        return OpMapping(tile_op, MemLoc.GM, MemLoc.GM)
+        return OpMapping(tile_op=tile_op)
 
-    # 2. Check composite expansion
-    # Composite ops expand into sub-ops with internal UB/L0C intermediates,
-    # but the top-level input/output remains GM.
+    # 2. Composite expansion
     if pt_op_name in EXPANSIONS:
-        expand_fn = EXPANSIONS[pt_op_name]
-        builder = expand_fn(node, input_names, output_name, dtype_expr, shape_expr)
-        return OpMapping(
-            tile_op=None,
-            input_memloc=MemLoc.GM,
-            output_memloc=MemLoc.GM,
-            is_expanded=True,
-            sub_ops=builder.ops,
-        )
+        sub_ops = EXPANSIONS[pt_op_name](node, input_names, output_name, dtype_expr, shape_expr)
+        return OpMapping(is_expanded=True, sub_ops=sub_ops)
 
-    # 3. STRICT: unknown op -> error
-    raise ValueError(
-        f"Unsupported PyTorch op: '{pt_op_name}'. "
-        f"To fix, add a mapping in core/frontend/adaptor/pytorch/op_mapper.py:\n"
-        f"  - Direct op: add '{pt_op_name}' to _OP_TABLE\n"
-        f"  - Composite op: add expand_{pt_op_name}() and register in EXPANSIONS\n"
-        f"Supported direct ops: {sorted(_OP_TABLE.keys())}\n"
-        f"Supported composites: {sorted(EXPANSIONS.keys())}"
-    )
+    # 3. STRICT: unknown op -> error with diagnostic hints
+    hint = f"Unsupported PyTorch op: '{pt_op_name}'.\n"
+    hint += f"To fix, determine which category it belongs to:\n"
+
+    # Check if it might be an aten alias (contains dots or underscores)
+    if "." in pt_op_name or pt_op_name.startswith("_"):
+        hint += (f"  - Looks like an aten/internal op. "
+                 f"Check ATEN_ALIASES to see if it needs an alias: {dict(ATEN_ALIASES)}\n")
+    else:
+        hint += (f"  - If it only changes shape/layout (no compute), "
+                 f"add to METADATA_OPS: {sorted(METADATA_OPS)}\n"
+                 f"  - If it's a FX graph helper (getattr/getitem), "
+                 f"add to RESOLVE_THROUGH_OPS: {sorted(RESOLVE_THROUGH_OPS)}\n"
+                 f"  - If it maps to a single TileOpCode, add to DIRECT_MAP\n"
+                 f"  - If it needs decomposition into sub-ops, "
+                 f"add @register_expansion in expansions/\n")
+
+    hint += (f"Currently supported:\n"
+             f"  Direct: {sorted(DIRECT_MAP.keys())}\n"
+             f"  Composite: {sorted(EXPANSIONS.keys())}")
+    logger.info(f'NOT SUPPORTED PT NAME RECORD: {pt_op_name}')
+    raise ValueError(hint)
