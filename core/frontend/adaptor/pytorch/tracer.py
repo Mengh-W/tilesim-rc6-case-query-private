@@ -190,7 +190,9 @@ def _build_node_list(gm, node_tensor_info, sample_inputs):
                 node_list.append(_make_input_node(node, sample_inputs[placeholder_idx]))
                 placeholder_idx += 1
         elif node.op == "get_attr":
-            pass
+            const_info = _make_const_node(gm, node, node_tensor_info)
+            if const_info:
+                node_list.append(const_info)
         elif node.op == "output":
             # Extract final output tensor names from the FX output node.
             # node.args is (output_tensor,) or (tuple_of_tensors,) for multi-output.
@@ -200,6 +202,37 @@ def _build_node_list(gm, node_tensor_info, sample_inputs):
             _append_node(node_list, node, node_op, node_tensor_info, fx_map)
 
     return node_list, final_output_names
+
+
+def _make_const_node(gm, node, node_tensor_info) -> Optional[NodeInfo]:
+    """Create a NodeInfo for a get_attr constant tensor (e.g. torch.zeros output)."""
+    import torch
+    try:
+        val = getattr(gm, node.target, None)
+    except Exception:
+        return None
+    if not isinstance(val, torch.Tensor):
+        return None
+
+    info = node_tensor_info.get(node.name)
+    out_shapes = []
+    out_dtypes = []
+    if info:
+        out_shapes = info[1]
+        out_dtypes = info[3]
+    else:
+        out_shapes = [tuple(val.shape)]
+        out_dtypes = [_torch_dtype_to_dtype(val.dtype)]
+
+    if not out_shapes or not out_dtypes:
+        return None
+
+    return NodeInfo(
+        name=node.name, op="input",
+        input_shapes=[], output_shapes=out_shapes,
+        input_dtypes=[], output_dtypes=out_dtypes,
+        outputs=[node.name],
+    )
 
 
 def _extract_output_names(output_node, fx_map):
