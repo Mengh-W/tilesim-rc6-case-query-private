@@ -32,10 +32,10 @@ def pt_to_roofline(
         accelerator: Path to accelerator config yaml (default: 910B4).
     """
     from core.frontend.adaptor.pytorch.tracer import trace_model
-    node_list = trace_model(model_fn, sample_inputs)
+    node_list, final_output_names = trace_model(model_fn, sample_inputs)
 
     from core.frontend.adaptor.pytorch.ir_builder import build_ir
-    build_result = build_ir(node_list, op_name=op_name)
+    build_result = build_ir(node_list, op_name=op_name, final_output_names=final_output_names)
 
     from core.backend.backend_entity.ir_to_entity import backend_entity_build
     backend_entity = backend_entity_build(

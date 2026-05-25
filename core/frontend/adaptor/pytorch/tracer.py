@@ -32,7 +32,7 @@ class NodeInfo:
     kwargs: dict = field(default_factory=dict)
 
 
-def trace_model(model_fn: Callable, sample_inputs: list) -> list[NodeInfo]:
+def trace_model(model_fn: Callable, sample_inputs: list) -> tuple[list[NodeInfo], list[str]]:
     """
     Trace a PyTorch model/function to extract computation graph.
 
@@ -42,7 +42,8 @@ def trace_model(model_fn: Callable, sample_inputs: list) -> list[NodeInfo]:
        concrete tracing: run with real inputs to resolve branches.
 
     Returns:
-        List of NodeInfo describing each operation in the graph.
+        (node_list, final_output_names): List of NodeInfo describing each operation,
+        and the names of tensors that are the final module outputs (for STORE placement).
     Raises:
         RuntimeError: If tracing fails for reasons other than data-dependent branches.
     """
@@ -51,7 +52,8 @@ def trace_model(model_fn: Callable, sample_inputs: list) -> list[NodeInfo]:
     try:
         gm = _symbolic_trace(model)
         node_tensor_info = _collect_tensor_info(gm, sample_inputs)
-        return _build_node_list(gm, node_tensor_info, sample_inputs)
+        node_list, final_names = _build_node_list(gm, node_tensor_info, sample_inputs)
+        return node_list, final_names
     except Exception as e:
         import torch.fx.proxy
         if isinstance(e, torch.fx.proxy.TraceError):
@@ -172,23 +174,57 @@ def _extract_tensor_info(args, result, env, torch, fx_node_type):
 # ── Step 3: Build NodeInfo list from traced graph ──
 
 def _build_node_list(gm, node_tensor_info, sample_inputs):
-    """Iterate traced graph nodes and produce NodeInfo list."""
+    """Iterate traced graph nodes and produce NodeInfo list.
+
+    Returns (node_list, final_output_names) where final_output_names are the
+    tensor names from the FX graph's output node.
+    """
     fx_map = {n.name: n for n in gm.graph.nodes}
     node_list = []
     placeholder_idx = 0
+    final_output_names = []
 
     for node in gm.graph.nodes:
         if node.op == "placeholder":
             if placeholder_idx < len(sample_inputs):
                 node_list.append(_make_input_node(node, sample_inputs[placeholder_idx]))
                 placeholder_idx += 1
-        elif node.op in ("output", "get_attr"):
+        elif node.op == "get_attr":
             pass
+        elif node.op == "output":
+            # Extract final output tensor names from the FX output node.
+            # node.args is (output_tensor,) or (tuple_of_tensors,) for multi-output.
+            final_output_names = _extract_output_names(node, fx_map)
         elif node.op in ("call_function", "call_method", "call_module"):
             node_op = _normalize_op(node)
             _append_node(node_list, node, node_op, node_tensor_info, fx_map)
 
-    return node_list
+    return node_list, final_output_names
+
+
+def _extract_output_names(output_node, fx_map):
+    """Extract tensor names from FX graph's output node."""
+    final_output_names = []
+    args = output_node.args
+    if not args:
+        return final_output_names
+
+    # node.args can be (tensor_node,) or (tuple_of_tensor_nodes,)
+    tensors = args[0]
+    if isinstance(tensors, (list, tuple)):
+        for t in tensors:
+            if hasattr(t, 'name'):
+                final_output_names.append(t.name)
+            elif t is None:
+                pass  # skip None (e.g., None padding)
+            else:
+                final_output_names.append(str(t))
+    elif hasattr(tensors, 'name'):
+        final_output_names.append(tensors.name)
+    elif tensors is not None:
+        final_output_names.append(str(tensors))
+
+    return final_output_names
 
 
 def _make_input_node(node, sample_input):
@@ -443,7 +479,9 @@ def _concrete_trace(model, sample_inputs):
             outputs=output_name_list,
         ))
 
-    return node_list
+    final_output_names = [tensor_name_map[tid] for tid in final_ids if tid in tensor_name_map]
+
+    return node_list, final_output_names
 
 
 def _find_const_shape(tid, recorded, reachable):

@@ -26,8 +26,16 @@ class IrBuildResult:
 
 # ── Public API ──
 
-def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden") -> IrBuildResult:
-    """Build KernelIR directly from traced PyTorch computation graph."""
+def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden",
+              final_output_names: list[str] | None = None) -> IrBuildResult:
+    """Build KernelIR directly from traced PyTorch computation graph.
+
+    Args:
+        node_list: List of NodeInfo from tracer.
+        op_name: Kernel name.
+        final_output_names: Names of tensors that are final module outputs (for STORE).
+            If None, falls back to backward-traversal heuristic for backward compatibility.
+    """
     dim_to_symbol, _, symbol_values = _generate_symbols(node_list)
     _bind_dtype_symbol(node_list, symbol_values)
 
@@ -38,7 +46,7 @@ def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden") -> IrBuildRe
     for node in node_list:
         _process_node(node, ops, registry, dim_to_symbol)
 
-    _emit_store_ops(node_list, ops, registry)
+    _emit_store_ops(node_list, ops, registry, final_output_names)
     kernel_ir.add_op(ops)
 
     return IrBuildResult(kernel_ir=kernel_ir, variable_ctx=symbol_values)
@@ -203,8 +211,21 @@ def _resolve_sub_srcs(src_names, registry):
 
 # ── Store final output ──
 
-def _emit_store_ops(node_list, ops, registry):
-    """Add STORE ops for the last non-input tensor."""
+def _emit_store_ops(node_list, ops, registry, final_output_names=None):
+    """Add STORE ops for final output tensors.
+
+    Uses final_output_names (from tracer) if provided; otherwise falls back
+    to backward-traversal heuristic.
+    """
+    if final_output_names:
+        for out_name in final_output_names:
+            if out_name in registry:
+                st = registry[out_name]
+                ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.STORE,
+                                inputs=[st], outputs=[st]))
+        return
+
+    # Fallback: backward-traversal heuristic
     for node in reversed(node_list):
         if node.op != "input":
             for out_name in node.outputs:
