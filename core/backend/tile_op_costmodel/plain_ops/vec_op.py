@@ -309,3 +309,45 @@ def plain_scalar_aiv(tile_op: TileOpEntity) -> TileOpLatency:
     unit_latency = {CoreUnit.AIV_SCALAR: SCALAR_OP_LATENCY}
 
     return TileOpLatency(latency=SCALAR_OP_LATENCY, unit_latency=unit_latency, cycles=1)
+
+
+@tile_op_handler(opcode=TileOpCode.POW, op_type=TileOpType.PLAIN)
+def plain_pow(tile_op: TileOpEntity) -> TileOpLatency:
+    """
+    Pow (base^exp) using VLN + VMUL + VEXP on A2/A3 platform.
+
+    Implements: exp(ln(|base|) * exp)
+
+    A2/A3 source-verified (TPow.hpp):
+      Pass 1 (NeedAbs=true):  VABS → pipe_barrier → VLN → pipe_barrier → VMUL → pipe_barrier → VEXP
+      Pass 2 (NeedAbs=false): VLN → pipe_barrier → VMUL → pipe_barrier → VEXP
+
+    Each pass runs repeats times. Two separate binary passes.
+    Scalar-side special case handling (vcmps/vsel/vneg) is negligible overhead.
+    """
+    arc_config = tile_op.context.arc_config
+    input_tile = tile_op.i_operand[0]  # base
+    input_d_type = input_tile.data_type_str
+    total_elements = math.prod(input_tile.shape)
+
+    repeats = math.ceil(
+        total_elements * input_d_type.size
+        / arc_config.vec_config.vec_size_single_repeat[input_d_type])
+
+    # Per-repeat computing cycles (A2/A3):
+    #   Pass 1: VABS(1) + VLN(2) + VMUL(2) + VEXP = 1+2+2+2(FP32) or 1+2+2+4(FP16)
+    #   Pass 2:         VLN(2) + VMUL(2) + VEXP = 2+2+2(FP32) or 2+2+4(FP16)
+    vabs_c = arc_config.lookup_vec_cycle(VecOpType.VABS, input_d_type, CycleType.COMPUTING_CYCLES)
+    vln_c = arc_config.lookup_vec_cycle(VecOpType.LOG, input_d_type, CycleType.COMPUTING_CYCLES)  # VLN=LOG
+    vmul_c = arc_config.lookup_vec_cycle(VecOpType.VMUL, input_d_type, CycleType.COMPUTING_CYCLES)
+    vexp_c = arc_config.lookup_vec_cycle(VecOpType.VEXP, input_d_type, CycleType.COMPUTING_CYCLES)
+
+    cycles = repeats * (vabs_c + vln_c + vmul_c + vexp_c)  # Pass 1
+    cycles += repeats * (vln_c + vmul_c + vexp_c)          # Pass 2
+
+    if tile_op.context.barrier:
+        cycles += arc_config.lookup_vec_cycle(
+            VecOpType.VEXP, input_d_type, CycleType.INTERVAL_CYCLES)
+
+    latency = cycles / arc_config.clock_freq
+    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)

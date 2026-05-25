@@ -346,7 +346,7 @@ class OutputType(Enum):
 class VecOpType(Enum):
     VMUL = "VMUL"
     VMAX = "VMAX"
-    VMAXS = "MAXS"
+    VMAXS = "VMAXS"
     VEXP = "VEXP"
     VSUB = "VSUB"
     VSUBS = "VSUBS"

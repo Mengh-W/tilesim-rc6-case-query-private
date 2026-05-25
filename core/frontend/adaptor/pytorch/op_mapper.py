@@ -91,6 +91,7 @@ DIRECT_MAP = {
     "min": TileOpCode.REDUCE_MIN,
     "cumsum": TileOpCode.CUMSUM,
     "round": TileOpCode.ROUND,
+    "pow": TileOpCode.POW,
 }
 
 
