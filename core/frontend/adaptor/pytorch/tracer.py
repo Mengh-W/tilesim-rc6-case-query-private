@@ -55,8 +55,19 @@ def trace_model(model_fn: Callable, sample_inputs: list) -> tuple[list[NodeInfo]
         node_list, final_names = _build_node_list(gm, node_tensor_info, sample_inputs)
         return node_list, final_names
     except Exception as e:
+        # Fall back to concrete tracing for any FX trace failure:
+        # - Data-dependent control flow (TraceError)
+        # - Proxy as function argument (TypeError from torch.zeros/expand/etc.)
+        # - Unsupported ops (*args unpacking, etc.)
+        # Only re-raise if it's clearly a code bug (e.g., wrong dtypes on inputs).
         import torch.fx.proxy
-        if isinstance(e, torch.fx.proxy.TraceError):
+        is_trace_error = isinstance(e, torch.fx.proxy.TraceError)
+        is_trace_compat = "Proxy" in str(type(e).__name__) or "proxy" in str(e).lower()
+        is_unsupported_op = any(kw in str(e) for kw in [
+            "received an invalid combination", "must be tuple of ints",
+            "does not support item assignment", "unpack",
+        ])
+        if is_trace_error or is_trace_compat or is_unsupported_op:
             return _concrete_trace(model, sample_inputs)
         raise
 

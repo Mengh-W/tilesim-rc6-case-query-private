@@ -35,8 +35,8 @@ METADATA_OPS = frozenset({
     "view", "reshape", "permute", "contiguous",
     "identity", "dropout", "expand", "repeat",
     # shape / layout / creation — no compute
-    "to", "chunk", "select", "split", "unsqueeze",
-    "ones_like", "zeros_like", "pad", "getitem",
+    "to", "chunk", "select", "split", "split_with_sizes", "unsqueeze",
+    "ones_like", "zeros_like", "zeros", "ones", "full", "full_like", "pad", "getitem",
 })
 
 # FX graph ops to resolve through (their output is the same tensor).
