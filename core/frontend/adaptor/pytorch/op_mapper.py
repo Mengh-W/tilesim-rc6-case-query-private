@@ -34,6 +34,9 @@ class OpKind(Enum):
 METADATA_OPS = frozenset({
     "view", "reshape", "permute", "contiguous",
     "identity", "dropout", "expand", "repeat",
+    # shape / layout / creation — no compute
+    "to", "chunk", "select", "split", "unsqueeze",
+    "ones_like", "zeros_like", "pad", "getitem",
 })
 
 # FX graph ops to resolve through (their output is the same tensor).
@@ -44,6 +47,7 @@ ATEN_ALIASES = {
     "t": "transpose",
     "_unsafe_view": "view",
     "_softmax": "softmax",
+    "_to_copy": "to",
 }
 
 # ── Direct Op Mapping ──
@@ -78,12 +82,15 @@ DIRECT_MAP = {
 
     # Layout
     "transpose": TileOpCode.TRANSPOSE,
+    "cat": TileOpCode.ASSEMBLE,
 
     # Reduction
     "sum": TileOpCode.REDUCE_SUM,
     "mean": TileOpCode.REDUCE_SUM,  # sum + div
     "max": TileOpCode.REDUCE_MAX,
     "min": TileOpCode.REDUCE_MIN,
+    "cumsum": TileOpCode.CUMSUM,
+    "round": TileOpCode.ROUND,
 }
 
 

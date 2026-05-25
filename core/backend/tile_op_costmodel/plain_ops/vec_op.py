@@ -186,6 +186,116 @@ def plain_scalar_aic(tile_op: TileOpEntity) -> TileOpLatency:
     return TileOpLatency(latency=SCALAR_OP_LATENCY, unit_latency=unit_latency, cycles=1)
 
 
+@tile_op_handler(opcode=TileOpCode.ROUND, op_type=TileOpType.PLAIN)
+def plain_round(tile_op: TileOpEntity) -> TileOpLatency:
+    """
+    Round (round half to even).
+
+    - float: Cast<float,float,RINT> — vconv RINT 模式，等效一条 VEC 计算指令
+    - half:  Cast<half→float> + Cast<RINT> + Cast<float→half> — 3 条指令
+
+    注: Cast<float,float,RINT> 在 CCE 中是 vconv 指令的 RINT 模式，
+    TileSim 中无独立类型，用 VADD(computing=2) 作为等价计算开销代理。
+    """
+    arc_config = tile_op.context.arc_config
+    input_tile = tile_op.i_operand[0]
+    output_tile = tile_op.o_operand[0]
+    input_d_type = input_tile.data_type_str
+    output_d_type = output_tile.data_type_str
+    total_elements = math.prod(input_tile.shape)
+
+    # Cast<float,float,RINT> 的计算开销等价于 VADD FP32 (computing=2)
+    rint_proxy = VecOpType.VADD
+
+    cycles = 0
+    if input_d_type == DType.FP32:
+        repeats = math.ceil(total_elements * input_d_type.size
+                            / arc_config.vec_config.vec_size_single_repeat[input_d_type])
+        cycles = arc_config.lookup_vec_cycle(rint_proxy, input_d_type, CycleType.COMPUTING_CYCLES) * repeats
+    elif input_d_type == DType.FP16:
+        vec_size = arc_config.vec_config.vec_size_single_repeat[input_d_type]
+        elements_per_batch = vec_size / 2
+        loop_count = math.ceil(total_elements / elements_per_batch)
+        c1 = arc_config.lookup_vec_cycle(VecOpType.CONV_F162F32, input_d_type, CycleType.COMPUTING_CYCLES)
+        c2 = arc_config.lookup_vec_cycle(rint_proxy, DType.FP32, CycleType.COMPUTING_CYCLES)
+        c3 = arc_config.lookup_vec_cycle(VecOpType.CONV_F322F16, DType.FP32, CycleType.COMPUTING_CYCLES)
+        cycles = loop_count * (c1 + c2 + c3)
+    else:
+        logger.warning(f"round not supported for dtype {input_d_type}")
+        return TileOpLatency(latency=0, unit_latency={}, cycles=0)
+
+    if tile_op.context.barrier:
+        cycles += arc_config.lookup_vec_cycle(
+            rint_proxy, input_d_type, CycleType.INTERVAL_CYCLES)
+
+    latency = cycles / arc_config.clock_freq
+    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
+
+
+@tile_op_handler(opcode=TileOpCode.CUMSUM, op_type=TileOpType.PLAIN)
+def plain_cumsum(tile_op: TileOpEntity) -> TileOpLatency:
+    """
+    CumSum along last axis using Sklansky parallel prefix sum.
+
+    Source-verified on CANN 9.0.0 (CumsumOnewaySklansky):
+      - No VCUMSUM instruction is used; only VADD + DataCopy(UB↔Reg)
+      - Each Sklansky iteration: 2×DataCopy(UB→Reg) + VADD + DataCopy(Reg→UB)
+      - All internal computation in FP32 (half→float Cast before, float→half after)
+      - Number of iterations = ceil(log2(inner_dim))
+    """
+    arc_config = tile_op.context.arc_config
+    input_tile = tile_op.i_operand[0]
+    input_d_type = input_tile.data_type_str
+    shape = input_tile.shape
+    total_elements = math.prod(shape)
+
+    vec_size = arc_config.vec_config.vec_size_single_repeat[input_d_type]
+    compute_dtype = DType.FP32
+    vec_size_fp32 = arc_config.vec_config.vec_size_single_repeat[compute_dtype]
+
+    cycles = 0
+
+    # FP16 → FP32 Cast before compute
+    if input_d_type == DType.FP16:
+        cast_in_repeats = math.ceil(total_elements * input_d_type.size / vec_size)
+        cycles += cast_in_repeats * arc_config.lookup_vec_cycle(
+            VecOpType.CONV_F162F32, input_d_type, CycleType.COMPUTING_CYCLES)
+
+    # Determine inner dimension and row count
+    if len(shape) >= 2:
+        inner = shape[-1]
+        rows = math.prod(shape[:-1])
+    else:
+        inner = shape[0]
+        rows = 1
+
+    if inner > 1:
+        skylansky_iters = math.ceil(math.log2(inner))
+        repeats_per_row = math.ceil(inner * compute_dtype.size / vec_size_fp32)
+
+        # Each iteration: 2×DataCopy(UB→Reg) + VADD + DataCopy(Reg→UB) = 3×MOVEV + 1×VADD
+        movev_cycle = arc_config.lookup_vec_cycle(
+            VecOpType.MOVEV, compute_dtype, CycleType.COMPUTING_CYCLES)
+        vadd_cycle = arc_config.lookup_vec_cycle(
+            VecOpType.VADD, compute_dtype, CycleType.COMPUTING_CYCLES)
+        per_iter_cost = 3 * movev_cycle + vadd_cycle
+
+        cycles += rows * skylansky_iters * repeats_per_row * per_iter_cost
+
+    # FP32 → FP16 Cast after compute
+    if input_d_type == DType.FP16:
+        cast_out_repeats = math.ceil(total_elements * compute_dtype.size / vec_size_fp32)
+        cycles += cast_out_repeats * arc_config.lookup_vec_cycle(
+            VecOpType.CONV_F322F16, compute_dtype, CycleType.COMPUTING_CYCLES)
+
+    if tile_op.context.barrier:
+        cycles += arc_config.lookup_vec_cycle(
+            VecOpType.VADD, compute_dtype, CycleType.INTERVAL_CYCLES)
+
+    latency = cycles / arc_config.clock_freq
+    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
+
+
 @tile_op_handler(opcode=TileOpCode.SCALAR_AIV, op_type=[TileOpType.PLAIN])
 def plain_scalar_aiv(tile_op: TileOpEntity) -> TileOpLatency:
     """
