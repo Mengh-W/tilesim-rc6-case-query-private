@@ -397,19 +397,25 @@ def _concrete_trace(model, sample_inputs):
             kwargs = kwargs or {}
             op_name = func.overloadpacket.__name__ if hasattr(func, 'overloadpacket') else str(func)
 
+            def _extract_tensors(values):
+                """Extract all tensors from args/kwargs values, including lists/tuples."""
+                for v in values:
+                    if isinstance(v, torch.Tensor):
+                        yield v
+                    elif isinstance(v, (list, tuple)):
+                        yield from _extract_tensors(v)
+
             in_ids = []
             in_shapes = []
             in_dtypes = []
-            for a in args:
-                if isinstance(a, torch.Tensor):
-                    in_ids.append(id(a))
-                    in_shapes.append(tuple(a.shape))
-                    in_dtypes.append(_torch_dtype_to_dtype(a.dtype, strict=False))
-            for v in kwargs.values():
-                if isinstance(v, torch.Tensor):
-                    in_ids.append(id(v))
-                    in_shapes.append(tuple(v.shape))
-                    in_dtypes.append(_torch_dtype_to_dtype(v.dtype, strict=False))
+            for t in _extract_tensors(args):
+                in_ids.append(id(t))
+                in_shapes.append(tuple(t.shape))
+                in_dtypes.append(_torch_dtype_to_dtype(t.dtype, strict=False))
+            for t in _extract_tensors(kwargs.values()):
+                in_ids.append(id(t))
+                in_shapes.append(tuple(t.shape))
+                in_dtypes.append(_torch_dtype_to_dtype(t.dtype, strict=False))
 
             result = func(*args, **kwargs)
 

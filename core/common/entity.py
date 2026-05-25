@@ -390,6 +390,8 @@ class VecOpType(Enum):
     CMPY = "CMPY"
     VCGMIN = "VCGMIN"
     VTRANS = "VTRANS"
+    VGATHER = "VGATHER"
+    VGATHERB = "VGATHERB"
     VBS32 = 'VBS32'
     VMS4V2 = 'VMS4V2'
     VCMAX = "VCMAX"
