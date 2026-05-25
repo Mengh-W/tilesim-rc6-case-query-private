@@ -71,6 +71,8 @@ class TileOpCode(Enum):
     LOG = ("log", [CoreUnit.VEC])
     TOPK = ("topk", [CoreUnit.VEC])
     TRANSPOSE = ("transpose", [CoreUnit.VEC])
+    CUMSUM = ("cumsum", [CoreUnit.VEC])
+    ROUND = ("round", [CoreUnit.VEC])
     MMAD = ("mmad", [CoreUnit.CUBE])
     CONV2D = ("conv2d", [CoreUnit.AIC_MTE1, CoreUnit.CUBE])
     CONV3D = ("conv3d", [CoreUnit.AIC_MTE1, CoreUnit.CUBE])

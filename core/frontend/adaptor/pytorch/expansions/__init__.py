@@ -4,3 +4,8 @@ from .registry import register_expansion, EXPANSIONS  # noqa: F401
 from . import softmax  # noqa: F401
 from . import rmsnorm  # noqa: F401
 from . import silu  # noqa: F401
+from . import sigmoid  # noqa: F401
+from . import clamp  # noqa: F401
+from . import norm  # noqa: F401
+from . import var  # noqa: F401
+from . import reciprocal  # noqa: F401
