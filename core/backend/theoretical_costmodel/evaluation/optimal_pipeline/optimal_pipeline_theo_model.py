@@ -150,6 +150,9 @@ class OptimalPipelineModel(TheoEvaluation):
         store_cache = self.cache_storage.get_store_cache(tensor)
         if store_cache == MemLoc.L2:
             return
+        if store_cache == MemLoc.GM:
+            # Tensor already in GM — no intermediate copy needed, STORE handles it
+            return
         copy_out_time = self._calc_copy_time(tensor, store_cache, MemLoc.L2)
         if store_cache == MemLoc.UB:
             core_unit = CoreUnit.AIV_MTE3

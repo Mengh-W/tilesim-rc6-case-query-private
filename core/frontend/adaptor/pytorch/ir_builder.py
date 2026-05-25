@@ -7,7 +7,7 @@ generation + AST parsing step.
 
 from dataclasses import dataclass, field
 
-from core.common.entity import MemLoc, OpLevel
+from core.common.entity import MemLoc, OpLevel, CoreType
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.ir.core.ir import KernelIR
 from core.frontend.ir.core.ir_entity import TensorIR
@@ -16,6 +16,24 @@ from core.frontend.ir.core.ir_math import VarExprIR
 
 from core.frontend.adaptor.pytorch.tracer import NodeInfo
 from core.frontend.adaptor.pytorch.op_mapper import METADATA_OPS, map_op
+
+
+# ── Helpers ─────────────────────────────────────────────────────────────────
+
+def _op_default_memloc(tile_op: TileOpCode) -> MemLoc:
+    """Return the default output mem_loc for a TileOpCode.
+
+    - AIC-core ops (GEMM, MMAD, CONV2D, ...) -> L0C (Cube)
+    - AIV-core ops (ADD, MUL, RELU, ...)     -> UB
+    - Host/control ops (ALLOC, VIEW, STORE)  -> GM
+    """
+    core_units = tile_op.get_core_units()
+    if not core_units:  # Host ops (ALLOC, VIEW, STORE, etc.)
+        return MemLoc.GM
+    first_unit = core_units[0]
+    if first_unit.core_type == CoreType.AIC:
+        return MemLoc.L0C
+    return MemLoc.UB
 
 
 @dataclass
@@ -125,7 +143,7 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
                 name=node.outputs[0],
                 shape=_shape_to_expr(node.output_shapes[0], dim_map),
                 dtype=node.output_dtypes[0],
-                mem_loc=mapping.output_memloc,
+                mem_loc=_op_default_memloc(mapping.tile_op),
             )
         return
 
@@ -133,7 +151,7 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
     if not node.output_dtypes:
         raise ValueError(f"Node '{node.name}' (op={node.op}) has no output dtype.")
     dtype = node.output_dtypes[0]
-    tir = TensorIR(name=node.outputs[0], shape=out_shape, dtype=dtype, mem_loc=mapping.output_memloc)
+    tir = TensorIR(name=node.outputs[0], shape=out_shape, dtype=dtype, mem_loc=_op_default_memloc(mapping.tile_op))
     registry[node.outputs[0]] = tir
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=mapping.tile_op,
                     inputs=input_tirs, outputs=[tir], config=mapping.config))
@@ -179,7 +197,7 @@ def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, d
     op_code, dst_name = sub_op[0], sub_op[1]
     src_names = sub_op[2]
     config = sub_op[3] if len(sub_op) > 3 else {}
-    mem_loc = sub_op[4] if len(sub_op) > 4 else MemLoc.GM
+    mem_loc = sub_op[4] if len(sub_op) > 4 else _op_default_memloc(op_code)
 
     src_tirs = _resolve_sub_srcs(src_names, registry)
     if not src_tirs:
