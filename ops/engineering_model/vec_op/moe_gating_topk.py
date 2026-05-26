@@ -116,6 +116,9 @@ class EngMoeGatingTopK(EngineeringOperator):
             row = int(input_dict["row"])
             col = int(input_dict["col"])
             dtype_x_val = DType.from_str(input_dict["input_dtype"])
+            dtype_y_val = DType.from_str(
+                input_dict.get("output_dtype", input_dict["input_dtype"])
+            )
         else:
             input_shapes = self.op_input.input_shapes
             input_dtypes = self.op_input.input_dtypes
@@ -123,6 +126,7 @@ class EngMoeGatingTopK(EngineeringOperator):
             row = math.prod(input_shapes[0][:-1])
             col = input_shapes[0][-1]
             dtype_x_val = input_dtypes[0]
+            dtype_y_val = self.op_input.output_dtypes[0]
 
         tile_m = max(1, 13000 // col)
 
@@ -131,7 +135,7 @@ class EngMoeGatingTopK(EngineeringOperator):
             "COL": col,
             "TM": tile_m,
             "dtype_x": dtype_x_val,
-            "dtype_y": self.op_input.output_dtypes[0],
+            "dtype_y": dtype_y_val,
         }
 
 

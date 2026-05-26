@@ -104,6 +104,9 @@ class EngAdd(EngineeringOperator):
             row = int(self.op_input.input_dict["row"])
             col = int(self.op_input.input_dict["col"])
             dtype_x_val = self.op_input.input_dict["input_dtype"]
+            dtype_y_val = self.op_input.input_dict.get(
+                "output_dtype", self.op_input.input_dict["input_dtype"]
+            )
         else:
             input_shapes = self.op_input.input_shapes
             input_dtypes = self.op_input.input_dtypes
@@ -111,7 +114,7 @@ class EngAdd(EngineeringOperator):
             row = math.prod(input_shapes[0][:-1])
             col = input_shapes[0][-1]
             dtype_x_val = input_dtypes[0]
-
+            dtype_y_val = self.op_input.output_dtypes[0]
         tile_m = max(1, 13000 // col)
 
         return {
@@ -119,7 +122,7 @@ class EngAdd(EngineeringOperator):
             "COL": col,
             "TM": tile_m,
             "dtype_x": dtype_x_val,
-            "dtype_y": self.op_input.output_dtypes[0],
+            "dtype_y": dtype_y_val,
         }
 
 
