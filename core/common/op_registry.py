@@ -55,6 +55,7 @@ class OpRegistry:
         cls._auto_import("ops.engineering_model.ttir_op")
         cls._auto_import("ops.engineering_model.cube_op")
         cls._auto_import("ops.engineering_model.cv_fused_op")
+        cls._auto_import("ops.engineering_model.vec_op")
         cls._auto_import("ops.engineering_model.hivm_op")
         cls._auto_import("ops.custom_op")
 

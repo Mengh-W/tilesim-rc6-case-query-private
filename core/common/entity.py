@@ -172,6 +172,8 @@ class OpType(Enum):
     Conv2D = ({"Conv2d", "Conv2D"}, CoreType.AIC)
     RmsNorm = ({"RmsNorm"}, CoreType.AIV)
     AddRmsNorm = ({"AddRmsNorm"}, CoreType.AIV)
+    AddRmsNormBias = ({"AddRmsNormBias"}, CoreType.AIV)
+    KvRmsNormRopeCache = ({"KvRmsNormRopeCache"}, CoreType.AIV)
     MoeInitRouting = ({"MoeInitRouting"}, CoreType.AIV)
     LayerNorm = ({"LayerNorm", "LayerNormV2", "LayerNormV3", "LayerNormV4"}, CoreType.AIV)
     GroupedMatmul = ({"GroupedMatmul", "GroupedMatMulKernel"}, CoreType.AIC)
