@@ -1,3 +1,4 @@
+# Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 from core.backend.bandwidth_costmodel.npu.npu_type import NPUBandwidth
 import numpy as np
 from core.common.entity import MemLoc

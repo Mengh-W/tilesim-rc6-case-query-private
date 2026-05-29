@@ -161,7 +161,7 @@ if __name__ == '__main__':
 
     def _ut(func, *args):
         res = func('v220', *args)
-        print(f'func_name={func.__name__}, cycle={res}')
+        logger.info(f'func_name={func.__name__}, cycle={res}')
 
 
     _ut(tadd, dst_64x64, src0_64x64, src1_64x64)
