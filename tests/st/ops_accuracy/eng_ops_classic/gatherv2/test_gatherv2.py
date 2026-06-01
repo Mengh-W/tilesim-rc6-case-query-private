@@ -1,4 +1,6 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+import logging
+logger = logging.getLogger(__name__)
 import pandas as pd
 import ast
 from pathlib import Path
@@ -66,7 +68,7 @@ def eng_operator_accuracy_check_gather(accelerator: str, profiling_file_path: st
         accuracy = 1 - abs(latency - actual_latency) / actual_latency
         df.loc[index, 'accuracy'] = accuracy
 
-        print(f'index = {index}, accuracy = {round(accuracy * 100, 2)}%, '
+        logger.info(f'index = {index}, accuracy = {round(accuracy * 100, 2)}%, '
               f'predict = {round(latency, 2)}, actual = {round(actual_latency, 2)}')
 
         if not accumulate_accuracy:
@@ -76,7 +78,7 @@ def eng_operator_accuracy_check_gather(accelerator: str, profiling_file_path: st
         total_actual = df['Avg_MTE2_Time'].sum()
         total_predict = df['predict_latency'].sum()
         acc_accuracy = 1 - abs(total_predict - total_actual) / total_actual
-        print(f'--- Final Accumulate Accuracy = {round(acc_accuracy * 100, 2)}% ---')
+        logger.info(f'--- Final Accumulate Accuracy = {round(acc_accuracy * 100, 2)}% ---')
         assert acc_accuracy > accuracy_required
 
 

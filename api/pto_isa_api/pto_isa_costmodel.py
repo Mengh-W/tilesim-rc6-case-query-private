@@ -1,4 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2026. All rights reserved.
+import logging
+
+logger = logging.getLogger(__name__)
 from core.backend.engineering_costmodel.op_model.pto.entity import PTOTile
 from core.backend.tile_op_costmodel.pypto_ops.functions import inst_pto_projection
 from core.backend.tile_op_costmodel.pypto_ops.pto import pto_dispatch
@@ -27,4 +30,3 @@ pto_dict_params = {"row": 1, "col": 256, "data_type_str": "FP32"}
 pto_list_params = [pto_dict_params, pto_dict_params, pto_dict_params]
 
 res = pto_isa_latency_predict("TADD", pto_list_params)
-print(f"latency is {res}")

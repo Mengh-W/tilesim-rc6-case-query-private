@@ -14,15 +14,18 @@ Usage::
 """
 
 import json
+import logging
 import sys
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 from core.common.output_path import _OUTPUT_ROOT
 
 
 def _list_all():
     if not _OUTPUT_ROOT.exists():
-        print("output/ does not exist yet — run an operator first.")
+        logger.info("output/ does not exist yet — run an operator first.")
         return
 
     print(f"output/  ({_OUTPUT_ROOT})\n")
@@ -30,13 +33,13 @@ def _list_all():
     # Per-operator directories
     op_dirs = sorted(p for p in _OUTPUT_ROOT.iterdir() if p.is_dir() and p.name != "reports")
     if op_dirs:
-        print("  Operators:")
+        logger.info("  Operators:")
         for op_dir in op_dirs:
             files = list(op_dir.iterdir())
-            print(f"    {op_dir.name}/")
+            logger.info(f"    {op_dir.name}/")
             for f in sorted(files):
                 size = f.stat().st_size
-                print(f"      {f.name}  ({size:,} bytes)")
+                logger.info(f"      {f.name}  ({size:,} bytes)")
 
     # Reports
     report_dir = _OUTPUT_ROOT / "reports"

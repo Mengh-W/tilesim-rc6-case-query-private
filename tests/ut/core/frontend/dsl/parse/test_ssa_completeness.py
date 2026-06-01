@@ -11,7 +11,10 @@ Tests SSA implementation correctness from theoretical perspective:
 """
 
 import ast
+import logging
 import pytest
+
+logger = logging.getLogger(__name__)
 
 
 def get_original_var_name(name: str) -> str:
@@ -203,9 +206,9 @@ for i in range(10):
 
     # This will FAIL because _for_parse doesn't pop the inner scope!
     if stack_size_before != stack_size_after:
-        print(f"BUG: For loop scope imbalance!")
-        print(f"  Stack before: {stack_size_before}, after: {stack_size_after}")
-        print(f"  Unpopped scopes: {stack_size_after - stack_size_before}")
+        logger.info(f"BUG: For loop scope imbalance!")
+        logger.info(f"  Stack before: {stack_size_before}, after: {stack_size_after}")
+        logger.info(f"  Unpopped scopes: {stack_size_after - stack_size_before}")
 
     assert stack_size_before == stack_size_after, \
         f"For loop scope stack imbalance: {stack_size_after - stack_size_before} scopes not popped"
@@ -417,7 +420,7 @@ for i in range(10):
     stack_after = len(env._scope)
 
     # This will likely fail due to scope imbalance in inner loop
-    print(f"Nested for: stack before={stack_before}, after={stack_after}")
+    logger.info(f"Nested for: stack before={stack_before}, after={stack_after}")
     assert stack_before == stack_after, \
         f"Nested for scope imbalance: {stack_after - stack_before} scopes not popped"
 
