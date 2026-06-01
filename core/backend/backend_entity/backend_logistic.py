@@ -172,9 +172,8 @@ class ForEntity(LogisticEntity):
         super().__init__()
 
     def expand(self, ctx: EvalCtxEntity) -> list['LogisticEntity']:
-
-        ctx.activate_phi(self.scope_id)
-
+        # For loops don't activate PHI — TileSim evaluates by unrolling,
+        # version progression is handled by version_manager naturally.
         range_var: VarEntity = self.range.eval(ctx)
         range_value = range_var.value
 
@@ -189,14 +188,7 @@ class ForEntity(LogisticEntity):
         tmp_ctx = ctx.create_tmp_ctx()
 
         for i in range(start, end, step):
-            use_activated_name, activated_name = tmp_ctx.get_version_by_phi(self.range.name)
-            # Handle the version info format
-            if use_activated_name:
-                # Phi activated - use the activated name directly
-                var_name = activated_name
-            else:
-                # Normal version binding
-                var_name = bind_version(self.range.name, activated_name)
+            var_name = bind_version(self.range.name, tmp_ctx.get_version(self.range.name))
             tmp_ctx.assign(var_name, i)
             for op in self.body:
                 op_list.extend(op.expand(tmp_ctx))
@@ -264,7 +256,6 @@ class VFEntity(LogisticEntity):
                     expanded.extend(node.expand(cur_ctx))
                     continue
                 if isinstance(node, ForEntity):
-                    cur_ctx.activate_phi(node.scope_id)
                     range_var: VarEntity = node.range.eval(cur_ctx)
                     range_value = range_var.value
                     if not isinstance(range_value, RangeEntity):
@@ -274,8 +265,7 @@ class VFEntity(LogisticEntity):
                         raise ValueError('range entity not evaluated')
 
                     tmp_ctx = cur_ctx.create_tmp_ctx()
-                    use_activated_name, activated_name = tmp_ctx.get_version_by_phi(node.range.name)
-                    var_name = activated_name if use_activated_name else bind_version(node.range.name, activated_name)
+                    var_name = bind_version(node.range.name, tmp_ctx.get_version(node.range.name))
                     tmp_ctx.assign(var_name, start)
 
                     expanded.append(ForEntity(

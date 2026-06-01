@@ -95,50 +95,29 @@ def _task_parse(node, env: SSAEnv) -> TaskIR:
         body=body,
         task_name=task_name,
     )
-    env.pop_stack()
+    # Task不生成PHI，只传播版本
+    env.pop_scope_no_phi()
     return task_ir
 
 
 def _for_parse(node: ast.For, env: SSAEnv) -> ForIR:
-    """FOR语句解析"""
-    # Save current variable versions before loop (for loop-carrying variables)
-    # We need to snapshot which variables exist before the loop
-    loop_entry_scope = env._scope[-1]
-    loop_entry_vars = set(loop_entry_scope.version_map.keys())
+    """FOR语句解析
 
+    For循环不生成PHI函数。TileSim通过展开求值，版本递增由
+    后端version_manager在展开时自然处理。
+    """
     scope_id = uuid.uuid4().__str__()
-    env.push_stack(scope_id)  # push 1: loop scope
+    env.push_stack(scope_id)
+
     idx = node.target.id
     range_call = node.iter
     range_var = VarIR(idx, range_parse(range_call, env))
-
-    # Write the loop index variable
     env.write_var(range_var)
 
     body_ir = body_parse(node.body, env)
 
-    # Push a scope for collecting loop body writes (for loop exit Phi)
-    env.push_stack()  # push 2: loop body collection scope
-
-    # Collect variables modified inside the loop body
-    loop_modified_vars = set()
-    for stmt in env._scope[-2].version_map.keys():
-        if stmt in loop_entry_vars:
-            loop_modified_vars.add(stmt)
-
-    # Pop the body collection scope (this will create Phis if needed)
-    collected_scope = env.pop_stack()
-
-    # Pop the loop scope - this creates the loop exit Phi
-    env.pop_stack()
-
-    # For proper SSA, we need to handle loop-carrying variables
-    # Variables that existed before the loop and were modified inside need:
-    # 1. An entry Phi (initial value + loop body value)
-    # 2. An exit Phi (value outside + value after loop)
-
-    # Note: The current implementation handles exit Phi through pop_stack above
-    # Entry Phi would require more complex CFG analysis
+    # 使用 pop_scope_no_phi：只传播版本，不生成PHI
+    env.pop_scope_no_phi()
 
     for_ir = ForIR(
         scope_id=scope_id,

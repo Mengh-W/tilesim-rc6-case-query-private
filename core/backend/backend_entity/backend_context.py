@@ -62,34 +62,46 @@ class EvalCtxEntity:
         self.version_manager[name] = version
 
     def get_version(self, name: str):
-        merged_name = self._get_merge_phi_name(name)
+        merged_name = self._try_get_phi_name(name)
         if merged_name not in self.version_manager:
             self.version_manager[merged_name] = 0
         return self.version_manager[merged_name]
 
     def get_version_by_phi(self, name: str):
-        # First check if we have an activated phi function for this name
-        activated_name = self._get_merge_phi_name(name)
+        """Check if a variable has an activated PHI and return resolved name."""
+        activated_name = self._try_get_phi_name(name)
         if activated_name != name:
-            # Phi function is activated - the activated_name is already versioned
-            # Return a sentinel value to indicate this
             return True, activated_name
-        activated_name = self.get_version(name)
-        return False, activated_name
+        return False, self.get_version(name)
 
     def create_tmp_ctx(self) -> 'EvalCtxEntity':
-        tmp_ctx = EvalCtxEntity(
+        """Create a temporary context for loop iteration.
+        Shares version_manager and PHI dictionaries with parent context."""
+        return EvalCtxEntity(
             env=copy(self.env),
             version_manager=self.version_manager,
+            phi_func_by_scope=self.phi_func_by_scope,
+            phi_func_by_name=self.phi_func_by_name,
         )
-        return tmp_ctx
 
     def activate_phi(self, scope_id: str):
         phi_func_list = self.phi_func_by_scope.get(scope_id, [])
         for phi_func in phi_func_list:
             phi_func.activate(scope_id=scope_id)
 
+    def _try_get_phi_name(self, name: str):
+        """Try to resolve variable name through PHI function.
+        Returns original name if no PHI exists or PHI is not activated,
+        instead of crashing. PHI resolution is only needed inside IfEntity."""
+        if name in self.phi_func_by_name:
+            phi_func = self.phi_func_by_name[name]
+            if phi_func.activated_name is not None:
+                return phi_func.activated_name
+        return name
+
     def _get_merge_phi_name(self, name: str):
+        """Strict PHI resolution - raises if PHI exists but not activated.
+        Used only where PHI must be resolved (inside IfEntity branches)."""
         if name in self.phi_func_by_name.keys():
             phi_func = self.phi_func_by_name[name]
             if phi_func.activated_name is None:
