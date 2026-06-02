@@ -391,6 +391,7 @@ def _concrete_trace(model, sample_inputs):
     # ── Record ops via TorchDispatchMode ──
     recorded = []
     _kept = []  # Strong refs to prevent tensor ID reuse by GC
+    tid_to_tensor = {}  # tensor ID -> tensor object (for _base lookup)
 
     class _Recorder(TorchDispatchMode):
         def __torch_dispatch__(self, func, types, args=(), kwargs=None):
@@ -428,9 +429,11 @@ def _concrete_trace(model, sample_inputs):
 
             for r in results:
                 _kept.append(r)
-                out_ids.append(id(r))
+                tid = id(r)
+                out_ids.append(tid)
                 out_shapes.append(tuple(r.shape))
                 out_dtypes.append(_torch_dtype_to_dtype(r.dtype, strict=False))
+                tid_to_tensor[tid] = r
 
             recorded.append({
                 'op': op_name,
@@ -461,10 +464,22 @@ def _concrete_trace(model, sample_inputs):
         raise RuntimeError("Concrete trace: no output tensors captured.")
 
     # ── Backward reachability from final output(s) ──
-    tid_to_op = {}
+    # Build tid_to_ops: all op indices that produce each tensor ID.
+    # For in-place ops (e.g. copy_), a view's _base tensor is also registered
+    # so the backward chain is not broken at view boundaries.
+    tid_to_ops = {}
     for i, rec in enumerate(recorded):
         for tid in rec['out_ids']:
-            tid_to_op[tid] = i
+            tid_to_ops.setdefault(tid, []).append(i)
+
+    # Bridge: if an op produces a view, also register it under the base tensor ID.
+    for i, rec in enumerate(recorded):
+        for tid in rec['out_ids']:
+            t = tid_to_tensor.get(tid)
+            if t is not None and hasattr(t, '_base') and t._base is not None:
+                base_tid = id(t._base)
+                if i not in tid_to_ops.get(base_tid, []):
+                    tid_to_ops.setdefault(base_tid, []).append(i)
 
     reachable = set()
     queue = list(final_ids)
@@ -474,8 +489,7 @@ def _concrete_trace(model, sample_inputs):
         if tid in visited:
             continue
         visited.add(tid)
-        if tid in tid_to_op:
-            idx = tid_to_op[tid]
+        for idx in tid_to_ops.get(tid, []):
             reachable.add(idx)
             queue.extend(recorded[idx]['in_ids'])
 
