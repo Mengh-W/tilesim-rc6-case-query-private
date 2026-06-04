@@ -130,6 +130,27 @@ class SSAEnv:
         self._scope[-1].sub_scopes.append(new_scope)
         self._scope.append(new_scope)
 
+    def pop_scope_no_phi(self) -> Scope | None:
+        """
+        Pop current scope, propagate versions to parent WITHOUT generating PHI.
+
+        Used by for-loops and tasks: since TileSim evaluates by unrolling,
+        loops don't need PHI functions. Version progression is handled by
+        the backend's version_manager during expansion.
+        """
+        if len(self._scope) <= 1:
+            return None
+
+        popped = self._scope.pop()
+        parent = self._scope[-1]
+        # Build var_entity_map keyed by versioned names
+        # (update_var_map expects var_map keyed by versioned name, not original name)
+        var_entity_map = {}
+        for k, v in popped.version_map.items():
+            var_entity_map[v] = popped.var_map[k]
+        parent.update_var_map(popped.version_map, var_entity_map)
+        return popped
+
     def pop_stack(self) -> Scope | None:
         """
         Pop current stack, merge different version and insert a phi function
