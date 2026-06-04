@@ -75,7 +75,9 @@ def flash_attention(
             #######################################
             ##              QK乘                 ##
             #######################################
-            for s2c_idx in range(n_s2):
+            # 最后一个 s2 块可能不满 t_s2c，按 ceil(s2_large_size / t_s2c) 自适应迭代，
+            # 避免 s2_start_idx 越过 s2_large_size 导致 s2_size 为负
+            for s2c_idx in range(T.min(n_s2, T.ceil(s2_large_size / t_s2c))):
                 s2_start_idx = s2c_idx * t_s2c
                 s2_end_idx = T.min((s2c_idx + 1) * t_s2c, s2_large_size)
                 s2_size = s2_end_idx - s2_start_idx
@@ -159,7 +161,8 @@ def flash_attention(
                 d_size = d_end_idx - d_start_idx
 
                 o_tile_l0c = Tensor(shape=[s1_size, d_size], dtype=V_TYPE, mem_loc=MemLoc.L0C)
-                for s2c_idx in range(n_s2):
+                # PV 内层：按 ceil(s2_large_size / t_s2c) 自适应迭代
+                for s2c_idx in range(T.min(n_s2, T.ceil(s2_large_size / t_s2c))):
                     s2_start_idx = s2c_idx * t_s2c
                     s2_end_idx = T.min((s2c_idx + 1) * t_s2c, s2_large_size)
                     s2_size = s2_end_idx - s2_start_idx
