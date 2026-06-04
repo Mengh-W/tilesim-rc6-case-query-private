@@ -1,7 +1,10 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+import logging
 import math
 import os
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 import pandas as pd
 
@@ -84,7 +87,6 @@ def model_check(accelerator: str,
     df = pd.read_csv(_resolve_file_path(profiling_file_path))
     accelerator_config_path = _resolve_accelerator(f"core/config/arc_config/{accelerator}/{accelerator}.yaml")
     case_cache = {}
-    print()
     for index, row in df.iterrows():
         prof = get_profiling_data(row, profiling_format)
         op_name = prof['op_name']
@@ -111,7 +113,7 @@ def model_check(accelerator: str,
                 if 'error' not in op_output:
                     break
                 elif verbose:
-                    print(op_output['error'])
+                    logger.info(op_output['error'])
             case_cache[key] = op_output
         latency = op_output.get('latency', 0)
 
@@ -119,7 +121,7 @@ def model_check(accelerator: str,
         if verbose:
             accuracy = _calculate_accuracy(profiling_time, latency)
             absolute_accuracy = latency / profiling_time
-            print(f'index = {index}, '
+            logger.info(f'index = {index}, '
                   f'op_name = {op_name}, '
                   f'accuracy = {accuracy}%, '
                   f'absolute_accuracy = {round(absolute_accuracy * 100, 2)}%, '
@@ -147,7 +149,7 @@ def model_check(accelerator: str,
         op_proportion = round(profiling_total / model_profiling_sum * 100, 2)
         op_proportion_list.append(op_proportion)
         accumulate_accuracy = _calculate_accuracy(profiling_total, predict_total)
-        print(f'op_name: {op_name}, accumulate_accuracy = {accumulate_accuracy}%, op_proportion = {op_proportion}%')
+        logger.info(f'op_name: {op_name}, accumulate_accuracy = {accumulate_accuracy}%, op_proportion = {op_proportion}%')
         op_type_num += 1
         profiling_sum += profiling_total
         if predict_total > 0:
@@ -168,8 +170,8 @@ def model_check(accelerator: str,
     cover_rate = supported_profiling_sum / profiling_sum * 100
     if op_type_for_test is None:
         # 不是单算子验证，则输出模型总体精度和算子覆盖率
-        print(f'模型算子总体精度：{model_total_acc} %')
-        print(f'算子覆盖率：{cover_rate} %')
-    print("acc_check_success: ", acc_check_success)
+        logger.info(f'模型算子总体精度：{model_total_acc} %')
+        logger.info(f'算子覆盖率：{cover_rate} %')
+    logger.info(f"acc_check_success: ", acc_check_success)
     # NEXT -- 添加assert
     return op_name_list, accumulate_accuracy_list, op_proportion_list, model_total_acc, cover_rate

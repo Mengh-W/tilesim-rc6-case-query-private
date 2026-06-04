@@ -2,6 +2,9 @@
 import json
 import sys
 import os
+from core.common.log_format import logging
+
+logger = logging.getLogger(__name__)
 
 # Add project root to path
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..'))
@@ -21,7 +24,7 @@ def main():
     for tile_op_input_data in tile_op_input_example:
         result = tile_op_latency_predict_pypto(tile_op_input_data)
         tile_op_output_dict[f'OP_{len(tile_op_output_dict)}'] = result
-        print(f"Processed {result.get('opcode', tile_op_input_data.get('opcode', 'unknown'))}: {result}")
+        logger.info(f"Processed {result.get('opcode', tile_op_input_data.get('opcode', 'unknown'))}: {result}")
 
     with open(example_output_path, "w", encoding="utf-8") as f:
         tile_op_output_json = json.dumps(
@@ -29,7 +32,7 @@ def main():
         )
         f.write(tile_op_output_json)
 
-    print(f"\nResults written to {example_output_path}")
+    logger.info(f"\nResults written to {example_output_path}")
 
 
 if __name__ == '__main__':

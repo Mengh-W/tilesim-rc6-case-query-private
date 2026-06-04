@@ -1,4 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+import logging
+
+logger = logging.getLogger(__name__)
 
 import pandas as pd
 from pathlib import Path
@@ -78,7 +81,6 @@ def operator_check(accelerator: str,
     predict_total = 0
     accelerator_config_path = _resolve_accelerator(f"core/config/arc_config/{accelerator}/{accelerator}.yaml")
     case_cache = {}
-    print()
     for index, row in df.iterrows():
         prof = get_profiling_data(row, profiling_format)
         op_name = prof['op_name']
@@ -106,7 +108,7 @@ def operator_check(accelerator: str,
         # 计算相对精度和绝对精度
         accuracy = 1 - abs(latency - profiling_time) / profiling_time
         absolute_accuracy = latency / profiling_time
-        print(f'index = {index}, '
+        logger.info(f'index = {index}, '
               f'op_name = {op_name}, '
               f'accuracy = {round(accuracy * 100, 2)}%, '
               f'absolute_accuracy = {round(absolute_accuracy * 100, 2)}%, '
@@ -124,5 +126,5 @@ def operator_check(accelerator: str,
     # 累计精度比较
     if accumulate_accuracy:
         accumulate_accuracy = 1 - abs(predict_total - profiling_total) / profiling_total
-        print(f'accumulate_accuracy = {round(accumulate_accuracy * 100, 2)}%')
+        logger.info(f'accumulate_accuracy = {round(accumulate_accuracy * 100, 2)}%')
         assert accumulate_accuracy > accuracy_required
