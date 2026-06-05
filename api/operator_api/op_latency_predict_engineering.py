@@ -354,7 +354,11 @@ def _run_tuning_config(op_input, op_type, core_num, op_model, arc_config):
     best_result = float('inf')
     for tiling in tiling_default_config:
         _fix_core_num(tiling, core_num, op_type.core_type)
-        res = _run_op(op_model, tiling, op_input.input_shapes, arc_config)
+        if op_type == OpType.ConcatD and op_input.output_shapes:
+            shapes = op_input.input_shapes + op_input.output_shapes
+        else:
+            shapes = op_input.input_shapes
+        res = _run_op(op_model, tiling, shapes, arc_config)
         res_latency = res[ResultKey.CORE_TIME]
         if res_latency < best_result:
             best_result = res_latency

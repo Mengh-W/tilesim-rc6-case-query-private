@@ -35,6 +35,7 @@ class SliceV2:
             self.ub_size = 256 * 1024
         self.output_shape = output_shape
         self.data_size = input_precision.size
+        self.input_precision = input_precision
         self.core_num = vec_core_num
 
     def pre_process(self, input_shape, output_shape):
@@ -97,6 +98,9 @@ class SliceV2:
     ):
         head = 1e-7
         self.mte2_bw = 30 * 1024 ** 3
+        if burst * burst_size >= 4096:
+            head = 8e-8
+            self.mte2_bw = 45 * 1024 ** 3
         return head + burst * burst_size / self.mte2_bw
 
     def mov_ub_to_out_align(
@@ -104,6 +108,9 @@ class SliceV2:
     ):
         head = 1e-7
         self.mte3_bw = 45 * 1024 ** 3
+        if burst * burst_size >= 4096:
+            head = 8e-8
+            self.mte3_bw = 80 * 1024 ** 3
         return head + burst * burst_size / self.mte3_bw
 
     def _handle_small_cut_axis_case(self):
@@ -114,8 +121,27 @@ class SliceV2:
         # mte2是瓶颈组件
         # mte2搬运模式：Burst=1，BurstSize=CutSize的连续整块数据搬运，搬运SingleSzie//CutSize次
         # 起始地址不对齐似乎不影响带宽
-        self.mte2_bw = 15 * 1024 ** 3  # 对于一次搬运5600B左右的数据量，带宽大概是如此
-        mte2 = float(max(self.input_size, single_size) / self.core_num / self.mte2_bw)
+        keep_ratio = self.single_size / max(self.cut_size, self.single_size)
+        read_size = self.output_size
+        use_original_cut_bw = False
+        # Last-dim SliceAiCore keeps a whole small previous-axis group in UB before
+        # VNCHWCONV/copy-out; larger previous axes can still be coalesced by group.
+        if self.dim >= 3 and self.input_shape[self.cut_axis - 1] <= 2 and keep_ratio >= 0.5:
+            read_size = self.input_size
+            use_original_cut_bw = (
+                    self.input_shape[self.cut_axis - 1] <= 2
+                    and keep_ratio >= 0.75
+                    and self.single_size > 32
+            )
+        elif keep_ratio >= 0.5:
+            read_size = (self.output_size + self.input_size) / 2
+        elif keep_ratio >= 0.25:
+            read_size = self.output_size * 1.5
+
+        self.mte2_bw = 35 * 1024 ** 3
+        if use_original_cut_bw:
+            self.mte2_bw = 15 * 1024 ** 3
+        mte2 = float(max(read_size, single_size) / self.core_num / self.mte2_bw)
 
         # mte3搬运模式：Burst=1，BurstSize=SingleSize的连续整块数据搬运
         self.mte3_bw = 105 * 1024 ** 3
@@ -124,12 +150,19 @@ class SliceV2:
         # 一次VNCHWCONV处理16组
         # step只影响VNCHWCONV
         vec_size = 16 * single_size  # B
-        outer_loop_per_core = max(self.input_size, single_size) / self.core_num / vec_size
+        outer_loop_per_core = max(read_size, single_size) / self.core_num / vec_size
+        vnchwconv_per_loop = 1.0e-6
+        if use_original_cut_bw:
+            vnchwconv_per_loop = 1.625e-6
         self.vnchwconv = float(
-            outer_loop_per_core * 1.625e-6
+            outer_loop_per_core * vnchwconv_per_loop
         )  # 1.62 5e-6是一个很粗糙的值，需要测试确认，但目前不知道如何测试VNCHWCONV指令的耗时曲线
+        if self.single_size <= 32:
+            self.vnchwconv += 5e-6
 
         self.information["SingleSize(B)"] = single_size
+        self.information["EffectiveReadSize(B)"] = read_size
+        self.information["UseOriginalCutBw"] = use_original_cut_bw
         self.information["aiv_mte2_time(us)"] = mte2 * 1e6
         self.information["mte2_BW(GB/s)"] = self.mte2_bw / 1024 ** 3
         self.information["aiv_mte3_time(us)"] = mte3 * 1e6
@@ -144,8 +177,10 @@ class SliceV2:
         outer_loop_per_core = (outer_loop + self.core_num - 1) // self.core_num  # 单核OuterLoop
         burst = self.ub_size // self.single_size  # 一次批量传输的Burst大小
         burst = min(burst, self.input_shape[self.cut_axis - 1])  # Burst不能超过上一个轴的大小
-        if src_stride_size < 256 * 12:
-            burst = 2  # ?
+        # DataCopyExtParams burst is not limited to the immediate previous axis for
+        # last-dim slice, but tiny previous-axis groups still cap useful coalescing.
+        if self.cut_axis == self.dim - 1 and self.input_shape[self.cut_axis - 1] <= 2:
+            burst = min(self.ub_size // self.single_size, self.input_shape[self.cut_axis - 1] * 12)
         return outer_loop_per_core, burst
 
     def _handle_composition_case(self, src_stride_size, outer_loop):
@@ -163,14 +198,21 @@ class SliceV2:
 
         # SrcStride是否对齐512B似乎不影响带宽？
         # 这样计算流水是对的，但不好使，不知道为什么带宽会随着Rounds上升而下降，Cache的命中率似乎在降低
-        mte2_time = rounds * self.mov_out_to_ub(
-            burst=burst, burst_size=self.single_size, src_stride=src_stride_size
-        ) + self.mov_out_to_ub(
-            burst=tail_burst, burst_size=self.single_size, src_stride=src_stride_size
-        )
-        mte3_time = rounds * self.mov_ub_to_out(
-            burst=1, burst_size=single_size
-        ) + self.mov_ub_to_out(burst=1, burst_size=tail_size)
+        # A single large aligned BF16/FP16 tail copy reaches the contiguous DataCopy path.
+        if rounds == 0 and tail_size >= 64 * 1024 and self.data_size <= 2:
+            self.mte2_bw = 120 * 1024 ** 3
+            self.mte3_bw = 100 * 1024 ** 3
+            mte2_time = 1e-7 + tail_size / self.mte2_bw
+            mte3_time = 1e-7 + tail_size / self.mte3_bw
+        else:
+            mte2_time = rounds * self.mov_out_to_ub(
+                burst=burst, burst_size=self.single_size, src_stride=src_stride_size
+            ) + self.mov_out_to_ub(
+                burst=tail_burst, burst_size=self.single_size, src_stride=src_stride_size
+            )
+            mte3_time = rounds * self.mov_ub_to_out(
+                burst=1, burst_size=single_size
+            ) + self.mov_ub_to_out(burst=1, burst_size=tail_size)
 
         t = mte2_time + mte3_time
         self.information["branch"] = "Composition"
@@ -200,19 +242,28 @@ class SliceV2:
     def _handle_non_32b_aligned_full_loop(self, outer_loop):
         """处理非32字节对齐的完整循环"""
         self.information["branch"] = "Full Loop"
-        mov_32b = 2e-7
+        mov_32b = 0
         single_size = (self.single_size // 32) * 32
         outer_loop_per_core = (outer_loop + self.core_num - 1) // self.core_num
-        mte2_time = (
-                outer_loop_per_core * mov_32b
-                + outer_loop_per_core
-                * self.mov_out_to_ub_align(burst=1, burst_size=single_size)
-        )
-        mte3_time = (
-                outer_loop_per_core * mov_32b
-                + outer_loop_per_core
-                * self.mov_ub_to_out_align(burst=1, burst_size=single_size)
-        )
+        if self.single_size <= 128:
+            # The non-32B tail is handled by padded DataCopy, so there is no separate
+            # 32B fix-up move for each row.
+            head = 4.8e-8
+            self.mte2_bw = 30 * 1024 ** 3
+            self.mte3_bw = 45 * 1024 ** 3
+            mte2_time = outer_loop_per_core * (head + single_size / self.mte2_bw)
+            mte3_time = outer_loop_per_core * (head + single_size / self.mte3_bw)
+        else:
+            mte2_time = (
+                    outer_loop_per_core * mov_32b
+                    + outer_loop_per_core
+                    * self.mov_out_to_ub_align(burst=1, burst_size=single_size)
+            )
+            mte3_time = (
+                    outer_loop_per_core * mov_32b
+                    + outer_loop_per_core
+                    * self.mov_ub_to_out_align(burst=1, burst_size=single_size)
+            )
         return mte2_time, mte3_time, single_size
 
     def _update_performance_info(self, mte2_time, mte3_time, single_size, t):
@@ -268,6 +319,11 @@ class SliceV2:
 
     def time_predict(self, shapes: list, tiling_param, aicore):
         core_time = self._time_predict(shapes[0], self.output_shape[0]) + 1.5 # CPU头开销
+        if self.information.get("branch") == "Small CutAxis" and self.information["aiv_time(us)"] < 0.2:
+            # Tiny slices are dominated by AICore queue/pipe setup that the DMA bytes
+            # model cannot expose.
+            core_time += 1.7
+            self.information["SmallTensorPipeOverhead(us)"] = 1.7
         return {
             ResultKey.CORE_TIME: core_time,
             ResultKey.VEC_TIME: self.information['aiv_time(us)'],
