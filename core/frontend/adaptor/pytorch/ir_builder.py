@@ -177,7 +177,7 @@ def _emit_sub_store(sub_op, ops, registry):
     if src_tir is None:
         raise ValueError(f"store: unknown tensor {sub_op[1]}")
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.STORE,
-                    inputs=[src_tir], outputs=[]))
+                    inputs=[src_tir], outputs=[src_tir]))
 
 
 def _emit_sub_copy(sub_op, ops, registry):

@@ -275,7 +275,7 @@ class OptimalPipelineModel(TheoEvaluation):
             self._process_op(op)
 
         aic_time = max(self.core_unit_pipe.get_pipe(CoreUnit.CUBE), max(self.core_unit_pipe.get_pipe(CoreUnit.AIC_MTE2), self.core_unit_pipe.get_pipe(CoreUnit.AIC_FIXPIPE)))
-        aiv_time = max(self.core_unit_pipe.get_pipe(CoreUnit.VEC), self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE2) + self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE3))
+        aiv_time = max(self.core_unit_pipe.get_pipe(CoreUnit.VEC), max(self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE2), self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE3)))
 
         core_time = max(aic_time, aiv_time)
 

@@ -9,3 +9,4 @@ from . import clamp  # noqa: F401
 from . import norm  # noqa: F401
 from . import var  # noqa: F401
 from . import reciprocal  # noqa: F401
+from . import copy  # noqa: F401

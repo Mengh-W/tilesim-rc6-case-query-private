@@ -35,10 +35,10 @@ METADATA_OPS = frozenset({
     "view", "reshape", "contiguous",
     "identity", "dropout", "repeat",
     # shape / layout / creation — no compute
-    "to", "chunk", "split", "split_with_sizes", "unsqueeze",
+    "to", "chunk", "select", "split", "split_with_sizes", "unsqueeze",
     "ones_like", "zeros_like", "zeros", "ones", "full", "full_like", "getitem",
     # tensor utility — no compute
-    "clone", "copy_", "detach", "slice", "diagonal",
+    "clone", "detach", "slice", "diagonal",
 })
 
 # FX graph ops to resolve through (their output is the same tensor).
@@ -89,7 +89,6 @@ DIRECT_MAP = {
     "pad": TileOpCode.PAD,
     "gather": TileOpCode.GATHER,
     "cat": TileOpCode.ASSEMBLE,
-    "select": TileOpCode.SELECT,
 
     # Reduction
     "sum": TileOpCode.REDUCE_SUM,
