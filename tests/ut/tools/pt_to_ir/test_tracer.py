@@ -26,7 +26,7 @@ class TestTracerBasic:
 
         a = torch.randn(64, 32, dtype=torch.float16)
         b = torch.randn(32, 16, dtype=torch.float16)
-        nodes = trace_model(fn, [a, b])
+        nodes, _ = trace_model(fn, [a, b])
 
         assert len(nodes) == 3  # 2 inputs + 1 matmul
         assert nodes[0].op == "input"
@@ -42,7 +42,7 @@ class TestTracerBasic:
 
         a = torch.randn(256, dtype=torch.float16)
         b = torch.randn(256, dtype=torch.float16)
-        nodes = trace_model(fn, [a, b])
+        nodes, _ = trace_model(fn, [a, b])
 
         assert len(nodes) == 3
         assert nodes[2].op == "add"
@@ -54,7 +54,7 @@ class TestTracerBasic:
 
         a = torch.randn(128, dtype=torch.float16)
         b = torch.randn(128, dtype=torch.float16)
-        nodes = trace_model(fn, [a, b])
+        nodes, _ = trace_model(fn, [a, b])
 
         assert nodes[2].op == "mul"
 
@@ -63,7 +63,7 @@ class TestTracerBasic:
             return torch.exp(x)
 
         x = torch.randn(64, dtype=torch.float16)
-        nodes = trace_model(fn, [x])
+        nodes, _ = trace_model(fn, [x])
 
         assert nodes[1].op == "exp"
         assert nodes[1].output_dtypes == [DType.FP16]
@@ -73,7 +73,7 @@ class TestTracerBasic:
             return torch.softmax(x, dim=-1)
 
         x = torch.randn(32, 16, dtype=torch.float16)
-        nodes = trace_model(fn, [x])
+        nodes, _ = trace_model(fn, [x])
 
         assert nodes[1].op == "softmax"
         assert nodes[1].output_shapes == [(32, 16)]
@@ -83,7 +83,7 @@ class TestTracerBasic:
             return torch.rsqrt(x)
 
         x = torch.randn(64, dtype=torch.float16)
-        nodes = trace_model(fn, [x])
+        nodes, _ = trace_model(fn, [x])
 
         assert nodes[1].op == "rsqrt"
 
@@ -100,7 +100,7 @@ class TestTracerComposite:
         q = torch.randn(64, 32, dtype=torch.float16)
         k = torch.randn(64, 32, dtype=torch.float16)
         v = torch.randn(64, 32, dtype=torch.float16)
-        nodes = trace_model(fn, [q, k, v])
+        nodes, _ = trace_model(fn, [q, k, v])
 
         ops = [n.op for n in nodes]
         assert "transpose" in ops
@@ -112,7 +112,7 @@ class TestTracerComposite:
             return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + 1e-6)
 
         x = torch.randn(4096, dtype=torch.float16)
-        nodes = trace_model(fn, [x])
+        nodes, _ = trace_model(fn, [x])
 
         ops = [n.op for n in nodes]
         assert "pow" in ops
@@ -128,7 +128,7 @@ class TestTracerComposite:
         x = torch.randn(64, 32, dtype=torch.float16)
         w1 = torch.randn(32, 16, dtype=torch.float16)
         w2 = torch.randn(16, 8, dtype=torch.float16)
-        nodes = trace_model(fn, [x, w1, w2])
+        nodes, _ = trace_model(fn, [x, w1, w2])
 
         matmul_nodes = [n for n in nodes if n.op == "matmul"]
         assert len(matmul_nodes) == 2
@@ -145,7 +145,7 @@ class TestTracerDtypes:
 
         a = torch.randn(32, 16, dtype=torch.float32)
         b = torch.randn(16, 8, dtype=torch.float32)
-        nodes = trace_model(fn, [a, b])
+        nodes, _ = trace_model(fn, [a, b])
 
         assert nodes[2].input_dtypes == [DType.FP32, DType.FP32]
         assert nodes[2].output_dtypes == [DType.FP32]
@@ -156,7 +156,7 @@ class TestTracerDtypes:
 
         a = torch.randn(32, 16, dtype=torch.bfloat16)
         b = torch.randn(16, 8, dtype=torch.bfloat16)
-        nodes = trace_model(fn, [a, b])
+        nodes, _ = trace_model(fn, [a, b])
 
         assert nodes[2].input_dtypes == [DType.BF16, DType.BF16]
 
@@ -169,7 +169,7 @@ class TestTracerEdgeCases:
             return torch.relu(x)
 
         x = torch.randn(64, dtype=torch.float16)
-        nodes = trace_model(fn, [x])
+        nodes, _ = trace_model(fn, [x])
 
         assert len(nodes) == 2
         assert nodes[0].op == "input"
@@ -185,13 +185,13 @@ class TestTracerEdgeCases:
 
         # Positive input -> relu branch
         x_pos = torch.full((16,), 1.0, dtype=torch.float16)
-        nodes_pos = trace_model(BranchModel(), [x_pos])
-        ops_pos = [n.op for n in nodes_pos]
+        nodes, _ = trace_model(BranchModel(), [x_pos])
+        ops_pos = [n.op for n in nodes]
         assert "relu" in ops_pos
 
         # Negative input -> neg branch
         x_neg = torch.full((16,), -1.0, dtype=torch.float16)
-        nodes_neg = trace_model(BranchModel(), [x_neg])
+        nodes_neg, _ = trace_model(BranchModel(), [x_neg])
         ops_neg = [n.op for n in nodes_neg]
         assert "neg" in ops_neg
 
@@ -209,7 +209,7 @@ class TestTracerEdgeCases:
                 return torch.abs(x)
 
         x_pos = torch.full((8,), 1.0, dtype=torch.float16)
-        nodes = trace_model(MaxBranchModel(), [x_pos])
+        nodes, _ = trace_model(MaxBranchModel(), [x_pos])
         ops = [n.op for n in nodes]
         assert "relu" in ops
         assert "amax" not in ops  # max condition op filtered
@@ -223,7 +223,7 @@ class TestTracerEdgeCases:
                 return x * 3
 
         x_pos = torch.full((8,), 1.0, dtype=torch.float16)
-        nodes = trace_model(MeanBranchModel(), [x_pos])
+        nodes, _ = trace_model(MeanBranchModel(), [x_pos])
         ops = [n.op for n in nodes]
         assert "mul" in ops
         assert "mean" not in ops  # mean condition op filtered
@@ -238,7 +238,7 @@ class TestTracerEdgeCases:
                 return x - s
 
         x_pos = torch.full((8,), 1.0, dtype=torch.float16)
-        nodes = trace_model(ReuseModel(), [x_pos])
+        nodes, _ = trace_model(ReuseModel(), [x_pos])
         ops = [n.op for n in nodes]
         assert "add" in ops  # compute op kept
         assert "sum" in ops  # sum kept because it feeds into add (not just condition)
@@ -254,6 +254,6 @@ class TestTracerEdgeCases:
                 return torch.neg(x)
 
         x_pos = torch.full((8,), 2.0, dtype=torch.float16)
-        nodes = trace_model(NestedModel(), [x_pos])
+        nodes, _ = trace_model(NestedModel(), [x_pos])
         ops = [n.op for n in nodes]
         assert "relu" in ops  # took the innermost branch

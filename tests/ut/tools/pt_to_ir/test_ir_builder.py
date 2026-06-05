@@ -78,12 +78,13 @@ class TestBuildIRMatmul:
         assert TileOpCode.GEMM in op_codes
         assert TileOpCode.STORE in op_codes
 
-    def test_gemm_output_in_gm(self):
+    def test_gemm_output_in_l0c(self):
+        """GEMM output is in L0C (Cube compute buffer), not GM."""
         result = build_ir(self._make_matmul_nodes())
         for op in result.kernel_ir.ops:
             if op.op_code == TileOpCode.GEMM:
                 assert len(op.outputs) == 1
-                assert op.outputs[0].mem_loc == MemLoc.GM
+                assert op.outputs[0].mem_loc == MemLoc.L0C
 
 
 class TestBuildIRAdd:
@@ -97,11 +98,12 @@ class TestBuildIRAdd:
                      [DType.FP16, DType.FP16], [DType.FP16], inputs=["a", "b"], outputs=["c"]),
         ]
 
-    def test_add_op_in_gm(self):
+    def test_add_op_in_ub(self):
+        """ADD (VEC op) output is in UB, not GM."""
         result = build_ir(self._make_add_nodes())
         for op in result.kernel_ir.ops:
             if op.op_code == TileOpCode.ADD:
-                assert op.outputs[0].mem_loc == MemLoc.GM
+                assert op.outputs[0].mem_loc == MemLoc.UB
 
 
 class TestBuildIRSoftmax:

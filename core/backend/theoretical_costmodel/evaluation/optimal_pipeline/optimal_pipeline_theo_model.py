@@ -66,7 +66,8 @@ def _get_op_core_type(op: OpEntity) -> CoreType:
 
 class OptimalPipelineModel(TheoEvaluation):
 
-    def __init__(self, backend_config: BackendConfig, eval_ctx: EvalCtxEntity):
+    def __init__(self, backend_config: BackendConfig, eval_ctx: EvalCtxEntity,
+                 un_parallel_components: set = None):
         super().__init__(backend_config, eval_ctx)
         self.arc_config = load_arc_config(backend_config.accelerator)
         self._fit_coeff()
@@ -77,6 +78,13 @@ class OptimalPipelineModel(TheoEvaluation):
 
         self.aiv_core = self.arc_config.core_config.vec_core_num
         self.aic_core = self.arc_config.core_config.cube_core_num
+
+        # Default: MTE2 and MTE3 are NOT parallel (preserves calibrated ST behavior).
+        # Pass un_parallel_components=set() to make MTE2/MTE3 parallel (max).
+        if un_parallel_components is None:
+            self.un_parallel_components = {(CoreUnit.AIV_MTE2, CoreUnit.AIV_MTE3)}
+        else:
+            self.un_parallel_components = un_parallel_components
 
         self.store_tensor = set()
 
@@ -149,6 +157,9 @@ class OptimalPipelineModel(TheoEvaluation):
         """处理需要输出结果（搬出到GM）的张量"""
         store_cache = self.cache_storage.get_store_cache(tensor)
         if store_cache == MemLoc.L2:
+            return
+        if store_cache == MemLoc.GM:
+            # Tensor already in GM — no intermediate copy needed, STORE handles it
             return
         copy_out_time = self._calc_copy_time(tensor, store_cache, MemLoc.L2)
         if store_cache == MemLoc.UB:
@@ -272,7 +283,13 @@ class OptimalPipelineModel(TheoEvaluation):
             self._process_op(op)
 
         aic_time = max(self.core_unit_pipe.get_pipe(CoreUnit.CUBE), max(self.core_unit_pipe.get_pipe(CoreUnit.AIC_MTE2), self.core_unit_pipe.get_pipe(CoreUnit.AIC_FIXPIPE)))
-        aiv_time = max(self.core_unit_pipe.get_pipe(CoreUnit.VEC), self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE2) + self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE3))
+        mte2_time = self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE2)
+        mte3_time = self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE3)
+        if (CoreUnit.AIV_MTE2, CoreUnit.AIV_MTE3) in self.un_parallel_components:
+            mte_time = mte2_time + mte3_time
+        else:
+            mte_time = max(mte2_time, mte3_time)
+        aiv_time = max(self.core_unit_pipe.get_pipe(CoreUnit.VEC), mte_time)
 
         core_time = max(aic_time, aiv_time)
 

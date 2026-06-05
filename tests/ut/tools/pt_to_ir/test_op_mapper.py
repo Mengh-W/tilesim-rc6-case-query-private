@@ -54,12 +54,16 @@ class TestClassifyOp:
     """Test op classification."""
 
     def test_metadata_ops(self):
-        for op in ("view", "reshape", "permute", "contiguous", "dropout"):
+        for op in ("view", "reshape", "contiguous", "dropout"):
             assert classify_op(op) == OpKind.METADATA
 
     def test_direct_ops(self):
         assert classify_op("matmul") == OpKind.DIRECT
         assert classify_op("transpose") == OpKind.DIRECT
+        assert classify_op("permute") == OpKind.DIRECT
+        assert classify_op("expand") == OpKind.DIRECT
+        assert classify_op("pad") == OpKind.DIRECT
+        assert classify_op("gather") == OpKind.DIRECT
         assert classify_op("add") == OpKind.DIRECT
 
     def test_composite_ops(self):

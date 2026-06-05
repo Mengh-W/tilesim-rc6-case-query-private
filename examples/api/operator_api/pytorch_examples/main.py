@@ -32,7 +32,7 @@ def run_script(args):
     sample_inputs = mod.get_inputs()
 
     print(f"── {os.path.basename(args.script)} ──")
-    dtype_map = {torch.float16: "fp16", torch.float32: "fp32", torch.bfloat16: "bf16"}
+    dtype_map = {torch.float16: "fp16", torch.float32: "fp32", torch.bfloat16: "bf16", torch.int8: "int8"}
     for i, inp in enumerate(sample_inputs):
         print(f"  input[{i}]: {tuple(inp.shape)} {dtype_map.get(inp.dtype, str(inp.dtype))}")
 

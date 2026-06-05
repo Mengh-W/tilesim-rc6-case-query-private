@@ -32,11 +32,13 @@ class OpKind(Enum):
 
 # Ops that only change shape/layout, no actual compute.
 METADATA_OPS = frozenset({
-    "view", "reshape", "permute", "contiguous",
-    "identity", "dropout", "expand", "repeat",
+    "view", "reshape", "contiguous",
+    "identity", "dropout", "repeat",
     # shape / layout / creation — no compute
-    "to", "chunk", "select", "split", "unsqueeze",
-    "ones_like", "zeros_like", "pad", "getitem",
+    "to", "chunk", "select", "split", "split_with_sizes", "unsqueeze",
+    "ones_like", "zeros_like", "zeros", "ones", "full", "full_like", "getitem",
+    # tensor utility — no compute
+    "clone", "detach", "slice", "diagonal",
 })
 
 # FX graph ops to resolve through (their output is the same tensor).
@@ -82,6 +84,10 @@ DIRECT_MAP = {
 
     # Layout
     "transpose": TileOpCode.TRANSPOSE,
+    "permute": TileOpCode.PERMUTE,
+    "expand": TileOpCode.EXPAND,
+    "pad": TileOpCode.PAD,
+    "gather": TileOpCode.GATHER,
     "cat": TileOpCode.ASSEMBLE,
 
     # Reduction
@@ -91,6 +97,7 @@ DIRECT_MAP = {
     "min": TileOpCode.REDUCE_MIN,
     "cumsum": TileOpCode.CUMSUM,
     "round": TileOpCode.ROUND,
+    "pow": TileOpCode.POW,
 }
 
 
