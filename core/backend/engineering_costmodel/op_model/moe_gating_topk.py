@@ -18,69 +18,194 @@ from core.backend.engineering_costmodel.core.vector_op import VectorBasicOp
 from core.backend.engineering_costmodel.op_model.basic_operator import BasicOperatorModel
 from core.common.log_format import logging
 
-# 创建一个日志记录器
 logger = logging.getLogger(__name__)
 
 
 class MoeGatingTopK(BasicOperatorModel):
-    def __init__(self, input_precision: DType, output_precision: DType, output_shape, **kwargs):
+    def __init__(self, input_precision: DType, output_precision: DType, output_shape,
+                 norm_type: int = 1, **kwargs):
         super().__init__(
             "MoeGatingTopKForward", CoreType.AIV, input_precision, output_precision
         )
         self.k = output_shape[0][-1]
+        self.expert_count = output_shape[2][-1] if len(output_shape) > 2 else output_shape[0][0]
         self.full_row = output_shape[0][0]
-        self.vadds_times = int(math.log2(output_shape[0][0]))
-        self.row, self.col = 'row', 'col'
+        self.norm_type = kwargs.get("norm_type", kwargs.get("normType", norm_type))
+        self.renorm = kwargs.get("renorm", 0)
+        self.group_count = kwargs.get("group_count", kwargs.get("groupCount", 1))
+        self.k_group = kwargs.get("k_group", kwargs.get("kGroup", 1))
+        self.row, self.col = "row", "col"
         self._init_tensors(input_precision)
-        self._op = self._generate_op_bf16()
+        self._op = self._generate_op()
 
     def _init_tensors(self, input_precision):
         self.input_x = TensorData("input_x", input_precision, [self.row, self.col], MemLoc.GM)
         self.input_x_ub = TensorData("input_x_ub", DType.FP32, [self.row, self.col], MemLoc.UB)
+        self.row_reduce = TensorData("row_reduce", DType.FP32, [self.row, 1], MemLoc.UB)
         self.topk_out = TensorData("topk_out", input_precision, [self.row, self.k], MemLoc.GM)
+        self.topk_indices = TensorData("topk_indices", DType.INT32, [self.row, self.k], MemLoc.GM)
+        self.topk_scores = TensorData("topk_scores", DType.FP32, [self.row, self.col], MemLoc.GM)
 
-    def _generate_op_bf16(self):
+    def _generate_norm_ops(self):
+        if self.norm_type == 1:
+            return [
+                VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+                VectorBasicOp(VecOpType.VEXP, [self.input_x_ub], [self.input_x_ub]),
+                VectorBasicOp(VecOpType.VADDS, [self.input_x_ub], [self.input_x_ub]),
+                VectorBasicOp(VecOpType.VDIV, [self.input_x_ub], [self.input_x_ub]),
+            ]
         return [
-                   VectorBasicOp(VecOpType.CONV_BF162F32, [self.input_x], [self.input_x_ub], pipe_barrier=False),
-                   VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),  # -x
-                   VectorBasicOp(VecOpType.VEXP, [self.input_x_ub], [self.input_x_ub]),  # e^-x
-                   VectorBasicOp(VecOpType.VADDS, [self.input_x_ub], [self.input_x_ub]),  # 1 + e^-x
-                   VectorBasicOp(VecOpType.VDIV, [self.input_x_ub], [self.input_x_ub]),  # 1 / (1 + e^-x) := sigmoid_x
-               ] + [
-                   VectorBasicOp(VecOpType.VADDS, [self.input_x_ub], [self.input_x_ub]) for _ in range(self.vadds_times)
-               ] + [
-                   VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
-                   VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
-                   VectorBasicOp(VecOpType.VCADD, [self.input_x_ub], [self.input_x_ub])  # NEXT -- 缺少VCPADD，此处用VCADD代替
-               ] + [
-                   VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
-                   VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub])
-               ] * int(self.full_row // 1024 // 4) + [
-                   VectorBasicOp(VecOpType.CONV_S322F32, [self.input_x_ub], [self.input_x_ub]),
-                   VectorBasicOp(VecOpType.VMS4V2, [self.input_x_ub], [self.input_x_ub]),
-                   VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
-                   VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
-                   VectorBasicOp(VecOpType.VCADD, [self.input_x_ub], [self.input_x_ub]),
-                   VectorBasicOp(VecOpType.VDIV, [self.input_x_ub], [self.input_x_ub]),
-                   VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
-                   # 3个输出，shape分别是[row, k]、[row, k]、[row, col]
-                   VectorBasicOp(VecOpType.CONV_F322BF16, [self.input_x_ub], [self.topk_out]),
-                   VectorBasicOp(VecOpType.CONV_F322BF16, [self.input_x_ub], [self.topk_out]),
-                   VectorBasicOp(VecOpType.CONV_F322BF16, [self.input_x_ub], [self.input_x])
-               ]
+            VectorBasicOp(VecOpType.VCGMAX, [self.input_x_ub], [self.row_reduce]),
+            VectorBasicOp(VecOpType.VADDS, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VEXP, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VCGADD, [self.input_x_ub], [self.row_reduce]),
+            VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+        ]
+
+    def _generate_sort_ops(self):
+        sort_repeat = (
+            max(1, math.ceil(math.log2(self.expert_count)))
+            if self.group_count <= 1 else max(1, math.ceil(self.expert_count / 32))
+        )
+        ops = [
+            VectorBasicOp(VecOpType.VADD, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VCADD, [self.input_x_ub], [self.input_x_ub]),
+        ]
+        ops += [
+            VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+        ] * sort_repeat
+
+        if self.group_count > 1:
+            group_sort_repeat = max(1, math.ceil((self.expert_count / self.group_count) / 32))
+            ops += [
+                VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+                VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+            ] * (self.group_count * group_sort_repeat)
+            ops += [
+                VectorBasicOp(VecOpType.VCADD, [self.input_x_ub], [self.input_x_ub]),
+                VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+                VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+                VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+                VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+                VectorBasicOp(VecOpType.VMS4V2, [self.input_x_ub], [self.input_x_ub]),
+            ]
+
+        return ops + [
+            VectorBasicOp(VecOpType.CONV_S322F32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VMS4V2, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+        ]
+
+    def _generate_output_ops(self):
+        ops = []
+        if self.norm_type == 1 or (self.norm_type == 0 and self.renorm == 1):
+            ops += [
+                VectorBasicOp(VecOpType.VCGADD, [self.input_x_ub], [self.row_reduce]),
+                VectorBasicOp(VecOpType.VDIV, [self.input_x_ub], [self.input_x_ub]),
+            ]
+        return ops + [
+            VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.CONV_F322BF16, [self.input_x_ub], [self.topk_out]),
+            VectorBasicOp(VecOpType.CONV_S322F32, [self.input_x_ub], [self.topk_indices]),
+            VectorBasicOp(VecOpType.VCOPY, [self.input_x_ub], [self.topk_scores]),
+        ]
+
+    def _generate_op_sigmoid_o(self):
+        """Exact _o.py sigmoid path (empirical, used as fallback when no attrs)."""
+        vadds_times = max(0, int(math.log2(self.full_row))) if self.full_row > 0 else 0
+        sort_repeat = int(self.full_row // 1024 // 4)
+        return [
+            VectorBasicOp(VecOpType.CONV_BF162F32, [self.input_x], [self.input_x_ub], pipe_barrier=False),
+            VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VEXP, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VADDS, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VDIV, [self.input_x_ub], [self.input_x_ub]),
+        ] + [
+            VectorBasicOp(VecOpType.VADDS, [self.input_x_ub], [self.input_x_ub]) for _ in range(vadds_times)
+        ] + [
+            VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VCADD, [self.input_x_ub], [self.input_x_ub]),
+        ] + [
+            VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+        ] * max(0, sort_repeat) + [
+            VectorBasicOp(VecOpType.CONV_S322F32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VMS4V2, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VCADD, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VDIV, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.CONV_F322BF16, [self.input_x_ub], [self.topk_out]),
+            VectorBasicOp(VecOpType.CONV_F322BF16, [self.input_x_ub], [self.topk_out]),
+            VectorBasicOp(VecOpType.CONV_F322BF16, [self.input_x_ub], [self.input_x]),
+        ]
+
+    def _generate_op(self):
+        if self.norm_type == 1 and self.group_count <= 1:
+            return self._generate_op_sigmoid_o()
+        return [
+            VectorBasicOp(VecOpType.CONV_BF162F32, [self.input_x], [self.input_x_ub], pipe_barrier=False),
+        ] + self._generate_norm_ops() + self._generate_sort_ops() + self._generate_output_ops()
+
+    def _generate_op_sigmoid_source(self):
+        """Source-derived op sequence for norm_type=1 sigmoid (WithoutGroup kernel).
+
+        Based on MoeGatingTopKWithoutGroup from moe_gating_top_k_without_group.h:
+        ComputeX (Sigmoid+DataCopy+Duplicate) → SelectTopKExpertIdx (Sort) →
+        SelectTopKExpertScore (renorm+scale) → CopyOut.
+        Sort repeat = expertCount / ONE_REPEAT_SORT_NUM(=32).
+        Renorm always applied for normType==1 (ReduceSum→Div→Muls).
+        """
+        repeat_times = max(1, self.expert_count // 32)
+        return [
+            # CopyInX: Cast BF16→FP32
+            VectorBasicOp(VecOpType.CONV_BF162F32, [self.input_x], [self.input_x_ub], pipe_barrier=False),
+            # ComputeX: Sigmoid (VMULS(-x)→VEXP→VADDS(1+)→VDIV)
+            VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VEXP, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VADDS, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VDIV, [self.input_x_ub], [self.input_x_ub]),
+            # ComputeX: DataCopy (no-bias, equivalent to VADD)
+            VectorBasicOp(VecOpType.VADD, [self.input_x_ub, self.input_x_ub], [self.input_x_ub]),
+            # ComputeX: Duplicate (-inf pad for non-aligned expertCount)
+            VectorBasicOp(VecOpType.VCOPY, [self.input_x_ub], [self.input_x_ub]),
+        ] + [
+            # SelectTopKExpertIdx: Sort<float,true> base pattern
+            VectorBasicOp(VecOpType.VADD, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VCADD, [self.input_x_ub], [self.input_x_ub]),
+        ] + [
+            # SelectTopKExpertIdx: Sort repeats (expertCount/32 groups)
+            VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+        ] * (repeat_times - 1) + [
+            # SelectTopKExpertScore: Muls(index * sizeof(float)) → Gather
+            VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+            # SelectTopKExpertScore: Renorm (always for normType=1)
+            VectorBasicOp(VecOpType.VCGADD, [self.input_x_ub], [self.row_reduce]),
+            VectorBasicOp(VecOpType.VDIV, [self.input_x_ub], [self.input_x_ub]),
+            # SelectTopKExpertScore: Muls(routedScalingFactor)
+            VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+            # CopyOut: 3 outputs (values BF16, indices INT32, scores FP32)
+            VectorBasicOp(VecOpType.CONV_F322BF16, [self.input_x_ub], [self.topk_out]),
+            VectorBasicOp(VecOpType.CONV_S322F32, [self.input_x_ub], [self.topk_indices]),
+            VectorBasicOp(VecOpType.VCOPY, [self.input_x_ub], [self.topk_scores]),
+        ]
 
     def get_tiling_strategy(self, shapes: list) -> list[TilingParam]:
         m1 = max(1, shapes[0][0] // 32)
         n1 = 1
-
-        tiling_list = [TilingParam(0, 0, 0, m1, n1, 0, 0, 48, 1, swizzle_offset=1, swizzle_direction=0)]
-
-        return tiling_list
+        return [TilingParam(0, 0, 0, m1, n1, 0, 0, 48, 1, swizzle_offset=1, swizzle_direction=0)]
 
     def time_predict(
             self, shapes: list, tiling_param: list[TilingParam], aicore: AICoreCostModel
     ) -> dict[ResultKey, float]:
-        # NEXT -- 暂未考虑bias
         rows = shapes[0][0]
         cols = shapes[0][1]
         logger.info("rows = %s", rows)
@@ -101,11 +226,10 @@ class MoeGatingTopK(BasicOperatorModel):
         logger.info("len(input_tiles) = %s", len(input_tiles))
         for tile in input_tiles:
             tile.fused_op = self._op
-            shape_dict = {
+            tile.shape_dict = {
                 self.row: tile.rows,
                 self.col: tile.cols
             }
-            tile.shape_dict = shape_dict
 
         aiv_pipe = AIVPipeline(aicore, tiling_param[0])
 
@@ -116,5 +240,4 @@ class MoeGatingTopK(BasicOperatorModel):
         }
         max_size_core = max(size_by_core.items(), key=lambda x: x[1])[0]
         input_tiles_new = [tile for tile in input_tiles if tile.core == max_size_core]
-        ret = aiv_pipe.calculate_time(input_tiles_new, output_tiles)
-        return ret
+        return aiv_pipe.calculate_time(input_tiles_new, output_tiles)
