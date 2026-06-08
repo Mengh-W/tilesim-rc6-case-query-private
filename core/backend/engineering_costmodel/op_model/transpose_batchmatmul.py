@@ -13,6 +13,39 @@ from core.common.log_format import logging
 logger = logging.getLogger(__name__)
 
 
+def _legacy_matmul_tiling(m, core_num, d, input_precision: DType):
+    tm, tn, tk0, tk1 = 128, 256, 64, 256
+    if input_precision == DType.FP32:
+        tk0 = 32
+        tk1 = 128
+    elif input_precision == DType.INT8:
+        tk0 = 128
+        tk1 = 512
+
+    wh = int(core_num / d)
+    if m < 128:
+        tm = m
+        tn = 16
+        tk0 = 32
+        tk1 = 32
+
+    m_tiles = math.ceil(m / tm)
+    h = min(m_tiles, core_num)
+    w = wh // h
+
+    if w * h < core_num:
+        h = core_num
+        w = 1
+
+    return TilingParam(
+        m0=tm, n0=tn, k0=tk0,
+        m1=tm, n1=tn, k1a=tk1, k1b=tk1,
+        swizzle_offset=0,
+        swizzle_direction=0,
+        w=w, h=h, d=d
+    )
+
+
 class TransposeBatchMatMul(BasicOperatorModel):
     def __init__(self, input_precision: DType, output_precision: DType, output_shape, **kwargs):
         super().__init__("TransposeBatchMatMul", CoreType.AIC, input_precision, output_precision)
@@ -72,7 +105,11 @@ class TransposeBatchMatMul(BasicOperatorModel):
             tiling.h = 1
 
         matmul = Matmul(self.input_precision, self.output_precision)
-        res = matmul.time_predict([[m, k], [k, n]], tiling_param, aicore)
+        matmul_tiling = tiling_param
+        if tiling_param[0].m0 == 0:
+            matmul_tiling = [_legacy_matmul_tiling(
+                m, tiling_param[0].core_num, tiling_param[0].d, self.input_precision)]
+        res = matmul.time_predict([[m, k], [k, n]], matmul_tiling, aicore)
 
         for k in ResultKey.time_keys():
             if k in res:

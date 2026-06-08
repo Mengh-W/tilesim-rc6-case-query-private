@@ -164,9 +164,9 @@ class TestEvalCtxEntityVersionManagement:
 
         tmp_ctx = ctx.create_tmp_ctx()
 
-        # 注意：create_tmp_ctx不会传入phi字典，所以tmp_ctx的phi字典为空
-        assert tmp_ctx.phi_func_by_scope == {}
-        assert tmp_ctx.phi_func_by_name == {}
+        # create_tmp_ctx 共享 PHI 字典引用（for 循环体内 if/else 需要激活 PHI）
+        assert tmp_ctx.phi_func_by_scope is ctx.phi_func_by_scope
+        assert tmp_ctx.phi_func_by_name is ctx.phi_func_by_name
 
 
 class TestPhiFuncEntity:

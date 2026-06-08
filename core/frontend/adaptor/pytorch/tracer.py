@@ -32,7 +32,7 @@ class NodeInfo:
     kwargs: dict = field(default_factory=dict)
 
 
-def trace_model(model_fn: Callable, sample_inputs: list) -> list[NodeInfo]:
+def trace_model(model_fn: Callable, sample_inputs: list) -> tuple[list[NodeInfo], list[str]]:
     """
     Trace a PyTorch model/function to extract computation graph.
 
@@ -42,7 +42,8 @@ def trace_model(model_fn: Callable, sample_inputs: list) -> list[NodeInfo]:
        concrete tracing: run with real inputs to resolve branches.
 
     Returns:
-        List of NodeInfo describing each operation in the graph.
+        (node_list, final_output_names): List of NodeInfo describing each operation,
+        and the names of tensors that are the final module outputs (for STORE placement).
     Raises:
         RuntimeError: If tracing fails for reasons other than data-dependent branches.
     """
@@ -51,10 +52,22 @@ def trace_model(model_fn: Callable, sample_inputs: list) -> list[NodeInfo]:
     try:
         gm = _symbolic_trace(model)
         node_tensor_info = _collect_tensor_info(gm, sample_inputs)
-        return _build_node_list(gm, node_tensor_info, sample_inputs)
+        node_list, final_names = _build_node_list(gm, node_tensor_info, sample_inputs)
+        return node_list, final_names
     except Exception as e:
+        # Fall back to concrete tracing for any FX trace failure:
+        # - Data-dependent control flow (TraceError)
+        # - Proxy as function argument (TypeError from torch.zeros/expand/etc.)
+        # - Unsupported ops (*args unpacking, etc.)
+        # Only re-raise if it's clearly a code bug (e.g., wrong dtypes on inputs).
         import torch.fx.proxy
-        if isinstance(e, torch.fx.proxy.TraceError):
+        is_trace_error = isinstance(e, torch.fx.proxy.TraceError)
+        is_trace_compat = "Proxy" in str(type(e).__name__) or "proxy" in str(e).lower()
+        is_unsupported_op = any(kw in str(e) for kw in [
+            "received an invalid combination", "must be tuple of ints",
+            "does not support item assignment", "unpack",
+        ])
+        if is_trace_error or is_trace_compat or is_unsupported_op:
             return _concrete_trace(model, sample_inputs)
         raise
 
@@ -172,23 +185,90 @@ def _extract_tensor_info(args, result, env, torch, fx_node_type):
 # ── Step 3: Build NodeInfo list from traced graph ──
 
 def _build_node_list(gm, node_tensor_info, sample_inputs):
-    """Iterate traced graph nodes and produce NodeInfo list."""
+    """Iterate traced graph nodes and produce NodeInfo list.
+
+    Returns (node_list, final_output_names) where final_output_names are the
+    tensor names from the FX graph's output node.
+    """
     fx_map = {n.name: n for n in gm.graph.nodes}
     node_list = []
     placeholder_idx = 0
+    final_output_names = []
 
     for node in gm.graph.nodes:
         if node.op == "placeholder":
             if placeholder_idx < len(sample_inputs):
                 node_list.append(_make_input_node(node, sample_inputs[placeholder_idx]))
                 placeholder_idx += 1
-        elif node.op in ("output", "get_attr"):
-            pass
+        elif node.op == "get_attr":
+            const_info = _make_const_node(gm, node, node_tensor_info)
+            if const_info:
+                node_list.append(const_info)
+        elif node.op == "output":
+            # Extract final output tensor names from the FX output node.
+            # node.args is (output_tensor,) or (tuple_of_tensors,) for multi-output.
+            final_output_names = _extract_output_names(node, fx_map)
         elif node.op in ("call_function", "call_method", "call_module"):
             node_op = _normalize_op(node)
             _append_node(node_list, node, node_op, node_tensor_info, fx_map)
 
-    return node_list
+    return node_list, final_output_names
+
+
+def _make_const_node(gm, node, node_tensor_info) -> Optional[NodeInfo]:
+    """Create a NodeInfo for a get_attr constant tensor (e.g. torch.zeros output)."""
+    import torch
+    try:
+        val = getattr(gm, node.target, None)
+    except Exception:
+        return None
+    if not isinstance(val, torch.Tensor):
+        return None
+
+    info = node_tensor_info.get(node.name)
+    out_shapes = []
+    out_dtypes = []
+    if info:
+        out_shapes = info[1]
+        out_dtypes = info[3]
+    else:
+        out_shapes = [tuple(val.shape)]
+        out_dtypes = [_torch_dtype_to_dtype(val.dtype)]
+
+    if not out_shapes or not out_dtypes:
+        return None
+
+    return NodeInfo(
+        name=node.name, op="input",
+        input_shapes=[], output_shapes=out_shapes,
+        input_dtypes=[], output_dtypes=out_dtypes,
+        outputs=[node.name],
+    )
+
+
+def _extract_output_names(output_node, fx_map):
+    """Extract tensor names from FX graph's output node."""
+    final_output_names = []
+    args = output_node.args
+    if not args:
+        return final_output_names
+
+    # node.args can be (tensor_node,) or (tuple_of_tensor_nodes,)
+    tensors = args[0]
+    if isinstance(tensors, (list, tuple)):
+        for t in tensors:
+            if hasattr(t, 'name'):
+                final_output_names.append(t.name)
+            elif t is None:
+                pass  # skip None (e.g., None padding)
+            else:
+                final_output_names.append(str(t))
+    elif hasattr(tensors, 'name'):
+        final_output_names.append(tensors.name)
+    elif tensors is not None:
+        final_output_names.append(str(tensors))
+
+    return final_output_names
 
 
 def _make_input_node(node, sample_input):
@@ -311,25 +391,32 @@ def _concrete_trace(model, sample_inputs):
     # ── Record ops via TorchDispatchMode ──
     recorded = []
     _kept = []  # Strong refs to prevent tensor ID reuse by GC
+    tid_to_tensor = {}  # tensor ID -> tensor object (for _base lookup)
 
     class _Recorder(TorchDispatchMode):
         def __torch_dispatch__(self, func, types, args=(), kwargs=None):
             kwargs = kwargs or {}
             op_name = func.overloadpacket.__name__ if hasattr(func, 'overloadpacket') else str(func)
 
+            def _extract_tensors(values):
+                """Extract all tensors from args/kwargs values, including lists/tuples."""
+                for v in values:
+                    if isinstance(v, torch.Tensor):
+                        yield v
+                    elif isinstance(v, (list, tuple)):
+                        yield from _extract_tensors(v)
+
             in_ids = []
             in_shapes = []
             in_dtypes = []
-            for a in args:
-                if isinstance(a, torch.Tensor):
-                    in_ids.append(id(a))
-                    in_shapes.append(tuple(a.shape))
-                    in_dtypes.append(_torch_dtype_to_dtype(a.dtype, strict=False))
-            for v in kwargs.values():
-                if isinstance(v, torch.Tensor):
-                    in_ids.append(id(v))
-                    in_shapes.append(tuple(v.shape))
-                    in_dtypes.append(_torch_dtype_to_dtype(v.dtype, strict=False))
+            for t in _extract_tensors(args):
+                in_ids.append(id(t))
+                in_shapes.append(tuple(t.shape))
+                in_dtypes.append(_torch_dtype_to_dtype(t.dtype, strict=False))
+            for t in _extract_tensors(kwargs.values()):
+                in_ids.append(id(t))
+                in_shapes.append(tuple(t.shape))
+                in_dtypes.append(_torch_dtype_to_dtype(t.dtype, strict=False))
 
             result = func(*args, **kwargs)
 
@@ -342,9 +429,11 @@ def _concrete_trace(model, sample_inputs):
 
             for r in results:
                 _kept.append(r)
-                out_ids.append(id(r))
+                tid = id(r)
+                out_ids.append(tid)
                 out_shapes.append(tuple(r.shape))
                 out_dtypes.append(_torch_dtype_to_dtype(r.dtype, strict=False))
+                tid_to_tensor[tid] = r
 
             recorded.append({
                 'op': op_name,
@@ -375,10 +464,22 @@ def _concrete_trace(model, sample_inputs):
         raise RuntimeError("Concrete trace: no output tensors captured.")
 
     # ── Backward reachability from final output(s) ──
-    tid_to_op = {}
+    # Build tid_to_ops: all op indices that produce each tensor ID.
+    # For in-place ops (e.g. copy_), a view's _base tensor is also registered
+    # so the backward chain is not broken at view boundaries.
+    tid_to_ops = {}
     for i, rec in enumerate(recorded):
         for tid in rec['out_ids']:
-            tid_to_op[tid] = i
+            tid_to_ops.setdefault(tid, []).append(i)
+
+    # Bridge: if an op produces a view, also register it under the base tensor ID.
+    for i, rec in enumerate(recorded):
+        for tid in rec['out_ids']:
+            t = tid_to_tensor.get(tid)
+            if t is not None and hasattr(t, '_base') and t._base is not None:
+                base_tid = id(t._base)
+                if i not in tid_to_ops.get(base_tid, []):
+                    tid_to_ops.setdefault(base_tid, []).append(i)
 
     reachable = set()
     queue = list(final_ids)
@@ -388,8 +489,7 @@ def _concrete_trace(model, sample_inputs):
         if tid in visited:
             continue
         visited.add(tid)
-        if tid in tid_to_op:
-            idx = tid_to_op[tid]
+        for idx in tid_to_ops.get(tid, []):
             reachable.add(idx)
             queue.extend(recorded[idx]['in_ids'])
 
@@ -443,7 +543,9 @@ def _concrete_trace(model, sample_inputs):
             outputs=output_name_list,
         ))
 
-    return node_list
+    final_output_names = [tensor_name_map[tid] for tid in final_ids if tid in tensor_name_map]
+
+    return node_list, final_output_names
 
 
 def _find_const_shape(tid, recorded, reachable):

@@ -20,6 +20,7 @@ def pt_to_roofline(
     op_name: str = "pt_golden",
     backend_config=None,
     accelerator: str = "core/config/arc_config/910B4/910B4.yaml",
+    un_parallel_components: set = None,
 ) -> "OperatorResult":
     """
     Full pipeline: trace PyTorch model -> build IR -> evaluate roofline.
@@ -30,12 +31,15 @@ def pt_to_roofline(
         op_name: Name for the traced kernel.
         backend_config: tilesim BackendConfig (uses default if None).
         accelerator: Path to accelerator config yaml (default: 910B4).
+        un_parallel_components: Set of component tuples (e.g. {(AIV_MTE2, AIV_MTE3)})
+            that should NOT be modeled as parallel. Default: MTE2 and MTE3 not parallel
+            (preserves ST calibration). Pass set() to make MTE2/MTE3 parallel.
     """
     from core.frontend.adaptor.pytorch.tracer import trace_model
-    node_list = trace_model(model_fn, sample_inputs)
+    node_list, final_output_names = trace_model(model_fn, sample_inputs)
 
     from core.frontend.adaptor.pytorch.ir_builder import build_ir
-    build_result = build_ir(node_list, op_name=op_name)
+    build_result = build_ir(node_list, op_name=op_name, final_output_names=final_output_names)
 
     from core.backend.backend_entity.ir_to_entity import backend_entity_build
     backend_entity = backend_entity_build(
@@ -45,7 +49,8 @@ def pt_to_roofline(
     config = backend_config or _default_backend_config(accelerator)
 
     from core.backend.theoretical_costmodel.evaluation.theo_evaluation_dispatch import theo_eval_dispatch
-    return theo_eval_dispatch(config, backend_entity.eval_ctx, backend_entity.op_list)
+    return theo_eval_dispatch(config, backend_entity.eval_ctx, backend_entity.op_list,
+                                un_parallel_components=un_parallel_components)
 
 
 def _default_backend_config(accelerator):

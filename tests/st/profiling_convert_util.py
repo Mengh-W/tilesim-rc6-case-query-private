@@ -50,21 +50,39 @@ def _dtype_convert_torch_format(dtype: str) -> list[str]:
 
 
 def _str_convert(input_str: str):
-    if input_str is None or input_str.strip() == '':
+    if input_str is None or not isinstance(input_str, str) or input_str.strip() == '':
         return None
-    else:
+    try:
         return ast.literal_eval(input_str)
+    except ValueError:
+        return None
+
+
+def _find_first_dict(input_value):
+    """Parse a string representation of a list and find the first dict element."""
+    input_list = _str_convert(input_value)
+    if input_list is None:
+        return None
+    for item in input_list:
+        if isinstance(item, dict):
+            return item
+    return None
 
 
 def _get_zhanlu_format(row: Series) -> dict:
     parameters_input = row.get('parameters_input', '')
-    parameters_input_list = _str_convert(parameters_input)
-    extra_param = None
-    if parameters_input_list is not None:
-        for item in parameters_input_list:
-            if isinstance(item, dict):
-                extra_param = item
-                break
+    extra_param = _find_first_dict(parameters_input)
+    # 从 ori_inputs 列补充 extra_param（不覆盖已有 key）
+    # 部分算子（如 MoeGatingTopK）的属性在 ori_inputs 的 dict 元素中，
+    # 而 parameters_input 是位置参数列表，没有 dict。
+    ori_input_param = _find_first_dict(row.get('ori_inputs', ''))
+    if ori_input_param is not None:
+        if extra_param is None:
+            extra_param = ori_input_param
+        else:
+            for k, v in ori_input_param.items():
+                if k not in extra_param:
+                    extra_param[k] = v
     if extra_param is None:
         extra_param = _str_convert(row.get('extra_param', row.get('tilesim_extra_param')))
     return {

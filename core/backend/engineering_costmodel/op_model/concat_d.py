@@ -2,23 +2,12 @@
 
 from core.backend.engineering_costmodel.core.aicore_costmodel import AICoreCostModel
 from core.common.entity import (
-    CoreType,
-    VecOpType,
-    DType,
-    ResultKey,
-    Section,
-    TensorData,
-    MemLoc
+    CoreType, DType, ResultKey,
 )
-from core.backend.engineering_costmodel.core.pipeline.aiv_pipeline import AIVPipeline
-from core.backend.engineering_costmodel.core.tiling_and_core_split.catlass_tiling import CatlassTiling
 from core.backend.engineering_costmodel.core.tiling_and_core_split.tiling_strategy_register import TilingParam
-from core.backend.engineering_costmodel.core.vector_op import VectorBasicOp
 from core.common.log_format import logging
 from core.backend.engineering_costmodel.op_model.basic_operator import BasicOperatorModel
-from core.config.arc_spec import load_arc_config
 
-# 创建一个日志记录器
 logger = logging.getLogger(__name__)
 
 
@@ -26,15 +15,10 @@ def get_concat_dim(shapes: list):
     concat_dim = None
     sum_concat_dim = None
     n = len(shapes[0])
-    # 遍历每个位置 index
     for index in range(n):
-        # 获取所有 shapes[i][v] 的值
-        values = [shape[index] for shape in shapes[:-1]]  # 不包括最后一个子列表
-
-        # 检查其他 shapes[i][v] 是否都相等
-        # 检查 shapes[-1][dim_index] 是否是其他 shapes[i][v] 之和
+        values = [shape[index] for shape in shapes[:-1]]
         if shapes[-1][index] == sum(values):
-            concat_dim = index  # 返回满足条件的 dim_index
+            concat_dim = index
             sum_concat_dim = shapes[-1][index]
 
     if concat_dim is None:
@@ -45,152 +29,200 @@ def get_concat_dim(shapes: list):
 
 
 class ConcatDModel(BasicOperatorModel):
+    """ConcatD operator model using DataCopyPad (strided MTE copy) + double-buffer pipeline.
+
+    Kernel source (concat_d_apt.cpp) uses:
+    - DataCopyPad for CopyIn (strided GM->UB) and CopyOut (UB->GM)
+    - Double-buffer (BUFFER_NUM=2) with MTE2||MTE3 overlap across tiles
+    - No VEC stage: pure MTE2 + MTE3 pipeline
+
+    Pipeline per tile: CopyIn (MTE2, strided DataCopyPad per input) -> EnQue ->
+    DeQue -> CopyOut (MTE3) -> FreeTensor.  Queue management (EnQue/DeQue/FreeTensor)
+    and kernel Init() add fixed overhead per tile and per kernel launch.
+    """
     def __init__(self, input_precision: DType, output_precision: DType, **kwargs):
-        """
-        初始化ConcatDModel类
-        """
         super().__init__("ConcatDModel", CoreType.AIV, input_precision, output_precision)
-        self.row, self.col = 'row', 'col'
-        self.concat_d_op = []
-        self.scalar_time = 12
+        self.ub_size = 192 * 1024  # 192KB UB (910B4-1)
+        self.index_reserved = 1024  # 1KB reserved for index space in UB
+        self.buffer_num = 2        # BUFFER_NUM=2 double-buffer (halves effective tiling UB)
+        # DataCopyPad is modeled by the existing MTE bandwidth table only.
+        # Do not add fitted per-shape overhead without trace or instruction data.
+        self.dma_head_us = 0.45
 
-    def _initialize_operations(self) -> None:
-        """
-        初始化VectorBasicOp操作列表
+    def _mte2_per_call(self, volume, core_count, aicore, head_us):
+        """MTE2 time for one strided DataCopyPad call via AICoreCostModel."""
+        return head_us + aicore.time_mte2_aiv([volume], 0, core_count)
 
-        """
-        self.input_x = TensorData("input_x", DType.FP32, [self.row, self.col], MemLoc.GM)
-
-        self.out = TensorData("out", DType.FP32, [self.row, self.col], MemLoc.GM)
-
-        self.concat_d_op.append(VectorBasicOp(VecOpType.VCOPY, [self.input_x], [self.out]))
+    def _mte3_per_call(self, volume, core_count, aicore, head_us):
+        """MTE3 time for one DataCopyPad call via AICoreCostModel."""
+        return head_us + aicore.time_mte3([volume], 0, core_count)
 
     def time_predict(
             self, shapes: list, tiling_param: list[TilingParam], aicore: AICoreCostModel
     ) -> dict[ResultKey, float]:
         concat_dim, sum_concat_dim = get_concat_dim(shapes)
-        rows = 1
         last_index = len(shapes[0]) - 1
+        core_count = tiling_param[0].parallel_core_num if tiling_param else 1
 
-        global_input_tiles, global_output_tiles = [], []
-        # 非shape最后维度concat
         if concat_dim != last_index:
-            for j in range(len(shapes) - 1):
-                rows = 1
-                for i in range(last_index):
-                    rows *= shapes[j][i]
-                cols = shapes[j][-1]
-
-                # 使用日志记录器记录信息
-                logger.info("rows = %s", rows)
-                logger.info("cols = %s", cols)
-
-                section = Section(0, CoreType.AIV, rows, 0, cols, tiling_param[0], self.input_precision,
-                                  self.output_precision,
-                                  )
-                tiling = CatlassTiling()
-                input_tiles, output_tiles = tiling.generate_tiles(section)
-                global_input_tiles.extend(input_tiles)
-                global_output_tiles.extend(output_tiles)
-                logger.info("len(input_tiles) = %s", len(input_tiles))
-
-                self._initialize_operations()
-
-                for tile in input_tiles:
-                    tile.fused_op = self.concat_d_op
-                    shape_dict = {
-                        self.row: tile.rows,
-                        self.col: tile.cols,
-                    }
-                    tile.shape_dict = shape_dict
+            return self._predict_non_last_dim(shapes, core_count, aicore)
         else:
-            for i in range(last_index):
-                rows *= shapes[0][i]
-            cols = shapes[0][-1]
+            return self._predict_last_dim(shapes, core_count, aicore)
 
-            # 使用日志记录器记录信息
-            logger.info("rows = %s", rows)
-            logger.info("cols = %s", cols)
+    @staticmethod
+    def _compute_tile_params_last_dim(total_rows, cat_dim1, input_dim1s, dtype_size, ub_size, index_reserved, core_count):
+        """Compute tiling parameters matching kernel (TilingUb + TilingBlock).
 
-            for _ in range(len(shapes) - 1):
-                input_tiles, output_tiles = self._process_case_2(shapes, tiling_param, rows, cols)
-                global_input_tiles.extend(input_tiles)
-                global_output_tiles.extend(output_tiles)
+        Returns (per_core_input_volumes, per_core_output_volume, tiles_for_time)
+        where per_core_input_volumes is a list of lists: for each input, the
+        bytes each core handles per tile, and tiles_for_time is the effective
+        number of tiles for pipeline overlap.
+        """
+        ub_elements = (ub_size - index_reserved) // dtype_size
+        tile_rows = max(1, ub_elements // cat_dim1)
+        tile_rows = min(tile_rows, total_rows)
 
-        aiv_pipe = AIVPipeline(aicore, tiling_param[0])
+        total_tiles_d0 = (total_rows + tile_rows - 1) // tile_rows
 
-        core_set = {tile.core for tile in global_input_tiles}
-        size_by_core = {
-            core: sum([t.size for t in global_input_tiles if t.core == core])
-            for core in core_set
+        if total_tiles_d0 >= core_count:
+            # Enough dim0 tiles to fill all cores. uoDim0 > totalCoreNum/2 in
+            # TilingBlock → blockSplitAxis=0, each core gets tiles on dim0 only.
+            used_cores = min(total_tiles_d0, core_count)
+            tiles_per_core = (total_tiles_d0 + used_cores - 1) // used_cores
+            per_core_input_volumes = [
+                [tile_rows * d1 * dtype_size for d1 in input_dim1s]
+                for _ in range(used_cores)
+            ]
+            per_core_output_volume = tile_rows * cat_dim1 * dtype_size
+            return per_core_input_volumes, per_core_output_volume, tiles_per_core, used_cores
+        else:
+            # Not enough dim0 tiles: dim1 split (TilingBlock else branch).
+            # Split cat_dim1 across cores: each core handles cat_dim1 / n cores.
+            # In dim1 split, every core processes all rows and a subset of cols.
+            rows_used = total_tiles_d0
+            left_cores = core_count // rows_used
+            tile_cols_split = cat_dim1  # ubFactorDim1 before split
+
+            # The while loop in TilingBlock halves ubFactorDim1 for more parallelism.
+            # It checks uoDim1 (tile count in dim1) < left_cores, not total tiles < core_count.
+            uo_dim1 = 1  # initially 1 (no split)
+            bpe = tile_cols_split * dtype_size
+            while uo_dim1 < left_cores and bpe >= 256 and \
+                    tile_cols_split * tile_rows >= 64 * 256 // 2:
+                tile_cols_split //= 2
+                # Align to 16 elements (everyBlockNumber)
+                tile_cols_split = (tile_cols_split // 16) * 16
+                if tile_cols_split < 16:
+                    tile_cols_split = 16
+                uo_dim1 = (cat_dim1 + tile_cols_split - 1) // tile_cols_split
+                bpe = tile_cols_split * dtype_size
+
+            cols_used = uo_dim1
+            used_cores = min(rows_used * cols_used, core_count)
+
+            # Distribute each input's dim1 across the split: compute per-core copy volumes.
+            # With dim1 split, each core copies only its assigned column range for each input.
+            input_dims = input_dim1s  # dim1 for each input
+            per_core_input_volumes = []
+            for row_idx in range(rows_used):
+                for col_idx in range(cols_used):
+                    col_start = col_idx * tile_cols_split
+                    col_end = min(col_start + tile_cols_split, cat_dim1)
+                    vols = []
+                    cur = 0
+                    for dim1 in input_dims:
+                        seg_start = max(0, col_start - cur)
+                        seg_end = max(0, min(dim1, col_end - cur))
+                        if seg_end > seg_start:
+                            vols.append(tile_rows * (seg_end - seg_start) * dtype_size)
+                        cur += dim1
+                    per_core_input_volumes.append(vols)
+                    if not vols:
+                        per_core_input_volumes[-1] = [0]
+
+            per_core_output_volume = tile_rows * tile_cols_split * dtype_size
+            tiles_per_core = 1  # one dim0 tile per core in dim1-split mode
+            return per_core_input_volumes, per_core_output_volume, tiles_per_core, used_cores
+
+    def _predict_last_dim(self, shapes, core_count, aicore):
+        """Last-dim concat: all inputs per tile, double-buffer pipeline."""
+        dtype_size = self.input_precision.size
+
+        total_rows = 1
+        for i in range(len(shapes[0]) - 1):
+            total_rows *= shapes[0][i]
+
+        input_dim1s = [s[-1] for s in shapes[:-1]]
+        cat_dim1 = shapes[-1][-1]
+
+        input_volumes, output_volume, tiles_per_core, used_cores = \
+            self._compute_tile_params_last_dim(
+                total_rows, cat_dim1, input_dim1s, dtype_size,
+                self.ub_size // self.buffer_num, self.index_reserved, core_count)
+
+        # Compute worst-core time: the core with max MTE2+MTE3 time
+        max_core_mte2 = 0
+        max_core_mte3 = 0
+        for vols in input_volumes:
+            mte2 = sum(self._mte2_per_call(v, used_cores, aicore, self.dma_head_us)
+                       for v in vols if v > 0)
+            mte3 = self._mte3_per_call(output_volume, used_cores, aicore, self.dma_head_us)
+            max_core_mte2 = max(max_core_mte2, mte2)
+            max_core_mte3 = max(max_core_mte3, mte3)
+
+        # Double-buffer pipeline overlap across tiles
+        if tiles_per_core <= 1:
+            core_time = max_core_mte2 + max_core_mte3
+        else:
+            core_time = (max_core_mte2
+                         + (tiles_per_core - 1) * max(max_core_mte2, max_core_mte3)
+                         + max_core_mte3)
+
+        return {
+            ResultKey.CORE_TIME: core_time,
+            ResultKey.VEC_TIME: 0,
+            ResultKey.MTE2_TIME_AIV: max_core_mte2 * tiles_per_core,
+            ResultKey.MTE3_TIME: max_core_mte3 * tiles_per_core,
+            ResultKey.L2_MISS_RATE: 1,
         }
-        max_size_core = max(size_by_core.items(), key=lambda x: x[1])[0]
-        input_tiles_new = [tile for tile in global_input_tiles if tile.core == max_size_core]
-        ret = aiv_pipe.calculate_time(input_tiles_new, global_output_tiles)
-        ret[ResultKey.CORE_TIME] = max(ret[ResultKey.CORE_TIME], self.scalar_time)
-        return ret
 
-    def _process_case_2(self, shapes, tiling_param, rows, cols):
-        self._initialize_operations()
-        section = Section(0, CoreType.AIV, rows, 0, cols, tiling_param[0], self.input_precision,
-                          self.output_precision,
-                          )
-        tiling = CatlassTiling()
-        input_tiles, output_tiles = tiling.generate_tiles(section)
-        logger.info("len(input_tiles) = %s", len(input_tiles))
+    def _predict_non_last_dim(self, shapes, core_count, aicore):
+        """Non-last-dim concat: all inputs per tile (kernel's CopyIn loop)."""
+        dtype_size = self.input_precision.size
+        cols = shapes[0][-1]
+        tensor_num = len(shapes) - 1
 
-        for tile in input_tiles:
-            tile.fused_op = self.concat_d_op
-            shape_dict = {
-                self.row: tile.rows,
-                self.col: tile.cols
-            }
-            tile.shape_dict = shape_dict
-        return input_tiles, output_tiles
+        total_rows_in_concat_dim = shapes[-1][0]
 
+        ub_elements = (self.ub_size // self.buffer_num - self.index_reserved) // dtype_size
+        tile_rows = max(1, ub_elements // cols)
+        tile_rows = min(tile_rows, total_rows_in_concat_dim)
 
-if __name__ == "__main__":
-    arc_config = load_arc_config('../../../config/arc_config/910B1/910B1.yaml')
+        total_tiles = (total_rows_in_concat_dim + tile_rows - 1) // tile_rows
+        used_cores = min(total_tiles, core_count) if core_count > 0 else 1
+        tiles_per_core = (total_tiles + used_cores - 1) // used_cores
 
-    # 示例 shapes = [[2049,7168],[2049,7168],[2049,7168],[2049,7168],[2049,7168],
-    # 示例 shapes = [[1,1,280,64],[1,1,280,64],[1,1,560,64]]
-    shapes = [[1, 1, 280, 64], [1, 1, 280, 64], [1, 1, 280, 128]]
-    # 示例 shapes = [[16392, 16, 128], [16392, 16, 64], [16392, 16, 192]]
-    concat_dim, _ = get_concat_dim(shapes)
-    last_index = len(shapes[0]) - 1
+        volume_per_input = tile_rows * cols * dtype_size
 
-    # 非shape最后维度concat
-    if concat_dim != last_index:
-        sum_elements = 0
-        for i in range(len(shapes) - 1):
-            shape_elements = 1
-            for j in range(len(shapes[i])):
-                shape_elements *= shapes[i][j]
-            sum_elements += shape_elements
+        mte2_tile = sum(
+            self._mte2_per_call(volume_per_input, used_cores, aicore, self.dma_head_us)
+            for _ in range(tensor_num)
+        )
 
-        logger.info("sum_elements: %s", sum_elements)
-        # tiling，row和col都是8的倍数附近值
-        approximate_elements = sum_elements // 48
-        tile_row = 128
-        tile_col = 64
-        while approximate_elements > 192 * 64:
-            approximate_elements = approximate_elements // 2
-        logger.info("approximate_elements: %s", approximate_elements)
-        for i in range(1, 192 * 4 + 1):
-            row = 16 * i
-            for j in range(1, 192 * 4 + 1):
-                col = 16 * j
-                if row * col >= approximate_elements and (
-                        (row - 1) * col <= approximate_elements or row * (col - 1) <= approximate_elements):
-                    tile_row = row
-                    tile_col = col
+        mte3_volume = tile_rows * cols * dtype_size
+        mte3_tile = self._mte3_per_call(mte3_volume, used_cores, aicore, self.dma_head_us)
 
-        logger.info("tile_row: %s, tile_col: %s", tile_row, tile_col)
-        tiling_param = TilingParam(0, 0, 0, tile_row, tile_row, 0, 0, 48, 1, swizzle_offset=1, swizzle_direction=0)
-    else:
-        tiling_param = TilingParam(0, 0, 0, 192, 64, 0, 0, 48, 1, swizzle_offset=1, swizzle_direction=0)
+        if tiles_per_core <= 1:
+            core_time = mte2_tile + mte3_tile
+        else:
+            core_time = (mte2_tile
+                         + (tiles_per_core - 1) * max(mte2_tile, mte3_tile)
+                         + mte3_tile)
 
-    concat_d = ConcatDModel(input_precision=DType.FP32, output_precision=DType.FP32)
-    res = concat_d.time_predict(shapes, [tiling_param], AICoreCostModel(arc_config))
-    for k, v in res.items():
-        logger.info("test_concat_D, %s : %s", k, v)
+        return {
+            ResultKey.CORE_TIME: core_time,
+            ResultKey.VEC_TIME: 0,
+            ResultKey.MTE2_TIME_AIV: mte2_tile * tiles_per_core,
+            ResultKey.MTE3_TIME: mte3_tile * tiles_per_core,
+            ResultKey.L2_MISS_RATE: 1,
+        }
