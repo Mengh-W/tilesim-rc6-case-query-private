@@ -134,18 +134,18 @@ class OptimalPipelineModel(TheoEvaluation):
             return 0
 
         if src_mem == MemLoc.GM and dst_mem == MemLoc.UB:
-            bw = self.out_2_ub
+            bw = self.out_2_ub * self.aiv_core
         elif src_mem == MemLoc.L2 and dst_mem == MemLoc.UB:
-            bw = self.l2_2_ub
+            bw = self.l2_2_ub * self.aiv_core
         elif src_mem == MemLoc.UB and dst_mem == MemLoc.L2:
-            bw = self.ub_2_out
+            bw = self.ub_2_out * self.aiv_core
         elif src_mem == MemLoc.L0C and dst_mem == MemLoc.L2:
-            bw = self.l0c_2_out
+            bw = self.l0c_2_out * self.aic_core
         else:
             raise NotImplementedError(f"{src_mem} -> {dst_mem} copy time not implemented")
 
         data_size = math.prod(tensor.shape) * tensor.data_type_str.size
-        tm = data_size / bw / self.aiv_core
+        tm = data_size / bw
         self.cache_storage.mov_in(tensor, dst_mem)
         path = MemLoc.path_name(src_mem, dst_mem)
         total_data = self.data_transfer.get(path, 0) + data_size
