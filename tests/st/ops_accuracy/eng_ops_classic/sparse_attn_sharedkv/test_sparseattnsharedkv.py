@@ -7,3 +7,9 @@ def test_sparseattnsharedkv_zhanlu_910B1():
     accelerator = '910B1'
     profiling_path = f'SparseAttnSharedkv_A3.csv'
     eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.42, accumulate_accuracy=True)
+
+
+def test_sparseattnsharedkv_zhanlu_910B4_1():
+    accelerator = '910B4-1'
+    profiling_path = f'SparseAttnSharedkv_910B4_1.csv'
+    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.92, accumulate_accuracy=True)
