@@ -72,5 +72,5 @@ def run_all_test_cases(test_directory):
 
 
 if __name__ == "__main__":
-    test_directory = "theo_ops"  # eng_ops_classic 或者 theo_ops
+    test_directory = "theo_ops"  # eng_ops、eng_ops_classic 或者 theo_ops
     run_all_test_cases(test_directory)

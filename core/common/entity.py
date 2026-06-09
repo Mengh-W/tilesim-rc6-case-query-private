@@ -244,6 +244,7 @@ class OpType(Enum):
     Compressor = ({"Compressor"}, CoreType.MIX)
     HcPre = ({"HcPre"}, CoreType.MIX)
     HcPreTriton = ({"HcPreTriton"}, CoreType.MIX)
+    HcPost = ({"HcPost"}, CoreType.AIV)
     HcPostTriton = ({"HcPostTriton"}, CoreType.AIV)
     HcTilelang = ({"HcTilelang"}, CoreType.MIX)
     HcUnfused = ({"HcUnfused"}, CoreType.MIX)
