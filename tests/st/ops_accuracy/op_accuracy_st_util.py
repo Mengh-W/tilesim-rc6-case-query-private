@@ -52,13 +52,12 @@ def _run_predict(prof, accelerator_config_path, enable_fit: bool, backend_type: 
             op_input.extra_param = {}
         op_input.extra_param['enable_fit'] = True
 
-    if backend_type == BackendType.THEO:
+    if backend_type in [BackendType.ENG, BackendType.THEO]:
         op_input.backend_type = backend_type.value
-
-    if backend_type == BackendType.ENG_CLASSIC:
-        op_output = classic_predict(op_input)
-    else:
         op_output = dsl_predict(op_input)
+    else:
+        op_output = classic_predict(op_input)
+
     if isinstance(op_output, tuple):
         # dsl_predict returns (output, optimization_hints)
         op_output = op_output[0]
