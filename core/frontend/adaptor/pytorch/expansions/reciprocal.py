@@ -8,5 +8,5 @@ from .registry import register_expansion
 @register_expansion("reciprocal")
 def expand_reciprocal(node, inputs, output, dtype_expr, shape_expr) -> list:
     return [
-        (TileOpCode.DIV, output, [inputs[0], inputs[0]], {}, MemLoc.GM),
+        (TileOpCode.DIVS, output, [inputs[0]], {"scalar": 1}, MemLoc.GM),
     ]

@@ -26,8 +26,16 @@ class IrBuildResult:
 
 # ── Public API ──
 
-def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden") -> IrBuildResult:
-    """Build KernelIR directly from traced PyTorch computation graph."""
+def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden",
+             strict: bool = True) -> IrBuildResult:
+    """Build KernelIR directly from traced PyTorch computation graph.
+
+    Args:
+        node_list: Traced computation graph nodes.
+        op_name: Name for the traced kernel.
+        strict: If True (default), raises ValueError for unmapped ops.
+                If False, skips unknown ops with a warning.
+    """
     dim_to_symbol, _, symbol_values = _generate_symbols(node_list)
     _bind_dtype_symbol(node_list, symbol_values)
 
@@ -36,7 +44,7 @@ def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden") -> IrBuildRe
     registry = {}
 
     for node in node_list:
-        _process_node(node, ops, registry, dim_to_symbol)
+        _process_node(node, ops, registry, dim_to_symbol, strict)
 
     _emit_store_ops(node_list, ops, registry)
     kernel_ir.add_op(ops)
@@ -46,14 +54,16 @@ def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden") -> IrBuildRe
 
 # ── Node dispatch ──
 
-def _process_node(node, ops, registry, dim_map):
+def _process_node(node, ops, registry, dim_map, strict=True):
     """Dispatch a single node to the appropriate handler."""
     if node.op == "input":
         _handle_input(node, ops, registry, dim_map)
+    elif node.op == "to":
+        _handle_to(node, ops, registry, dim_map)
     elif node.op in METADATA_OPS:
         _handle_metadata(node, registry, dim_map)
     else:
-        _handle_compute(node, ops, registry, dim_map)
+        _handle_compute(node, ops, registry, dim_map, strict)
 
 
 def _handle_input(node, ops, registry, dim_map):
@@ -74,19 +84,51 @@ def _handle_metadata(node, registry, dim_map):
     """Register output tensor with new shape, no compute."""
     if not node.outputs or not node.output_shapes:
         return
-    out_name = node.outputs[0]
     if not node.output_dtypes:
         raise ValueError(f"Node '{node.name}' (op={node.op}) has no output dtype.")
-    dt = node.output_dtypes[0]
+    if node.op == "getitem" and node.inputs:
+        out_name = node.outputs[0]
+        base = node.inputs[0]
+        idx = node.kwargs.get("index")
+        tuple_name = f"{base}_{idx}" if idx is not None else None
+        if tuple_name in registry:
+            registry[out_name] = registry[tuple_name]
+            return
+
     src_mem = registry[node.inputs[0]].mem_loc if node.inputs and node.inputs[0] in registry else MemLoc.GM
-    registry[out_name] = TensorIR(
-        name=out_name,
+    for idx, out_name in enumerate(node.outputs):
+        shape = node.output_shapes[idx] if idx < len(node.output_shapes) else node.output_shapes[0]
+        dt = node.output_dtypes[idx] if idx < len(node.output_dtypes) else node.output_dtypes[0]
+        registry[out_name] = TensorIR(
+            name=out_name,
+            shape=_shape_to_expr(shape, dim_map),
+            dtype=dt, mem_loc=src_mem,
+        )
+
+
+def _handle_to(node, ops, registry, dim_map):
+    """Model dtype-changing tensor.to(...) as CAST; pure device/layout to(...) is metadata."""
+    if not node.outputs or not node.output_shapes:
+        return
+    src_name = node.inputs[0] if node.inputs else None
+    src_tir = registry.get(src_name)
+    if src_tir is None:
+        _handle_metadata(node, registry, dim_map)
+        return
+    dst_dtype = node.output_dtypes[0] if node.output_dtypes else src_tir.dtype
+    dst = TensorIR(
+        name=node.outputs[0],
         shape=_shape_to_expr(node.output_shapes[0], dim_map),
-        dtype=dt, mem_loc=src_mem,
+        dtype=dst_dtype,
+        mem_loc=src_tir.mem_loc,
     )
+    registry[node.outputs[0]] = dst
+    if dst_dtype != src_tir.dtype:
+        ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.CAST,
+                        inputs=[src_tir], outputs=[dst], config={}))
 
 
-def _handle_compute(node, ops, registry, dim_map):
+def _handle_compute(node, ops, registry, dim_map, strict=True):
     """Handle a compute node: either direct op or composite expansion."""
     pt_op = node.op
     input_names = node.inputs
@@ -96,7 +138,23 @@ def _handle_compute(node, ops, registry, dim_map):
     dtype = node.output_dtypes[0]
     output_shape = node.output_shapes[0] if node.output_shapes else ()
 
-    mapping = map_op(pt_op, node, dtype, output_shape, input_names, output_name)
+    mapping = map_op(pt_op, node, dtype, output_shape, input_names, output_name,
+                     strict=strict)
+
+    # Lenient mode: unknown op skipped, register output as pass-through
+    if mapping.tile_op is None and not mapping.is_expanded:
+        from core.common.log_format import logging
+        logging.getLogger(__name__).warning(
+            f"Skipping unknown op '{pt_op}' in lenient mode for node '{node.name}'"
+        )
+        # Register output tensor with input's mem_loc so downstream nodes resolve
+        src_mem = registry[node.inputs[0]].mem_loc if node.inputs and node.inputs[0] in registry else MemLoc.GM
+        registry[output_name] = TensorIR(
+            name=output_name,
+            shape=_shape_to_expr(output_shape, dim_map),
+            dtype=dtype, mem_loc=src_mem,
+        )
+        return
 
     if mapping.is_expanded:
         _expand_sub_ops(mapping.sub_ops, ops, registry, dtype, output_shape, output_name, dim_map)
@@ -125,10 +183,15 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
     if not node.output_dtypes:
         raise ValueError(f"Node '{node.name}' (op={node.op}) has no output dtype.")
     dtype = node.output_dtypes[0]
-    tir = TensorIR(name=node.outputs[0], shape=out_shape, dtype=dtype, mem_loc=mapping.output_memloc)
-    registry[node.outputs[0]] = tir
+    output_tirs = []
+    for idx, out_name in enumerate(node.outputs or [node.name]):
+        shape = node.output_shapes[idx] if idx < len(node.output_shapes) else node.output_shapes[0]
+        dt = node.output_dtypes[idx] if idx < len(node.output_dtypes) else dtype
+        tir = TensorIR(name=out_name, shape=_shape_to_expr(shape, dim_map), dtype=dt, mem_loc=mapping.output_memloc)
+        registry[out_name] = tir
+        output_tirs.append(tir)
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=mapping.tile_op,
-                    inputs=input_tirs, outputs=[tir], config=mapping.config))
+                    inputs=input_tirs, outputs=output_tirs, config=mapping.config))
 
 
 # ── Composite expansion ──
@@ -204,7 +267,7 @@ def _resolve_sub_srcs(src_names, registry):
 # ── Store final output ──
 
 def _emit_store_ops(node_list, ops, registry):
-    """Add STORE ops for the last non-input tensor."""
+    """Add STORE ops for final non-input tensor outputs."""
     for node in reversed(node_list):
         if node.op != "input":
             for out_name in node.outputs:
@@ -212,7 +275,7 @@ def _emit_store_ops(node_list, ops, registry):
                     st = registry[out_name]
                     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.STORE,
                                     inputs=[st], outputs=[st]))
-                    return
+            return
 
 
 # ── Symbol helpers ──

@@ -34,13 +34,13 @@ print(f"AIC CUBE: {result.aic_cube_time:.2f} us")
 print(f"AIV VEC:  {result.aiv_vec_time:.2f} us")
 ```
 
-## 脚本格式要求
+## 脚本格式
 
-目标 `.py` 文件**必须**暴露以下两个接口：
+tilesim 支持三种 PyTorch 脚本格式，CLI 会按优先级自动探测：
 
-### 1. `class Model(nn.Module)`
+### 格式 1：nn.Module 格式（旧格式，完全兼容）
 
-必须实现 `forward()` 方法，接受 `get_inputs()` 返回的参数。
+目标 `.py` 文件暴露 `class Model(nn.Module)` 和 `def get_inputs()`：
 
 ```python
 import torch
@@ -50,24 +50,66 @@ class Model(nn.Module):
     def __init__(self):
         super().__init__()
         self.linear = nn.Linear(64, 32, bias=False)
-        self.linear.half()  # 如果输入是 fp16，模型也需转为 fp16
+        self.linear.half()
 
     def forward(self, x):
         return self.linear(x)
-```
 
-### 2. `def get_inputs() -> list[Tensor]`
-
-返回用于 tracing 的示例输入 tensor 列表。
-
-```python
 def get_inputs():
     return [torch.randn(2, 64, dtype=torch.float16)]
 ```
 
+```bash
+python -m examples.api.operator_api.pytorch_examples.main \
+    --script examples/api/operator_api/pytorch_examples/attention_model.py
+```
+
+### 格式 2：函数格式
+
+暴露 `def model(*args)` 和 `def get_inputs()`，无需继承 `nn.Module`：
+
+```python
+import torch
+
+def model(x, y):
+    return torch.relu(x + y) * torch.rsqrt(x)
+
+def get_inputs():
+    return [torch.randn(2, 32, 64, dtype=torch.float16),
+            torch.randn(2, 32, 64, dtype=torch.float16)]
+```
+
+```bash
+python -m examples.api.operator_api.pytorch_examples.main \
+    --script examples/api/operator_api/pytorch_examples/elementwise_func.py
+```
+
+### 格式 3：自由格式
+
+通过 `--entry` 指定脚本中的入口函数名，`--inputs-spec` 指定输入 tensor 规格。
+
+```python
+import torch
+
+def compute(a, b):
+    return torch.matmul(a, b)
+```
+
+```bash
+python -m examples.api.operator_api.pytorch_examples.main \
+    --script examples/api/operator_api/pytorch_examples/simple_matmul_inline.py \
+    --entry compute \
+    --inputs-spec 2,64,512:f16 2,512,256:f16
+```
+
+`--inputs-spec` 格式：每个 tensor 为 `dim,dim,...:dtype`，空格分隔多个 tensor。
+支持的 dtype：`f16`/`fp16`、`f32`/`fp32`、`bf16`。
+
 ### 完整示例
 
-参考 `examples/api/operator_api/pytorch_examples/attention_model.py`。
+- nn.Module 格式：`examples/api/operator_api/pytorch_examples/attention_model.py`
+- 函数格式：`examples/api/operator_api/pytorch_examples/elementwise_func.py`
+- 自由格式：`examples/api/operator_api/pytorch_examples/simple_matmul_inline.py`
 
 ## 支持的算子映射
 
@@ -93,9 +135,26 @@ def get_inputs():
 
 `view` / `reshape` / `transpose` / `permute` / `contiguous` / `expand` / `repeat` / `identity` / `dropout` / `getattr` / `getitem`
 
-### 严格模式
+### 严格模式与宽松模式
 
-**任何不在上述映射表中的算子会导致报错。** 错误信息会明确告诉你如何添加支持。
+**严格模式（默认）：** 任何不在上述映射表中的算子会导致报错。错误信息会明确告诉你如何添加支持。
+
+**宽松模式：** 使用 `--lenient` CLI 参数或 `strict=False` API 参数，未支持的算子会以 warning 形式跳过，仅仿真已支持的算子部分：
+
+```bash
+# CLI 宽松模式
+python -m examples.api.operator_api.pytorch_examples.main \
+    --script my_model.py --lenient
+```
+
+```python
+# API 宽松模式
+result = pt_to_roofline(
+    model_fn=lambda x: torch.gelu(x),  # gelu 不在映射表中
+    sample_inputs=[torch.randn(1024, 512, dtype=torch.float16)],
+    strict=False,  # 跳过未知算子
+)
+```
 
 ## 新增算子支持
 

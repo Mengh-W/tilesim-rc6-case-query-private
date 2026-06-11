@@ -13,12 +13,15 @@ def expand_softmax(node, inputs, output, dtype_expr, shape_expr) -> list:
     exp = "softmax_exp"
     row_sum = "softmax_row_sum"
     row_sum_bc = "softmax_row_sum_bc"
+    dim = node.kwargs.get("dim", node.kwargs.get("axis", -1))
+    if dim is None:
+        dim = -1
     return [
-        (TileOpCode.REDUCE_MAX, row_max, [inputs[0]], {"reduce_axis": -1}, MemLoc.GM),
+        (TileOpCode.REDUCE_MAX, row_max, [inputs[0]], {"reduce_axis": dim}, MemLoc.GM),
         (TileOpCode.BROADCAST, row_max_bc, [row_max], {"broadcast_shape": shape_expr}, MemLoc.GM),
         (TileOpCode.SUB, shifted, [inputs[0], row_max_bc], {}, MemLoc.GM),
         (TileOpCode.EXP, exp, [shifted], {}, MemLoc.GM),
-        (TileOpCode.REDUCE_SUM, row_sum, [exp], {"reduce_axis": 1}, MemLoc.GM),
+        (TileOpCode.REDUCE_SUM, row_sum, [exp], {"reduce_axis": dim}, MemLoc.GM),
         (TileOpCode.BROADCAST, row_sum_bc, [row_sum], {"broadcast_shape": shape_expr}, MemLoc.GM),
         (TileOpCode.DIV, output, [exp, row_sum_bc], {}, MemLoc.GM),
     ]

@@ -20,6 +20,7 @@ def pt_to_roofline(
     op_name: str = "pt_golden",
     backend_config=None,
     accelerator: str = "core/config/arc_config/910B4/910B4.yaml",
+    strict: bool = True,
 ) -> "OperatorResult":
     """
     Full pipeline: trace PyTorch model -> build IR -> evaluate roofline.
@@ -30,12 +31,14 @@ def pt_to_roofline(
         op_name: Name for the traced kernel.
         backend_config: tilesim BackendConfig (uses default if None).
         accelerator: Path to accelerator config yaml (default: 910B4).
+        strict: If True (default), raises ValueError for unmapped ops.
+                If False, skips unknown ops with a warning (lenient mode).
     """
     from core.frontend.adaptor.pytorch.tracer import trace_model
     node_list = trace_model(model_fn, sample_inputs)
 
     from core.frontend.adaptor.pytorch.ir_builder import build_ir
-    build_result = build_ir(node_list, op_name=op_name)
+    build_result = build_ir(node_list, op_name=op_name, strict=strict)
 
     from core.backend.backend_entity.ir_to_entity import backend_entity_build
     backend_entity = backend_entity_build(

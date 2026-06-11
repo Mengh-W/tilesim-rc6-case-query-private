@@ -54,7 +54,9 @@ def trace_model(model_fn: Callable, sample_inputs: list) -> list[NodeInfo]:
         return _build_node_list(gm, node_tensor_info, sample_inputs)
     except Exception as e:
         import torch.fx.proxy
-        if isinstance(e, torch.fx.proxy.TraceError):
+        if isinstance(e, torch.fx.proxy.TraceError) or isinstance(getattr(e, "__cause__", None), torch.fx.proxy.TraceError):
+            return _concrete_trace(model, sample_inputs)
+        if "symbolically traced variables cannot be used" in str(e):
             return _concrete_trace(model, sample_inputs)
         raise
 
@@ -70,6 +72,10 @@ def _torch_dtype_to_dtype(torch_dtype, strict=True) -> DType:
         torch.int8: DType.INT8, torch.int64: DType.INT64,
         torch.bool: DType.BOOL,
     }
+    # tilesim has no FP64 TileOp dtype today. Treat PyTorch fp64 golden cases as
+    # FP32 for roofline coverage instead of rejecting the entire case.
+    if torch_dtype == torch.float64:
+        return DType.FP32
     result = _MAP.get(torch_dtype)
     if result is None:
         if strict:
@@ -132,7 +138,7 @@ def _collect_tensor_info(gm, sample_inputs):
         def run_node(self, n):
             result = super().run_node(n)
             if n.op in ("call_function", "call_method", "call_module", "get_attr"):
-                node_info[n.name] = _extract_tensor_info(n.args, result, self.env, torch, torch.fx.Node)
+                node_info[n.name] = _extract_tensor_info(n.args, n.kwargs, result, self.env, torch, torch.fx.Node)
             return result
 
     try:
@@ -146,12 +152,15 @@ def _collect_tensor_info(gm, sample_inputs):
     return node_info
 
 
-def _extract_tensor_info(args, result, env, torch, fx_node_type):
+def _extract_tensor_info(args, kwargs, result, env, torch, fx_node_type):
     """Extract input/output shapes and dtypes from an interpreter node."""
     in_shapes, out_shapes = [], []
     in_dtypes, out_dtypes = [], []
 
-    for a in args:
+    flat_args = list(args)
+    flat_args.extend(kwargs.values())
+
+    for a in flat_args:
         val = env.get(a, None) if isinstance(a, fx_node_type) else a
         if torch.is_tensor(val):
             in_shapes.append(tuple(val.shape))
@@ -232,12 +241,28 @@ def _append_node(node_list, node, node_op, node_tensor_info, fx_map):
     if node.op == "call_module" and node_op == "linear":
         _supplement_linear_weight(node_list, node, input_shapes, input_dtypes, resolved)
 
+    outputs = [node.name]
+    if len(out_shapes) > 1:
+        outputs = [f"{node.name}_{i}" for i in range(len(out_shapes))]
+
+    kwargs = _extract_kwargs(node)
+    scalar_args = [
+        a for a in node.args
+        if isinstance(a, (int, float, bool, str, tuple, list))
+    ]
+    if scalar_args:
+        kwargs["_args"] = scalar_args
+    if node_op == "getitem" and len(node.args) >= 2:
+        idx = node.args[1]
+        if isinstance(idx, int):
+            kwargs["index"] = idx
+
     node_list.append(NodeInfo(
         name=node.name, op=node_op,
         input_shapes=input_shapes, output_shapes=out_shapes,
         input_dtypes=input_dtypes, output_dtypes=out_dtypes,
-        inputs=resolved, outputs=[node.name],
-        target=_get_target(node), kwargs=_extract_kwargs(node),
+        inputs=resolved, outputs=outputs,
+        target=_get_target(node), kwargs=kwargs,
     ))
 
 
@@ -346,11 +371,16 @@ def _concrete_trace(model, sample_inputs):
                 out_shapes.append(tuple(r.shape))
                 out_dtypes.append(_torch_dtype_to_dtype(r.dtype, strict=False))
 
+            scalar_kwargs = {
+                k: v for k, v in kwargs.items()
+                if isinstance(v, (int, float, bool, str, tuple, list))
+            }
             recorded.append({
                 'op': op_name,
                 'in_ids': list(in_ids), 'out_ids': list(out_ids),
                 'in_shapes': in_shapes, 'out_shapes': out_shapes,
                 'in_dtypes': in_dtypes, 'out_dtypes': out_dtypes,
+                'kwargs': scalar_kwargs,
             })
             return result
 
@@ -441,6 +471,7 @@ def _concrete_trace(model, sample_inputs):
             output_dtypes=rec['out_dtypes'],
             inputs=input_name_list,
             outputs=output_name_list,
+            kwargs=rec.get('kwargs', {}),
         ))
 
     return node_list
@@ -472,7 +503,9 @@ def _normalize_func_name(target) -> str:
     if not hasattr(target, "__name__"):
         return str(target)
     name = target.__name__
-    return "div" if name == "truediv" else name
+    if name == "truediv":
+        name = "div"
+    return normalize_aten_name(name)
 
 
 def _get_target(node) -> Optional[str]:

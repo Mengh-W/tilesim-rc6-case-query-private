@@ -35,12 +35,14 @@ METADATA_OPS = frozenset({
     "view", "reshape", "permute", "contiguous",
     "identity", "dropout", "expand", "repeat",
     # shape / layout / creation — no compute
-    "to", "chunk", "select", "split", "unsqueeze",
-    "ones_like", "zeros_like", "pad", "getitem",
+    "chunk", "select", "split", "unsqueeze",
+    "ones_like", "zeros_like", "getitem",
+    # tensor creation — alloc only
+    "zeros",
 })
 
 # FX graph ops to resolve through (their output is the same tensor).
-RESOLVE_THROUGH_OPS = frozenset({"getitem", "getattr"})
+RESOLVE_THROUGH_OPS = frozenset({"getattr"})
 
 # aten op name -> canonical name (only ops whose aten name differs).
 ATEN_ALIASES = {
@@ -48,6 +50,10 @@ ATEN_ALIASES = {
     "_unsafe_view": "view",
     "_softmax": "softmax",
     "_to_copy": "to",
+    "rsub": "sub",
+    # P0: pooling aten aliases
+    "_adaptive_avg_pool2d": "adaptive_avg_pool2d",
+    "max_pool3d_with_indices": "max_pool3d",
 }
 
 # ── Direct Op Mapping ──
@@ -73,7 +79,6 @@ DIRECT_MAP = {
     "exp": TileOpCode.EXP,
     "log": TileOpCode.LOG,
     "sqrt": TileOpCode.SQRT,
-    "rsqrt": TileOpCode.RSQRT,
     "neg": TileOpCode.MUL,  # mul by -1
 
     # Comparison
@@ -86,11 +91,16 @@ DIRECT_MAP = {
 
     # Reduction
     "sum": TileOpCode.REDUCE_SUM,
-    "mean": TileOpCode.REDUCE_SUM,  # sum + div
     "max": TileOpCode.REDUCE_MAX,
     "min": TileOpCode.REDUCE_MIN,
+    "amax": TileOpCode.REDUCE_MAX,  # reduce max along axis
     "cumsum": TileOpCode.CUMSUM,
     "round": TileOpCode.ROUND,
+
+    # P0: pooling (windowed reduction)
+    "adaptive_avg_pool2d": TileOpCode.REDUCE_SUM,
+    "max_pool3d": TileOpCode.REDUCE_MAX,
+    "pad": TileOpCode.COPY,
 }
 
 
@@ -133,11 +143,15 @@ def normalize_aten_name(aten_name: str) -> str:
     return ATEN_ALIASES.get(aten_name, aten_name)
 
 
-def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_name) -> OpMapping:
+def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_name,
+           strict: bool = True) -> OpMapping:
     """
     Map a PyTorch operation to tilesim constructs.
 
-    STRICT MODE: raises ValueError for any unmapped op.
+    Args:
+        pt_op_name: Canonical PyTorch op name.
+        strict: If True (default), raises ValueError for unmapped ops.
+                If False, logs a warning and returns OpMapping(tile_op=None).
 
     To support a new op, either:
     1. Add a direct mapping in DIRECT_MAP above, or
@@ -153,7 +167,7 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
         sub_ops = EXPANSIONS[pt_op_name](node, input_names, output_name, dtype_expr, shape_expr)
         return OpMapping(is_expanded=True, sub_ops=sub_ops)
 
-    # 3. STRICT: unknown op -> error with diagnostic hints
+    # 3. Unknown op
     hint = f"Unsupported PyTorch op: '{pt_op_name}'.\n"
     hint += f"To fix, determine which category it belongs to:\n"
 
@@ -174,4 +188,10 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
              f"  Direct: {sorted(DIRECT_MAP.keys())}\n"
              f"  Composite: {sorted(EXPANSIONS.keys())}")
     logger.info(f'NOT SUPPORTED PT NAME RECORD: {pt_op_name}')
-    raise ValueError(hint)
+
+    if strict:
+        raise ValueError(hint)
+
+    # Lenient mode: skip unknown op with a warning
+    logger.warning(f"Skipping unsupported op '{pt_op_name}' in lenient mode. {hint}")
+    return OpMapping(tile_op=None)
