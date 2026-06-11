@@ -245,7 +245,7 @@
     "component_latency": {
       "CUBE": 54.61333333333334,
       "MTE1": 0.0,
-      "MTE2": 0.87294404219183,
+      "MTE2": 42.56075179135358,
       "FIXPIPE": 0.6889329805996472,
       "VEC": 0,
       "MTE2_AIV": 0,
@@ -255,7 +255,7 @@
     "cube_utilization_rate": 1.0,
     "vec_utilization_rate": 0.0,
     "mem_volume": {
-      "GM_2_L2": 0,
+      "GM_2_L2": 126349312.0,
       "L2_2_L1": 8388608.0,
       "L0C_2_L2": 4194304
     },
@@ -276,7 +276,7 @@
     "component_latency": {
       "CUBE": 54.61333333333334,
       "MTE1": 0.0,
-      "MTE2": 0.87294404219183,
+      "MTE2": 42.56075179135358,
       "FIXPIPE": 0.6889329805996472,
       "VEC": 0,
       "MTE2_AIV": 0,
@@ -286,7 +286,7 @@
     "cube_utilization_rate": 1.0,
     "vec_utilization_rate": 0.0,
     "mem_volume": {
-      "GM_2_L2": 0,
+      "GM_2_L2": 126349312.0,
       "L2_2_L1": 8388608.0,
       "L0C_2_L2": 4194304
     },
@@ -302,38 +302,8 @@
     "ideal_ratio": 0.0
   },
   "OP_10": {
-    "op_name": "TheoAddMm",
-    "latency": 11.808288288288288,
-    "component_latency": {
-      "CUBE": 11.808288288288288,
-      "MTE1": 0.0,
-      "MTE2": 0.55235435520362,
-      "FIXPIPE": 2.3251488095238098,
-      "VEC": 0.738018018018018,
-      "MTE2_AIV": 6.019629803767224,
-      "MTE3": 1.750112007168459
-    },
-    "l2_hit_rate": 0.0,
-    "cube_utilization_rate": 1.0,
-    "vec_utilization_rate": 0.0625,
-    "mem_volume": {
-      "GM_2_L2": 0,
-      "L2_2_L1": 3145728.0,
-      "L0C_2_L2": 8388608,
-      "GM_2_UB": 8388608,
-      "L2_2_UB": 8388608,
-      "UB_2_L2": 8388608
-    },
-    "compute_workload": {
-      "CUBE": 0,
-      "VEC": 0
-    },
-    "gm_volume": 0,
-    "tiling_info": {},
-    "ideal_time_by_mem": 0.0,
-    "ideal_time_by_cube": 0.0,
-    "ideal_time_by_vec": 0.0,
-    "ideal_ratio": 0.0
+    "error": "[TheoOp.<function BasicOperator.op_name at 0x10474b6a0>]: inputs len must be 4 (x, W_gate, W_up, W_down)",
+    "error_stack": "Traceback (most recent call last):\n  File \"/Users/wangxingkai/PycharmProjects/tilesim_gamma/api/operator_api/op_latency_predict.py\", line 61, in op_latency_predict\n    predict_result = op_instance.run()\n  File \"/Users/wangxingkai/PycharmProjects/tilesim_gamma/core/pipeline/tilesim_theo/theo_operator.py\", line 32, in run\n    self._input_check()\n    ~~~~~~~~~~~~~~~~~^^\n  File \"/Users/wangxingkai/PycharmProjects/tilesim_gamma/ops/theoretical_model/cv_fused_op/ffn_swiglu.py\", line 53, in _input_check\n    raise ValueError(f\"[TheoOp.{TheoSwiGLUFFN.op_name}]: inputs len must be 4 (x, W_gate, W_up, W_down)\")\nValueError: [TheoOp.<function BasicOperator.op_name at 0x10474b6a0>]: inputs len must be 4 (x, W_gate, W_up, W_down)\n"
   },
   "OP_11": {
     "op_name": "TheoFlashAttention",
@@ -341,7 +311,7 @@
     "component_latency": {
       "CUBE": 9.594234234234234,
       "MTE1": 0.0,
-      "MTE2": 1.8641959488122173,
+      "MTE2": 2.4820884428412664,
       "FIXPIPE": 2.4159749348958335,
       "VEC": 5.191047297297297,
       "MTE2_AIV": 1.1880322384428224,
@@ -351,7 +321,7 @@
     "cube_utilization_rate": 1.0,
     "vec_utilization_rate": 0.5410590538611779,
     "mem_volume": {
-      "GM_2_L2": 0,
+      "GM_2_L2": 10616832.0,
       "L2_2_L1": 10616832.0,
       "L0C_2_L2": 8716288,
       "L2_2_UB": 8388608,
@@ -524,7 +494,7 @@
     "component_latency": {
       "CUBE": 181.57160173160173,
       "MTE1": 0.0,
-      "MTE2": 98.08712954974283,
+      "MTE2": 98.08474074044996,
       "FIXPIPE": 3.985969387755102,
       "VEC": 0,
       "MTE2_AIV": 0,
@@ -534,8 +504,8 @@
     "cube_utilization_rate": 1.0,
     "vec_utilization_rate": 0.0,
     "mem_volume": {
-      "GM_2_L2": 0,
-      "L2_2_L1": 651721728.0,
+      "GM_2_L2": 50331648.0,
+      "L2_2_L1": 651705856.0,
       "L0C_2_L2": 16777216
     },
     "compute_workload": {
@@ -555,7 +525,7 @@
     "component_latency": {
       "CUBE": 181.57160173160173,
       "MTE1": 0.0,
-      "MTE2": 23.04106738849386,
+      "MTE2": 30.490992989321256,
       "FIXPIPE": 35.87372448979592,
       "VEC": 56.74112554112554,
       "MTE2_AIV": 16.29301355578728,
@@ -565,7 +535,7 @@
     "cube_utilization_rate": 1.0,
     "vec_utilization_rate": 0.3125,
     "mem_volume": {
-      "GM_2_L2": 0,
+      "GM_2_L2": 153092096.0,
       "L2_2_L1": 153092096.0,
       "L0C_2_L2": 150994944,
       "L2_2_UB": 134217728,
@@ -588,7 +558,7 @@
     "component_latency": {
       "CUBE": 2315.695790200138,
       "MTE1": 0.0,
-      "MTE2": 5.042829065016496,
+      "MTE2": 42.88519316234208,
       "FIXPIPE": 1302.0833333333333,
       "VEC": 45.547619047619044,
       "MTE2_AIV": 1626.9686320447743,
@@ -598,7 +568,7 @@
     "cube_utilization_rate": 0.7664026787246376,
     "vec_utilization_rate": 0.015074439999999998,
     "mem_volume": {
-      "GM_2_L2": 0,
+      "GM_2_L2": 306184192.0,
       "L2_2_L1": 306184192.0,
       "L0C_2_L2": 301989888,
       "L2_2_UB": 268435456,
@@ -651,7 +621,7 @@
     "component_latency": {
       "CUBE": 7447.272727272709,
       "MTE1": 0.0,
-      "MTE2": 7393.527678780082,
+      "MTE2": 7393.721979877052,
       "FIXPIPE": 0,
       "VEC": 1.5360000000000003,
       "MTE2_AIV": 45.71780491778262,
@@ -663,8 +633,8 @@
     "mem_volume": {
       "GM_2_UB": 52054528,
       "UB_2_L2": 14548992,
-      "GM_2_L2": 0,
-      "L2_2_L1": 21430835200.0
+      "GM_2_L2": 3407872000.0,
+      "L2_2_L1": 21431398400.0
     },
     "compute_workload": {
       "CUBE": 0,
@@ -711,22 +681,22 @@
     "op_name": "TheoHcPreTriton",
     "latency": 58.31101620467887,
     "component_latency": {
-      "CUBE": 15.895272727272726,
+      "CUBE": 15.887515151515151,
       "MTE1": 0.0,
-      "MTE2": 23.706411887236218,
+      "MTE2": 23.6948421400975,
       "FIXPIPE": 0.049048720918645955,
       "VEC": 24.097787878787894,
       "MTE2_AIV": 31.179659602840786,
       "MTE3": 27.131356601838085
     },
     "l2_hit_rate": 0.0,
-    "cube_utilization_rate": 0.27259467870493553,
+    "cube_utilization_rate": 0.2724616407943914,
     "vec_utilization_rate": 0.4132630409698518,
     "mem_volume": {
       "GM_2_UB": 35471500,
       "UB_2_L2": 75530496,
-      "GM_2_L2": 0,
-      "L2_2_L1": 68715264.0,
+      "GM_2_L2": 68681728.0,
+      "L2_2_L1": 68681728.0,
       "L0C_2_L2": 98304,
       "L2_2_UB": 98304
     },
@@ -759,7 +729,7 @@
     "mem_volume": {
       "GM_2_UB": 168747162,
       "UB_2_L2": 77254656,
-      "GM_2_L2": 0,
+      "GM_2_L2": 34340864.0,
       "L2_2_L1": 34340864.0
     },
     "compute_workload": {
@@ -791,7 +761,7 @@
     "mem_volume": {
       "GM_2_UB": 175261756,
       "UB_2_L2": 73893888,
-      "GM_2_L2": 0,
+      "GM_2_L2": 34340864.0,
       "L2_2_L1": 34340864.0,
       "L0C_2_L2": 49152
     },

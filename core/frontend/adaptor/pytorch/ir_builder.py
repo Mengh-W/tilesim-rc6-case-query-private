@@ -7,7 +7,7 @@ generation + AST parsing step.
 
 from dataclasses import dataclass, field
 
-from core.common.entity import MemLoc, OpLevel
+from core.common.entity import MemLoc, OpLevel, CoreType
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.ir.core.ir import KernelIR
 from core.frontend.ir.core.ir_entity import TensorIR
@@ -16,6 +16,24 @@ from core.frontend.ir.core.ir_math import VarExprIR
 
 from core.frontend.adaptor.pytorch.tracer import NodeInfo
 from core.frontend.adaptor.pytorch.op_mapper import METADATA_OPS, map_op
+
+
+# ── Helpers ─────────────────────────────────────────────────────────────────
+
+def _op_default_memloc(tile_op: TileOpCode) -> MemLoc:
+    """Return the default output mem_loc for a TileOpCode.
+
+    - AIC-core ops (GEMM, MMAD, CONV2D, ...) -> L0C (Cube)
+    - AIV-core ops (ADD, MUL, RELU, ...)     -> UB
+    - Host/control ops (ALLOC, VIEW, STORE)  -> GM
+    """
+    core_units = tile_op.get_core_units()
+    if not core_units:  # Host ops (ALLOC, VIEW, STORE, etc.)
+        return MemLoc.GM
+    first_unit = core_units[0]
+    if first_unit.core_type == CoreType.AIC:
+        return MemLoc.L0C
+    return MemLoc.UB
 
 
 @dataclass
@@ -27,12 +45,14 @@ class IrBuildResult:
 # ── Public API ──
 
 def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden",
-             strict: bool = True) -> IrBuildResult:
+             final_output_names: list[str] | None = None, strict: bool = True) -> IrBuildResult:
     """Build KernelIR directly from traced PyTorch computation graph.
 
     Args:
         node_list: Traced computation graph nodes.
         op_name: Name for the traced kernel.
+        final_output_names: Names of tensors that are final module outputs (for STORE).
+            If None, falls back to backward-traversal heuristic for backward compatibility.
         strict: If True (default), raises ValueError for unmapped ops.
                 If False, skips unknown ops with a warning.
     """
@@ -46,7 +66,7 @@ def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden",
     for node in node_list:
         _process_node(node, ops, registry, dim_to_symbol, strict)
 
-    _emit_store_ops(node_list, ops, registry)
+    _emit_store_ops(node_list, ops, registry, final_output_names)
     kernel_ir.add_op(ops)
 
     return IrBuildResult(kernel_ir=kernel_ir, variable_ctx=symbol_values)
@@ -175,7 +195,7 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
                 name=node.outputs[0],
                 shape=_shape_to_expr(node.output_shapes[0], dim_map),
                 dtype=node.output_dtypes[0],
-                mem_loc=mapping.output_memloc,
+                mem_loc=_op_default_memloc(mapping.tile_op),
             )
         return
 
@@ -187,7 +207,12 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
     for idx, out_name in enumerate(node.outputs or [node.name]):
         shape = node.output_shapes[idx] if idx < len(node.output_shapes) else node.output_shapes[0]
         dt = node.output_dtypes[idx] if idx < len(node.output_dtypes) else dtype
-        tir = TensorIR(name=out_name, shape=_shape_to_expr(shape, dim_map), dtype=dt, mem_loc=mapping.output_memloc)
+        tir = TensorIR(
+            name=out_name,
+            shape=_shape_to_expr(shape, dim_map),
+            dtype=dt,
+            mem_loc=_op_default_memloc(mapping.tile_op),
+        )
         registry[out_name] = tir
         output_tirs.append(tir)
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=mapping.tile_op,
@@ -214,7 +239,7 @@ def _emit_sub_store(sub_op, ops, registry):
     if src_tir is None:
         raise ValueError(f"store: unknown tensor {sub_op[1]}")
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.STORE,
-                    inputs=[src_tir], outputs=[]))
+                    inputs=[src_tir], outputs=[src_tir]))
 
 
 def _emit_sub_copy(sub_op, ops, registry):
@@ -234,7 +259,7 @@ def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, d
     op_code, dst_name = sub_op[0], sub_op[1]
     src_names = sub_op[2]
     config = sub_op[3] if len(sub_op) > 3 else {}
-    mem_loc = sub_op[4] if len(sub_op) > 4 else MemLoc.GM
+    mem_loc = sub_op[4] if len(sub_op) > 4 else _op_default_memloc(op_code)
 
     src_tirs = _resolve_sub_srcs(src_names, registry)
     if not src_tirs:
@@ -266,8 +291,21 @@ def _resolve_sub_srcs(src_names, registry):
 
 # ── Store final output ──
 
-def _emit_store_ops(node_list, ops, registry):
-    """Add STORE ops for final non-input tensor outputs."""
+def _emit_store_ops(node_list, ops, registry, final_output_names=None):
+    """Add STORE ops for final output tensors.
+
+    Uses final_output_names (from tracer) if provided; otherwise falls back
+    to backward-traversal heuristic.
+    """
+    if final_output_names:
+        for out_name in final_output_names:
+            if out_name in registry:
+                st = registry[out_name]
+                ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.STORE,
+                                inputs=[st], outputs=[st]))
+        return
+
+    # Fallback: backward-traversal heuristic
     for node in reversed(node_list):
         if node.op != "input":
             for out_name in node.outputs:

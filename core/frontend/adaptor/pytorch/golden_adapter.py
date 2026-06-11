@@ -12,12 +12,13 @@ import argparse
 import csv
 import importlib.util
 import json
-import math
 import sys
 import types
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
+
+import torch
 
 
 @dataclass
@@ -187,7 +188,6 @@ def _iter_json_cases(directory: Path):
 
 
 def _torch_dtype(dtype: str):
-    import torch
     key = str(dtype or "fp32").lower()
     return {
         "fp16": torch.float16,
@@ -218,14 +218,12 @@ def _first_value(value, default=None):
     return value
 
 
-def _build_tensor(spec: dict, use_meta: bool):
-    import torch
+def _build_tensor(spec: dict):
     shape = spec.get("shape") or []
     if isinstance(shape, int):
         shape = [shape]
     dtype = _torch_dtype(spec.get("dtype"))
-    device = "meta" if use_meta else "cpu"
-    return torch.empty(tuple(int(d) for d in shape), dtype=dtype, device=device)
+    return torch.empty(tuple(int(d) for d in shape), dtype=dtype, device="meta")
 
 
 def _build_attr(spec: dict):
@@ -242,11 +240,10 @@ def _build_attr(spec: dict):
     return value
 
 
-def _case_inputs(case: dict, max_elements: int, use_meta: bool):
+def _case_inputs(case: dict):
     kwargs = {}
     tensor_names = []
     sample_inputs = []
-    total_elements = 0
     raw_inputs = case.get("inputs") or []
     specs = []
     for item in raw_inputs:
@@ -260,12 +257,7 @@ def _case_inputs(case: dict, max_elements: int, use_meta: bool):
             continue
         kind = str(spec.get("type") or "").lower()
         if kind == "tensor":
-            shape = spec.get("shape") or []
-            elements = math.prod(shape) if shape else 1
-            total_elements += elements
-            if total_elements > max_elements:
-                raise ValueError(f"skip large case: {total_elements} elements > {max_elements}")
-            tensor = _build_tensor(spec, use_meta=use_meta)
+            tensor = _build_tensor(spec)
             kwargs[name] = tensor
             tensor_names.append(name)
             sample_inputs.append(tensor)
@@ -346,18 +338,14 @@ def write_results_csv(results: list[GoldenCaseResult], output_csv: str | Path):
 
 def run_golden_tree(
     root: str | Path,
-    limit: int | None = None,
     cases_per_api: int = 1,
     strict: bool = False,
     accelerator: str = "core/config/arc_config/910B4/910B4.yaml",
-    max_elements: int = 20_000_000,
-    use_meta: bool = False,
 ) -> list[GoldenCaseResult]:
     """Run roofline prediction for discoverable golden cases under ``root``."""
     registry = install_atk_stubs()
     root = Path(root)
     results: list[GoldenCaseResult] = []
-    processed = 0
 
     from core.frontend.adaptor.pytorch.pipeline import pt_to_roofline
 
@@ -381,7 +369,7 @@ def run_golden_tree(
             for case in matched[:cases_per_api]:
                 result = GoldenCaseResult(api_type=api_type, file=str(py_file), case_id=case.get("id"))
                 try:
-                    kwargs, tensor_names, sample_inputs = _case_inputs(case, max_elements=max_elements, use_meta=use_meta)
+                    kwargs, tensor_names, sample_inputs = _case_inputs(case)
                     result.input_shapes = [tuple(t.shape) for t in sample_inputs]
                     model = _make_model(cls, kwargs, tensor_names)
                     pred = pt_to_roofline(
@@ -400,21 +388,15 @@ def run_golden_tree(
                     result.status = "error"
                     result.error = str(exc).splitlines()[-1][:500]
                 results.append(result)
-                processed += 1
-                if limit is not None and processed >= limit:
-                    return results
     return results
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run tilesim THEO roofline over ATK_CIDA golden sources.")
     parser.add_argument("--root", required=True, help="ATK_CIDA Aclnn root or subdirectory")
-    parser.add_argument("--limit", type=int, default=20)
     parser.add_argument("--cases-per-api", type=int, default=1)
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--accelerator", default="core/config/arc_config/910B4/910B4.yaml")
-    parser.add_argument("--max-elements", type=int, default=20_000_000)
-    parser.add_argument("--meta-inputs", action="store_true", help="Use meta tensors to avoid allocation.")
     parser.add_argument(
         "--output-csv",
         default="golden_theo_results.csv",
@@ -424,12 +406,9 @@ def main(argv: list[str] | None = None) -> int:
 
     results = run_golden_tree(
         root=args.root,
-        limit=args.limit,
         cases_per_api=args.cases_per_api,
         strict=args.strict,
         accelerator=args.accelerator,
-        max_elements=args.max_elements,
-        use_meta=args.meta_inputs,
     )
     for res in results:
         if res.status == "ok":

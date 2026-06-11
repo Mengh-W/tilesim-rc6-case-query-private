@@ -3,7 +3,9 @@ import pandas as pd
 from core.common.entity import DType
 from core.backend.engineering_costmodel.op_model.pto import tadd
 from core.backend.engineering_costmodel.op_model.pto.include.pto_utils import CPTOTile
+from core.common.log_format import logging
 
+logger = logging.getLogger(__name__)
 
 def val_model():
     df = pd.read_csv('warmup_10_tadd.csv')
@@ -46,7 +48,7 @@ def val_model():
         avg_pre = avg_pre + precision
 
         if precision < 0.7:
-            print(f"row:{row['row']},col:{row['col']},type:{row['dtype']}")
+            logger.info(f"row:{row['row']},col:{row['col']},type:{row['dtype']}")
             map_np = {
                 "float": 'np.float32',
                 "int32": 'np.int32',
@@ -55,8 +57,8 @@ def val_model():
             }
             corner_cases.append((row['row'], row['col'], map_np.get(row['dtype']), round(precision, 3)))
 
-    print(f"avg_pre={avg_pre / len(df)}")
-    print(f"corner_cases={corner_cases}")
+    logger.info(f"avg_pre={avg_pre / len(df)}")
+    logger.info(f"corner_cases={corner_cases}")
 
 
 if __name__ == '__main__':

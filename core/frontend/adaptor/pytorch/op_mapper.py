@@ -32,13 +32,13 @@ class OpKind(Enum):
 
 # Ops that only change shape/layout, no actual compute.
 METADATA_OPS = frozenset({
-    "view", "reshape", "permute", "contiguous",
-    "identity", "dropout", "expand", "repeat",
+    "view", "reshape", "contiguous",
+    "identity", "dropout", "repeat",
     # shape / layout / creation — no compute
-    "chunk", "select", "split", "unsqueeze",
-    "ones_like", "zeros_like", "getitem",
-    # tensor creation — alloc only
-    "zeros",
+    "chunk", "select", "split", "split_with_sizes", "unsqueeze",
+    "ones_like", "zeros_like", "zeros", "ones", "full", "full_like", "getitem",
+    # tensor utility — no compute
+    "clone", "detach", "slice", "diagonal",
 })
 
 # FX graph ops to resolve through (their output is the same tensor).
@@ -87,6 +87,10 @@ DIRECT_MAP = {
 
     # Layout
     "transpose": TileOpCode.TRANSPOSE,
+    "permute": TileOpCode.PERMUTE,
+    "expand": TileOpCode.EXPAND,
+    "pad": TileOpCode.PAD,
+    "gather": TileOpCode.GATHER,
     "cat": TileOpCode.ASSEMBLE,
 
     # Reduction
@@ -96,11 +100,11 @@ DIRECT_MAP = {
     "amax": TileOpCode.REDUCE_MAX,  # reduce max along axis
     "cumsum": TileOpCode.CUMSUM,
     "round": TileOpCode.ROUND,
+    "pow": TileOpCode.POW,
 
     # P0: pooling (windowed reduction)
     "adaptive_avg_pool2d": TileOpCode.REDUCE_SUM,
     "max_pool3d": TileOpCode.REDUCE_MAX,
-    "pad": TileOpCode.COPY,
 }
 
 

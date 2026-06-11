@@ -129,6 +129,8 @@ class TileOpPredictRequest:
     opcode: str
     i_operand: List[dict]
     o_operand: List[dict]
+    # 多核数量
+    parallel_cores: int
 
     @classmethod
     def model_validate(cls, data: dict) -> 'TileOpPredictRequest':
@@ -146,6 +148,7 @@ class TileOpPredictRequest:
             opcode=processed_data.get('opcode', ''),
             i_operand=i_operand,
             o_operand=o_operand,
+            parallel_cores=processed_data.get('parallel_cores', 1),
         )
 
     def model_dump(self, by_alias: bool = False) -> dict:
@@ -169,7 +172,7 @@ class TileOpPredictRequest:
         update_cce_config_cache(arc_config.vec_no_bank_conflict_intrinsics_dict)
         context = TileOpContext(
             arc_config=arc_config,
-            core_num=24,
+            core_num=self.parallel_cores,
             barrier=False,
             enable_small_pkt_bw=True
         )

@@ -46,10 +46,10 @@ _DTYPE_MAP = {
 
 
 def _parse_inputs_spec(specs):
-    """Parse --inputs-spec strings into (shape_list, torch_dtype) pairs, then build tensors.
+    """Parse --inputs-spec strings into meta tensors.
 
     Each spec is 'dim,dim,...:dtype', e.g. '2,64,512:f16'.
-    Returns a list of torch.Tensor.
+    Returns a list of torch.Tensor carrying shape/dtype only, without real storage.
     """
     import torch
 
@@ -73,7 +73,7 @@ def _parse_inputs_spec(specs):
                 f"Unknown dtype '{dtype_key}' in spec '{spec}'. "
                 f"Supported: {list(dtype_str_map.keys())}"
             )
-        tensors.append(torch.randn(*shape, dtype=dtype_str_map[dtype_key]))
+        tensors.append(torch.empty(shape, dtype=dtype_str_map[dtype_key], device="meta"))
     return tensors
 
 
@@ -162,7 +162,7 @@ def run_script(args):
     model_fn, sample_inputs = _resolve_model_and_inputs(args, mod)
 
     print(f"── {os.path.basename(args.script)} ──")
-    dtype_map = {torch.float16: "fp16", torch.float32: "fp32", torch.bfloat16: "bf16"}
+    dtype_map = {torch.float16: "fp16", torch.float32: "fp32", torch.bfloat16: "bf16", torch.int8: "int8"}
     for i, inp in enumerate(sample_inputs):
         print(f"  input[{i}]: {tuple(inp.shape)} {dtype_map.get(inp.dtype, str(inp.dtype))}")
 
@@ -217,7 +217,7 @@ def main():
     parser.add_argument(
         "--lenient",
         action="store_true",
-        default=False,
+        default=True,
         help="Lenient mode: skip unsupported ops with warnings instead of errors.",
     )
 
