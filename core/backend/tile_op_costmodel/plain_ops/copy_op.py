@@ -44,7 +44,7 @@ def plain_copy(tile_op: TileOpEntity) -> TileOpLatency:
     else:
         # MTE指令
         # NEXT 可能会存在携带转置之类的随路操作，先暂时不考虑
-        if src_tile.shape != dst_tile.shape:
+        if src_tile.shape != dst_tile.shape and math.prod(src_tile.shape) != math.prod(dst_tile.shape):
             logger.warning("copy input and output shape should be the same")
 
         data_size = math.prod(dst_tile.shape) * dst_tile.data_type_str.size
