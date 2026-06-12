@@ -9,7 +9,9 @@ that callable to the existing PyTorch -> KernelIR -> THEO roofline pipeline.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import csv
+import inspect
 import importlib.util
 import json
 import sys
@@ -19,6 +21,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 import torch
+
+if not hasattr(torch, "uint16"):
+    torch.uint16 = torch.int32
+if not hasattr(torch, "uint32"):
+    torch.uint32 = torch.int64
+if not hasattr(torch, "uint64"):
+    torch.uint64 = torch.int64
 
 
 @dataclass
@@ -33,11 +42,38 @@ class GoldenCaseResult:
     component_latency: dict[str, float] = field(default_factory=dict)
     error: str | None = None
     input_shapes: list[tuple[int, ...]] = field(default_factory=list)
+    modeling_mode: str = "unknown"
+    skipped_ops: list[str] = field(default_factory=list)
 
 
 class _InputDataset:
     def __init__(self, kwargs=None):
         self.kwargs = kwargs or {}
+        self.args = []
+
+
+class _CaseConfig:
+    id = None
+
+
+class _TaskResult:
+    def __init__(self):
+        self.case_config = _CaseConfig()
+        self.output_info_list = []
+
+
+class _Backend:
+    def convert_input_data(self, value, index=None, name=None):
+        return [value]
+
+    def convert_output_data(self, value, index=None):
+        return [value]
+
+
+class _OpsDataset:
+    @staticmethod
+    def seed_everything(*args, **kwargs):
+        return None
 
 
 class _BaseApi:
@@ -45,6 +81,11 @@ class _BaseApi:
 
     def __init__(self, *args, **kwargs):
         self.device = "cpu"
+        self.device_id = 0
+        self.task_result = args[0] if args else _TaskResult()
+        self.backend = args[1] if len(args) > 1 else _Backend()
+        self.api_name = None
+        self.output = None
 
 
 class _AclnnBaseApi(_BaseApi):
@@ -125,7 +166,7 @@ def install_atk_stubs() -> dict[str, type]:
         "torch_npu.npu": _StubModule("torch_npu.npu"),
     }
     modules["atk.configs.dataset_config"].InputDataset = _InputDataset
-    modules["atk.configs.results_config"].TaskResult = type("TaskResult", (), {})
+    modules["atk.configs.results_config"].TaskResult = _TaskResult
     modules["atk.tasks.api_execute"].register = register
     modules["atk.tasks.api_execute.base_api"].BaseApi = _BaseApi
     modules["atk.tasks.api_execute.aclnn_base_api"].AclnnBaseApi = _AclnnBaseApi
@@ -137,6 +178,12 @@ def install_atk_stubs() -> dict[str, type]:
     acl.AclTensor = _AclTensor
     acl.AclTensorStruct = _AclTensorStruct
     acl.AclTensorlistStruct = _AclTensorlistStruct
+    acl.pointer = lambda *args, **kwargs: None
+    acl.AclnnStatus = type("AclnnStatus", (), {})
+    acl.Uint64 = int
+    acl.Int64 = int
+    acl.AclIntArray = list
+    acl.ctypes = types.SimpleNamespace()
     acl.aclnn = _StubModule("aclnn")
     acl.nnopbase = object
     modules["atk.common.log"].logger = type("Logger", (), {
@@ -144,7 +191,7 @@ def install_atk_stubs() -> dict[str, type]:
         "warning": staticmethod(lambda *args, **kwargs: None),
         "error": staticmethod(lambda *args, **kwargs: None),
     })()
-    modules["atk.tasks.dataset.base_dataset"].OpsDataset = type("OpsDataset", (), {})
+    modules["atk.tasks.dataset.base_dataset"].OpsDataset = _OpsDataset
     modules["common.op_testcase"].OpTestCase = type("OpTestCase", (), {})
     modules["torch_npu"].npu = modules["torch_npu.npu"]
     modules["torch_npu.npu"].set_compile_mode = lambda *args, **kwargs: None
@@ -202,9 +249,16 @@ def _torch_dtype(dtype: str):
         "double": torch.float32,
         "int64": torch.int64,
         "int32": torch.int32,
+        "int16": torch.int32,
         "int": torch.int64,
+        "int64_t": torch.int64,
         "uint8": torch.uint8,
+        "uint16": torch.int32,
+        "uint32": torch.int64,
+        "uint64": torch.int64,
         "bool": torch.bool,
+        "complex64": torch.float32,
+        "complex128": torch.float32,
     }.get(key, torch.float32)
 
 
@@ -231,12 +285,42 @@ def _build_attr(spec: dict):
     value = _first_value(spec.get("range_values"), None)
     if value is None:
         value = _first_value(spec.get("value"), None)
-    if dtype in {"int", "int64", "int32"}:
-        return int(value if value is not None else 0)
-    if dtype in {"float", "fp32", "fp16", "bf16", "double"}:
-        return float(value if value is not None else 0.0)
+    if dtype in {"int", "int64", "int32", "int64_t", "int32_t"}:
+        return _ScalarInt(value if value is not None else 0)
+    if dtype in {"float", "fp32", "fp16", "bf16", "double", "fp64", "float64"}:
+        return _ScalarFloat(value if value is not None else 0.0)
+    if dtype in {"complex64", "complex128"}:
+        return _ScalarComplex(value if value is not None else 0)
     if dtype in {"bool", "boolean"}:
         return bool(value)
+    return value
+
+
+class _ScalarFloat(float):
+    def item(self):
+        return float(self)
+
+
+class _ScalarInt(int):
+    def item(self):
+        return int(self)
+
+
+class _ScalarComplex(complex):
+    def item(self):
+        return complex(self)
+
+
+def _build_scalar(spec: dict):
+    value = _build_attr(spec)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return _ScalarInt(value)
+    if isinstance(value, float):
+        return _ScalarFloat(value)
+    if isinstance(value, complex):
+        return _ScalarComplex(value)
     return value
 
 
@@ -244,6 +328,7 @@ def _case_inputs(case: dict):
     kwargs = {}
     tensor_names = []
     sample_inputs = []
+    tuple_attrs: dict[str, list[Any]] = {}
     raw_inputs = case.get("inputs") or []
     specs = []
     for item in raw_inputs:
@@ -263,18 +348,268 @@ def _case_inputs(case: dict):
             sample_inputs.append(tensor)
         elif kind == "attr":
             kwargs[name] = _build_attr(spec)
+        elif kind in {"attr_tuple", "attrs"}:
+            tuple_attrs.setdefault(name, []).append(_build_attr(spec))
+        elif kind == "scalar":
+            kwargs[name] = _build_scalar(spec)
+    for name, values in tuple_attrs.items():
+        kwargs[name] = tuple(values)
     return kwargs, tensor_names, sample_inputs
 
 
-def _make_model(api_cls: type, base_kwargs: dict, tensor_names: list[str]) -> Callable:
+_API_NAME_OVERRIDES = {
+    "execute_cummin": "torch.cummin",
+    "execute_aclnn_nan_median_dim": "torch.nanmedian",
+}
+
+
+@contextmanager
+def _meta_safe_torch_ops():
+    orig_to = torch.Tensor.to
+    orig_cpu = torch.Tensor.cpu
+    orig_item = torch.Tensor.item
+    orig_equal = torch.equal
+
+    def meta_to(tensor, *args, **kwargs):
+        if tensor.device.type != "meta":
+            return orig_to(tensor, *args, **kwargs)
+        dtype = kwargs.get("dtype")
+        for arg in args:
+            if isinstance(arg, torch.dtype):
+                dtype = arg
+        return torch.empty(tuple(tensor.shape), dtype=dtype or tensor.dtype, device="meta")
+
+    def meta_cpu(tensor, *args, **kwargs):
+        if tensor.device.type == "meta":
+            return tensor
+        return orig_cpu(tensor, *args, **kwargs)
+
+    def meta_item(tensor, *args, **kwargs):
+        if tensor.device.type == "meta":
+            return 0
+        return orig_item(tensor, *args, **kwargs)
+
+    def meta_equal(left, right, *args, **kwargs):
+        if torch.is_tensor(left) and left.device.type == "meta":
+            return False
+        if torch.is_tensor(right) and right.device.type == "meta":
+            return False
+        return orig_equal(left, right, *args, **kwargs)
+
+    torch.Tensor.to = meta_to
+    torch.Tensor.cpu = meta_cpu
+    torch.Tensor.item = meta_item
+    torch.equal = meta_equal
+    try:
+        yield
+    finally:
+        torch.Tensor.to = orig_to
+        torch.Tensor.cpu = orig_cpu
+        torch.Tensor.item = orig_item
+        torch.equal = orig_equal
+
+
+def _make_api(api_cls: type, api_type: str, case_id=None):
+    task_result = _TaskResult()
+    task_result.case_config.id = case_id
+    attempts = [
+        (),
+        (task_result,),
+        (task_result, _Backend()),
+    ]
+    for args in attempts:
+        try:
+            api = api_cls(*args)
+            api.api_name = _API_NAME_OVERRIDES.get(api_type, getattr(api, "api_name", None))
+            if getattr(api, "output", None) is None:
+                api.output = None
+            return api
+        except TypeError:
+            continue
+    sig = inspect.signature(api_cls)
+    raise TypeError(f"Cannot instantiate {api_cls.__name__} with supported stub args; signature={sig}")
+
+
+def _reduced_shape(shape, dim=None, keepdim=False):
+    shape = list(shape)
+    if dim is None:
+        return ()
+    dim = int(dim)
+    if dim < 0:
+        dim += len(shape)
+    if keepdim:
+        shape[dim] = 1
+    else:
+        shape.pop(dim)
+    return tuple(shape)
+
+
+def _special_shape_only_output(api_type: str, kwargs: dict):
+    if api_type == "ascend_function_expand_into_jagged_permute":
+        permute = kwargs["permute"]
+        return torch.empty((int(kwargs["output_size"]),), dtype=permute.dtype, device="meta")
+
+    if api_type == "function_aclnn_kthvalue":
+        self_tensor = kwargs["self"]
+        shape = _reduced_shape(self_tensor.shape, kwargs.get("dim"), kwargs.get("keepdim", False))
+        values = torch.empty(shape, dtype=self_tensor.dtype, device="meta")
+        indices = torch.empty(shape, dtype=torch.int64, device="meta")
+        return values, indices
+
+    if api_type == "executor_apply_adam_w_quant":
+        var_ref = kwargs["varRef"]
+        return torch.empty(tuple(var_ref.shape), dtype=var_ref.dtype, device="meta")
+
+    if api_type == "executor_aclnn_iou_atk":
+        bboxes = kwargs["bboxes"]
+        gtboxes = kwargs["gtboxes"]
+        if kwargs.get("aligned"):
+            shape = (bboxes.shape[0], 1)
+        else:
+            shape = (bboxes.shape[0], gtboxes.shape[0])
+        return torch.empty(tuple(int(d) for d in shape), dtype=bboxes.dtype, device="meta")
+
+    return None
+
+
+def _is_shape_only_fallback(api_type: str) -> bool:
+    return api_type in {
+        "ascend_function_expand_into_jagged_permute",
+        "function_aclnn_kthvalue",
+        "executor_apply_adam_w_quant",
+        "executor_aclnn_iou_atk",
+    }
+
+
+def _make_model(api_cls: type, api_type: str, base_kwargs: dict, tensor_names: list[str], case_id=None) -> Callable:
     def model(*tensors):
         kwargs = dict(base_kwargs)
         for name, tensor in zip(tensor_names, tensors):
             kwargs[name] = tensor
-        api = api_cls()
+        special = _special_shape_only_output(api_type, base_kwargs)
+        if special is not None:
+            return special
+        api = _make_api(api_cls, api_type=api_type, case_id=case_id)
         api.device = "cpu"
-        return api(_InputDataset(kwargs), False)
+        input_data = _InputDataset(kwargs)
+        with _meta_safe_torch_ops():
+            if hasattr(api, "init_by_input_data"):
+                api.init_by_input_data(input_data)
+            return api(input_data, True)
     return model
+
+
+def _bound_kwargs(base_kwargs: dict, tensor_names: list[str], tensors: tuple) -> dict:
+    kwargs = dict(base_kwargs)
+    for name, tensor in zip(tensor_names, tensors):
+        kwargs[name] = tensor
+    return kwargs
+
+
+def _reduction_name(value) -> str:
+    if isinstance(value, int):
+        return ["none", "mean", "sum"][value] if 0 <= value <= 2 else "mean"
+    return value or "mean"
+
+
+def _make_semantic_model(api_type: str, base_kwargs: dict, tensor_names: list[str]) -> Callable | None:
+    """Return a meta-friendly model when golden source falls through to allocation-only logic.
+
+    These overrides are intentionally small and only cover APIs whose semantics can be
+    expressed by existing PyTorch ops that already map to tilesim THEO operators.
+    """
+    import torch.nn.functional as F
+
+    if api_type == "execute_aclnnMseLoss_atk":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            self_tensor = kwargs["self"].to(torch.float32)
+            target_tensor = kwargs["target"].to(torch.float32)
+            sq = (self_tensor - target_tensor) * (self_tensor - target_tensor)
+            reduction = _reduction_name(kwargs.get("reduction"))
+            if reduction == "sum":
+                out = sq.sum()
+            elif reduction == "none":
+                out = sq
+            else:
+                out = sq.sum() / sq.numel()
+            return out.to(kwargs["self"].dtype) if kwargs["target"].dtype == kwargs["self"].dtype else out
+        return model
+
+    if api_type == "ascend_method_torch_nn_soft_margin_loss":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            x = kwargs["self"]
+            target = kwargs["target"]
+            elem = torch.log(torch.exp((x * target) * -1) + 1)
+            reduction = _reduction_name(kwargs.get("reduction"))
+            if reduction == "sum":
+                return elem.sum()
+            if reduction == "none":
+                return elem
+            return elem.sum() / elem.numel()
+        return model
+
+    if api_type in {"execute_aclnnGroupedBiasAddGrad_atk", "execute_aclnnGroupedBiasAddGradV2_atk"}:
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            grad_y = kwargs["gradY"]
+            src_dtype = grad_y.dtype
+            work = grad_y.to(torch.float32) if src_dtype != torch.float32 else grad_y
+            if len(work.shape) == 3:
+                out = work.sum(1)
+            else:
+                out = work.sum(0, keepdim=True)
+            return out.to(src_dtype) if src_dtype != torch.float32 else out
+        return model
+
+    if api_type == "execute_aclnnEqual_atk":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            return torch.eq(kwargs["self"], kwargs["other"]).sum()
+        return model
+
+    if api_type == "ascend_function_replication_pad3d":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            return F.pad(kwargs["input"], kwargs["padding"], mode="replicate")
+        return model
+
+    if api_type == "function_aclnn_adaptive_avg_pool2d":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            return F.adaptive_avg_pool2d(kwargs["input"].to(torch.float32), kwargs["output_size"]).to(kwargs["input"].dtype)
+        return model
+
+    if api_type == "function_aclnn_adaptivemaxpool3d":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            output, indices = F.adaptive_max_pool3d(
+                kwargs["self"].to(torch.float32), kwargs["output_size"], return_indices=True,
+            )
+            return output.to(kwargs["self"].dtype), indices.to(torch.int32)
+        return model
+
+    if api_type == "ascend_method_torch_nn_MaxPool3D":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            x = kwargs["self"]
+            work = x.to(torch.float32) if x.dtype != torch.float32 else x
+            output, indices = F.max_pool3d(
+                work,
+                kernel_size=kwargs["kernelSize"],
+                stride=kwargs["stride"],
+                padding=kwargs["padding"] or kwargs["kernelSize"],
+                dilation=kwargs["dilation"],
+                ceil_mode=kwargs["ceilMode"],
+                return_indices=True,
+            )
+            if x.dtype != torch.float32:
+                output = output.to(x.dtype)
+            return output, indices.to(torch.int32)
+        return model
+
+    return None
 
 
 def _is_normal_api(api_type: str, cls: type) -> bool:
@@ -313,6 +648,8 @@ def write_results_csv(results: list[GoldenCaseResult], output_csv: str | Path):
         "aic_time_us",
         "aiv_time_us",
         *[f"component_{key}_us" for key in component_keys],
+        "modeling_mode",
+        "skipped_ops",
         "input_shapes",
         "error",
     ]
@@ -328,6 +665,8 @@ def write_results_csv(results: list[GoldenCaseResult], output_csv: str | Path):
                 "latency_us": res.latency,
                 "aic_time_us": res.aic_time,
                 "aiv_time_us": res.aiv_time,
+                "modeling_mode": res.modeling_mode,
+                "skipped_ops": json.dumps(res.skipped_ops, ensure_ascii=False),
                 "input_shapes": json.dumps([list(s) for s in res.input_shapes], ensure_ascii=False),
                 "error": res.error,
             }
@@ -371,7 +710,8 @@ def run_golden_tree(
                 try:
                     kwargs, tensor_names, sample_inputs = _case_inputs(case)
                     result.input_shapes = [tuple(t.shape) for t in sample_inputs]
-                    model = _make_model(cls, kwargs, tensor_names)
+                    semantic_model = _make_semantic_model(api_type, kwargs, tensor_names)
+                    model = semantic_model or _make_model(cls, api_type, kwargs, tensor_names, case_id=case.get("id"))
                     pred = pt_to_roofline(
                         model_fn=model,
                         sample_inputs=sample_inputs,
@@ -384,8 +724,22 @@ def run_golden_tree(
                     result.aic_time = pred.aic_time
                     result.aiv_time = pred.aiv_time
                     result.component_latency = _component_latency_from_result(pred)
+                    result.skipped_ops = getattr(pred, "skipped_ops", [])
+                    if _is_shape_only_fallback(api_type):
+                        result.modeling_mode = "shape_only_fallback"
+                    elif semantic_model is not None and result.skipped_ops:
+                        result.modeling_mode = "semantic_override_with_skipped_ops"
+                    elif semantic_model is not None:
+                        result.modeling_mode = "semantic_override"
+                    elif not sample_inputs:
+                        result.modeling_mode = "no_tensor_inputs"
+                    elif result.skipped_ops:
+                        result.modeling_mode = "ok_with_skipped_ops"
+                    else:
+                        result.modeling_mode = "normal"
                 except Exception as exc:
                     result.status = "error"
+                    result.modeling_mode = "error"
                     result.error = str(exc).splitlines()[-1][:500]
                 results.append(result)
     return results

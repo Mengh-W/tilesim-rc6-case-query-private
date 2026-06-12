@@ -51,9 +51,11 @@ ATEN_ALIASES = {
     "_softmax": "softmax",
     "_to_copy": "to",
     "rsub": "sub",
+    "log2_": "log2",
     # P0: pooling aten aliases
     "_adaptive_avg_pool2d": "adaptive_avg_pool2d",
     "max_pool3d_with_indices": "max_pool3d",
+    "adaptive_max_pool3d_with_indices": "max_pool3d",
 }
 
 # ── Direct Op Mapping ──
@@ -78,19 +80,32 @@ DIRECT_MAP = {
     "abs": TileOpCode.ABS,
     "exp": TileOpCode.EXP,
     "log": TileOpCode.LOG,
+    "log1p": TileOpCode.LOG,  # latency approximation: same instruction family as log
+    "log2": TileOpCode.LOG,  # latency approximation: same instruction family as log
+    "log10": TileOpCode.LOG,  # latency approximation: same instruction family as log
     "sqrt": TileOpCode.SQRT,
-    "neg": TileOpCode.MUL,  # mul by -1
+    "rsqrt": TileOpCode.RSQRT,
 
     # Comparison
     "ne": TileOpCode.NOT_EQUAL,
+    "eq": TileOpCode.EQUAL,
     "ge": TileOpCode.GREATER_EQUAL,
+    "logical_and": TileOpCode.MUL,  # bool latency approximation
+    "logical_xor": TileOpCode.NOT_EQUAL,
 
     # Layout
     "transpose": TileOpCode.TRANSPOSE,
     "permute": TileOpCode.PERMUTE,
     "expand": TileOpCode.EXPAND,
     "pad": TileOpCode.PAD,
+    "constant_pad_nd": TileOpCode.PAD,
+    "reflection_pad1d": TileOpCode.PAD,  # latency approximation
+    "reflection_pad2d": TileOpCode.PAD,  # latency approximation
+    "replication_pad1d": TileOpCode.PAD,  # latency approximation
+    "replication_pad2d": TileOpCode.PAD,  # latency approximation
+    "replication_pad3d": TileOpCode.PAD,  # latency approximation
     "gather": TileOpCode.GATHER,
+    "roll": TileOpCode.GATHER,  # latency approximation: indexed movement
     "cat": TileOpCode.ASSEMBLE,
 
     # Reduction
@@ -100,11 +115,12 @@ DIRECT_MAP = {
     "amax": TileOpCode.REDUCE_MAX,  # reduce max along axis
     "cumsum": TileOpCode.CUMSUM,
     "round": TileOpCode.ROUND,
+    "floor": TileOpCode.ROUND,  # latency approximation: same vector class
     "pow": TileOpCode.POW,
 
     # P0: pooling (windowed reduction)
-    "adaptive_avg_pool2d": TileOpCode.REDUCE_SUM,
-    "max_pool3d": TileOpCode.REDUCE_MAX,
+    "adaptive_avg_pool2d": TileOpCode.REDUCE_SUM,  # latency approximation: windowed average
+    "max_pool3d": TileOpCode.REDUCE_MAX,  # latency approximation: windowed max
 }
 
 

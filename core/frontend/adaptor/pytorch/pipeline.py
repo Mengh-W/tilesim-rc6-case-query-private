@@ -57,8 +57,10 @@ def pt_to_roofline(
     config = backend_config or _default_backend_config(accelerator)
 
     from core.backend.theoretical_costmodel.evaluation.theo_evaluation_dispatch import theo_eval_dispatch
-    return theo_eval_dispatch(config, backend_entity.eval_ctx, backend_entity.op_list,
-                                un_parallel_components=un_parallel_components)
+    pred = theo_eval_dispatch(config, backend_entity.eval_ctx, backend_entity.op_list,
+                              un_parallel_components=un_parallel_components)
+    pred.skipped_ops = list(dict.fromkeys(build_result.skipped_ops))
+    return pred
 
 
 def _default_backend_config(accelerator):

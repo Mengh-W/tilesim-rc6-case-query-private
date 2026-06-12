@@ -15,3 +15,7 @@ from . import mean  # noqa: F401
 from . import pow  # noqa: F401
 from . import rsqrt  # noqa: F401
 from . import copy  # noqa: F401
+from . import mse_loss  # noqa: F401
+from . import dot  # noqa: F401
+from . import soft_margin_loss  # noqa: F401
+from . import neg  # noqa: F401

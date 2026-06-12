@@ -40,6 +40,7 @@ def _op_default_memloc(tile_op: TileOpCode) -> MemLoc:
 class IrBuildResult:
     kernel_ir: KernelIR
     variable_ctx: dict = field(default_factory=dict)
+    skipped_ops: list[str] = field(default_factory=list)
 
 
 # ── Public API ──
@@ -62,19 +63,20 @@ def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden",
     kernel_ir = KernelIR(name=op_name)
     ops = []
     registry = {}
+    skipped_ops = []
 
     for node in node_list:
-        _process_node(node, ops, registry, dim_to_symbol, strict)
+        _process_node(node, ops, registry, dim_to_symbol, strict, skipped_ops)
 
     _emit_store_ops(node_list, ops, registry, final_output_names)
     kernel_ir.add_op(ops)
 
-    return IrBuildResult(kernel_ir=kernel_ir, variable_ctx=symbol_values)
+    return IrBuildResult(kernel_ir=kernel_ir, variable_ctx=symbol_values, skipped_ops=skipped_ops)
 
 
 # ── Node dispatch ──
 
-def _process_node(node, ops, registry, dim_map, strict=True):
+def _process_node(node, ops, registry, dim_map, strict=True, skipped_ops=None):
     """Dispatch a single node to the appropriate handler."""
     if node.op == "input":
         _handle_input(node, ops, registry, dim_map)
@@ -83,7 +85,7 @@ def _process_node(node, ops, registry, dim_map, strict=True):
     elif node.op in METADATA_OPS:
         _handle_metadata(node, registry, dim_map)
     else:
-        _handle_compute(node, ops, registry, dim_map, strict)
+        _handle_compute(node, ops, registry, dim_map, strict, skipped_ops)
 
 
 def _handle_input(node, ops, registry, dim_map):
@@ -148,7 +150,7 @@ def _handle_to(node, ops, registry, dim_map):
                         inputs=[src_tir], outputs=[dst], config={}))
 
 
-def _handle_compute(node, ops, registry, dim_map, strict=True):
+def _handle_compute(node, ops, registry, dim_map, strict=True, skipped_ops=None):
     """Handle a compute node: either direct op or composite expansion."""
     pt_op = node.op
     input_names = node.inputs
@@ -167,6 +169,8 @@ def _handle_compute(node, ops, registry, dim_map, strict=True):
         logging.getLogger(__name__).warning(
             f"Skipping unknown op '{pt_op}' in lenient mode for node '{node.name}'"
         )
+        if skipped_ops is not None:
+            skipped_ops.append(pt_op)
         # Register output tensor with input's mem_loc so downstream nodes resolve
         src_mem = registry[node.inputs[0]].mem_loc if node.inputs and node.inputs[0] in registry else MemLoc.GM
         registry[output_name] = TensorIR(
@@ -298,6 +302,7 @@ def _emit_store_ops(node_list, ops, registry, final_output_names=None):
     to backward-traversal heuristic.
     """
     if final_output_names:
+        # Store every traced final output; tuple-return graphs can have multiple tensors.
         for out_name in final_output_names:
             if out_name in registry:
                 st = registry[out_name]

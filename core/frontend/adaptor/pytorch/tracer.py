@@ -9,6 +9,7 @@ Requires: torch >= 2.0
 """
 
 from dataclasses import dataclass, field
+from contextlib import contextmanager
 from typing import Optional, Callable
 
 from core.common.entity import DType
@@ -82,8 +83,10 @@ def _torch_dtype_to_dtype(torch_dtype, strict=True) -> DType:
     _MAP = {
         torch.float32: DType.FP32, torch.float16: DType.FP16,
         torch.bfloat16: DType.BF16, torch.int32: DType.INT32,
-        torch.int8: DType.INT8, torch.int64: DType.INT64,
+        torch.int8: DType.INT8, torch.uint8: DType.INT8, torch.int64: DType.INT64,
         torch.bool: DType.BOOL,
+        torch.complex64: DType.FP32,
+        torch.complex128: DType.FP32,
     }
     # tilesim has no FP64 TileOp dtype today. Treat PyTorch fp64 golden cases as
     # FP32 for roofline coverage instead of rejecting the entire case.
@@ -161,8 +164,93 @@ def _collect_tensor_info(gm, sample_inputs):
 
     meta_inputs = [inp.to("meta") if torch.is_tensor(inp) else inp for inp in sample_inputs]
     interp = ShapeCaptureInterpreter(gm)
-    interp.run(*meta_inputs)
+    with _meta_shape_safe_torch_ops(torch):
+        interp.run(*meta_inputs)
     return node_info
+
+
+@contextmanager
+def _meta_shape_safe_torch_ops(torch):
+    """Ignore device copies and fill unsupported value-only ops during meta shape propagation."""
+    orig_to = torch.Tensor.to
+    orig_cpu = torch.Tensor.cpu
+    orig_item = torch.Tensor.item
+    orig_equal = torch.equal
+    orig_kthvalue = torch.kthvalue
+    orig_nanmedian = torch.nanmedian
+
+    def meta_to(tensor, *args, **kwargs):
+        if tensor.device.type != "meta":
+            return orig_to(tensor, *args, **kwargs)
+        dtype = kwargs.get("dtype")
+        for arg in args:
+            if isinstance(arg, torch.dtype):
+                dtype = arg
+        return torch.empty(tuple(tensor.shape), dtype=dtype or tensor.dtype, device="meta")
+
+    def meta_cpu(tensor, *args, **kwargs):
+        if tensor.device.type == "meta":
+            return tensor
+        return orig_cpu(tensor, *args, **kwargs)
+
+    def meta_item(tensor, *args, **kwargs):
+        if tensor.device.type == "meta":
+            return 0
+        return orig_item(tensor, *args, **kwargs)
+
+    def meta_equal(left, right, *args, **kwargs):
+        if torch.is_tensor(left) and left.device.type == "meta":
+            return False
+        if torch.is_tensor(right) and right.device.type == "meta":
+            return False
+        return orig_equal(left, right, *args, **kwargs)
+
+    def _reduced_shape(tensor, dim=None, keepdim=False):
+        shape = list(tensor.shape)
+        if dim is None:
+            return [1] if keepdim else []
+        dim = int(dim)
+        if dim < 0:
+            dim += len(shape)
+        if keepdim:
+            shape[dim] = 1
+        else:
+            shape.pop(dim)
+        return shape
+
+    def meta_kthvalue(input, k, dim=None, keepdim=False, *args, **kwargs):
+        if torch.is_tensor(input) and input.device.type == "meta":
+            shape = _reduced_shape(input, dim, keepdim)
+            values = torch.empty(tuple(shape), dtype=input.dtype, device="meta")
+            indices = torch.empty(tuple(shape), dtype=torch.int64, device="meta")
+            return torch.return_types.kthvalue((values, indices))
+        return orig_kthvalue(input, k, dim=dim, keepdim=keepdim, *args, **kwargs)
+
+    def meta_nanmedian(input, dim=None, keepdim=False, *args, **kwargs):
+        if torch.is_tensor(input) and input.device.type == "meta":
+            if dim is None:
+                return torch.empty((), dtype=input.dtype, device="meta")
+            shape = _reduced_shape(input, dim, keepdim)
+            values = torch.empty(tuple(shape), dtype=input.dtype, device="meta")
+            indices = torch.empty(tuple(shape), dtype=torch.int64, device="meta")
+            return torch.return_types.nanmedian((values, indices))
+        return orig_nanmedian(input, dim=dim, keepdim=keepdim, *args, **kwargs)
+
+    torch.Tensor.to = meta_to
+    torch.Tensor.cpu = meta_cpu
+    torch.Tensor.item = meta_item
+    torch.equal = meta_equal
+    torch.kthvalue = meta_kthvalue
+    torch.nanmedian = meta_nanmedian
+    try:
+        yield
+    finally:
+        torch.Tensor.to = orig_to
+        torch.Tensor.cpu = orig_cpu
+        torch.Tensor.item = orig_item
+        torch.equal = orig_equal
+        torch.kthvalue = orig_kthvalue
+        torch.nanmedian = orig_nanmedian
 
 
 def _extract_tensor_info(args, kwargs, result, env, torch, fx_node_type):
@@ -592,7 +680,7 @@ def _find_const_shape(tid, recorded, reachable):
 
 def _normalize_op(node) -> str:
     if node.op == "call_method":
-        return node.target
+        return normalize_aten_name(node.target)
     elif node.op == "call_module":
         sub = node.graph.owning_module.get_submodule(node.target)
         return type(sub).__name__.lower()

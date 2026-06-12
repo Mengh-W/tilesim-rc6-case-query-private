@@ -217,7 +217,6 @@ def main():
     parser.add_argument(
         "--lenient",
         action="store_true",
-        default=True,
         help="Lenient mode: skip unsupported ops with warnings instead of errors.",
     )
 

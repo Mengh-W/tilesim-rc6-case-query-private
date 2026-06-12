@@ -13,7 +13,8 @@ def expand_softmax(node, inputs, output, dtype_expr, shape_expr) -> list:
     exp = "softmax_exp"
     row_sum = "softmax_row_sum"
     row_sum_bc = "softmax_row_sum_bc"
-    dim = node.kwargs.get("dim", node.kwargs.get("axis", -1))
+    kwargs = getattr(node, "kwargs", {}) or {}
+    dim = kwargs.get("dim", kwargs.get("axis", -1))
     if dim is None:
         dim = -1
     return [
