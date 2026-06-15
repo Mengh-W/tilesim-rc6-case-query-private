@@ -9,6 +9,7 @@ Requires: torch >= 2.0
 """
 
 from dataclasses import dataclass, field
+from contextlib import contextmanager
 from typing import Optional, Callable
 
 from core.common.entity import DType
@@ -62,12 +63,14 @@ def trace_model(model_fn: Callable, sample_inputs: list) -> tuple[list[NodeInfo]
         # Only re-raise if it's clearly a code bug (e.g., wrong dtypes on inputs).
         import torch.fx.proxy
         is_trace_error = isinstance(e, torch.fx.proxy.TraceError)
+        is_caused_by_trace_error = isinstance(getattr(e, "__cause__", None), torch.fx.proxy.TraceError)
         is_trace_compat = "Proxy" in str(type(e).__name__) or "proxy" in str(e).lower()
         is_unsupported_op = any(kw in str(e) for kw in [
             "received an invalid combination", "must be tuple of ints",
             "does not support item assignment", "unpack",
+            "symbolically traced variables cannot be used",
         ])
-        if is_trace_error or is_trace_compat or is_unsupported_op:
+        if is_trace_error or is_caused_by_trace_error or is_trace_compat or is_unsupported_op:
             return _concrete_trace(model, sample_inputs)
         raise
 
@@ -80,9 +83,15 @@ def _torch_dtype_to_dtype(torch_dtype, strict=True) -> DType:
     _MAP = {
         torch.float32: DType.FP32, torch.float16: DType.FP16,
         torch.bfloat16: DType.BF16, torch.int32: DType.INT32,
-        torch.int8: DType.INT8, torch.int64: DType.INT64,
+        torch.int8: DType.INT8, torch.uint8: DType.INT8, torch.int64: DType.INT64,
         torch.bool: DType.BOOL,
+        torch.complex64: DType.FP32,
+        torch.complex128: DType.FP32,
     }
+    # tilesim has no FP64 TileOp dtype today. Treat PyTorch fp64 golden cases as
+    # FP32 for roofline coverage instead of rejecting the entire case.
+    if torch_dtype == torch.float64:
+        return DType.FP32
     result = _MAP.get(torch_dtype)
     if result is None:
         if strict:
@@ -145,7 +154,7 @@ def _collect_tensor_info(gm, sample_inputs):
         def run_node(self, n):
             result = super().run_node(n)
             if n.op in ("call_function", "call_method", "call_module", "get_attr"):
-                node_info[n.name] = _extract_tensor_info(n.args, result, self.env, torch, torch.fx.Node)
+                node_info[n.name] = _extract_tensor_info(n.args, n.kwargs, result, self.env, torch, torch.fx.Node)
             return result
 
     try:
@@ -155,16 +164,104 @@ def _collect_tensor_info(gm, sample_inputs):
 
     meta_inputs = [inp.to("meta") if torch.is_tensor(inp) else inp for inp in sample_inputs]
     interp = ShapeCaptureInterpreter(gm)
-    interp.run(*meta_inputs)
+    with _meta_shape_safe_torch_ops(torch):
+        interp.run(*meta_inputs)
     return node_info
 
 
-def _extract_tensor_info(args, result, env, torch, fx_node_type):
+@contextmanager
+def _meta_shape_safe_torch_ops(torch):
+    """Ignore device copies and fill unsupported value-only ops during meta shape propagation."""
+    orig_to = torch.Tensor.to
+    orig_cpu = torch.Tensor.cpu
+    orig_item = torch.Tensor.item
+    orig_equal = torch.equal
+    orig_kthvalue = torch.kthvalue
+    orig_nanmedian = torch.nanmedian
+
+    def meta_to(tensor, *args, **kwargs):
+        if tensor.device.type != "meta":
+            return orig_to(tensor, *args, **kwargs)
+        dtype = kwargs.get("dtype")
+        for arg in args:
+            if isinstance(arg, torch.dtype):
+                dtype = arg
+        return torch.empty(tuple(tensor.shape), dtype=dtype or tensor.dtype, device="meta")
+
+    def meta_cpu(tensor, *args, **kwargs):
+        if tensor.device.type == "meta":
+            return tensor
+        return orig_cpu(tensor, *args, **kwargs)
+
+    def meta_item(tensor, *args, **kwargs):
+        if tensor.device.type == "meta":
+            return 0
+        return orig_item(tensor, *args, **kwargs)
+
+    def meta_equal(left, right, *args, **kwargs):
+        if torch.is_tensor(left) and left.device.type == "meta":
+            return False
+        if torch.is_tensor(right) and right.device.type == "meta":
+            return False
+        return orig_equal(left, right, *args, **kwargs)
+
+    def _reduced_shape(tensor, dim=None, keepdim=False):
+        shape = list(tensor.shape)
+        if dim is None:
+            return [1] if keepdim else []
+        dim = int(dim)
+        if dim < 0:
+            dim += len(shape)
+        if keepdim:
+            shape[dim] = 1
+        else:
+            shape.pop(dim)
+        return shape
+
+    def meta_kthvalue(input, k, dim=None, keepdim=False, *args, **kwargs):
+        if torch.is_tensor(input) and input.device.type == "meta":
+            shape = _reduced_shape(input, dim, keepdim)
+            values = torch.empty(tuple(shape), dtype=input.dtype, device="meta")
+            indices = torch.empty(tuple(shape), dtype=torch.int64, device="meta")
+            return torch.return_types.kthvalue((values, indices))
+        return orig_kthvalue(input, k, dim=dim, keepdim=keepdim, *args, **kwargs)
+
+    def meta_nanmedian(input, dim=None, keepdim=False, *args, **kwargs):
+        if torch.is_tensor(input) and input.device.type == "meta":
+            if dim is None:
+                return torch.empty((), dtype=input.dtype, device="meta")
+            shape = _reduced_shape(input, dim, keepdim)
+            values = torch.empty(tuple(shape), dtype=input.dtype, device="meta")
+            indices = torch.empty(tuple(shape), dtype=torch.int64, device="meta")
+            return torch.return_types.nanmedian((values, indices))
+        return orig_nanmedian(input, dim=dim, keepdim=keepdim, *args, **kwargs)
+
+    torch.Tensor.to = meta_to
+    torch.Tensor.cpu = meta_cpu
+    torch.Tensor.item = meta_item
+    torch.equal = meta_equal
+    torch.kthvalue = meta_kthvalue
+    torch.nanmedian = meta_nanmedian
+    try:
+        yield
+    finally:
+        torch.Tensor.to = orig_to
+        torch.Tensor.cpu = orig_cpu
+        torch.Tensor.item = orig_item
+        torch.equal = orig_equal
+        torch.kthvalue = orig_kthvalue
+        torch.nanmedian = orig_nanmedian
+
+
+def _extract_tensor_info(args, kwargs, result, env, torch, fx_node_type):
     """Extract input/output shapes and dtypes from an interpreter node."""
     in_shapes, out_shapes = [], []
     in_dtypes, out_dtypes = [], []
 
-    for a in args:
+    flat_args = list(args)
+    flat_args.extend(kwargs.values())
+
+    for a in flat_args:
         val = env.get(a, None) if isinstance(a, fx_node_type) else a
         if torch.is_tensor(val):
             in_shapes.append(tuple(val.shape))
@@ -312,12 +409,28 @@ def _append_node(node_list, node, node_op, node_tensor_info, fx_map):
     if node.op == "call_module" and node_op == "linear":
         _supplement_linear_weight(node_list, node, input_shapes, input_dtypes, resolved)
 
+    outputs = [node.name]
+    if len(out_shapes) > 1:
+        outputs = [f"{node.name}_{i}" for i in range(len(out_shapes))]
+
+    kwargs = _extract_kwargs(node)
+    scalar_args = [
+        a for a in node.args
+        if isinstance(a, (int, float, bool, str, tuple, list))
+    ]
+    if scalar_args:
+        kwargs["_args"] = scalar_args
+    if node_op == "getitem" and len(node.args) >= 2:
+        idx = node.args[1]
+        if isinstance(idx, int):
+            kwargs["index"] = idx
+
     node_list.append(NodeInfo(
         name=node.name, op=node_op,
         input_shapes=input_shapes, output_shapes=out_shapes,
         input_dtypes=input_dtypes, output_dtypes=out_dtypes,
-        inputs=resolved, outputs=[node.name],
-        target=_get_target(node), kwargs=_extract_kwargs(node),
+        inputs=resolved, outputs=outputs,
+        target=_get_target(node), kwargs=kwargs,
     ))
 
 
@@ -435,11 +548,16 @@ def _concrete_trace(model, sample_inputs):
                 out_dtypes.append(_torch_dtype_to_dtype(r.dtype, strict=False))
                 tid_to_tensor[tid] = r
 
+            scalar_kwargs = {
+                k: v for k, v in kwargs.items()
+                if isinstance(v, (int, float, bool, str, tuple, list))
+            }
             recorded.append({
                 'op': op_name,
                 'in_ids': list(in_ids), 'out_ids': list(out_ids),
                 'in_shapes': in_shapes, 'out_shapes': out_shapes,
                 'in_dtypes': in_dtypes, 'out_dtypes': out_dtypes,
+                'kwargs': scalar_kwargs,
             })
             return result
 
@@ -541,6 +659,7 @@ def _concrete_trace(model, sample_inputs):
             output_dtypes=rec['out_dtypes'],
             inputs=input_name_list,
             outputs=output_name_list,
+            kwargs=rec.get('kwargs', {}),
         ))
 
     final_output_names = [tensor_name_map[tid] for tid in final_ids if tid in tensor_name_map]
@@ -561,7 +680,7 @@ def _find_const_shape(tid, recorded, reachable):
 
 def _normalize_op(node) -> str:
     if node.op == "call_method":
-        return node.target
+        return normalize_aten_name(node.target)
     elif node.op == "call_module":
         sub = node.graph.owning_module.get_submodule(node.target)
         return type(sub).__name__.lower()
@@ -574,7 +693,9 @@ def _normalize_func_name(target) -> str:
     if not hasattr(target, "__name__"):
         return str(target)
     name = target.__name__
-    return "div" if name == "truediv" else name
+    if name == "truediv":
+        name = "div"
+    return normalize_aten_name(name)
 
 
 def _get_target(node) -> Optional[str]:

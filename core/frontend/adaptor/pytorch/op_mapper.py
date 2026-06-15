@@ -35,14 +35,14 @@ METADATA_OPS = frozenset({
     "view", "reshape", "contiguous",
     "identity", "dropout", "repeat",
     # shape / layout / creation — no compute
-    "to", "chunk", "select", "split", "split_with_sizes", "unsqueeze",
+    "chunk", "select", "split", "split_with_sizes", "unsqueeze",
     "ones_like", "zeros_like", "zeros", "ones", "full", "full_like", "getitem",
     # tensor utility — no compute
     "clone", "detach", "slice", "diagonal",
 })
 
 # FX graph ops to resolve through (their output is the same tensor).
-RESOLVE_THROUGH_OPS = frozenset({"getitem", "getattr"})
+RESOLVE_THROUGH_OPS = frozenset({"getattr"})
 
 # aten op name -> canonical name (only ops whose aten name differs).
 ATEN_ALIASES = {
@@ -50,6 +50,12 @@ ATEN_ALIASES = {
     "_unsafe_view": "view",
     "_softmax": "softmax",
     "_to_copy": "to",
+    "rsub": "sub",
+    "log2_": "log2",
+    # P0: pooling aten aliases
+    "_adaptive_avg_pool2d": "adaptive_avg_pool2d",
+    "max_pool3d_with_indices": "max_pool3d",
+    "adaptive_max_pool3d_with_indices": "max_pool3d",
 }
 
 # ── Direct Op Mapping ──
@@ -74,30 +80,47 @@ DIRECT_MAP = {
     "abs": TileOpCode.ABS,
     "exp": TileOpCode.EXP,
     "log": TileOpCode.LOG,
+    "log1p": TileOpCode.LOG,  # latency approximation: same instruction family as log
+    "log2": TileOpCode.LOG,  # latency approximation: same instruction family as log
+    "log10": TileOpCode.LOG,  # latency approximation: same instruction family as log
     "sqrt": TileOpCode.SQRT,
     "rsqrt": TileOpCode.RSQRT,
-    "neg": TileOpCode.MUL,  # mul by -1
 
     # Comparison
     "ne": TileOpCode.NOT_EQUAL,
+    "eq": TileOpCode.EQUAL,
     "ge": TileOpCode.GREATER_EQUAL,
+    "logical_and": TileOpCode.MUL,  # bool latency approximation
+    "logical_xor": TileOpCode.NOT_EQUAL,
 
     # Layout
     "transpose": TileOpCode.TRANSPOSE,
     "permute": TileOpCode.PERMUTE,
     "expand": TileOpCode.EXPAND,
     "pad": TileOpCode.PAD,
+    "constant_pad_nd": TileOpCode.PAD,
+    "reflection_pad1d": TileOpCode.PAD,  # latency approximation
+    "reflection_pad2d": TileOpCode.PAD,  # latency approximation
+    "replication_pad1d": TileOpCode.PAD,  # latency approximation
+    "replication_pad2d": TileOpCode.PAD,  # latency approximation
+    "replication_pad3d": TileOpCode.PAD,  # latency approximation
     "gather": TileOpCode.GATHER,
+    "roll": TileOpCode.GATHER,  # latency approximation: indexed movement
     "cat": TileOpCode.ASSEMBLE,
 
     # Reduction
     "sum": TileOpCode.REDUCE_SUM,
-    "mean": TileOpCode.REDUCE_SUM,  # sum + div
     "max": TileOpCode.REDUCE_MAX,
     "min": TileOpCode.REDUCE_MIN,
+    "amax": TileOpCode.REDUCE_MAX,  # reduce max along axis
     "cumsum": TileOpCode.CUMSUM,
     "round": TileOpCode.ROUND,
+    "floor": TileOpCode.ROUND,  # latency approximation: same vector class
     "pow": TileOpCode.POW,
+
+    # P0: pooling (windowed reduction)
+    "adaptive_avg_pool2d": TileOpCode.REDUCE_SUM,  # latency approximation: windowed average
+    "max_pool3d": TileOpCode.REDUCE_MAX,  # latency approximation: windowed max
 }
 
 
@@ -140,11 +163,15 @@ def normalize_aten_name(aten_name: str) -> str:
     return ATEN_ALIASES.get(aten_name, aten_name)
 
 
-def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_name) -> OpMapping:
+def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_name,
+           strict: bool = True) -> OpMapping:
     """
     Map a PyTorch operation to tilesim constructs.
 
-    STRICT MODE: raises ValueError for any unmapped op.
+    Args:
+        pt_op_name: Canonical PyTorch op name.
+        strict: If True (default), raises ValueError for unmapped ops.
+                If False, logs a warning and returns OpMapping(tile_op=None).
 
     To support a new op, either:
     1. Add a direct mapping in DIRECT_MAP above, or
@@ -160,7 +187,7 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
         sub_ops = EXPANSIONS[pt_op_name](node, input_names, output_name, dtype_expr, shape_expr)
         return OpMapping(is_expanded=True, sub_ops=sub_ops)
 
-    # 3. STRICT: unknown op -> error with diagnostic hints
+    # 3. Unknown op
     hint = f"Unsupported PyTorch op: '{pt_op_name}'.\n"
     hint += f"To fix, determine which category it belongs to:\n"
 
@@ -181,4 +208,10 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
              f"  Direct: {sorted(DIRECT_MAP.keys())}\n"
              f"  Composite: {sorted(EXPANSIONS.keys())}")
     logger.info(f'NOT SUPPORTED PT NAME RECORD: {pt_op_name}')
-    raise ValueError(hint)
+
+    if strict:
+        raise ValueError(hint)
+
+    # Lenient mode: skip unknown op with a warning
+    logger.warning(f"Skipping unsupported op '{pt_op_name}' in lenient mode. {hint}")
+    return OpMapping(tile_op=None)
