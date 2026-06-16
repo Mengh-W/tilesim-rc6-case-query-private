@@ -1,1 +1,3 @@
-# Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+from .common.log_format import init_logging
+
+init_logging()
