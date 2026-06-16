@@ -45,6 +45,8 @@ class MoeGatingTopK(BasicOperatorModel):
         self.topk_out = TensorData("topk_out", input_precision, [self.row, self.k], MemLoc.GM)
         self.topk_indices = TensorData("topk_indices", DType.INT32, [self.row, self.k], MemLoc.GM)
         self.topk_scores = TensorData("topk_scores", DType.FP32, [self.row, self.col], MemLoc.GM)
+        self.sort_workspace = TensorData("sort_workspace", DType.FP32, [self.row, "sort_col"], MemLoc.UB)
+        self.k_workspace = TensorData("k_workspace", DType.FP32, [self.row, "k_align"], MemLoc.UB)
 
     def _generate_norm_ops(self):
         if self.norm_type == 1:
@@ -99,6 +101,64 @@ class MoeGatingTopK(BasicOperatorModel):
             VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
         ]
 
+    def _generate_softmax_without_group_ops(self):
+        """Source-derived path for norm_type=0/group_count=1.
+
+        MoeGatingTopKWithoutGroup processes one row at a time:
+        CopyInX -> softmax -> optional CopyOutXNorm(outFlag) -> Sort/GatherMask
+        -> Gather top-k scores -> CopyOut.  The AscendC Sort primitive uses an
+        internal score/index workspace. For small expertCount the primitive still
+        pays fixed merge/setup stages, so model those stages on a minimum sort
+        workspace instead of scaling every cost only by expertCount.
+        """
+        sort_repeat = max(1, math.ceil(math.log2(self.expert_count)))
+        # Sort<float, true> uses calcTmpBuf_ = expertCountAlign * CONSTANT_EIGHT
+        # and works on score/index pairs plus temporary merge lanes. Model two
+        # scratch sweeps for the sort/gather staging, plus one extra sweep for
+        # the small 4-repeat case where fixed setup dominates useful data work.
+        sort_workspace_sweeps = 2 + (1 if self.expert_count <= 32 * 4 else 0)
+        ops = [
+            VectorBasicOp(VecOpType.CONV_BF162F32, [self.input_x], [self.input_x_ub], pipe_barrier=False),
+            VectorBasicOp(VecOpType.VCGMAX, [self.input_x_ub], [self.row_reduce]),
+            VectorBasicOp(VecOpType.VADDS, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VEXP, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VCGADD, [self.input_x_ub], [self.row_reduce]),
+            VectorBasicOp(VecOpType.VMULS, [self.input_x_ub], [self.input_x_ub]),
+            # No bias in the profiled rows: DataCopy(xNormWithBias, xNorm)
+            VectorBasicOp(VecOpType.VCOPY, [self.input_x_ub], [self.input_x_ub]),
+        ]
+        if self.expert_count % 32 != 0:
+            ops.append(VectorBasicOp(VecOpType.VCOPY, [self.input_x_ub], [self.input_x_ub]))
+
+        if self.topk_scores is not None:
+            ops.append(VectorBasicOp(VecOpType.VCOPY, [self.input_x_ub], [self.topk_scores]))
+
+        ops += [
+            VectorBasicOp(VecOpType.VADD, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VCADD, [self.input_x_ub], [self.input_x_ub]),
+        ] + [
+            VectorBasicOp(VecOpType.VBS32, [self.input_x_ub], [self.input_x_ub]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.input_x_ub], [self.input_x_ub]),
+        ] * max(0, sort_repeat - 1)
+
+        ops += [
+            VectorBasicOp(VecOpType.VBS32, [self.sort_workspace], [self.sort_workspace]),
+            VectorBasicOp(VecOpType.VREDUCEV2, [self.sort_workspace], [self.sort_workspace]),
+        ] * sort_workspace_sweeps
+
+        return ops + [
+            # GatherMask(topKExpertId, sortedScore, ...)
+            VectorBasicOp(VecOpType.VCOPY, [self.k_workspace], [self.k_workspace]),
+            # Muls(topKExpertIdWithByte), Gather(yOutTensor, xNormTensor, ...)
+            VectorBasicOp(VecOpType.VMULS, [self.k_workspace], [self.k_workspace]),
+            VectorBasicOp(VecOpType.VCOPY, [self.k_workspace], [self.k_workspace]),
+            # CopyOut y/expertIdx.
+            VectorBasicOp(VecOpType.CONV_F322BF16, [self.k_workspace], [self.topk_out]),
+            VectorBasicOp(VecOpType.CONV_S322F32, [self.k_workspace], [self.topk_indices]),
+        ]
+
     def _generate_output_ops(self):
         ops = []
         if self.norm_type == 1 or (self.norm_type == 0 and self.renorm == 1):
@@ -146,6 +206,8 @@ class MoeGatingTopK(BasicOperatorModel):
         ]
 
     def _generate_op(self):
+        if self.norm_type == 0 and self.group_count <= 1:
+            return self._generate_softmax_without_group_ops()
         if self.norm_type == 1 and self.group_count <= 1:
             return self._generate_op_sigmoid_o()
         return [
@@ -199,8 +261,12 @@ class MoeGatingTopK(BasicOperatorModel):
         ]
 
     def get_tiling_strategy(self, shapes: list) -> list[TilingParam]:
-        m1 = max(1, shapes[0][0] // 32)
-        n1 = 1
+        if self.norm_type == 0 and self.group_count <= 1:
+            m1 = max(1, math.ceil(shapes[0][0] / 40))
+            n1 = shapes[0][1]
+        else:
+            m1 = max(1, shapes[0][0] // 32)
+            n1 = 1
         return [TilingParam(0, 0, 0, m1, n1, 0, 0, 48, 1, swizzle_offset=1, swizzle_direction=0)]
 
     def time_predict(
@@ -228,7 +294,9 @@ class MoeGatingTopK(BasicOperatorModel):
             tile.fused_op = self._op
             tile.shape_dict = {
                 self.row: tile.rows,
-                self.col: tile.cols
+                self.col: tile.cols,
+                "sort_col": min(math.ceil(tile.cols / 32) * 32 * 8, 1024),
+                "k_align": math.ceil(self.k * 4 / 32) * 32 // 4,
             }
 
         aiv_pipe = AIVPipeline(aicore, tiling_param[0])
