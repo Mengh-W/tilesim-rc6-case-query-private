@@ -4,6 +4,30 @@ import sys
 
 _LOGGING_INITIALIZED = False
 
+_PROJECT_MARKERS = (".git", "pyproject.toml", "setup.py", "setup.cfg")
+_MAX_WALK_UP = 20
+
+
+def _resolve_log_dir() -> str:
+    cwd = os.path.abspath(os.getcwd())
+    cur = cwd
+    for _ in range(_MAX_WALK_UP):
+        if any(os.path.isfile(os.path.join(cur, m)) or os.path.isdir(os.path.join(cur, m))
+               for m in _PROJECT_MARKERS):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return cwd
+
+
+def _resolve_log_path() -> str:
+    env = os.environ.get("TILESIM_LOG_FILE")
+    if env:
+        return env
+    return os.path.join(_resolve_log_dir(), "run.log")
+
 
 def init_logging(level: int = logging.INFO) -> None:
     global _LOGGING_INITIALIZED
@@ -24,11 +48,7 @@ def init_logging(level: int = logging.INFO) -> None:
     root.addHandler(sh)
 
     try:
-        fh = logging.FileHandler(
-            os.path.join(os.getcwd(), "run.log"),
-            mode="a",
-            encoding="utf-8",
-        )
+        fh = logging.FileHandler(_resolve_log_path(), mode="a", encoding="utf-8")
         fh.setFormatter(fmt)
         root.addHandler(fh)
     except OSError:
