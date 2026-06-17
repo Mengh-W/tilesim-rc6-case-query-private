@@ -80,6 +80,16 @@ class TileOpCode(Enum):
     MMAD = ("mmad", [CoreUnit.CUBE])
     CONV2D = ("conv2d", [CoreUnit.AIC_MTE1, CoreUnit.CUBE])
     CONV3D = ("conv3d", [CoreUnit.AIC_MTE1, CoreUnit.CUBE])
+    RSUBS = ("rsubs", [CoreUnit.VEC])
+    SORT_INDICES = ("sort_indices", [CoreUnit.VEC])
+    RANDOM_UNIFORM = ("random_uniform", [CoreUnit.VEC])
+    TENSOR_MOVE = ("tensor_move", [CoreUnit.VEC])
+    AS_STRIDED = ("as_strided", [CoreUnit.VEC])
+    TILE = ("tile", [CoreUnit.VEC])
+    PACK = ("pack", [CoreUnit.VEC])
+    STRIDED_SLICE = ("strided_slice", [CoreUnit.VEC])
+    INDEX_PUT = ("index_put", [CoreUnit.VEC])
+    LESS = ("less", [CoreUnit.VEC])
 
     # 同步操作
     SET_FLAG = ("set_flag", [])

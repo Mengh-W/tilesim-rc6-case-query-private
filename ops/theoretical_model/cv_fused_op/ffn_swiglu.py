@@ -42,7 +42,7 @@ def ffn_swiglu(
     T.TensorOp.store(out)
 
 
-@op_registry.register(OpType.AddMM, BackendType.THEO)
+@op_registry.register(OpType.Swiglu, BackendType.THEO)
 class TheoSwiGLUFFN(TheoreticalOperator):
     operator_dsl = ffn_swiglu
 

@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 tile_op_to_inst = {
     TileOpCode.ADD: VecOpType.VADD,
     TileOpCode.SUB: VecOpType.VSUB,
+    TileOpCode.RSUBS: VecOpType.VSUBS,
     TileOpCode.MUL: VecOpType.VMUL,
     TileOpCode.DIV: VecOpType.VDIV,
     TileOpCode.MAX: VecOpType.VMAX,
@@ -24,22 +25,28 @@ tile_op_to_inst = {
     TileOpCode.ABS: VecOpType.VABS,
     TileOpCode.EXP: VecOpType.VEXP,
     TileOpCode.SQRT: VecOpType.VSQRT,
+    TileOpCode.RSQRT: VecOpType.VSQRT,
     TileOpCode.RELU: VecOpType.RELU,
     TileOpCode.BROADCAST: VecOpType.VBRCB,
+    TileOpCode.TILE: VecOpType.VBRCB,
     TileOpCode.SELECT: VecOpType.VSEL,
     TileOpCode.NOT_EQUAL: VecOpType.VCMPV_NE,
     TileOpCode.GREATER_EQUAL: VecOpType.VCMPV_GE,
+    TileOpCode.LESS: VecOpType.VCMPV_GE,
     TileOpCode.EQUAL: VecOpType.CMPV_EQ,
     TileOpCode.LOG: VecOpType.LOG,
     TileOpCode.TRANSPOSE: VecOpType.VTRANS,
 }
 
 
-@tile_op_handler(opcode=[TileOpCode.ADD, TileOpCode.SUB, TileOpCode.MUL, TileOpCode.DIV, TileOpCode.MAX, TileOpCode.MIN,
-                         TileOpCode.ABS, TileOpCode.EXP, TileOpCode.SQRT, TileOpCode.RELU, TileOpCode.LOG,
+@tile_op_handler(opcode=[TileOpCode.ADD, TileOpCode.SUB, TileOpCode.RSUBS, TileOpCode.MUL, TileOpCode.DIV,
+                         TileOpCode.MAX, TileOpCode.MIN,
+                         TileOpCode.ABS, TileOpCode.EXP, TileOpCode.SQRT, TileOpCode.RSQRT, TileOpCode.RELU,
+                         TileOpCode.LOG,
                          TileOpCode.MULS, TileOpCode.ADDS, TileOpCode.SUBS, TileOpCode.DIVS, TileOpCode.MAXS,
-                         TileOpCode.MINS, TileOpCode.BROADCAST, TileOpCode.SELECT, TileOpCode.NOT_EQUAL,
-                         TileOpCode.EQUAL, TileOpCode.GREATER_EQUAL, TileOpCode.TRANSPOSE,
+                         TileOpCode.MINS, TileOpCode.BROADCAST, TileOpCode.TILE, TileOpCode.SELECT,
+                         TileOpCode.NOT_EQUAL,
+                         TileOpCode.EQUAL, TileOpCode.GREATER_EQUAL, TileOpCode.LESS, TileOpCode.TRANSPOSE,
                          ],
                  op_type=TileOpType.PLAIN)
 def plain_simple_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
@@ -50,9 +57,10 @@ def plain_simple_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
         raise KeyError(f"tile_op {tile_op.opcode} is not supported in plain_simple_op_based_on_cce now")
 
     input_tile = tile_op.i_operand[0]
+    workload_tile = tile_op.o_operand[0] if tile_op.opcode in [TileOpCode.BROADCAST, TileOpCode.TILE] else input_tile
     input_d_type = input_tile.data_type_str
     repeats = math.ceil(
-        math.prod(input_tile.shape) * input_d_type.size / arc_config.vec_config.vec_size_single_repeat[input_d_type])
+        math.prod(workload_tile.shape) * input_d_type.size / arc_config.vec_config.vec_size_single_repeat[input_d_type])
     cycles = arc_config.lookup_vec_cycle(vec_inst, input_d_type, CycleType.COMPUTING_CYCLES)
 
     cycles *= repeats
@@ -121,6 +129,85 @@ def plain_topk(tile_op: TileOpEntity) -> TileOpLatency:
     return TileOpLatency(latency=0, unit_latency={}, cycles=0)
 
 
+@tile_op_handler(opcode=TileOpCode.RANGE, op_type=TileOpType.PLAIN)
+def plain_range(tile_op: TileOpEntity) -> TileOpLatency:
+    """Model range generation as one vector pass over the output tensor."""
+    arc_config = tile_op.context.arc_config
+    output_tile = tile_op.o_operand[0]
+    output_dtype = output_tile.data_type_str
+    repeats = math.ceil(
+        math.prod(output_tile.shape) * output_dtype.size /
+        arc_config.vec_config.vec_size_single_repeat[output_dtype]
+    )
+    cycles = arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.COMPUTING_CYCLES) * repeats
+
+    if tile_op.context.barrier:
+        cycles += arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.INTERVAL_CYCLES)
+
+    latency = cycles / arc_config.clock_freq
+    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
+
+
+@tile_op_handler(opcode=TileOpCode.RANDOM_UNIFORM, op_type=TileOpType.PLAIN)
+def plain_random_uniform(tile_op: TileOpEntity) -> TileOpLatency:
+    """Model ideal random generation throughput as one vector pass over the output."""
+    arc_config = tile_op.context.arc_config
+    output_tile = tile_op.o_operand[0]
+    output_dtype = output_tile.data_type_str
+    repeats = math.ceil(
+        math.prod(output_tile.shape) * output_dtype.size /
+        arc_config.vec_config.vec_size_single_repeat[output_dtype]
+    )
+    cycles = arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.COMPUTING_CYCLES) * repeats
+
+    if tile_op.context.barrier:
+        cycles += arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.INTERVAL_CYCLES)
+
+    latency = cycles / arc_config.clock_freq
+    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
+
+
+@tile_op_handler(opcode=TileOpCode.BITSORT, op_type=TileOpType.PLAIN)
+def plain_bitsort(tile_op: TileOpEntity) -> TileOpLatency:
+    """Model 32-element bitonic sorts followed by four-way merge stages."""
+    arc_config = tile_op.context.arc_config
+    input_tile = tile_op.i_operand[0]
+    input_dtype = input_tile.data_type_str
+    sort_size = input_tile.shape[-1]
+    row_count = math.prod(input_tile.shape[:-1]) if len(input_tile.shape) > 1 else 1
+
+    blocks_per_row = math.ceil(sort_size / 32)
+    merge_stages = math.ceil(math.log(blocks_per_row, 4)) if blocks_per_row > 1 else 0
+    bit_sort_cycles = arc_config.lookup_vec_cycle(VecOpType.VBS32, input_dtype, CycleType.COMPUTING_CYCLES)
+    merge_cycles = arc_config.lookup_vec_cycle(VecOpType.VMS4V2, input_dtype, CycleType.COMPUTING_CYCLES)
+    cycles = row_count * blocks_per_row * (bit_sort_cycles + merge_stages * merge_cycles)
+
+    if tile_op.context.barrier:
+        cycles += arc_config.lookup_vec_cycle(VecOpType.VMS4V2, input_dtype, CycleType.INTERVAL_CYCLES)
+
+    latency = cycles / arc_config.clock_freq
+    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
+
+
+@tile_op_handler(opcode=TileOpCode.VEC_DUP, op_type=TileOpType.PLAIN)
+def plain_vec_dup(tile_op: TileOpEntity) -> TileOpLatency:
+    """Model vector duplicate as filling the output tensor with one scalar value."""
+    arc_config = tile_op.context.arc_config
+    output_tile = tile_op.o_operand[0]
+    output_dtype = output_tile.data_type_str
+    repeats = math.ceil(
+        math.prod(output_tile.shape) * output_dtype.size /
+        arc_config.vec_config.vec_size_single_repeat[output_dtype]
+    )
+    cycles = arc_config.lookup_vec_cycle(VecOpType.VECTOR_DUP, output_dtype, CycleType.COMPUTING_CYCLES) * repeats
+
+    if tile_op.context.barrier:
+        cycles += arc_config.lookup_vec_cycle(VecOpType.VECTOR_DUP, output_dtype, CycleType.INTERVAL_CYCLES)
+
+    latency = cycles / arc_config.clock_freq
+    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
+
+
 @tile_op_handler(opcode=TileOpCode.CAST, op_type=TileOpType.PLAIN)
 def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
     src_tensor = tile_op.i_operand[0]
@@ -165,7 +252,8 @@ def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
 
 
 @tile_op_handler(opcode=[TileOpCode.VIEW, TileOpCode.ASSEMBLE, TileOpCode.BARRIER, TileOpCode.NULL_OP, TileOpCode.ALLOC,
-                         TileOpCode.SET_FLAG, TileOpCode.WAIT_FLAG],
+                         TileOpCode.SET_FLAG, TileOpCode.WAIT_FLAG, TileOpCode.TENSOR_MOVE, TileOpCode.AS_STRIDED,
+                         TileOpCode.PACK, TileOpCode.STRIDED_SLICE, TileOpCode.INDEX_PUT, TileOpCode.SORT_INDICES],
                  op_type=[TileOpType.PLAIN, TileOpType.PyPTO])
 def plain_empty(tile_op: TileOpEntity) -> TileOpLatency:
     return TileOpLatency(latency=0, unit_latency={}, cycles=0)

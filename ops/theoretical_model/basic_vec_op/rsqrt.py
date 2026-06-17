@@ -1,0 +1,49 @@
+# Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
+import math
+from typing import Any
+
+from core.common import OpType, BackendType, MemLoc
+from core.common import op_registry
+from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
+from core.frontend.dsl.grammar.kernel import T
+from core.frontend.dsl.grammar.tensor import Tensor
+
+m, dtype = T.define_symbol(2)
+
+
+def rsqrt(src: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM),
+          dst: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM)):
+    """y = 1 / sqrt(x)."""
+    output_ub = Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.UB)
+
+    T.TensorOp.rsqrt(output_ub, src)
+    T.TensorOp.store(output_ub)
+
+
+@op_registry.register(OpType.Rsqrt, BackendType.THEO)
+class TheoRsqrt(TheoreticalOperator):
+    operator_dsl = rsqrt
+
+    def _input_check(self):
+        input_shapes = self.op_input.input_shapes
+        output_shapes = self.op_input.output_shapes
+        input_dtypes = self.op_input.input_dtypes
+        output_dtypes = self.op_input.output_dtypes
+        if len(input_shapes) != 1:
+            raise ValueError("[TheoOp.rsqrt]: inputs len must be 1")
+
+        if len(output_shapes) != 1:
+            raise ValueError("[TheoOp.rsqrt]: outputs len must be 1")
+
+        if input_shapes[0] != output_shapes[0]:
+            raise ValueError("[TheoOp.rsqrt]: input and output shape must be equal")
+        if len(input_dtypes) != 1 or len(output_dtypes) != 1:
+            raise ValueError("[TheoOp.rsqrt]: dtype count mismatch")
+        if input_dtypes[0] != output_dtypes[0]:
+            raise ValueError("[TheoOp.rsqrt]: input and output dtypes must match")
+
+    def _dynamic_shape_assign(self) -> dict[str, Any]:
+        return {
+            "m": math.prod(self.op_input.input_shapes[0]),
+            "dtype": self.op_input.input_dtypes[0],
+        }

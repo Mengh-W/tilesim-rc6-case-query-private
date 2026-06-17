@@ -10,13 +10,13 @@ from core.frontend.dsl.grammar.tensor import Tensor
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 
 ROW, COL, MAX_POS, TM = T.define_symbol(4)
-dtype_x, dtype_y = T.define_symbol(2)
+dtype_x, dtype_gamma, dtype_y = T.define_symbol(3)
 
 
 def kv_rms_norm_rope_cache(
     x: Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.GM),
     d_inv: Tensor(shape=[1], dtype=dtype_x, mem_loc=MemLoc.GM),
-    gamma: Tensor(shape=[COL], dtype=dtype_x, mem_loc=MemLoc.GM),
+    gamma: Tensor(shape=[COL], dtype=dtype_gamma, mem_loc=MemLoc.GM),
     cos_table: Tensor(shape=[MAX_POS, COL], dtype=dtype_x, mem_loc=MemLoc.GM),
     sin_table: Tensor(shape=[MAX_POS, COL], dtype=dtype_x, mem_loc=MemLoc.GM),
     y: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.GM),
@@ -31,17 +31,17 @@ def kv_rms_norm_rope_cache(
     输入:
         x: [ROW, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
         d_inv: [1] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
-        gamma: [COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
+        gamma: [COL] 形状的输入张量，数据类型为 dtype_gamma，存储位置为 GM
         cos_table: [MAX_POS, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
         sin_table: [MAX_POS, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
     输出:
         y: [ROW, COL] 形状的输出张量，数据类型为 dtype_y，存储位置为 GM
     """
     row_tiles = T.ceil(ROW / TM)
-    
+
     x_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     d_inv_tile = Tensor(shape=[1], dtype=dtype_x, mem_loc=MemLoc.UB)
-    gamma_tile = Tensor(shape=[COL], dtype=dtype_x, mem_loc=MemLoc.UB)
+    gamma_tile = Tensor(shape=[COL], dtype=dtype_gamma, mem_loc=MemLoc.UB)
     cos_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     sin_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     x_sq = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
@@ -52,12 +52,12 @@ def kv_rms_norm_rope_cache(
     x_mul_cos = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
     x_mul_sin = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
     y_tile = Tensor(shape=[TM, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
-    
+
     with T.Task(name="kv_rms_norm_rope_cache", range=[row_tiles]) as ([i]):
         row_start = i * TM
         row_end = T.min((i + 1) * TM, ROW)
         row_size = row_end - row_start
-        
+
         x_tile_valid = x_tile[0:row_size, :]
         x_sq_valid = x_sq[0:row_size, :]
         sum_sq_valid = sum_sq[0:row_size, :]
@@ -67,31 +67,31 @@ def kv_rms_norm_rope_cache(
         x_mul_cos_valid = x_mul_cos[0:row_size, :]
         x_mul_sin_valid = x_mul_sin[0:row_size, :]
         y_tile_valid = y_tile[0:row_size, :]
-        
+
         T.TileOp.copy(x_tile_valid, x[row_start:row_end, :])
         T.TileOp.copy(d_inv_tile, d_inv)
         T.TileOp.copy(gamma_tile, gamma)
-        
+
         T.TileOp.mul(x_sq_valid, x_tile_valid, x_tile_valid)
         T.TileOp.reduce_sum(sum_sq_valid, x_sq_valid, axis=-1)
         T.TileOp.mul(mean_sq_valid, sum_sq_valid, d_inv_tile)
         T.TileOp.sqrt(sqrt_mean_sq_valid, mean_sq_valid)
         T.TileOp.div(normalized_valid, x_tile_valid, sqrt_mean_sq_valid)
-        
-        cos_slice = cos_table[i * TM:T.min((i + 1) * TM, MAX_POS), :]
-        sin_slice = sin_table[i * TM:T.min((i + 1) * TM, MAX_POS), :]
+
+        cos_slice = cos_table[i * TM : T.min((i + 1) * TM, MAX_POS), :]
+        sin_slice = sin_table[i * TM : T.min((i + 1) * TM, MAX_POS), :]
         T.TileOp.copy(cos_tile, cos_slice)
         T.TileOp.copy(sin_tile, sin_slice)
-        
+
         T.TileOp.mul(x_mul_cos_valid, normalized_valid, cos_tile[0:row_size, :])
         T.TileOp.mul(x_mul_sin_valid, normalized_valid, sin_tile[0:row_size, :])
         T.TileOp.add(y_tile_valid, x_mul_cos_valid, x_mul_sin_valid)
         T.TileOp.mul(y[row_start:row_end, :], y_tile_valid)
-        
-        
+
+
 @op_registry.register(OpType.KvRmsNormRopeCache, BackendType.ENG)
 class EngKvRmsRopeCache(EngineeringOperator):
-    """ KV_RMSNormRoPECache 算子的工程表示"""
+    """KV_RMSNormRoPECache 算子的工程表示"""
 
     @property
     def operator_dsl(self):
@@ -115,9 +115,13 @@ class EngKvRmsRopeCache(EngineeringOperator):
         output_shapes = self.op_input.output_shapes
 
         if len(input_shapes) != 5:
-            raise ValueError(f"[EngOp.{EngKvRmsRopeCache.op_name}]: inputs len must be 5")
+            raise ValueError(
+                f"[EngOp.{EngKvRmsRopeCache.op_name}]: inputs len must be 5"
+            )
         if len(output_shapes) != 1:
-            raise ValueError(f"[EngOp.{EngKvRmsRopeCache.op_name}]: outputs len must be 1")
+            raise ValueError(
+                f"[EngOp.{EngKvRmsRopeCache.op_name}]: outputs len must be 1"
+            )
 
     def _set_optim_config(self) -> OptimConfig:
         return OptimConfig(
@@ -142,6 +146,9 @@ class EngKvRmsRopeCache(EngineeringOperator):
             col = int(input_dict["col"])
             max_pos = int(input_dict["max_pos"])
             dtype_x_val = DType.from_str(input_dict["input_dtype"])
+            dtype_gamma = DType.from_str(
+                input_dict.get("gamma_dtype", input_dict["input_dtype"])
+            )
             dtype_y_val = DType.from_str(
                 input_dict.get("output_dtype", input_dict["input_dtype"])
             )
@@ -151,8 +158,11 @@ class EngKvRmsRopeCache(EngineeringOperator):
 
             row = math.prod(input_shapes[0][:-1])
             col = input_shapes[0][-1]
-            max_pos = input_shapes[3][0]  # Assuming max_pos is the last dimension of the second input shape
+            max_pos = input_shapes[3][
+                0
+            ]  # Assuming max_pos is the last dimension of the second input shape
             dtype_x_val = input_dtypes[0]
+            dtype_gamma = input_dtypes[2]
             dtype_y_val = self.op_input.output_dtypes[0]
 
         tile_m = max(1, 13000 // col)
@@ -163,6 +173,7 @@ class EngKvRmsRopeCache(EngineeringOperator):
             "MAX_POS": max_pos,
             "TM": tile_m,
             "dtype_x": dtype_x_val,
+            "dtype_gamma": dtype_gamma,
             "dtype_y": dtype_y_val,
         }
 
