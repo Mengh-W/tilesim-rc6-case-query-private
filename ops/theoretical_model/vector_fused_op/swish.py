@@ -33,7 +33,6 @@ def swish(
     T.TensorOp.store(out)
 
 
-@op_registry.register(OpType.Swish, BackendType.THEO)
 class TheoSwish(TheoreticalOperator):
     operator_dsl = swish
 
