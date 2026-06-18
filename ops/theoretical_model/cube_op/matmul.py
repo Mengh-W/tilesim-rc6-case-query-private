@@ -107,7 +107,8 @@ class TheoMatMul(TheoreticalOperator):
         return dynamic_shape
 
     def _post_fit(self, backend_config: BackendConfig, op_result: OperatorResult) -> OperatorResult:
-        rows = self.op_input.input_shapes[0][0]
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        rows = input_dict['m'] if input_dict else self.op_input.input_shapes[0][0]
         if rows < 16:
             op_result.latency += 10
         return op_result
