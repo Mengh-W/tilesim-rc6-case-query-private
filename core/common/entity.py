@@ -174,9 +174,11 @@ class OpType(Enum):
     AddRmsNorm = ({"AddRmsNorm"}, CoreType.AIV)
     AddRmsNormBias = ({"AddRmsNormBias"}, CoreType.AIV)
     KvRmsNormRopeCache = ({"KvRmsNormRopeCache"}, CoreType.AIV)
+    RmsNormGated = ({"RmsNormGated"}, CoreType.AIV)
     MoeInitRouting = ({"MoeInitRouting"}, CoreType.AIV)
     LayerNorm = ({"LayerNorm", "LayerNormV2", "LayerNormV3", "LayerNormV4"}, CoreType.AIV)
     GroupedMatmul = ({"GroupedMatmul", "GroupedMatMulKernel"}, CoreType.AIC)
+    GroupedMatmulSwigluGMM = ({"GroupedMatmulSwigluGMM"}, CoreType.MIX)
     Gelu = ({"Gelu"}, CoreType.AIV)
     ClipByValueV2 = ({"ClipByValueV2"}, CoreType.AIV)
     Add = ({"Add", "AddInplace"}, CoreType.AIV)
@@ -263,6 +265,7 @@ class OpType(Enum):
     Swiglu = ({"Swiglu"}, CoreType.AIV)
     Sigmoid = ({"Sigmoid"}, CoreType.AIV)
     Fill = ({"Fill"}, CoreType.AIV)
+    Argmax = ({"Argmax"}, CoreType.AIV)
 
     def __init__(self, desc, core_type):
         self.desc = desc
@@ -500,6 +503,10 @@ class DType(Enum):
             return DType.UINT8
         elif precision_str == "HF32":
             return DType.HF32
+        elif "FLOAT4" in precision_str or "FP4" in precision_str:
+            return DType.FP16
+        elif "FLOAT8" in precision_str or "FP8" in precision_str:
+            return DType.FP8
         elif precision_str in {"DT_UNDEFINED", "UNDEFINED"}:
             return DType.UNDEFINED
         else:

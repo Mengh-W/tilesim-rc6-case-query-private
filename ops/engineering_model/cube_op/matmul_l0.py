@@ -126,6 +126,11 @@ class EngMatmulL0(EngineeringOperator):
             "output_dtype": output_dtype,
         }
 
+        if not self.op_input.param.tuning_candidates:
+            predictor = MatMulTilingPredictor(chip=self.op_input.accelerator)
+            _, candidate = predictor.predict_tiling(m, n, k, input_dtype)
+            dynamic_shape.update(candidate)
+
         return dynamic_shape
 
 

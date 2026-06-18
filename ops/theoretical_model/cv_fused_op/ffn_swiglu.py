@@ -42,28 +42,49 @@ def ffn_swiglu(
     T.TensorOp.store(out)
 
 
-@op_registry.register(OpType.AddMM, BackendType.THEO)
+@op_registry.register([OpType.Swiglu, OpType.GroupedMatmulSwigluGMM], BackendType.THEO)
 class TheoSwiGLUFFN(TheoreticalOperator):
-    operator_dsl = ffn_swiglu
+
+    @property
+    def operator_dsl(self):
+        return ffn_swiglu
 
     def _input_check(self):
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            required_keys = ['seq', 'hidden_dim', 'intermediate_dim', 'input_dtype']
+            missing = [key for key in required_keys if key not in input_dict]
+            if missing:
+                raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs dict missing keys: {missing}")
+            return
         s = self.op_input.input_shapes
         o = self.op_input.output_shapes
-        if len(s) != 4:
-            raise ValueError(f"[TheoOp.{TheoSwiGLUFFN.op_name}]: inputs len must be 4 (x, W_gate, W_up, W_down)")
+        if len(s) not in (3, 4):
+            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs len must be 3 or 4")
         if len(o) != 1:
-            raise ValueError(f"[TheoOp.{TheoSwiGLUFFN.op_name}]: outputs len must be 1")
+            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: outputs len must be 1")
         if s[0][0] != o[0][0]:
-            raise ValueError(f"[TheoOp.{TheoSwiGLUFFN.op_name}]: SEQ mismatch")
-        if s[3][1] != o[0][1]:
-            raise ValueError(f"[TheoOp.{TheoSwiGLUFFN.op_name}]: HIDDEN mismatch")
+            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: SEQ mismatch")
+        down_idx = 2 if len(s) == 3 else 3
+        if s[down_idx][1] != o[0][1]:
+            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: HIDDEN mismatch")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            return {
+                'SEQ': input_dict['seq'],
+                'HIDDEN': input_dict['hidden_dim'],
+                'INTER': input_dict['intermediate_dim'],
+                'dtype_x': DType.from_str(input_dict['input_dtype']),
+                'dtype_w': DType.from_str(input_dict.get('weight_dtype', input_dict['input_dtype'])),
+            }
         s = self.op_input.input_shapes
+        inter = s[2][0] if len(s) == 3 else s[1][1]
         return {
             'SEQ': s[0][0],
             'HIDDEN': s[0][1],
-            'INTER': s[1][1],
+            'INTER': inter,
             'dtype_x': self.op_input.input_dtypes[0],
             'dtype_w': self.op_input.input_dtypes[1],
         }

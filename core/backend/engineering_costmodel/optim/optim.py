@@ -69,7 +69,7 @@ class Optim(ABC):
     def __call__(self, *args, **kwargs) -> OperatorResult:
         sim_res = None
         candidates = self.backend_config.optim_config.tuning_candidates
-        if self.backend_config.optim_config.tuning_candidates is None:
+        if not candidates:
             candidates = self._default_tuning_generate()
 
         for tuning_candidate in candidates:
