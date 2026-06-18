@@ -52,7 +52,7 @@ from core.backend.engineering_costmodel.op_model.sparse_flash_attention import S
 from core.backend.engineering_costmodel.op_model.swish import SwishModel
 from core.backend.engineering_costmodel.op_model.topk import TopKV2Model
 from core.backend.engineering_costmodel.op_model.transpose_batchmatmul import TransposeBatchMatMul
-from core.common.entity import DType, OpType, ResultKey, CoreType, OpState
+from core.common.entity import DType, OpType, ResultKey, CoreType, OpState, MemLoc
 from core.common.log_format import logging
 from core.config.arc_spec import load_arc_config
 
@@ -319,7 +319,16 @@ def op_latency_predict(op_input: dict | OperatorPredictRequest):
             raise ValueError(f"npu_spec_config path {op_input.accelerator} is not found")
         op_input.extra_param = op_input.extra_param if op_input.extra_param is not None else {}
         if op_type == OpType.Slice:
-            op_input.extra_param |= {'vec_core_num': core_num, 'output_shape': op_input.output_shapes}
+            gm_to_ub_bw, _ = arc_config.lookup_bw(MemLoc.GM, MemLoc.UB, core_num)
+            ub_to_gm_bw, _ = arc_config.lookup_bw(MemLoc.UB, MemLoc.GM, core_num)
+            op_input.extra_param |= {
+                'vec_core_num': core_num,
+                'output_shape': op_input.output_shapes,
+                'ub_size': arc_config.local_mem[MemLoc.UB],
+                'gm_to_ub_bw': gm_to_ub_bw,
+                'ub_to_gm_bw': ub_to_gm_bw,
+                'clock_freq': arc_config.clock_freq,
+            }
         if op_type == OpType.Gather:
             op_input.extra_param |= {'block_dim': core_num}
         if op_type in [OpType.MoeGatingTopK, OpType.LightningIndexer, OpType.TransposeBatchMatMul]:

@@ -27,16 +27,62 @@ class Layout:
 
 
 class SliceV2:
+    BLOCK_SIZE = 32
+    VL_SIZE = 256
+    LAST_DIM_MIN_DATA_SIZE = 1024
+    TWO_DIM_MIN_OUTPUT_SIZE = 4096
+    SHORT_COPY_ISSUE_CYCLES = 128
+
     # 8.3.RC1.alpha001, SliceV2
-    def __init__(self, input_precision: DType, output_precision: DType, output_shape, arch="910B", vec_core_num=48, **kwargs):
-        if arch == "910B":
-            self.ub_size = 192 * 1024
-        else:
-            self.ub_size = 256 * 1024
+    def __init__(self, input_precision: DType, output_precision: DType, output_shape, arch="910B",
+                 vec_core_num=48, ub_size=None, gm_to_ub_bw=None, ub_to_gm_bw=None, clock_freq=1650, **kwargs):
+        self.arch = arch
+        self.ub_size = int(ub_size) if ub_size is not None else 192 * 1024
         self.output_shape = output_shape
         self.data_size = input_precision.size
         self.input_precision = input_precision
         self.core_num = vec_core_num
+        # arc_config.lookup_bw returns B/us. The classic model below uses B/s.
+        self.config_mte2_bw = gm_to_ub_bw * 1e6 if gm_to_ub_bw is not None else None
+        self.config_mte3_bw = ub_to_gm_bw * 1e6 if ub_to_gm_bw is not None else None
+        self.clock_freq = clock_freq
+
+    @staticmethod
+    def _ceil_div(lhs, rhs):
+        return (int(lhs) + int(rhs) - 1) // int(rhs)
+
+    @classmethod
+    def _ceil_align(cls, value, align=None):
+        align = align or cls.BLOCK_SIZE
+        return cls._ceil_div(value, align) * align
+
+    def _get_mte2_bw(self, default_gb_s):
+        return self.config_mte2_bw if self.config_mte2_bw is not None else default_gb_s * 1024 ** 3
+
+    def _get_mte3_bw(self, default_gb_s):
+        return self.config_mte3_bw if self.config_mte3_bw is not None else default_gb_s * 1024 ** 3
+
+    def _cycles_to_us(self, cycles):
+        return cycles / self.clock_freq
+
+    def _match_two_dim_small_shape(self):
+        """Mirror SliceTiling::CalMaxSplitDim for SLICE_KEY_TWO_DIM_SMALL_SHAPE."""
+        if self.dim != 2:
+            return False
+        last_one_input_dim = self.input_shape[-1]
+        last_one_output_dim = self.output_shape[-1]
+        last_two_input_dim = self.input_shape[-2]
+        last_two_output_dim = self.output_shape[-2]
+        return (
+            last_one_output_dim * self.data_size < self.VL_SIZE
+            and last_two_output_dim == last_two_input_dim
+            and self.VL_SIZE * last_two_input_dim < self.core_num * self.ub_size / 4
+            and (last_one_output_dim != 1 or last_two_output_dim <= self.LAST_DIM_MIN_DATA_SIZE)
+        )
+
+    def _match_all_in_ub_nddma(self):
+        """Mirror RunStrideSliceTiling's all-in-UB fallback for small tensors."""
+        return self.output_size <= self.LAST_DIM_MIN_DATA_SIZE and self.dim <= 5
 
     def pre_process(self, input_shape, output_shape):
         self.dim = len(input_shape)
@@ -81,37 +127,114 @@ class SliceV2:
         head = 1e-7
         size = burst * burst_size
         if size > 8192:
-            self.mte2_bw = 39 * 1024 ** 3
+            self.mte2_bw = self._get_mte2_bw(39)
         else:
-            self.mte2_bw = 20 * 1024 ** 3
+            self.mte2_bw = self._get_mte2_bw(20)
         return head + burst * burst_size / self.mte2_bw
 
     def mov_ub_to_out(
             self, burst=0, burst_size=0, src_stride=0, dst_stride=0, src_offset=0, dst_offset=0
     ):
         head = 1e-7
-        self.mte3_bw = 80 * 1024 ** 3
+        self.mte3_bw = self._get_mte3_bw(80)
         return head + burst * burst_size / self.mte3_bw
 
     def mov_out_to_ub_align(
             self, burst, burst_size=0, src_stride=0, dst_stride=0, src_offset=0, dst_offset=0
     ):
         head = 1e-7
-        self.mte2_bw = 30 * 1024 ** 3
+        self.mte2_bw = self._get_mte2_bw(30)
         if burst * burst_size >= 4096:
             head = 8e-8
-            self.mte2_bw = 45 * 1024 ** 3
+            self.mte2_bw = self._get_mte2_bw(45)
         return head + burst * burst_size / self.mte2_bw
 
     def mov_ub_to_out_align(
             self, burst, burst_size=0, src_stride=0, dst_stride=0, src_offset=0, dst_offset=0
     ):
         head = 1e-7
-        self.mte3_bw = 45 * 1024 ** 3
+        self.mte3_bw = self._get_mte3_bw(45)
         if burst * burst_size >= 4096:
             head = 8e-8
-            self.mte3_bw = 80 * 1024 ** 3
+            self.mte3_bw = self._get_mte3_bw(80)
         return head + burst * burst_size / self.mte3_bw
+
+    def _handle_two_dim_small_shape_case(self):
+        """Model SliceTwoDimSmallShape: one DataCopyPad in and one DataCopyPad out per core."""
+        last_one_input_dim = self.input_shape[-1]
+        last_one_output_dim = self.output_shape[-1]
+        last_two_input_dim = self.input_shape[-2]
+        last_two_output_dim = self.output_shape[-2]
+
+        input_tail_bytes = last_one_input_dim * self.data_size
+        output_tail_bytes = last_one_output_dim * self.data_size
+        # Same condition as StrideSliceTiling::SetTwoDimTilingInfo for full-row copy-in.
+        if input_tail_bytes < self.VL_SIZE:
+            copy_in_burst_len = input_tail_bytes
+        else:
+            copy_in_burst_len = output_tail_bytes
+        copy_out_burst_len = output_tail_bytes
+
+        per_core_rows = max(1, self.ub_size // 4 // self._ceil_align(copy_in_burst_len))
+        core_num_by_input = self._ceil_div(last_two_input_dim, per_core_rows)
+        core_num_by_output = self._ceil_div(self.output_size, self.TWO_DIM_MIN_OUTPUT_SIZE)
+        real_core_num = min(self.core_num, max(core_num_by_input, core_num_by_output))
+        blk_tail_factor = last_two_input_dim // real_core_num
+        main_core_num = last_two_input_dim % real_core_num
+        blk_factor = blk_tail_factor + 1 if main_core_num != 0 else blk_tail_factor
+
+        active_rows_per_core = min(blk_factor, last_two_output_dim)
+        read_size_per_core = active_rows_per_core * copy_in_burst_len
+        write_size_per_core = active_rows_per_core * copy_out_burst_len
+        self.mte2_bw = self._get_mte2_bw(80)
+        self.mte3_bw = self._get_mte3_bw(80)
+        mte2 = 1e-7 + read_size_per_core / self.mte2_bw
+        mte3 = 1e-7 + write_size_per_core / self.mte3_bw
+        copy_issue_us = 0
+        if copy_out_burst_len < self.VL_SIZE:
+            # SliceTwoDimSmallShape uses compact DataCopyPad in/out. For short
+            # bursts the byte transfer is tiny, but each active core still pays
+            # the CopyPad queue/issue cost that the bandwidth model cannot see.
+            # Classic ST passes the profiled block_dim as core_num; use it for
+            # issue cost because launched idle/tail cores still execute the
+            # early guard and queue setup path.
+            copy_issue_core_num = max(real_core_num, self.core_num)
+            copy_issue_us = self._cycles_to_us(2 * copy_issue_core_num * self.SHORT_COPY_ISSUE_CYCLES)
+        t = mte2 + mte3
+
+        self.information["branch"] = "TwoDimSmallShape"
+        self.information["RealCoreNum"] = real_core_num
+        self.information["CopyIssueCoreNum"] = max(real_core_num, self.core_num)
+        self.information["RowsPerCore"] = active_rows_per_core
+        self.information["SingleSize(B)"] = copy_out_burst_len
+        self.information["CopyInBurstLen(B)"] = copy_in_burst_len
+        self.information["CopyIssue(us)"] = copy_issue_us
+        self.information["aiv_mte2_time(us)"] = mte2 * 1e6
+        self.information["mte2_BW(GB/s)"] = self.mte2_bw / 1024 ** 3
+        self.information["aiv_mte3_time(us)"] = mte3 * 1e6
+        self.information["mte3_BW(GB/s)"] = self.mte3_bw / 1024 ** 3
+        self.information["aiv_time(us)"] = t * 1e6 + copy_issue_us
+        return t + copy_issue_us * 1e-6
+
+    def _handle_all_in_ub_nddma_case(self):
+        """Model the source all-in-UB NDDMA path for tiny tensors."""
+        self.mte2_bw = self._get_mte2_bw(20)
+        self.mte3_bw = self._get_mte3_bw(80)
+        mte2 = 1e-7 + self.input_size / self.mte2_bw
+        mte3 = 1e-7 + self.output_size / self.mte3_bw
+        nddma_loop_num = max(1, int(np.prod(self.output_shape)))
+        copy_issue_us = self._cycles_to_us(nddma_loop_num * self.SHORT_COPY_ISSUE_CYCLES)
+        t = mte2 + mte3
+        self.information["branch"] = "AllInUbNDDMA"
+        self.information["SingleSize(B)"] = self.output_size
+        self.information["NddmaLoopNum"] = nddma_loop_num
+        self.information["CopyIssue(us)"] = copy_issue_us
+        self.information["aiv_mte2_time(us)"] = mte2 * 1e6
+        self.information["mte2_BW(GB/s)"] = self.mte2_bw / 1024 ** 3
+        self.information["aiv_mte3_time(us)"] = mte3 * 1e6
+        self.information["mte3_BW(GB/s)"] = self.mte3_bw / 1024 ** 3
+        self.information["aiv_time(us)"] = t * 1e6 + copy_issue_us
+        return t + copy_issue_us * 1e-6
 
     def _handle_small_cut_axis_case(self):
         """处理切分轴较小的情况"""
@@ -278,6 +401,14 @@ class SliceV2:
     def _time_predict(self, input_shape, output_shape):
         self.pre_process(input_shape, output_shape)
 
+        if self._match_two_dim_small_shape():
+            t = self._handle_two_dim_small_shape_case()
+            return t * 1e6
+
+        if self._match_all_in_ub_nddma():
+            t = self._handle_all_in_ub_nddma_case()
+            return t * 1e6
+
         if self.cut_axis <= 0:
             bw = 100 * 1024 ** 3
             t = self.output_size / self.core_num / bw
@@ -318,12 +449,9 @@ class SliceV2:
         return t * 1e6  # us
 
     def time_predict(self, shapes: list, tiling_param, aicore):
-        core_time = self._time_predict(shapes[0], self.output_shape[0]) + 1.5 # CPU头开销
-        if self.information.get("branch") == "Small CutAxis" and self.information["aiv_time(us)"] < 0.2:
-            # Tiny slices are dominated by AICore queue/pipe setup that the DMA bytes
-            # model cannot expose.
-            core_time += 1.7
-            self.information["SmallTensorPipeOverhead(us)"] = 1.7
+        core_time = self._time_predict(shapes[0], self.output_shape[0])
+        launch_overhead = 1.5
+        core_time += launch_overhead  # CPU/AIV task launch overhead
         return {
             ResultKey.CORE_TIME: core_time,
             ResultKey.VEC_TIME: self.information['aiv_time(us)'],

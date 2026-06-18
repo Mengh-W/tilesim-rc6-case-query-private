@@ -179,6 +179,6 @@ def model_check(accelerator: str,
         # 不是单算子验证，则输出模型总体精度和算子覆盖率
         logger.info(f'模型算子总体精度：{model_total_acc} %')
         logger.info(f'算子覆盖率：{cover_rate} %')
-    logger.info(f"acc_check_success: ", acc_check_success)
+    logger.info(f"acc_check_success: {acc_check_success}")
     # NEXT -- 添加assert
     return op_name_list, accumulate_accuracy_list, op_proportion_list, backend_set_list, model_total_acc, cover_rate

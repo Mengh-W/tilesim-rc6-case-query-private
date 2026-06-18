@@ -9,4 +9,13 @@ from . import clamp  # noqa: F401
 from . import norm  # noqa: F401
 from . import var  # noqa: F401
 from . import reciprocal  # noqa: F401
+from . import gelu  # noqa: F401
+from . import batch_norm  # noqa: F401
+from . import mean  # noqa: F401
+from . import pow  # noqa: F401
+from . import rsqrt  # noqa: F401
 from . import copy  # noqa: F401
+from . import mse_loss  # noqa: F401
+from . import dot  # noqa: F401
+from . import soft_margin_loss  # noqa: F401
+from . import neg  # noqa: F401

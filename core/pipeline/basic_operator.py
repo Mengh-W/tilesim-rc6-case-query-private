@@ -62,6 +62,7 @@ class OperatorResult:
     aic_cycles: int = 0
     aiv_cycles: int = 0
     l2_access_rate: float = 0.0
+    skipped_ops: list[str] = field(default_factory=list)
 
     def append_result(self, op_result: 'OperatorResult'):
         self.latency += op_result.latency
@@ -85,6 +86,7 @@ class OperatorResult:
         tuning_key_set = set(self.tuning_result.keys()) | set(op_result.tuning_result.keys())
         for key in tuning_key_set:
             self.tuning_result[key] = self.tuning_result.get(key, []) + op_result.tuning_result.get(key, [])
+        self.skipped_ops = list(dict.fromkeys(self.skipped_ops + op_result.skipped_ops))
 
     def print_format(self):
         print(f'latency: {self.latency}')

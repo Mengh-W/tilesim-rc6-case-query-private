@@ -18,18 +18,17 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler, Til
 logger = logging.getLogger(__name__)
 
 
-# ── PERMUTE / TRANSPOSE ──────────────────────────────────────────────────────
+# ── PERMUTE ─────────────────────────────────────────────────────────────────
 
 # Uses VTRANS (vtranspose) from vec_cycle_910B1.csv
 tile_op_to_inst = {
-    TileOpCode.TRANSPOSE: VecOpType.VTRANS,
     TileOpCode.PERMUTE: VecOpType.VTRANS,
 }
 
 
-@tile_op_handler(opcode=[TileOpCode.TRANSPOSE, TileOpCode.PERMUTE], op_type=TileOpType.PLAIN)
+@tile_op_handler(opcode=TileOpCode.PERMUTE, op_type=TileOpType.PLAIN)
 def plain_transpose(tile_op: TileOpEntity) -> TileOpLatency:
-    """TRANSPOSE / PERMUTE — CCE vtranspose instruction."""
+    """PERMUTE — CCE vtranspose instruction."""
     arc_config = tile_op.context.arc_config
     input_tile = tile_op.i_operand[0]
     input_d_type = input_tile.data_type_str
