@@ -169,6 +169,7 @@ class OpState(Enum):
 
 class OpType(Enum):
     MatMul = ({"MatMul", "MatMulV3", "MatMulV2"}, CoreType.AIC)
+    MatmulEinsum = ({"MatmulEinsum"}, CoreType.AIC)
     Conv2D = ({"Conv2d", "Conv2D"}, CoreType.AIC)
     RmsNorm = ({"RmsNorm"}, CoreType.AIV)
     AddRmsNorm = ({"AddRmsNorm"}, CoreType.AIV)

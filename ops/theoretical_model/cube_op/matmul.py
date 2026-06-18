@@ -21,7 +21,7 @@ def matmul(src1: Tensor(shape=[m, k], dtype=d_type, mem_loc=MemLoc.GM),
     T.TensorOp.store(output_l0c)
 
 
-@op_registry.register([OpType.MatMul, OpType.AddMM], BackendType.THEO)
+@op_registry.register([OpType.MatMul, OpType.AddMM, OpType.MatmulEinsum], BackendType.THEO)
 class TheoMatMul(TheoreticalOperator):
     operator_dsl = matmul
 
