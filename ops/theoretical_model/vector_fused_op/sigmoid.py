@@ -40,14 +40,14 @@ class TheoSigmoid(TheoreticalOperator):
             required_keys = ['input_dtype', 'row', 'col', 'total_elements']
             missing = [key for key in required_keys if key not in input_dict]
             if missing:
-                raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs dict missing keys: {missing}")
+                raise ValueError(f"[TheoOp.{TheoSigmoid.op_name}]: inputs dict missing keys: {missing}")
             return
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 1:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs len must be 1")
+            raise ValueError(f"[TheoOp.{TheoSigmoid.op_name}]: inputs len must be 1")
         if len(output_shapes) != 1:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: outputs len must be 1")
+            raise ValueError(f"[TheoOp.{TheoSigmoid.op_name}]: outputs len must be 1")
         pass
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:

@@ -32,11 +32,11 @@ class TheoArgmax(TheoreticalOperator):
             required_keys = ['row', 'col', 'input_dtype']
             missing = [key for key in required_keys if key not in input_dict]
             if missing:
-                raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs dict missing keys: {missing}")
+                raise ValueError(f"[TheoOp.{TheoArgmax.op_name}]: inputs dict missing keys: {missing}")
             return
         shapes = self.op_input.input_shapes
         if len(shapes) != 1:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs len must be 1")
+            raise ValueError(f"[TheoOp.{TheoArgmax.op_name}]: inputs len must be 1")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = getattr(self.op_input, 'input_dict', None)
@@ -87,7 +87,7 @@ class TheoArgmax(TheoreticalOperator):
         a_axis //= r_axis
 
         if not has_r_axis:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: reduce_axis must have at least one element")
+            raise ValueError(f"[TheoOp.{TheoArgmax.op_name}]: reduce_axis must have at least one element")
 
         return {
             "d1": int(a_axis),

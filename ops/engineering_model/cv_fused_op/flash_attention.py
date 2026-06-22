@@ -153,17 +153,17 @@ class EngFlashAttention(EngineeringOperator):
         output_shapes = self.op_input.output_shapes
 
         if len(input_shapes) != 3:
-            raise ValueError(f"[TheoOp.{EngFlashAttention.op_name}]: inputs len must be 3")
+            raise ValueError(f"[EngOp.{EngFlashAttention.op_name}]: inputs len must be 3")
         if len(output_shapes) != 1:
-            raise ValueError(f"[TheoOp.{EngFlashAttention.op_name}]: outputs len must be 1")
+            raise ValueError(f"[EngOp.{EngFlashAttention.op_name}]: outputs len must be 1")
 
         # S1轴相等
         if input_shapes[0][0] != output_shapes[0][0]:
-            raise ValueError(f"[TheoOp.{EngFlashAttention.op_name}]: S1 must be equal")
+            raise ValueError(f"[EngOp.{EngFlashAttention.op_name}]: S1 must be equal")
 
         # S2轴相等
         if input_shapes[1][1] != input_shapes[2][0]:
-            raise ValueError(f"[TheoOp.{EngFlashAttention.op_name}]: S2 must be equal")
+            raise ValueError(f"[EngOp.{EngFlashAttention.op_name}]: S2 must be equal")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_shapes = self.op_input.input_shapes

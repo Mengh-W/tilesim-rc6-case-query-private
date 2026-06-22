@@ -55,19 +55,19 @@ class TheoSwiGLUFFN(TheoreticalOperator):
             required_keys = ['seq', 'hidden_dim', 'intermediate_dim', 'input_dtype']
             missing = [key for key in required_keys if key not in input_dict]
             if missing:
-                raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs dict missing keys: {missing}")
+                raise ValueError(f"[TheoOp.{TheoSwiGLUFFN.op_name}]: inputs dict missing keys: {missing}")
             return
         s = self.op_input.input_shapes
         o = self.op_input.output_shapes
         if len(s) not in (3, 4):
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs len must be 3 or 4")
+            raise ValueError(f"[TheoOp.{TheoSwiGLUFFN.op_name}]: inputs len must be 3 or 4")
         if len(o) != 1:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: outputs len must be 1")
+            raise ValueError(f"[TheoOp.{TheoSwiGLUFFN.op_name}]: outputs len must be 1")
         if s[0][0] != o[0][0]:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: SEQ mismatch")
+            raise ValueError(f"[TheoOp.{TheoSwiGLUFFN.op_name}]: SEQ mismatch")
         down_idx = 2 if len(s) == 3 else 3
         if s[down_idx][1] != o[0][1]:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: HIDDEN mismatch")
+            raise ValueError(f"[TheoOp.{TheoSwiGLUFFN.op_name}]: HIDDEN mismatch")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = getattr(self.op_input, 'input_dict', None)

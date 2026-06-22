@@ -57,22 +57,22 @@ class TheoRmsNormGated(TheoreticalOperator):
             required_keys = ['row', 'col', 'input_dtype']
             missing = [key for key in required_keys if key not in input_dict]
             if missing:
-                raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs dict missing keys: {missing}")
+                raise ValueError(f"[TheoOp.{TheoRmsNormGated.op_name}]: inputs dict missing keys: {missing}")
             return
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 3:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs len must be 3")
+            raise ValueError(f"[TheoOp.{TheoRmsNormGated.op_name}]: inputs len must be 3")
         if len(output_shapes) != 1:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: outputs len must be 1")
+            raise ValueError(f"[TheoOp.{TheoRmsNormGated.op_name}]: outputs len must be 1")
         if len(input_shapes[0]) != 2:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs must be 2D")
+            raise ValueError(f"[TheoOp.{TheoRmsNormGated.op_name}]: inputs must be 2D")
         if input_shapes[1] != [input_shapes[0][-1]]:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: weight shape must match hidden dim")
+            raise ValueError(f"[TheoOp.{TheoRmsNormGated.op_name}]: weight shape must match hidden dim")
         if input_shapes[2] != input_shapes[0]:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: gate shape must match x shape")
+            raise ValueError(f"[TheoOp.{TheoRmsNormGated.op_name}]: gate shape must match x shape")
         if output_shapes[0] != input_shapes[0]:
-            raise ValueError(f"[TheoOp.{self.__class__.__name__}]: output shape must match x shape")
+            raise ValueError(f"[TheoOp.{TheoRmsNormGated.op_name}]: output shape must match x shape")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = getattr(self.op_input, 'input_dict', None)

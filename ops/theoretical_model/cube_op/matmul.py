@@ -48,7 +48,7 @@ class TheoMatMul(TheoreticalOperator):
             required_keys = ['m', 'k', 'n', 'input_dtype', 'output_dtype']
             missing = [key for key in required_keys if key not in input_dict]
             if missing:
-                raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs dict missing keys: {missing}")
+                raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: inputs dict missing keys: {missing}")
             m = input_dict['m']
             k = input_dict['k']
             n = input_dict['n']
@@ -58,7 +58,7 @@ class TheoMatMul(TheoreticalOperator):
             input_shapes = self.op_input.input_shapes
             output_shapes = self.op_input.output_shapes
         if len(input_shapes) < 2:
-            raise ValueError("[TheoOp.matmul]: inputs at least 2 inputs")
+            raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: inputs at least 2 inputs")
 
         ma_size, ka_size = input_shapes[0]
         kb_size, nb_size = input_shapes[1]
@@ -69,11 +69,11 @@ class TheoMatMul(TheoreticalOperator):
             nb_size, kb_size = input_shapes[1]
 
         if ma_size != mc_size:
-            raise ValueError("[TheoOp.matmul]: m dim do not match")
+            raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: m dim do not match")
         if ka_size != kb_size:
-            raise ValueError("[TheoOp.matmul]: k dim do not match")
+            raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: k dim do not match")
         if nb_size != nc_size:
-            raise ValueError("[TheoOp.matmul]: n dim do not match")
+            raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: n dim do not match")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = getattr(self.op_input, 'input_dict', None)
@@ -81,7 +81,7 @@ class TheoMatMul(TheoreticalOperator):
             required_keys = ['m', 'k', 'n', 'input_dtype', 'output_dtype']
             missing = [key for key in required_keys if key not in input_dict]
             if missing:
-                raise ValueError(f"[TheoOp.{self.__class__.__name__}]: inputs dict missing keys: {missing}")
+                raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: inputs dict missing keys: {missing}")
             m = input_dict['m']
             k = input_dict['k']
             n = input_dict['n']

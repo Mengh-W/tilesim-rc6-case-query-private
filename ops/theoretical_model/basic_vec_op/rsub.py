@@ -37,17 +37,17 @@ class TheoRsubs(TheoreticalOperator):
         output_dtypes = self.op_input.output_dtypes
 
         if len(input_shapes) != 1:
-            raise ValueError("[TheoOp.rsubs]: inputs len must be 1")
+            raise ValueError(f"[TheoOp.{TheoRsubs.op_name}]: inputs len must be 1")
 
         if len(output_shapes) != 1:
-            raise ValueError("[TheoOp.rsubs]: outputs len must be 1")
+            raise ValueError(f"[TheoOp.{TheoRsubs.op_name}]: outputs len must be 1")
 
         if output_shapes[0] != input_shapes[0]:
-            raise ValueError("[TheoOp.rsubs]: output shape must match input")
+            raise ValueError(f"[TheoOp.{TheoRsubs.op_name}]: output shape must match input")
         if len(input_dtypes) != 1 or len(output_dtypes) != 1:
-            raise ValueError("[TheoOp.rsubs]: dtype count mismatch")
+            raise ValueError(f"[TheoOp.{TheoRsubs.op_name}]: dtype count mismatch")
         if input_dtypes[0] != output_dtypes[0]:
-            raise ValueError("[TheoOp.rsubs]: input and output dtypes must match")
+            raise ValueError(f"[TheoOp.{TheoRsubs.op_name}]: input and output dtypes must match")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         return {

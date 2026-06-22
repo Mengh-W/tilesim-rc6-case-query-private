@@ -108,9 +108,9 @@ class BasicOperator(ABC):
     extra_param_class = OperatorExtraParam
     operator_dsl = None
 
-    @final
-    def op_name(self):
-        return self.__class__.__name__
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        cls.op_name = cls.__name__
 
     @property
     @abstractmethod
