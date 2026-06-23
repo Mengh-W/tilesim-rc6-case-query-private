@@ -204,7 +204,7 @@ class BasicOperator(ABC):
             aiv_core_num=op_input.get('aiv_core_num', 0),
             param=extra_param,
         )
-        if 'input_dict' in op_input:
+        if 'input_dict' in op_input and op_input['input_dict'] is not None:
             input_dict = {k.lower(): v for k, v in op_input.get('input_dict').items()}  # key全部转为小写
             ret.input_dict = input_dict
         else:

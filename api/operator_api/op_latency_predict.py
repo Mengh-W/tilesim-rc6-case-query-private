@@ -59,7 +59,7 @@ def op_latency_predict(op_input_data: dict | OperatorPredictRequest) -> dict:
         op_input = op_model.op_input_convert(op_input_data)
         op_instance = op_model(op_input)
         predict_result = op_instance.run()
-        op_output = _output_format(op_instance.op_name(), predict_result)
+        op_output = _output_format(op_instance.op_name, predict_result)
 
         return op_output
     except Exception as e:
