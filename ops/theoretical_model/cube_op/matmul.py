@@ -1,7 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 from typing import Any
 
-from core.common import OpType, BackendType, MemLoc
+from core.common import OpType, BackendType, MemLoc, DType
 from core.common import op_registry
 from core.common.backend_config import FitParamKey, BackendConfig
 from core.pipeline.basic_operator import OperatorResult
@@ -21,7 +21,7 @@ def matmul(src1: Tensor(shape=[m, k], dtype=d_type, mem_loc=MemLoc.GM),
     T.TensorOp.store(output_l0c)
 
 
-@op_registry.register([OpType.MatMul, OpType.AddMM], BackendType.THEO)
+@op_registry.register([OpType.MatMul, OpType.MatmulEinsum], BackendType.THEO)
 class TheoMatMul(TheoreticalOperator):
     operator_dsl = matmul
 
@@ -43,10 +43,22 @@ class TheoMatMul(TheoreticalOperator):
             fit_param[FitParamKey.SCALAR_TIME] = 10
 
     def _input_check(self):
-        input_shapes = self.op_input.input_shapes
-        output_shapes = self.op_input.output_shapes
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            required_keys = ['m', 'k', 'n', 'input_dtype', 'output_dtype']
+            missing = [key for key in required_keys if key not in input_dict]
+            if missing:
+                raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: inputs dict missing keys: {missing}")
+            m = input_dict['m']
+            k = input_dict['k']
+            n = input_dict['n']
+            input_shapes = [(m, k), (k, n)]
+            output_shapes = [(m, n)]
+        else:
+            input_shapes = self.op_input.input_shapes
+            output_shapes = self.op_input.output_shapes
         if len(input_shapes) < 2:
-            raise ValueError("[TheoOp.matmul]: inputs at least 2 inputs")
+            raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: inputs at least 2 inputs")
 
         ma_size, ka_size = input_shapes[0]
         kb_size, nb_size = input_shapes[1]
@@ -57,15 +69,27 @@ class TheoMatMul(TheoreticalOperator):
             nb_size, kb_size = input_shapes[1]
 
         if ma_size != mc_size:
-            raise ValueError("[TheoOp.matmul]: m dim do not match")
+            raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: m dim do not match")
         if ka_size != kb_size:
-            raise ValueError("[TheoOp.matmul]: k dim do not match")
+            raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: k dim do not match")
         if nb_size != nc_size:
-            raise ValueError("[TheoOp.matmul]: n dim do not match")
+            raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: n dim do not match")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
-        input_shapes = self.op_input.input_shapes
-        output_shapes = self.op_input.output_shapes
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            required_keys = ['m', 'k', 'n', 'input_dtype', 'output_dtype']
+            missing = [key for key in required_keys if key not in input_dict]
+            if missing:
+                raise ValueError(f"[TheoOp.{TheoMatMul.op_name}]: inputs dict missing keys: {missing}")
+            m = input_dict['m']
+            k = input_dict['k']
+            n = input_dict['n']
+            input_shapes = [(m, k), (k, n)]
+            d_type = DType.from_str(input_dict['input_dtype'])
+        else:
+            input_shapes = self.op_input.input_shapes
+            d_type = self.op_input.input_dtypes[0]
         ma_size, ka_size = input_shapes[0]
         kb_size, nb_size = input_shapes[1]
 
@@ -77,13 +101,14 @@ class TheoMatMul(TheoreticalOperator):
             'm': ma_size,
             'k': ka_size,
             'n': nb_size,
-            'd_type': self.op_input.input_dtypes[0]
+            'd_type': d_type
         }
 
         return dynamic_shape
 
     def _post_fit(self, backend_config: BackendConfig, op_result: OperatorResult) -> OperatorResult:
-        rows = self.op_input.input_shapes[0][0]
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        rows = input_dict['m'] if input_dict else self.op_input.input_shapes[0][0]
         if rows < 16:
             op_result.latency += 10
         return op_result

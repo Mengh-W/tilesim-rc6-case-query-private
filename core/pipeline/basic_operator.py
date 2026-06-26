@@ -108,9 +108,9 @@ class BasicOperator(ABC):
     extra_param_class = OperatorExtraParam
     operator_dsl = None
 
-    @final
-    def op_name(self):
-        return self.__class__.__name__
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        cls.op_name = cls.__name__
 
     @property
     @abstractmethod
@@ -204,7 +204,7 @@ class BasicOperator(ABC):
             aiv_core_num=op_input.get('aiv_core_num', 0),
             param=extra_param,
         )
-        if 'input_dict' in op_input:
+        if 'input_dict' in op_input and op_input['input_dict'] is not None:
             input_dict = {k.lower(): v for k, v in op_input.get('input_dict').items()}  # key全部转为小写
             ret.input_dict = input_dict
         else:

@@ -1,4 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+import math
 
 from core.common.entity import DType
 from core.frontend.dsl.grammar.tensor import Tensor
@@ -63,6 +64,79 @@ class TensorOp:
     def min(self, dst: Tensor, src1: Tensor, src2: Tensor, config: dict = None):
         self.__basic_binocular_vector_op_validation(dst, src1, src2, "min", config)
 
+    def __basic_scalar_vector_op_validation(self, dst: Tensor, src: Tensor, scalar: Tensor, op_name: str, config):
+        tensor_op = f"TensorOp.{op_name}"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str(), scalar.to_str()], config)
+
+        if dst.shape != src.shape:
+            raise ValueError(f"{tensor_op} tensor shape mismatch")
+        if math.prod(scalar.shape) != 1:
+            raise ValueError(f"{tensor_op} scalar shape mismatch")
+        if dst.dtype != src.dtype or dst.dtype != scalar.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
+
+    def adds(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
+        self.__basic_scalar_vector_op_validation(dst, src, scalar, "adds", config)
+
+    def subs(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
+        self.__basic_scalar_vector_op_validation(dst, src, scalar, "subs", config)
+
+    def muls(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
+        self.__basic_scalar_vector_op_validation(dst, src, scalar, "muls", config)
+
+    def divs(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
+        self.__basic_scalar_vector_op_validation(dst, src, scalar, "divs", config)
+
+    def rsubs(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
+        self.__basic_scalar_vector_op_validation(dst, src, scalar, "rsubs", config)
+
+    def equal(self, dst: Tensor, src1: Tensor, src2: Tensor, config: dict = None):
+        self.__basic_binocular_vector_op_validation(dst, src1, src2, "equal", config)
+
+    def not_equal(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
+        tensor_op = "TensorOp.not_equal"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str(), scalar.to_str()], config)
+
+        if dst.shape != src.shape:
+            raise ValueError(f"{tensor_op} tensor shape mismatch")
+        if math.prod(scalar.shape) != 1:
+            raise ValueError(f"{tensor_op} scalar shape mismatch")
+        if src.dtype != scalar.dtype:
+            raise ValueError(f"{tensor_op} input dtype mismatch")
+        if dst.dtype != DType.BOOL:
+            raise ValueError(f"{tensor_op} output dtype must be BOOL")
+
+    def less(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
+        tensor_op = "TensorOp.less"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str(), scalar.to_str()], config)
+
+        if dst.shape != src.shape:
+            raise ValueError(f"{tensor_op} tensor shape mismatch")
+        if math.prod(scalar.shape) != 1:
+            raise ValueError(f"{tensor_op} scalar shape mismatch")
+        if src.dtype != scalar.dtype:
+            raise ValueError(f"{tensor_op} input dtype mismatch")
+        if dst.dtype != DType.BOOL:
+            raise ValueError(f"{tensor_op} output dtype must be BOOL")
+
+    def select(self, dst: Tensor, src: Tensor, condition: Tensor, value: Tensor, config: dict = None):
+        tensor_op = "TensorOp.select"
+        self.parent.record_call(
+            tensor_op,
+            [dst.to_str()],
+            [src.to_str(), condition.to_str(), value.to_str()],
+            config,
+        )
+
+        if dst.shape != src.shape or dst.shape != condition.shape:
+            raise ValueError(f"{tensor_op} tensor shape mismatch")
+        if math.prod(value.shape) != 1:
+            raise ValueError(f"{tensor_op} value must be scalar")
+        if dst.dtype != src.dtype or dst.dtype != value.dtype:
+            raise ValueError(f"{tensor_op} data dtype mismatch")
+        if condition.dtype != DType.BOOL:
+            raise ValueError(f"{tensor_op} condition dtype must be BOOL")
+
     ###################################单目运算类########################################
     def __basic_monocular_vector_op_validation(self, dst: Tensor, src: Tensor, op_name: str, config):
         """
@@ -88,8 +162,23 @@ class TensorOp:
     def sqrt(self, dst: Tensor, src: Tensor, config: dict = None):
         self.__basic_monocular_vector_op_validation(dst, src, "sqrt", config)
 
+    def rsqrt(self, dst: Tensor, src: Tensor, config: dict = None):
+        self.__basic_monocular_vector_op_validation(dst, src, "rsqrt", config)
+
     def relu(self, dst: Tensor, src: Tensor, config: dict = None):
         self.__basic_monocular_vector_op_validation(dst, src, "relu", config)
+
+    def log(self, dst: Tensor, src: Tensor, config: dict = None):
+        self.__basic_monocular_vector_op_validation(dst, src, "log", config)
+
+    def transpose(self, dst: Tensor, src: Tensor, config: dict = None):
+        tensor_op = "TensorOp.transpose"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+        if math.prod(dst.shape) != math.prod(src.shape):
+            raise ValueError(f"{tensor_op} tensor size mismatch")
+        if dst.dtype != src.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
 
     ###################################规约运算类########################################
     def __basic_reduce_vector_op_validation(self, dst: Tensor, src: Tensor, op_name: str, config):
@@ -158,7 +247,113 @@ class TensorOp:
         Returns:
 
         """
-        pass
+        tensor_op = "TensorOp.broadcast"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+    def range(self, dst: Tensor, start: Tensor, end: Tensor, config: dict = None):
+        tensor_op = "TensorOp.range"
+        self.parent.record_call(tensor_op, [dst.to_str()], [start.to_str(), end.to_str()], config)
+
+        if math.prod(start.shape) != 1 or math.prod(end.shape) != 1:
+            raise ValueError(f"{tensor_op} start and end must be scalar")
+        if dst.dtype != start.dtype or dst.dtype != end.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
+
+    def random_uniform(self, dst: Tensor, config: dict = None):
+        """Generate uniformly distributed random values directly into dst."""
+        self.parent.record_call("TensorOp.random_uniform", [dst.to_str()], [], config)
+
+    def tensor_move(self, dst: Tensor, src: Tensor, config: dict = None):
+        """Move tensor data without vector arithmetic."""
+        tensor_op = "TensorOp.tensor_move"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+        if math.prod(dst.shape) != math.prod(src.shape):
+            raise ValueError(f"{tensor_op} tensor size mismatch")
+        if dst.dtype != src.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
+
+    def as_strided(self, dst: Tensor, src: Tensor, config: dict = None):
+        """Materialize a strided view into a dense output tensor."""
+        tensor_op = "TensorOp.as_strided"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+        if dst.dtype != src.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
+
+    def tile(self, dst: Tensor, src: Tensor, config: dict = None):
+        """Repeat src values to fill dst."""
+        tensor_op = "TensorOp.tile"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+        if math.prod(dst.shape) < math.prod(src.shape):
+            raise ValueError(f"{tensor_op} output size must be >= input size")
+        if math.prod(dst.shape) % math.prod(src.shape) != 0:
+            raise ValueError(f"{tensor_op} output size must be a multiple of input size")
+        if dst.dtype != src.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
+
+    def pack(self, dst: Tensor, src: Tensor, config: dict = None):
+        """Arrange multiple logical inputs along a newly inserted axis."""
+        tensor_op = "TensorOp.pack"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+        if math.prod(dst.shape) != math.prod(src.shape):
+            raise ValueError(f"{tensor_op} input and output sizes must match")
+        if dst.dtype != src.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
+
+    def strided_slice(self, dst: Tensor, src: Tensor, config: dict = None):
+        """Materialize selected strided elements into a dense output tensor."""
+        tensor_op = "TensorOp.strided_slice"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+        if math.prod(dst.shape) != math.prod(src.shape):
+            raise ValueError(f"{tensor_op} source and output sizes must match")
+        if dst.dtype != src.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
+
+    def index_put(
+        self,
+        dst: Tensor,
+        src: Tensor,
+        indices: Tensor,
+        values: Tensor,
+        config: dict = None,
+    ):
+        """Update indexed positions while materializing the complete output."""
+        tensor_op = "TensorOp.index_put"
+        self.parent.record_call(
+            tensor_op,
+            [dst.to_str()],
+            [src.to_str(), indices.to_str(), values.to_str()],
+            config,
+        )
+
+        if dst.shape != src.shape:
+            raise ValueError(f"{tensor_op} source and output shapes must match")
+        if dst.dtype != src.dtype or dst.dtype != values.dtype:
+            raise ValueError(f"{tensor_op} data tensor dtype mismatch")
+
+    def bitsort(self, dst: Tensor, src: Tensor, config: dict = None):
+        """Sort values along the last tensor dimension."""
+        tensor_op = "TensorOp.bitsort"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+        if dst.shape != src.shape:
+            raise ValueError(f"{tensor_op} tensor shape mismatch")
+        if dst.dtype != src.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
+
+    def sort_indices(self, dst: Tensor, src: Tensor, config: dict = None):
+        """Materialize indices produced by the corresponding bitsort."""
+        tensor_op = "TensorOp.sort_indices"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+        if dst.shape != src.shape:
+            raise ValueError(f"{tensor_op} tensor shape mismatch")
+        if dst.dtype != DType.INT32:
+            raise ValueError(f"{tensor_op} output dtype must be INT32")
 
     ###################################矩阵乘运算类########################################
     def __basic_gemm_cube_op_validation(self, dst: Tensor, src1: Tensor, src2: Tensor, op_name: str, config: dict):
@@ -203,6 +398,8 @@ class TensorOp:
         d_type_set = {
             (DType.FP16, DType.FP32),
             (DType.FP16, DType.FP16),
+            (DType.BF16, DType.FP32),
+            (DType.BF16, DType.BF16),
             (DType.INT8, DType.INT32),
         }
         if (src1.dtype, dst.dtype) not in d_type_set:

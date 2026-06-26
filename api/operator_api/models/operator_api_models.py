@@ -16,6 +16,7 @@ class OperatorPredictRequest:
     tiling_config: list = None
     op_state: str = "dynamic"  # dynamic 或 static
     extra_param: dict = None
+    input_dict: dict = None
 
 
 @dataclass

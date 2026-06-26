@@ -169,14 +169,24 @@ class OpState(Enum):
 
 class OpType(Enum):
     MatMul = ({"MatMul", "MatMulV3", "MatMulV2"}, CoreType.AIC)
+    MatmulEinsum = ({"MatmulEinsum"}, CoreType.AIC)
     Conv2D = ({"Conv2d", "Conv2D"}, CoreType.AIC)
     RmsNorm = ({"RmsNorm"}, CoreType.AIV)
     AddRmsNorm = ({"AddRmsNorm"}, CoreType.AIV)
     AddRmsNormBias = ({"AddRmsNormBias"}, CoreType.AIV)
     KvRmsNormRopeCache = ({"KvRmsNormRopeCache"}, CoreType.AIV)
+    RmsNormGated = ({"RmsNormGated"}, CoreType.AIV)
     MoeInitRouting = ({"MoeInitRouting"}, CoreType.AIV)
     LayerNorm = ({"LayerNorm", "LayerNormV2", "LayerNormV3", "LayerNormV4"}, CoreType.AIV)
-    GroupedMatmul = ({"GroupedMatmul", "GroupedMatMulKernel"}, CoreType.AIC)
+    GroupedMatmul = (
+        {
+            "GroupedMatmul",
+            "GroupedMatMulKernel",
+            "AclnngroupedmatmulvGroupedmatmulGroupedmatmul",
+        },
+        CoreType.AIC,
+    )
+    GroupedMatmulSwigluGMM = ({"GroupedMatmulSwigluGMM"}, CoreType.MIX)
     Gelu = ({"Gelu"}, CoreType.AIV)
     ClipByValueV2 = ({"ClipByValueV2"}, CoreType.AIV)
     Add = ({"Add", "AddInplace"}, CoreType.AIV)
@@ -191,15 +201,15 @@ class OpType(Enum):
     Min = ({"Min"}, CoreType.AIV)
     Relu = ({"Relu"}, CoreType.AIV)
     Sqrt = ({"Sqrt"}, CoreType.AIV)
-    Less = ({"Less"}, CoreType.AIV)
+    Less = ({"Less", "AclnnltscalarLessaicoreLess"}, CoreType.AIV)
     Concat = ({"Concat"}, CoreType.AIV)
-    NotEqual = ({"NotEqual"}, CoreType.AIV)
-    LogicalAnd = ({"LogicalAnd"}, CoreType.AIV)
-    LogicalNot = ({"LogicalNot"}, CoreType.AIV)
+    NotEqual = ({"NotEqual", "AclnnnescalarNotequalaicoreNotequal"}, CoreType.AIV)
+    LogicalAnd = ({"LogicalAnd", "AclnnbitwiseandtensorLogicalandaicoreLogicaland"}, CoreType.AIV)
+    LogicalNot = ({"LogicalNot", "AclnnbitwisenotLogicalnotaicoreLogicalnot"}, CoreType.AIV)
     MakedFill = ({"MaskedFill"}, CoreType.AIV)
-    NonZero = ({"NonZero"}, CoreType.AIV)
-    OnesLike = ({"OnesLike"}, CoreType.AIV)
-    ZerosLike = ({"ZerosLike"}, CoreType.AIV)
+    NonZero = ({"NonZero", "AclnnnonzerovNonzeroaicoreNonzero"}, CoreType.AIV)
+    OnesLike = ({"OnesLike", "AclnninplaceoneOneslikeaicoreOneslike"}, CoreType.AIV)
+    ZerosLike = ({"ZerosLike", "AclnninplacezeroZeroslikeaicoreZeroslike"}, CoreType.AIV)
     AddMM = ({"AddMM"}, CoreType.MIX)
     QuantBatchMatmulV3 = ({"QuantBatchMatmulV3"}, CoreType.MIX)
     HstuDenseForwardFuxi = ({"HstuDenseForwardFuxi", "Hstu", "HstuDenseForward"}, CoreType.MIX)
@@ -227,11 +237,11 @@ class OpType(Enum):
     Slice = ({"Slice", "SliceV2", "SliceAiCore"}, CoreType.AIV)
     ReduceMax = ({"ReduceMax"}, CoreType.AIV)
     ReduceMin = ({"ReduceMin"}, CoreType.AIV)
-    ReduceMean = ({"ReduceMean"}, CoreType.AIV)
+    ReduceMean = ({"ReduceMean", "AclnnmeanReducemeanaicoreReducemean"}, CoreType.AIV)
     Softmax = ({"Softmax", "SoftmaxV2"}, CoreType.AIV)
     Gather = ({"Gather", "GatherV2", "GatherV3"}, CoreType.AIV)
     PageAttention = ({"PagedAttentionMaskNdKernel"}, CoreType.MIX)
-    SelectV2 = ({"SelectV2"}, CoreType.AIV)
+    SelectV2 = ({"SelectV2", "AclnnswhereSelectvaicoreSelectv"}, CoreType.AIV)
     Triu = ({"Triu"}, CoreType.AIV)
     PTO_FA = ({"PTO_FA"}, CoreType.MIX)
     LightningIndexer = ({"LightningIndexer"}, CoreType.MIX)
@@ -262,7 +272,48 @@ class OpType(Enum):
     HcPreSinkhorn = ({"HcPreSinkhorn"}, CoreType.AIV)
     Swiglu = ({"Swiglu"}, CoreType.AIV)
     Sigmoid = ({"Sigmoid"}, CoreType.AIV)
-    Fill = ({"Fill"}, CoreType.AIV)
+    Fill = ({"Fill", "AclnninplacefillscalarFillaicoreFill"}, CoreType.AIV)
+    Argmax = ({"Argmax"}, CoreType.AIV)
+    Rsubs = ({"Rsubs", "AclnnrsubsSubaicoreSub"}, CoreType.AIV)
+    RealDiv = ({"RealDiv", "AclnndivRealdivaicoreRealdiv"}, CoreType.AIV)
+    Pows = ({"Pows", "AclnnpowtensorscalarPowsaicorePows"}, CoreType.AIV)
+    Rsqrt = ({"Rsqrt", "AclnnrsqrtRsqrtaicoreRsqrt"}, CoreType.AIV)
+    Tile = ({"Tile", "AclnnrepeatTileaicoreTile"}, CoreType.AIV)
+    Sort = ({"Sort", "AclnnsortSortaicoreSort"}, CoreType.AIV)
+    BroadcastTo = (
+        {
+            "BroadcastTo",
+            "aclnnindexputimplBroadcasttoaicoreBroadcastto",
+            "AclnninplacecopyBroadcasttoaicoreBroadcastto",
+        },
+        CoreType.AIV,
+    )
+    LinSpace = ({"LinSpace", "Linspace", "AclnnlinspaceLinspaceaicoreLinspace"}, CoreType.AIV)
+    DSARandomUniform = (
+        {"DSARandomUniform", "AclnninplaceuniformDsarandomuniformDsarandomuniform"},
+        CoreType.AIV,
+    )
+    AsStrided = ({"AsStrided", "AclnnbatchmatmulAsstridedaicoreAsstrided"}, CoreType.AIV)
+    TensorMove = (
+        {
+            "TensorMove",
+            "AclnncatTensormoveaicoreTensormove",
+            "AclnninplacecopyTensormoveaicoreTensormove",
+        },
+        CoreType.AIV,
+    )
+    MaskedFill = ({"MaskedFill", "AclnninplacemaskedfillscalarMaskedfillaicoreMaskedfill"}, CoreType.AIV)
+    Pack = ({"Pack", "AclnnstackPackaicorePack"}, CoreType.AIV)
+    StridedSlice = (
+        {"StridedSlice", "AclnnconstantpadndStridedsliceaicoreStridedslice"},
+        CoreType.AIV,
+    )
+    IndexPutV2 = ({"IndexPutV2", "AclnnindexputimplIndexputvIndexputv"}, CoreType.AIV)
+    TransData = ({"TransData", "TransTransdata",
+                  "TransTransdata/transdata", "transdata"}, CoreType.AIV)
+    MemSet = ({"MemSet", "AclnnconstantpadndPadvaicoreMemset"}, CoreType.AIV)
+    AtbRopeKernel = ({"AtbRopeKernel"}, CoreType.AIV)
+    InterleaveRope = ({"InterleaveRope", "Interleaverope"}, CoreType.AIV)
 
     def __init__(self, desc, core_type):
         self.desc = desc
@@ -500,6 +551,10 @@ class DType(Enum):
             return DType.UINT8
         elif precision_str == "HF32":
             return DType.HF32
+        elif "FLOAT4" in precision_str or "FP4" in precision_str:
+            return DType.FP16
+        elif "FLOAT8" in precision_str or "FP8" in precision_str:
+            return DType.FP8
         elif precision_str in {"DT_UNDEFINED", "UNDEFINED"}:
             return DType.UNDEFINED
         else:

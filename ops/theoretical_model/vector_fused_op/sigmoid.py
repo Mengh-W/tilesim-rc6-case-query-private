@@ -35,6 +35,13 @@ class TheoSigmoid(TheoreticalOperator):
     operator_dsl = sigmoid
 
     def _input_check(self):
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            required_keys = ['input_dtype', 'row', 'col', 'total_elements']
+            missing = [key for key in required_keys if key not in input_dict]
+            if missing:
+                raise ValueError(f"[TheoOp.{TheoSigmoid.op_name}]: inputs dict missing keys: {missing}")
+            return
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 1:
@@ -51,11 +58,18 @@ class TheoSigmoid(TheoreticalOperator):
             OutputShapes:
             1. out
         """
-        input_shapes = self.op_input.input_shapes
-        input_dtypes = self.op_input.input_dtypes
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            i_shape = input_dict['total_elements']
+            dtype = DType.from_str(input_dict['input_dtype'])
+        else:
+            input_shapes = self.op_input.input_shapes
+            input_dtypes = self.op_input.input_dtypes
+            i_shape = math.prod(input_shapes[0])
+            dtype = input_dtypes[0]
         dynamic_shape = {
-            'i_shape': math.prod(input_shapes[0]),
-            'dtype': input_dtypes[0]
+            'i_shape': i_shape,
+            'dtype': dtype
         }
         return dynamic_shape
 

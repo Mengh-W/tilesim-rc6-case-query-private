@@ -14,8 +14,7 @@ def test_op_latency_predict_success(monkeypatch):
         def __init__(self, op_input):
             self.op_input = op_input
 
-        def op_name(self):
-            return "FakeOp"
+        op_name = "FakeOp"
 
         def run(self):
             return OperatorResult(

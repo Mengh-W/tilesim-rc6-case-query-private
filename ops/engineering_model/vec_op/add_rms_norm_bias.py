@@ -24,11 +24,11 @@ def add_rms_norm_bias_l0(
 ):
     """
     AddRMSNormBias 算子 DSL 实现
-    
+
     完整的归一化公式:
     y_out = (x1 + x2 + bias) * gamma / sqrt(var + eps)
     rstd_out = 1 / sqrt(var + eps)
-    
+
     输入:
         x1: [ROW, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
         x2: [ROW, COL] 形状的输入张量，数据类型为 dtype_x，存储位置为 GM
@@ -40,7 +40,7 @@ def add_rms_norm_bias_l0(
         rstd_out: [COL] 形状的输出张量，数据类型为 dtype_rstd，存储位置为 GM
     """
     row_tiles = T.ceil(ROW / TM)
-    
+
     x1_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     x2_tile = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     x1_tile_fp32 = Tensor(shape=[TM, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
@@ -60,12 +60,12 @@ def add_rms_norm_bias_l0(
     y = Tensor(shape=[TM, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     rstd_fp32 = Tensor(shape=[TM, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
     rstd = Tensor(shape=[TM, 1], dtype=dtype_rstd, mem_loc=MemLoc.UB)
-    
+
     with T.Task(name="add_rms_norm_bias", range=[row_tiles]) as ([i]):
         row_start = i * TM
         row_end = T.min((i + 1) * TM, ROW)
         row_size = row_end - row_start
-        
+
         x1_tile_valid = x1_tile[0:row_size, :]
         x2_tile_valid = x2_tile[0:row_size, :]
         x1_tile_fp32_valid = x1_tile_fp32[0:row_size, :]
@@ -79,44 +79,44 @@ def add_rms_norm_bias_l0(
         y_valid = y[0:row_size, :]
         rstd_fp32_valid = rstd_fp32[0:row_size, :]
         rstd_valid = rstd[0:row_size, :]
-        
+
         y_tile = y_out[row_start:row_end, :]
         rstd_tile = rstd_out[row_start:row_end, :]
-        
+
         T.TileOp.copy(x1_tile_valid, x1[row_start:row_end, :])
         T.TileOp.copy(x2_tile_valid, x2[row_start:row_end, :])
         T.TileOp.copy(bias_tile, bias)
         T.TileOp.copy(d_inv_tile, d_inv)
         T.TileOp.copy(gamma_tile, gamma)
-        
+
         T.TileOp.cast(x1_tile_fp32_valid, x1_tile_valid)
         T.TileOp.cast(x2_tile_fp32_valid, x2_tile_valid)
         T.TileOp.cast(bias_tile_fp32, bias_tile)
         T.TileOp.cast(d_inv_tile_fp32, d_inv_tile)
         T.TileOp.cast(gamma_tile_fp32, gamma_tile)
-        
+
         T.TileOp.add(x_add_fp32_valid, x1_tile_fp32_valid, x2_tile_fp32_valid)
         T.TileOp.broadcast(bias_tile_fp32, bias_tile_fp32, axis=-1)
         T.TileOp.add(x_add_fp32_valid, x_add_fp32_valid, bias_tile_fp32)
         T.TileOp.cast(x_add_valid, x_add_fp32_valid)
-        
+
         T.TileOp.mul(x_square_fp32_valid, x_add_fp32_valid, x_add_fp32_valid)
         T.TileOp.reduce_sum(reduce_n_fp32_valid, x_square_fp32_valid, axis=-1)
         T.TileOp.muls(reduce_n_fp32_valid, reduce_n_fp32_valid, d_inv_tile_fp32)
-        
+
         T.TileOp.sqrt(rstd_fp32_valid, reduce_n_fp32_valid)
         T.TileOp.cast(rstd_valid, rstd_fp32_valid)
         T.TileOp.copy(rstd_tile, rstd_valid)
-        
+
         T.TileOp.div(reduce_n_fp32_valid, d_inv_tile_fp32, reduce_n_fp32_valid)
         T.TileOp.broadcast(broadcast_n_fp32_valid, reduce_n_fp32_valid, axis=-1)
-        
+
         T.TileOp.mul(x_square_fp32_valid, broadcast_n_fp32_valid, x_add_fp32_valid)
         T.TileOp.mul(y_fp32_valid, x_square_fp32_valid, gamma_tile_fp32)
         T.TileOp.cast(y_valid, y_fp32_valid)
         T.TileOp.copy(y_tile, y_valid)
-        
-        
+
+
 @op_registry.register(OpType.AddRmsNormBias, BackendType.ENG)
 class EngAddRmsNormBias(EngineeringOperator):
     """AddRmsNormBias 算子的工程表示"""
@@ -153,7 +153,10 @@ class EngAddRmsNormBias(EngineeringOperator):
 
         row = math.prod(input_shapes[0][:-1])
         col = input_shapes[0][-1]
-        if input_shapes[0][:-1] != input_shapes[1][:-1] or input_shapes[0][-1] != input_shapes[1][-1]:
+        if (
+            input_shapes[0][:-1] != input_shapes[1][:-1]
+            or input_shapes[0][-1] != input_shapes[1][-1]
+        ):
             raise ValueError(
                 f"[EngOp.{EngAddRmsNormBias.op_name}]: input shapes {input_shapes[0]} and {input_shapes[1]} must have the same shape"
             )
@@ -188,7 +191,9 @@ class EngAddRmsNormBias(EngineeringOperator):
             row = int(input_dict["row"])
             col = int(input_dict["col"])
             dtype_x = DType.from_str(input_dict["input_dtype"])
-            dtype_gamma = DType.from_str(input_dict.get("gamma_dtype", input_dict["input_dtype"]))
+            dtype_gamma = DType.from_str(
+                input_dict.get("gamma_dtype", input_dict["input_dtype"])
+            )
         else:
             input_shapes = self.op_input.input_shapes
             input_dtypes = self.op_input.input_dtypes
@@ -212,7 +217,7 @@ class EngAddRmsNormBias(EngineeringOperator):
             "dtype_x": dtype_x,
             "dtype_gamma": dtype_gamma,
             "dtype_eps": DType.FP32,
-            "dtype_rstd": DType.FP32
+            "dtype_rstd": DType.FP32,
         }
 
 

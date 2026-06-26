@@ -1,0 +1,69 @@
+# Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
+import math
+from typing import Any
+
+from core.common import OpType, BackendType, MemLoc
+from core.common import op_registry
+from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
+from core.frontend.dsl.grammar.kernel import T
+from core.frontend.dsl.grammar.tensor import Tensor
+
+x_size, sin_cos_size, dtype = T.define_symbol(3)
+
+
+def atb_rope_kernel(
+    x: Tensor(shape=[x_size], dtype=dtype, mem_loc=MemLoc.GM),
+    sin: Tensor(shape=[sin_cos_size], dtype=dtype, mem_loc=MemLoc.GM),
+    cos: Tensor(shape=[sin_cos_size], dtype=dtype, mem_loc=MemLoc.GM),
+    out: Tensor(shape=[x_size], dtype=dtype, mem_loc=MemLoc.GM),
+):
+    """Apply rotary position embedding to x using sin and cos tables."""
+    input_ub = Tensor(shape=[x_size], dtype=dtype, mem_loc=MemLoc.UB)
+    sin_cos_ub = Tensor(shape=[sin_cos_size], dtype=dtype, mem_loc=MemLoc.UB)
+    output_ub = Tensor(shape=[x_size], dtype=dtype, mem_loc=MemLoc.UB)
+
+    T.TensorOp.null_op(input_ub, x)
+    T.TensorOp.null_op(sin_cos_ub, sin)
+    T.TensorOp.null_op(sin_cos_ub, cos)
+    T.TensorOp.mul(input_ub, input_ub, sin_cos_ub)
+    T.TensorOp.copy(input_ub, input_ub)
+    T.TensorOp.mul(input_ub, input_ub, sin_cos_ub)
+    T.TensorOp.add(output_ub, input_ub, input_ub)
+    T.TensorOp.store(output_ub)
+
+
+@op_registry.register(OpType.AtbRopeKernel, BackendType.THEO)
+class TheoAtbRopeKernel(TheoreticalOperator):
+    """ATB RoPE model using the standard single-output RoPE computation."""
+
+    operator_dsl = atb_rope_kernel
+
+    def _input_check(self):
+        input_shapes = self.op_input.input_shapes
+        output_shapes = self.op_input.output_shapes
+        input_dtypes = self.op_input.input_dtypes
+        output_dtypes = self.op_input.output_dtypes
+
+        if len(input_shapes) != 3:
+            raise ValueError("[TheoOp.atb_rope_kernel]: inputs len must be 3")
+        if len(output_shapes) != 1:
+            raise ValueError("[TheoOp.atb_rope_kernel]: outputs len must be 1")
+        if input_shapes[1] != input_shapes[2]:
+            raise ValueError("[TheoOp.atb_rope_kernel]: sin and cos shapes must match")
+        if input_shapes[0] != output_shapes[0]:
+            raise ValueError("[TheoOp.atb_rope_kernel]: input and output shapes must match")
+        if input_shapes[0][-1] != input_shapes[1][-1]:
+            raise ValueError("[TheoOp.atb_rope_kernel]: rotary dimensions must match")
+        if len(input_dtypes) != 3 or len(output_dtypes) != 1:
+            raise ValueError("[TheoOp.atb_rope_kernel]: dtype count mismatch")
+        if any(dtype != input_dtypes[0] for dtype in input_dtypes[1:]):
+            raise ValueError("[TheoOp.atb_rope_kernel]: all input dtypes must match")
+        if output_dtypes[0] != input_dtypes[0]:
+            raise ValueError("[TheoOp.atb_rope_kernel]: output dtype must match inputs")
+
+    def _dynamic_shape_assign(self) -> dict[str, Any]:
+        return {
+            "x_size": math.prod(self.op_input.output_shapes[0]),
+            "sin_cos_size": math.prod(self.op_input.input_shapes[1]),
+            "dtype": self.op_input.input_dtypes[0],
+        }
