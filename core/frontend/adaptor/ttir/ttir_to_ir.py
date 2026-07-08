@@ -180,11 +180,18 @@ class TTIRToIrBuilder:
 
     def _build_op_irs_from_events(self, inst_event_list, task: TaskIR):
         for inst_event in inst_event_list:
-            if 'tt.load' in inst_event.raw_inst_name:
+            if inst_event.raw_inst_name == 'tt.load':
                 self._parse_tensors(inst_event.input_tensors, task, flush_tensor=True)
+                self._parse_tensors(inst_event.output_tensors, task)
                 continue
-            if 'tt.store' in inst_event.raw_inst_name:
-                self._parse_tensors(inst_event.input_tensors, task)
+            if inst_event.raw_inst_name == 'tt.store':
+                input_tensors = self._parse_tensors(inst_event.input_tensors, task)
+                output_tensors = []
+                for tensor in inst_event.output_tensors or []:
+                    tensor_ir = self.convert_tensor(tensor)
+                    tensor_ir.name = f"{tensor_ir.name}_GM_STORE"
+                    output_tensors.append(tensor_ir)
+                task.body.append(OpIR(OpLevel.TILE_OP, TileOpCode.COPY, input_tensors, output_tensors))
                 continue
             op_type = TileOpCode.NULL_OP if '(raw)' in inst_event.inst_name else ttir_to_tile_op.get(
                 inst_event.raw_inst_name, TileOpCode.NULL_OP)

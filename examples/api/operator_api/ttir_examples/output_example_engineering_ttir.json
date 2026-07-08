@@ -122,7 +122,7 @@
   },
   "4_triton_unk_fused_attention": {
     "op_name": "EngTriton",
-    "latency": 17.41881685125579,
+    "latency": 15.610367777181715,
     "component_latency": {
       "CUBE": 1.107027027027027,
       "MTE1": 2.352829152494331,
@@ -133,11 +133,11 @@
       "MTE3": 3.358230797095604
     },
     "l2_hit_rate": 0.05596529284164859,
-    "cube_utilization_rate": 0.0635535143678382,
-    "vec_utilization_rate": 0.13536153792603037,
+    "cube_utilization_rate": 0.0709161400185082,
+    "vec_utilization_rate": 0.15104306775426404,
     "mem_volume": {
-      "GM_2_UB": 262144,
       "GM_2_L1": 294912,
+      "GM_2_UB": 262144,
       "UB_2_L2": 294912,
       "L2_2_L1": 294912,
       "L0C_2_L2": 131072,
@@ -157,22 +157,22 @@
   },
   "5_fa_with_mask": {
     "op_name": "EngTriton",
-    "latency": 9.102150894640763,
+    "latency": 9.101178593872698,
     "component_latency": {
       "CUBE": 0.7757575757575759,
       "MTE1": 0.9515117896116781,
-      "MTE2": 1.41285083912037,
+      "MTE2": 1.5665383240635995,
       "FIXPIPE": 0.7988894797120418,
       "VEC": 7.230909090909064,
       "MTE2_AIV": 0.6936718569203524,
       "MTE3": 1.4105071077852094
     },
-    "l2_hit_rate": 0.2923806891468583,
-    "cube_utilization_rate": 0.08522794059746171,
-    "vec_utilization_rate": 0.7944176244283685,
+    "l2_hit_rate": 0.473628024671833,
+    "cube_utilization_rate": 0.08523704570305313,
+    "vec_utilization_rate": 0.7945024939711897,
     "mem_volume": {
       "GM_2_UB": 41152,
-      "GM_2_L1": 204800,
+      "GM_2_L1": 262144,
       "L0C_2_UB": 163840,
       "UB_2_L1": 81920,
       "UB_2_GM": 101376
@@ -221,26 +221,26 @@
   },
   "7_qwen3_fa_casual": {
     "op_name": "EngTriton",
-    "latency": 60.67275750260252,
+    "latency": 57.24908058258324,
     "component_latency": {
       "CUBE": 5.740606060606063,
       "MTE1": 6.4179938519912225,
-      "MTE2": 11.00228326470091,
+      "MTE2": 7.331575724032431,
       "FIXPIPE": 6.049342246632991,
       "VEC": 23.7321212121212,
       "MTE2_AIV": 9.665163252053572,
       "MTE3": 8.086779463076807
     },
-    "l2_hit_rate": 0.09765399283485496,
-    "cube_utilization_rate": 0.09461587534339153,
-    "vec_utilization_rate": 0.3911495404029267,
+    "l2_hit_rate": 0.25152034929050365,
+    "cube_utilization_rate": 0.10027420531802418,
+    "vec_utilization_rate": 0.4145415257435797,
     "mem_volume": {
+      "GM_2_L1": 819200,
       "GM_2_UB": 606208,
       "UB_2_L2": 909312,
       "L2_2_L1": 909312,
       "L0C_2_L2": 606208,
       "L2_2_UB": 606208,
-      "GM_2_L1": 1392640,
       "UB_2_GM": 216320
     },
     "compute_workload": {

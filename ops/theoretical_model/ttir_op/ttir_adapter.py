@@ -192,7 +192,8 @@ def normalize_data_type_for_load_store(d_type: str) -> str:
     return 'f32'  # 默认转为f32
 
 
-def _parse_load_store_operation(line: str, event_id: int, op_type: str):
+def _parse_load_store_operation(line: str, event_id: int, op_type: str, output_mem_loc: str = "UB",
+                                input_mem_loc: str = "UB"):
     """解析load/store操作的数据量"""
     # 核心修改：支持匹配 !tt.ptr<tensor<...>> 或直接 tensor<...>
     # 增加对 !tt.ptr< 的可选匹配
@@ -212,17 +213,74 @@ def _parse_load_store_operation(line: str, event_id: int, op_type: str):
         return None
 
     d_type = normalize_data_type_for_load_store(d_type)
-    index = 0 if op_type == 'tt.load' else 1  # 实际搬运的tensor下标
-    tensor_name = re.findall(r'%[\w]+', line)[index]
+    tensor_ids = re.findall(r'%[\w]+', line)
+    if op_type == 'tt.load':
+        if not tensor_ids:
+            return None
+        tensor_name = tensor_ids[0]
+        input_tensors = [TensorData(name=tensor_name,
+                                    shape=shape,
+                                    d_type=data_type_mapping[d_type],
+                                    mem_loc="GM",
+                                    address="unknown")]
+        output_tensors = [TensorData(name=tensor_name,
+                                     shape=shape,
+                                     d_type=data_type_mapping[d_type],
+                                     mem_loc=output_mem_loc,
+                                     address="unknown")]
+        return InstEvent(event_id, input_tensors, output_tensors, inst_name='MTE2', raw_inst_name=op_type)
 
-    return InstEvent(event_id, [TensorData(name=tensor_name,
-                                           shape=shape,
-                                           d_type=data_type_mapping[d_type],
-                                           mem_loc="GM",
-                                           address="unknown")],
-                     None, inst_name='MTE2' if op_type == 'tt.load' else 'MTE3',
-                     raw_inst_name=op_type
-                     )
+    if len(tensor_ids) < 2:
+        return None
+    tensor_name = tensor_ids[1]
+    input_tensors = [TensorData(name=tensor_name,
+                                shape=shape,
+                                d_type=data_type_mapping[d_type],
+                                mem_loc=input_mem_loc,
+                                address="unknown")]
+    output_tensors = [TensorData(name=tensor_name,
+                                 shape=shape,
+                                 d_type=data_type_mapping[d_type],
+                                 mem_loc="GM",
+                                 address="unknown")]
+    return InstEvent(event_id, input_tensors, output_tensors, inst_name='MTE3', raw_inst_name=op_type)
+
+
+def _parse_load_operation(line: str, event_id: int, output_mem_loc: str = "UB"):
+    return _parse_load_store_operation(line, event_id, 'tt.load', output_mem_loc=output_mem_loc)
+
+
+def _parse_store_operation(line: str, event_id: int, input_mem_loc: str = "UB"):
+    return _parse_load_store_operation(line, event_id, 'tt.store', input_mem_loc=input_mem_loc)
+
+
+def _infer_ttir_load_output_mem_loc(lines: List[str], line_idx: int) -> str:
+    """Infer the destination buffer for a TTIR load from its first real consumer.
+
+    A tensor loaded only for a following tt.dot is consumed by the cube path and
+    should be modeled as GM->L1.  Modeling every tt.load as GM->UB creates an
+    artificial GM->UB->L1 chain for attention kernels whose first operation is
+    QK matmul.
+    """
+    line = lines[line_idx].strip()
+    tensor_ids = re.findall(r'%[\w]+', line)
+    if len(tensor_ids) < 2 or 'tt.load' not in line:
+        return "UB"
+
+    load_result = tensor_ids[0]
+    for next_line in lines[line_idx + 1:]:
+        stripped = next_line.strip()
+        if not stripped:
+            continue
+        next_tensor_ids = re.findall(r'%[\w]+', stripped)
+        if not next_tensor_ids:
+            continue
+        if load_result not in next_tensor_ids[1:]:
+            continue
+        if 'tt.dot' in stripped:
+            return "L1"
+        return "UB"
+    return "UB"
 
 
 def _parse_insert_slice_to_tensor_data(line: str, event_id: int) -> Optional[InstEvent]:
@@ -285,6 +343,7 @@ def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, 
     inst_event_list = []
     operation_count = 0
     output_tensor_from_event = {}  # ttir tensor标识 : event_id, 用于构建event前序依赖
+    output_tensor_mem_loc = {}  # ttir tensor标识 : 该tensor当前所在memory，用于store/load消费推断
     tensor_shapes = extract_tensor_shapes(mlir_code)
 
     i = start_line
@@ -293,9 +352,15 @@ def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, 
             i += 1
             continue
 
+        load_output_mem_loc = _infer_ttir_load_output_mem_loc(lines, i) if 'tt.load' in line else "UB"
+        store_input_mem_loc = "UB"
+        if 'tt.store' in line:
+            store_tensor_ids = re.findall(r'%[\w]+', line)
+            if len(store_tensor_ids) >= 2:
+                store_input_mem_loc = output_tensor_mem_loc.get(store_tensor_ids[1], "UB")
         operation_parsers = {
-            'tt.load': (_parse_load_store_operation, [line, operation_count, 'tt.load']),
-            'tt.store': (_parse_load_store_operation, [line, operation_count, 'tt.store']),
+            'tt.load': (_parse_load_operation, [line, operation_count, load_output_mem_loc]),
+            'tt.store': (_parse_store_operation, [line, operation_count, store_input_mem_loc]),
             'tensor.insert_slice': (_parse_insert_slice_to_tensor_data, [line, operation_count]),
             # 优先精确匹配
             'arith.muli': (_parse_scalar_operation, [line, operation_count, tensor_shapes, mlir_code]),
@@ -334,6 +399,8 @@ def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, 
                 depend_id_list.append(depend_id)
         if extracted:
             inst_event_list[-1].event_depend_id = depend_id_list
+            if 'tt.store' not in line and inst_event_list[-1].output_tensors:
+                output_tensor_mem_loc[tensor_ids[0]] = inst_event_list[-1].output_tensors[0].mem_loc
         else:
             # 对于未提取的ir行，解析入参和出参，用于构建event依赖。输入输出tensor只需获取名称即可
             tensor_matches = re.findall(r'tensor<[^>]+>', line)
@@ -351,6 +418,7 @@ def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, 
             inst_event_list.append(
                 InstEvent(operation_count, input_tensors, output_tensors, "(raw) " + raw_inst_name, raw_inst_name,
                           depend_id_list))
+            output_tensor_mem_loc[tensor_ids[0]] = output_tensors[0].mem_loc
 
         operation_count += 1
         i += 1
