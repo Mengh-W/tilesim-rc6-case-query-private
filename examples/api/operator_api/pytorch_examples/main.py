@@ -2,7 +2,7 @@
 PyTorch Adaptor 示例入口。
 
 用法：
-    # 格式 1: 旧格式 (nn.Module + get_inputs)
+    # 格式 1: nn.Module + get_inputs
     python -m examples.api.operator_api.pytorch_examples.main --script <model_path>
 
     # 格式 2: 函数格式 (def model(...) + def get_inputs())
@@ -16,7 +16,7 @@ PyTorch Adaptor 示例入口。
     python -m examples.api.operator_api.pytorch_examples.main --script <model_path> --lenient
 
 脚本格式（按优先级探测）：
-    1. 旧格式：class Model(nn.Module) + def get_inputs() -> list[Tensor]
+    1. nn.Module 格式：class Model(nn.Module) + def get_inputs() -> list[Tensor]
     2. 函数格式：def model(*args) -> Tensor + def get_inputs() -> list[Tensor]
     3. 自由格式：通过 --entry 指定入口函数，--inputs-spec 指定输入规格
 
@@ -93,7 +93,7 @@ def _resolve_model_and_inputs(args, mod):
 
     Priority:
         1. Explicit --entry + --inputs-spec (free format)
-        2. class Model(nn.Module) + get_inputs() (legacy format)
+        2. class Model(nn.Module) + get_inputs()
         3. def model(...) + get_inputs() (function format)
     """
     import torch.nn as nn
@@ -120,7 +120,7 @@ def _resolve_model_and_inputs(args, mod):
 
         return entry_fn, sample_inputs
 
-    # Format 1: Legacy nn.Module format
+    # Format 1: nn.Module format
     if hasattr(mod, "Model"):
         ModelClass = getattr(mod, "Model")
         if isinstance(ModelClass, type) and issubclass(ModelClass, nn.Module):
@@ -172,6 +172,11 @@ def run_script(args):
         op_name=os.path.basename(args.script),
         accelerator=args.accelerator,
         strict=not args.lenient,
+        effective_program_count=args.effective_program_count,
+        frontend=args.frontend,
+        decomposition=args.decomposition,
+        export_strict=not args.export_nonstrict,
+        dump_exported_graph=args.dump_exported_graph,
     )
 
     print(f"  Latency:      {result.latency:.2f} us")
@@ -186,7 +191,7 @@ def main():
         description="PyTorch -> tilesim roofline evaluation",
         epilog=(
             "Script formats (auto-detected by priority):\n"
-            "  1. Legacy: class Model(nn.Module) + def get_inputs() -> list[Tensor]\n"
+            "  1. Module: class Model(nn.Module) + def get_inputs() -> list[Tensor]\n"
             "  2. Function: def model(*args) -> Tensor + def get_inputs() -> list[Tensor]\n"
             "  3. Free: use --entry <func> and optionally --inputs-spec <spec...>\n\n"
             "Inputs-spec format: 'dim,dim,...:dtype' per tensor (e.g. 2,64,512:f16)\n"
@@ -218,6 +223,37 @@ def main():
         "--lenient",
         action="store_true",
         help="Lenient mode: skip unsupported ops with warnings instead of errors.",
+    )
+    parser.add_argument(
+        "--effective-program-count",
+        type=int,
+        default=None,
+        help="Cap effective parallel programs for small-grid fused kernels. "
+             "On Ascend, AIV is capped to this value and AIC is set to keep AIV/AIC=2.",
+    )
+    parser.add_argument(
+        "--frontend",
+        choices=("export", "legacy_fx"),
+        default="export",
+        help="PyTorch frontend. 'export' uses torch.export ATen FX Graph; "
+             "'legacy_fx' uses the old FX/concrete tracing flow.",
+    )
+    parser.add_argument(
+        "--decomposition",
+        choices=("none", "aten", "core_aten", "custom"),
+        default="none",
+        help="Decomposition mode for torch.export ExportedProgram. "
+             "'custom' is available through the Python API with decomposition_table.",
+    )
+    parser.add_argument(
+        "--export-nonstrict",
+        action="store_true",
+        help="Pass strict=False to torch.export.export.",
+    )
+    parser.add_argument(
+        "--dump-exported-graph",
+        default=None,
+        help="Optional directory to dump exported ATen FX graph debug artifacts.",
     )
 
     args = parser.parse_args()

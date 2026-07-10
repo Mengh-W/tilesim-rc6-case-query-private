@@ -45,21 +45,37 @@ def plain_transpose(tile_op: TileOpEntity) -> TileOpLatency:
 
 # ── EXPAND / GATHER / PAD ────────────────────────────────────────────────────
 
-# EXPAND: broadcasts by reading src at broadcast indices → modeled as VCOPY
-# GATHER: reads from src at gather indices → modeled as VCOPY
-# PAD: fills padded region with a scalar → modeled as VCOPY
+# EXPAND: broadcasts by reading src at broadcast indices -> modeled as VCOPY
+# GATHER: reads from src at gather indices -> modeled as VCOPY
+# PAD: fills padded region with a scalar -> modeled as VCOPY
+# ASSEMBLE: cat/diag-style materialization writes the output once.
+# STRIDED_SLICE: materialized slicing writes the output once.
+# INDEX_PUT: indexed updates/scatter writes the output/update region once.
 # Note: VGATHER exists but has no cycle data in vec_cycle_910B1.csv, using VCOPY as proxy
 
 tile_op_to_inst_extra = {
     TileOpCode.EXPAND: VecOpType.VCOPY,
     TileOpCode.GATHER: VecOpType.VCOPY,
     TileOpCode.PAD: VecOpType.VCOPY,
+    TileOpCode.ASSEMBLE: VecOpType.VCOPY,
+    TileOpCode.STRIDED_SLICE: VecOpType.VCOPY,
+    TileOpCode.INDEX_PUT: VecOpType.VCOPY,
 }
 
 
-@tile_op_handler(opcode=[TileOpCode.EXPAND, TileOpCode.GATHER, TileOpCode.PAD], op_type=TileOpType.PLAIN)
+@tile_op_handler(
+    opcode=[
+        TileOpCode.EXPAND,
+        TileOpCode.GATHER,
+        TileOpCode.PAD,
+        TileOpCode.ASSEMBLE,
+        TileOpCode.STRIDED_SLICE,
+        TileOpCode.INDEX_PUT,
+    ],
+    op_type=TileOpType.PLAIN,
+)
 def plain_tensor_vec_op(tile_op: TileOpEntity) -> TileOpLatency:
-    """EXPAND / GATHER / PAD — modeled as VCOPY (UB copy)."""
+    """Tensor movement style ops modeled as one vector copy over the output."""
     arc_config = tile_op.context.arc_config
     input_tile = tile_op.i_operand[0]
     output_tile = tile_op.o_operand[0]

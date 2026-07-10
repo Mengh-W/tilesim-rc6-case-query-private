@@ -89,6 +89,65 @@ class TestPipelineBasic:
         )
         assert result.latency > 0
 
+    def test_materialized_zeros_like_has_latency(self):
+        result = pt_to_roofline(
+            model_fn=lambda x: torch.zeros_like(x),
+            sample_inputs=[torch.randn(256, dtype=torch.bfloat16)],
+        )
+        assert result.latency > 0
+        assert result.aiv_vec_time > 0
+        assert result.aiv_mte2_time == 0
+
+    def test_where_bool_mask_runs_on_data_path(self):
+        result = pt_to_roofline(
+            model_fn=lambda mask, x, y: torch.where(mask, x, y),
+            sample_inputs=[
+                torch.ones(256, dtype=torch.bool),
+                torch.randn(256, dtype=torch.bfloat16),
+                torch.randn(256, dtype=torch.bfloat16),
+            ],
+        )
+        assert result.latency > 0
+        assert result.aiv_vec_time > 0
+
+    def test_export_failure_falls_back_to_legacy_concrete_trace(self):
+        def branchy(x):
+            if x.sum() > 0:
+                return x + 1
+            return x - 1
+
+        result = pt_to_roofline(
+            model_fn=branchy,
+            sample_inputs=[torch.ones(16, dtype=torch.float16)],
+        )
+        assert result.latency > 0
+        assert result.frontend_report["frontend"] == "legacy_fx"
+        assert result.frontend_report["fallback_from"] == "export"
+
+    def test_export_failure_can_disable_legacy_fallback(self):
+        def branchy(x):
+            if x.sum() > 0:
+                return x + 1
+            return x - 1
+
+        with pytest.raises(Exception):
+            pt_to_roofline(
+                model_fn=branchy,
+                sample_inputs=[torch.ones(16, dtype=torch.float16)],
+                fallback_to_legacy_fx=False,
+            )
+
+    def test_approximate_ops_are_reported(self):
+        result = pt_to_roofline(
+            model_fn=lambda x: torch.floor(x),
+            sample_inputs=[torch.randn(256, dtype=torch.float16)],
+        )
+        assert result.latency > 0
+        approx_ops = result.frontend_report["approximate_ops"]
+        assert approx_ops
+        assert approx_ops[0]["op"] == "floor"
+        assert approx_ops[0]["support_level"] == "approx"
+
 
 class TestPipelineResultBreakdown:
     """Test that result breakdowns are internally consistent."""

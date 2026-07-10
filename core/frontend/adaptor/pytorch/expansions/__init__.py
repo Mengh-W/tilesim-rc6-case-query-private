@@ -19,3 +19,5 @@ from . import mse_loss  # noqa: F401
 from . import dot  # noqa: F401
 from . import soft_margin_loss  # noqa: F401
 from . import neg  # noqa: F401
+from . import clone  # noqa: F401
+from . import layer_norm  # noqa: F401
