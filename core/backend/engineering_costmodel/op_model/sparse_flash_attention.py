@@ -12,6 +12,10 @@ from core.common.log_format import logging
 
 logger = logging.getLogger(__name__)
 
+# CANN source: op_kernel/sparse_flash_attention.cpp declares
+# KERNEL_TYPE_MIX_AIC_1_2, so one AIC is paired with two AIVs.
+CUBE_TO_VECTOR_CORE_RATIO = 2
+
 
 class SparseFlashAttention(BasicOperatorModel):
 
@@ -41,7 +45,7 @@ class SparseFlashAttention(BasicOperatorModel):
         self.d = 'd'
 
     def __generate_fused_op_vec_1(self, half_bi):
-        bi = half_bi * 2
+        bi = half_bi * CUBE_TO_VECTOR_CORE_RATIO
 
         multi_token_num = 1
         trans_kv_dim = TensorData("trans_kv_dim", DType.FP16, [self.dim * multi_token_num], MemLoc.GM)
@@ -137,7 +141,7 @@ class SparseFlashAttention(BasicOperatorModel):
 
         # 一次计算 block_m * block_n ===> 需要 block_n / v_block 次搬运 ==》 大概率block_m = 1
         sec_qk = Section(bias=1, core_type=CoreType.AIC,
-                         m=self.heads // 2,
+                         m=self.heads // CUBE_TO_VECTOR_CORE_RATIO,
                          k=self.dim,
                          n=self.top_k,
                          tiling_param=tiling_param[1],
@@ -147,7 +151,7 @@ class SparseFlashAttention(BasicOperatorModel):
 
         # 一次计算 block_m * block_n ===> 需要 block_n / v_block 次搬运 ==》 大概率block_m = 1
         sec_qk_tail = Section(bias=2, core_type=CoreType.AIC,
-                              m=self.heads // 2,
+                              m=self.heads // CUBE_TO_VECTOR_CORE_RATIO,
                               k=self.tail_dim,
                               n=self.top_k,
                               tiling_param=tiling_param[2],
@@ -156,7 +160,7 @@ class SparseFlashAttention(BasicOperatorModel):
 
         # 一次计算 v_block * block_i 大小 ===> 需要 block_m / v_block * block_i / block_n 次
         sec_softmax_1 = Section(bias=3, core_type=CoreType.AIV,
-                                m=self.heads // 2,
+                                m=self.heads // CUBE_TO_VECTOR_CORE_RATIO,
                                 k=0,
                                 n=self.top_k,
                                 tiling_param=tiling_param[3],
@@ -164,7 +168,7 @@ class SparseFlashAttention(BasicOperatorModel):
         sec_softmax_1.input_dependency = {0: '2_-1'}
 
         sec_pv = Section(bias=4, core_type=CoreType.AIC,
-                         m=self.heads // 2,
+                         m=self.heads // CUBE_TO_VECTOR_CORE_RATIO,
                          k=self.top_k,
                          n=self.dim,
                          tiling_param=tiling_param[4],
@@ -173,7 +177,7 @@ class SparseFlashAttention(BasicOperatorModel):
         sec_pv.input_dependency = {0: '3_-1', 1: '0_-1'}
 
         sec_softmax_2 = Section(bias=5, core_type=CoreType.AIV,
-                                m=self.heads // 2,
+                                m=self.heads // CUBE_TO_VECTOR_CORE_RATIO,
                                 k=0,
                                 n=self.dim,
                                 tiling_param=tiling_param[5],
@@ -264,11 +268,17 @@ class SparseFlashAttention(BasicOperatorModel):
         self.v_block = tiling_param[3].m1
 
         block_num = tiling_param[1].w * tiling_param[1].h
-        task = self.batch * self.seq_len * 2
-        if task > block_num:
-            task = math.ceil(task / block_num)
-        else:
+        # CANN source: arch22/sparse_flash_attention_kernel_mla.h,
+        # InitCalcParamsEach(). For TND, the sum of per-batch actual S1 lengths
+        # equals the query tensor's T axis. When totalBaseNum <= coreNum, CANN
+        # assigns one complete basic task to each active AIC. Keep the legacy
+        # high-occupancy approximation unchanged; this correction is limited
+        # to the source-defined underfilled-core branch.
+        total_base_num = shapes[0][0]
+        if total_base_num <= block_num:
             task = 1
+        else:
+            task = math.ceil(total_base_num * CUBE_TO_VECTOR_CORE_RATIO / block_num)
 
         self.__generate_sections(tiling_param)
         self.__set_tile_round(tile_round=1)
