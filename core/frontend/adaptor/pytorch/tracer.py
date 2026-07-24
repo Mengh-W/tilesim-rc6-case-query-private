@@ -1,9 +1,10 @@
 """
-PyTorch computation graph tracer.
+Legacy PyTorch computation graph tracer.
 
-Uses torch.fx.symbolic_trace + ShapeCaptureInterpreter to extract computation
-graphs with concrete shapes and dtypes from PyTorch models/functions.
-Falls back to concrete tracing (TorchDispatchMode) for data-dependent branches.
+The default PyTorch adaptor frontend now uses torch.export ATen FX Graphs.
+This module is kept for frontend="legacy_fx" compatibility. It uses
+torch.fx.symbolic_trace + ShapeCaptureInterpreter and falls back to concrete
+tracing (TorchDispatchMode) for data-dependent branches.
 
 Requires: torch >= 2.0
 """

@@ -28,18 +28,61 @@ class OpKind(Enum):
     METADATA = "metadata"     # Shape-only, no compute
     DIRECT = "direct"         # Maps to single TileOpCode
     COMPOSITE = "composite"   # Needs expansion into sub-ops
+    FRONTEND_ONLY = "frontend_only"  # Recognized, but backend is not implemented
 
 
 # Ops that only change shape/layout, no actual compute.
 METADATA_OPS = frozenset({
-    "view", "reshape", "contiguous",
-    "identity", "dropout", "repeat",
-    # shape / layout / creation — no compute
-    "chunk", "select", "split", "split_with_sizes", "unsqueeze",
-    "ones_like", "zeros_like", "zeros", "ones", "full", "full_like", "getitem",
+    "view", "view_as", "reshape", "flatten", "faltten", "contiguous",
+    "identity", "dropout", "alias", "lift_fresh_copy",
+    # shape / layout / allocation without fill
+    "chunk", "select", "split", "split_with_sizes", "squeeze", "unsqueeze",
+    "empty", "empty_like", "new_empty", "getitem",
+    "scalar_tensor",
     # tensor utility — no compute
-    "clone", "detach", "slice", "diagonal",
+    "detach", "detach_", "slice", "diagonal",
 })
+
+# Ops recognized by the PyTorch frontend but not supported by the current THEO backend.
+FRONTEND_ONLY_OPS = frozenset({
+    "conv3d",
+})
+
+APPROX_DIRECT_OPS = {
+    "convolution_backward": "coarse model: input/weight gradients are convolution/GEMM-like",
+    "leaky_relu": "latency approximation: compare/select class",
+    "rrelu_with_noise": "latency approximation: randomized leaky_relu",
+    "log1p": "latency approximation: same instruction family as log",
+    "log2": "latency approximation: same instruction family as log",
+    "log10": "latency approximation: same instruction family as log",
+    "isinf": "latency approximation: elementwise predicate",
+    "logical_and": "latency approximation: bool multiply proxy",
+    "bitwise_and": "latency approximation: integer/bool multiply proxy",
+    "bitwise_or": "latency approximation: integer/bool add proxy",
+    "reflection_pad1d": "latency approximation: pad-like movement",
+    "reflection_pad2d": "latency approximation: pad-like movement",
+    "replication_pad1d": "latency approximation: pad-like movement",
+    "replication_pad2d": "latency approximation: pad-like movement",
+    "replication_pad3d": "latency approximation: pad-like movement",
+    "replication_pad3d_backward": "latency approximation: backward indexed accumulation",
+    "scatter_add": "latency approximation: indexed update",
+    "adaptive_max_pool3d_backward": "latency approximation: scatter grad_output by max indices",
+    "avg_pool3d_backward": "latency approximation: distribute grad_output over pooling windows",
+    "roll": "latency approximation: indexed movement",
+    "median": "latency approximation: order statistic",
+    "nanmedian": "latency approximation: order statistic",
+    "kthvalue": "latency approximation: order statistic",
+    "cummin": "latency approximation: prefix min has cumsum-like scan structure",
+    "floor": "latency approximation: same vector class as round",
+    "adaptive_avg_pool2d": "latency approximation: windowed average as reduction",
+    "max_pool3d": "latency approximation: windowed max as reduction",
+    "adaptive_max_pool3d": "latency approximation: windowed max as reduction",
+    "native_layer_norm_backward": "coarse model: reductions + elementwise grad formulas",
+    "native_group_norm": "coarse model: group reduction + affine",
+    "glu": "coarse model: split + sigmoid + multiply",
+    "_pdist_forward": "latency approximation: pairwise distance elementwise core",
+    "_linalg_slogdet": "latency approximation: determinant/log scalar core",
+}
 
 # FX graph ops to resolve through (their output is the same tensor).
 RESOLVE_THROUGH_OPS = frozenset({"getattr"})
@@ -48,12 +91,22 @@ RESOLVE_THROUGH_OPS = frozenset({"getattr"})
 ATEN_ALIASES = {
     "t": "transpose",
     "_unsafe_view": "view",
+    "view_as": "view",
+    "faltten": "flatten",
     "_softmax": "softmax",
     "_to_copy": "to",
     "rsub": "sub",
+    "multiply": "mul",
     "log2_": "log2",
+    "copy": "clone",
+    "diagonal_copy": "diagonal",
+    "zero_": "zero",
+    "detach_": "detach",
+    "index_copy_": "index_copy",
+    "index_add_": "index_add",
     # P0: pooling aten aliases
     "_adaptive_avg_pool2d": "adaptive_avg_pool2d",
+    "_native_batch_norm_legit_no_training": "batch_norm",
     "max_pool3d_with_indices": "max_pool3d",
     "adaptive_max_pool3d_with_indices": "max_pool3d",
 }
@@ -68,15 +121,20 @@ DIRECT_MAP = {
     "bmm": TileOpCode.GEMM,
     "linear": TileOpCode.GEMM,
     "addmm": TileOpCode.GEMM,
+    "convolution_backward": TileOpCode.GEMM,  # coarse model: input/weight gradients are convolution/GEMM-like
 
     # Binary elementwise
     "add": TileOpCode.ADD,
     "sub": TileOpCode.SUB,
     "mul": TileOpCode.MUL,
+    "multiply": TileOpCode.MUL,
     "div": TileOpCode.DIV,
+    "floor_divide": TileOpCode.DIV,
 
     # Unary elementwise
     "relu": TileOpCode.RELU,
+    "leaky_relu": TileOpCode.RELU,  # latency approximation: compare/select class
+    "rrelu_with_noise": TileOpCode.RELU,  # latency approximation: randomized leaky_relu
     "abs": TileOpCode.ABS,
     "exp": TileOpCode.EXP,
     "log": TileOpCode.LOG,
@@ -90,13 +148,19 @@ DIRECT_MAP = {
     "ne": TileOpCode.NOT_EQUAL,
     "eq": TileOpCode.EQUAL,
     "ge": TileOpCode.GREATER_EQUAL,
+    "isinf": TileOpCode.NOT_EQUAL,  # latency approximation: elementwise predicate
     "logical_and": TileOpCode.MUL,  # bool latency approximation
     "logical_xor": TileOpCode.NOT_EQUAL,
+    "bitwise_and": TileOpCode.MUL,  # integer/bool latency approximation
+    "bitwise_or": TileOpCode.ADD,  # integer/bool latency approximation
+    "where": TileOpCode.SELECT,
+    "nan_to_num": TileOpCode.SELECT,
 
     # Layout
     "transpose": TileOpCode.TRANSPOSE,
     "permute": TileOpCode.PERMUTE,
     "expand": TileOpCode.EXPAND,
+    "repeat": TileOpCode.BROADCAST,
     "pad": TileOpCode.PAD,
     "constant_pad_nd": TileOpCode.PAD,
     "reflection_pad1d": TileOpCode.PAD,  # latency approximation
@@ -104,16 +168,48 @@ DIRECT_MAP = {
     "replication_pad1d": TileOpCode.PAD,  # latency approximation
     "replication_pad2d": TileOpCode.PAD,  # latency approximation
     "replication_pad3d": TileOpCode.PAD,  # latency approximation
+    "replication_pad3d_backward": TileOpCode.PAD,  # latency approximation: backward indexed accumulation
     "gather": TileOpCode.GATHER,
+    "index": TileOpCode.GATHER,
+    "index_select": TileOpCode.GATHER,
+    "index_add": TileOpCode.INDEX_PUT,
+    "index_add_": TileOpCode.INDEX_PUT,
+    "index_copy": TileOpCode.INDEX_PUT,
+    "index_copy_": TileOpCode.INDEX_PUT,
+    "slice_scatter": TileOpCode.INDEX_PUT,
+    "scatter_add": TileOpCode.GATHER,  # latency approximation: indexed update
+    "adaptive_max_pool3d_backward": TileOpCode.INDEX_PUT,  # latency approximation: scatter grad_output by max indices
+    "avg_pool3d_backward": TileOpCode.EXPAND,  # latency approximation: distribute grad_output over pooling windows
+    "argsort": TileOpCode.SORT_INDICES,
     "roll": TileOpCode.GATHER,  # latency approximation: indexed movement
     "cat": TileOpCode.ASSEMBLE,
+    "diag_embed": TileOpCode.ASSEMBLE,
+    "arange": TileOpCode.RANGE,
+    "range": TileOpCode.RANGE,
+    "randint": TileOpCode.RANDOM_UNIFORM,
+    "randperm": TileOpCode.RANDOM_UNIFORM,
+    "zeros": TileOpCode.VEC_DUP,
+    "zeros_like": TileOpCode.VEC_DUP,
+    "ones": TileOpCode.VEC_DUP,
+    "ones_like": TileOpCode.VEC_DUP,
+    "full": TileOpCode.VEC_DUP,
+    "full_like": TileOpCode.VEC_DUP,
+    "zero": TileOpCode.VEC_DUP,
+    "zero_": TileOpCode.VEC_DUP,
 
     # Reduction
     "sum": TileOpCode.REDUCE_SUM,
     "max": TileOpCode.REDUCE_MAX,
     "min": TileOpCode.REDUCE_MIN,
+    "maximum": TileOpCode.MAX,
+    "minimum": TileOpCode.MIN,
     "amax": TileOpCode.REDUCE_MAX,  # reduce max along axis
+    "topk": TileOpCode.TOPK,
+    "median": TileOpCode.TOPK,  # latency approximation: order statistic
+    "nanmedian": TileOpCode.TOPK,
+    "kthvalue": TileOpCode.TOPK,
     "cumsum": TileOpCode.CUMSUM,
+    "cummin": TileOpCode.CUMSUM,  # latency approximation: prefix min has cumsum-like scan structure
     "round": TileOpCode.ROUND,
     "floor": TileOpCode.ROUND,  # latency approximation: same vector class
     "pow": TileOpCode.POW,
@@ -121,6 +217,12 @@ DIRECT_MAP = {
     # P0: pooling (windowed reduction)
     "adaptive_avg_pool2d": TileOpCode.REDUCE_SUM,  # latency approximation: windowed average
     "max_pool3d": TileOpCode.REDUCE_MAX,  # latency approximation: windowed max
+    "adaptive_max_pool3d": TileOpCode.REDUCE_MAX,
+    "native_layer_norm_backward": TileOpCode.REDUCE_SUM,  # coarse model: reductions + elementwise grad formulas
+    "native_group_norm": TileOpCode.REDUCE_SUM,  # coarse model: group reduction + affine
+    "glu": TileOpCode.MUL,  # coarse model: split + sigmoid + multiply
+    "_pdist_forward": TileOpCode.SUB,  # latency approximation: pairwise distance elementwise core
+    "_linalg_slogdet": TileOpCode.LOG,  # latency approximation: determinant/log scalar core
 }
 
 
@@ -135,6 +237,8 @@ class OpMapping:
     is_expanded: bool = False
     sub_ops: list = field(default_factory=list)
     config: dict = field(default_factory=dict)
+    support_level: str = "semantic"
+    approx_reason: Optional[str] = None
 
 
 # ── Composite Op Expansion ──
@@ -151,6 +255,8 @@ def classify_op(op_name: str) -> Optional[OpKind]:
     """Classify an op by its canonical name."""
     if op_name in METADATA_OPS:
         return OpKind.METADATA
+    if op_name in FRONTEND_ONLY_OPS:
+        return OpKind.FRONTEND_ONLY
     if op_name in DIRECT_MAP:
         return OpKind.DIRECT
     if op_name in EXPANSIONS:
@@ -160,7 +266,15 @@ def classify_op(op_name: str) -> Optional[OpKind]:
 
 def normalize_aten_name(aten_name: str) -> str:
     """Normalize an aten op name to canonical name."""
-    return ATEN_ALIASES.get(aten_name, aten_name)
+    name = str(aten_name)
+    if name.startswith("aten::"):
+        name = name[6:]
+    if name.startswith("aten."):
+        name = name[5:]
+    parts = name.split(".")
+    if len(parts) > 1 and parts[-1] in {"default", "Tensor", "Scalar", "out", "int", "float", "bool"}:
+        name = ".".join(parts[:-1])
+    return ATEN_ALIASES.get(name, name)
 
 
 def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_name,
@@ -177,17 +291,34 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
     1. Add a direct mapping in DIRECT_MAP above, or
     2. Add a composite expansion in EXPANSIONS above.
     """
-    # 1. Direct mapping
+    # 1. Recognized op whose backend path is not implemented yet.
+    if pt_op_name in FRONTEND_ONLY_OPS:
+        hint = (
+            f"PyTorch op '{pt_op_name}' is recognized by the frontend, "
+            "but the tilesim THEO backend does not implement its TileOp costmodel yet. "
+            "Use decomposition/custom reference when available, or add a backend model."
+        )
+        if strict:
+            raise ValueError(hint)
+        logger.warning(hint)
+        return OpMapping(tile_op=None, support_level="frontend_only")
+
+    # 2. Direct mapping
     tile_op = DIRECT_MAP.get(pt_op_name)
     if tile_op is not None:
-        return OpMapping(tile_op=tile_op)
+        approx_reason = APPROX_DIRECT_OPS.get(pt_op_name)
+        return OpMapping(
+            tile_op=tile_op,
+            support_level="approx" if approx_reason else "semantic",
+            approx_reason=approx_reason,
+        )
 
-    # 2. Composite expansion
+    # 3. Composite expansion
     if pt_op_name in EXPANSIONS:
         sub_ops = EXPANSIONS[pt_op_name](node, input_names, output_name, dtype_expr, shape_expr)
         return OpMapping(is_expanded=True, sub_ops=sub_ops)
 
-    # 3. Unknown op
+    # 4. Unknown op
     hint = f"Unsupported PyTorch op: '{pt_op_name}'.\n"
     hint += f"To fix, determine which category it belongs to:\n"
 
@@ -214,4 +345,4 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
 
     # Lenient mode: skip unknown op with a warning
     logger.warning(f"Skipping unsupported op '{pt_op_name}' in lenient mode. {hint}")
-    return OpMapping(tile_op=None)
+    return OpMapping(tile_op=None, support_level="unsupported")

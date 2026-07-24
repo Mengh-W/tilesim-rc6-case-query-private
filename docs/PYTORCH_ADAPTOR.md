@@ -1,21 +1,46 @@
-# PyTorch Adaptor — 从 PyTorch 代码自动生成 tilesim 理论性能模型
+# PyTorch Adaptor — 基于 torch.export ATen FX Graph 的 tilesim 建模
 
 ## 概述
 
-PyTorch Adaptor 是 tilesim 的前端适配器，能够从标准 PyTorch 代码自动构建理论性能模型（Roofline 分析）。
+PyTorch Adaptor 是 tilesim 的 PyTorch 前端，默认使用 `torch.export.export()` 将 PyTorch 模型导出为 ATen FX Graph，再转换为 tilesim `KernelIR` 做 Roofline 评估。
 
-**流程：** `PyTorch 代码 → torch.fx trace → Op 映射 → KernelIR → tilesim Roofline 评估`
+默认流程：
+
+```text
+PyTorch 模型/函数
+  -> torch.export.export()
+  -> 可选 ExportedProgram.run_decompositions()
+  -> ATen FX Graph
+  -> NodeInfo
+  -> KernelIR
+  -> tilesim Roofline 评估
+```
+
+旧的 `torch.fx.symbolic_trace` / concrete trace 路径仍保留为兼容入口，可通过 `frontend="legacy_fx"` 或 CLI `--frontend legacy_fx` 显式启用。
 
 ## 快速开始
 
 ### CLI 使用
 
 ```bash
-# 评估一个 PyTorch 脚本（需要安装 torch）
-python -m examples.api.operator_api.pytorch_examples.main --script examples/api/operator_api/pytorch_examples/attention_model.py
+python -m examples.api.operator_api.pytorch_examples.main \
+    --script examples/api/operator_api/pytorch_examples/attention_model.py
+```
 
-# 不依赖 torch 验证 pipeline
-python -m examples.api.operator_api.pytorch_examples.main --mock
+指定 decomposition 粒度：
+
+```bash
+python -m examples.api.operator_api.pytorch_examples.main \
+    --script examples/api/operator_api/pytorch_examples/elementwise_func.py \
+    --decomposition aten
+```
+
+导出 ATen FX Graph 调试文件：
+
+```bash
+python -m examples.api.operator_api.pytorch_examples.main \
+    --script examples/api/operator_api/pytorch_examples/elementwise_func.py \
+    --dump-exported-graph /tmp/tilesim_export_dump
 ```
 
 ### API 调用
@@ -26,9 +51,14 @@ import torch
 
 result = pt_to_roofline(
     model_fn=lambda a, b: a @ b,
-    sample_inputs=[torch.randn(1024, 512, dtype=torch.float16),
-                   torch.randn(512, 256, dtype=torch.float16)],
+    sample_inputs=[
+        torch.randn(1024, 512, dtype=torch.float16),
+        torch.randn(512, 256, dtype=torch.float16),
+    ],
+    frontend="export",
+    decomposition="none",
 )
+
 print(f"Latency: {result.latency:.2f} us")
 print(f"AIC CUBE: {result.aic_cube_time:.2f} us")
 print(f"AIV VEC:  {result.aiv_vec_time:.2f} us")
@@ -36,15 +66,14 @@ print(f"AIV VEC:  {result.aiv_vec_time:.2f} us")
 
 ## 脚本格式
 
-tilesim 支持三种 PyTorch 脚本格式，CLI 会按优先级自动探测：
+CLI 支持三种脚本格式，按优先级自动探测。
 
-### 格式 1：nn.Module 格式（旧格式，完全兼容）
-
-目标 `.py` 文件暴露 `class Model(nn.Module)` 和 `def get_inputs()`：
+### 格式 1：nn.Module + get_inputs
 
 ```python
 import torch
 import torch.nn as nn
+
 
 class Model(nn.Module):
     def __init__(self):
@@ -55,41 +84,33 @@ class Model(nn.Module):
     def forward(self, x):
         return self.linear(x)
 
+
 def get_inputs():
     return [torch.randn(2, 64, dtype=torch.float16)]
 ```
 
-```bash
-python -m examples.api.operator_api.pytorch_examples.main \
-    --script examples/api/operator_api/pytorch_examples/attention_model.py
-```
-
-### 格式 2：函数格式
-
-暴露 `def model(*args)` 和 `def get_inputs()`，无需继承 `nn.Module`：
+### 格式 2：model 函数 + get_inputs
 
 ```python
 import torch
+
 
 def model(x, y):
-    return torch.relu(x + y) * torch.rsqrt(x)
+    return torch.relu(x + y) * x
+
 
 def get_inputs():
-    return [torch.randn(2, 32, 64, dtype=torch.float16),
-            torch.randn(2, 32, 64, dtype=torch.float16)]
+    return [
+        torch.randn(2, 32, 64, dtype=torch.float16),
+        torch.randn(2, 32, 64, dtype=torch.float16),
+    ]
 ```
 
-```bash
-python -m examples.api.operator_api.pytorch_examples.main \
-    --script examples/api/operator_api/pytorch_examples/elementwise_func.py
-```
-
-### 格式 3：自由格式
-
-通过 `--entry` 指定脚本中的入口函数名，`--inputs-spec` 指定输入 tensor 规格。
+### 格式 3：自由入口
 
 ```python
 import torch
+
 
 def compute(a, b):
     return torch.matmul(a, b)
@@ -102,151 +123,163 @@ python -m examples.api.operator_api.pytorch_examples.main \
     --inputs-spec 2,64,512:f16 2,512,256:f16
 ```
 
-`--inputs-spec` 格式：每个 tensor 为 `dim,dim,...:dtype`，空格分隔多个 tensor。
-支持的 dtype：`f16`/`fp16`、`f32`/`fp32`、`bf16`。
+`--inputs-spec` 格式为 `dim,dim,...:dtype`，支持 `f16/fp16/f32/fp32/bf16`。
 
-### 完整示例
+## 前端与 decomposition
 
-- nn.Module 格式：`examples/api/operator_api/pytorch_examples/attention_model.py`
-- 函数格式：`examples/api/operator_api/pytorch_examples/elementwise_func.py`
-- 自由格式：`examples/api/operator_api/pytorch_examples/simple_matmul_inline.py`
+`pt_to_roofline()` 相关参数：
+
+| 参数 | 默认值 | 说明 |
+|---|---:|---|
+| `frontend` | `"export"` | 使用 `torch.export` 产生 ATen FX Graph。可设为 `"legacy_fx"` 启用旧 FX/concrete trace 兼容路径。 |
+| `decomposition` | `"none"` | 可选 `"none"`、`"aten"`、`"core_aten"`、`"custom"`。 |
+| `decomposition_table` | `None` | 用户自定义 export decomposition table。 |
+| `custom_op_references` | `None` | custom op 的 PyTorch reference 实现映射。 |
+| `dynamic_shapes` | `None` | 透传给 `torch.export.export()`。 |
+| `export_strict` | `True` | 透传给 `torch.export.export(strict=...)`。 |
+| `dump_exported_graph` | `None` | 保存 export graph 与 node report 的目录。 |
+
+decomposition 模式：
+
+| 模式 | 行为 |
+|---|---|
+| `none` | 保持 export 后的原始 ATen 粒度。 |
+| `aten` | 调用 `ExportedProgram.run_decompositions()` 使用 PyTorch 默认 decomposition。 |
+| `core_aten` | 尽量分解到 PyTorch core ATen decomposition table。 |
+| `custom` | 使用用户传入的 `decomposition_table`。 |
+
+## Custom Op 支持
+
+export 前端对 custom op 使用分层策略：
+
+```text
+custom op
+  -> 优先使用用户提供的 PyTorch reference
+  -> 找不到 reference，则使用用户提供的 export decomposition
+  -> 都没有则保持 unresolved，strict 模式下报 unsupported
+```
+
+### 方式一：用户提供 PyTorch reference
+
+如果模型中有真实外部 custom op，可以提供一个语义等价的 PyTorch reference：
+
+```python
+def my_op_reference(x, weight):
+    y = x * x
+    y = torch.sum(y, dim=-1, keepdim=True)
+    return x * torch.rsqrt(y + 1e-6) * weight
+
+
+result = pt_to_roofline(
+    model_fn=model,
+    sample_inputs=inputs,
+    custom_op_references={
+        torch.ops.my_ns.my_op.default: my_op_reference,
+    },
+)
+```
+
+也可以全局注册：
+
+```python
+from core.frontend.adaptor.pytorch import register_custom_op_reference
+
+register_custom_op_reference(torch.ops.my_ns.my_op.default, my_op_reference)
+```
+
+reference 会通过 `ExportedProgram.run_decompositions()` 展开成 ATen 子图，再进入普通 ATen 映射。
+
+### 方式二：export decomposition table
+
+如果已经有 decomposition table，可以直接传入：
+
+```python
+result = pt_to_roofline(
+    model_fn=model,
+    sample_inputs=inputs,
+    decomposition_table={
+        torch.ops.my_ns.my_op.default: my_op_decomposition,
+    },
+)
+```
 
 ## 支持的算子映射
 
 ### 直接映射
 
-| PyTorch Op | tilesim TileOpCode | 说明 |
+| ATen/PyTorch canonical op | tilesim TileOpCode | 说明 |
 |---|---|---|
-| `matmul` / `mm` / `bmm` / `linear` / `addmm` | GEMM | 支持高维（自动 flatten） |
+| `matmul` / `mm` / `bmm` / `linear` / `addmm` | GEMM | 矩阵乘与线性层 |
 | `add` / `sub` / `mul` / `div` | ADD / SUB / MUL / DIV | 逐元素 |
-| `relu` / `abs` / `exp` / `log` / `sqrt` / `rsqrt` | 直接映射 | 逐元素 |
-| `sum` / `mean` / `max` / `min` | REDUCE_* | 规约 |
-| `neg` | MUL | 乘以 -1 |
+| `relu` / `abs` / `exp` / `log` / `sqrt` / `rsqrt` | 对应向量 TileOp | 逐元素 |
+| `sum` / `max` / `min` / `amax` | REDUCE_* | 规约 |
+| `transpose` / `permute` / `expand` / `cat` | 对应 layout TileOp | layout / assemble |
+| `zeros` / `zeros_like` / `ones` / `ones_like` / `full` / `full_like` | VEC_DUP | materialized fill，只按输出 shape/dtype 建模，不读取 like 输入 |
 
-### 复合算子展开
+### 复合算子 expansion
 
-| PyTorch Op | 展开为 | 说明 |
-|---|---|---|
-| `softmax` | reduce_max + broadcast + sub + exp + reduce_sum + broadcast + div | 数值稳定版 |
-| `silu` | exp + add + div + mul | SiLU(x) = x * exp(x) / (exp(x) + 1) |
-| `rmsnorm` | vmul + reduce_sum + vsqrt + vdiv | RMSNorm(x) = x / sqrt(mean(x^2)) |
+| canonical op | 说明 |
+|---|---|
+| `softmax` | reduce + broadcast + exp + div |
+| `silu` / `sigmoid` / `gelu` | 逐元素组合 |
+| `rmsnorm` / `mean` / `var` | 规约和逐元素组合 |
 
-### 元数据算子（自动跳过，不产生计算）
+### metadata / allocation 算子
 
-`view` / `reshape` / `transpose` / `permute` / `contiguous` / `expand` / `repeat` / `identity` / `dropout` / `getattr` / `getitem`
+以下算子只登记 shape/dtype，不产生计算成本：
 
-### 严格模式与宽松模式
+```text
+view / reshape / contiguous / identity / detach / getitem
+chunk / select / split / split_with_sizes / unsqueeze
+empty / empty_like / new_empty
+slice / diagonal / dropout
+```
 
-**严格模式（默认）：** 任何不在上述映射表中的算子会导致报错。错误信息会明确告诉你如何添加支持。
+`zeros/ones/full` 以及对应 `*_like` 属于 materialized fill，会产生 `VEC_DUP`
+成本；`*_like` 的输入只用于获得输出 shape/dtype，不会作为真实数据输入搬入 UB。
+`clone` 会展开为显式 copy，`repeat` 会映射为 broadcast 类成本。
 
-**宽松模式：** 使用 `--lenient` CLI 参数或 `strict=False` API 参数，未支持的算子会以 warning 形式跳过，仅仿真已支持的算子部分：
+## 严格模式与宽松模式
+
+严格模式默认开启，未知算子会直接报错：
+
+```python
+pt_to_roofline(model_fn=model, sample_inputs=inputs, strict=True)
+```
+
+宽松模式会跳过未知算子，并在结果中记录 `skipped_ops`：
+
+```python
+pt_to_roofline(model_fn=model, sample_inputs=inputs, strict=False)
+```
+
+CLI：
 
 ```bash
-# CLI 宽松模式
 python -m examples.api.operator_api.pytorch_examples.main \
-    --script my_model.py --lenient
-```
-
-```python
-# API 宽松模式
-result = pt_to_roofline(
-    model_fn=lambda x: torch.gelu(x),  # gelu 不在映射表中
-    sample_inputs=[torch.randn(1024, 512, dtype=torch.float16)],
-    strict=False,  # 跳过未知算子
-)
-```
-
-## 新增算子支持
-
-### 方式一：直接映射（单算子对应）
-
-如果 PyTorch 算子可以直接映射到一个 `TileOpCode`，在 `op_mapper.py` 的 `DIRECT_MAP` 中添加一行即可：
-
-```python
-# core/frontend/adaptor/pytorch/op_mapper.py
-
-DIRECT_MAP = {
-    # ... 已有映射 ...
-    "sigmoid": TileOpCode.SIGMOID,   # 新增
-}
-```
-
-### 方式二：复合算子展开（分解为子操作序列）
-
-如果算子需要分解为多个子操作（如 softmax 分解为 reduce + exp + div），使用 `@register_expansion` 装饰器：
-
-**1. 在 `expansions/` 下新建文件：**
-
-```python
-# core/frontend/adaptor/pytorch/expansions/gelu.py
-
-from core.common.entity import MemLoc
-from core.frontend.adaptor.pytorch.op_mapper import SubOpBuilder
-from .registry import register_expansion
-
-
-@register_expansion("gelu")
-def expand_gelu(node, inputs, output, dtype_expr, shape_expr) -> SubOpBuilder:
-    """Expand GELU: x * 0.5 * (1 + erf(x / sqrt(2)))."""
-    b = SubOpBuilder()
-
-    # 使用 SubOpBuilder 的方法构建子操作序列
-    # 可用方法: gemm, vadd, vsub, vmul, vdiv, vexp, reduce_max,
-    #          reduce_sum, broadcast, copy, store
-    # 也可直接 append tuple: ("vsqrt", dst, [src], {}, MemLoc.GM)
-
-    div_name = b._fresh("div")
-    b._declare_tensor(div_name, shape_expr, dtype_expr, MemLoc.GM)
-    b.vdiv(div_name, inputs[0], ...)  # x / sqrt(2)
-
-    # ... 更多子操作 ...
-
-    b._declare_tensor(output, shape_expr, dtype_expr, MemLoc.GM)
-    b.vmul(output, inputs[0], ...)
-    return b
-```
-
-**2. 在 `expansions/__init__.py` 中添加导入：**
-
-```python
-from . import gelu  # noqa: F401
-```
-
-只需这两步，不需要修改其他任何文件。
-
-### 方式三：aten 算子别名
-
-如果 aten 层算子名与 canonical 名不同（如 `t` → `transpose`），在 `op_mapper.py` 的 `ATEN_ALIASES` 中添加：
-
-```python
-ATEN_ALIASES = {
-    # ... 已有别名 ...
-    "erf": "erf",   # 示例：如果 aten 名与 canonical 名相同则不需要添加
-}
+    --script my_model.py \
+    --lenient
 ```
 
 ## 架构
 
-```
+```text
 core/frontend/adaptor/pytorch/
-├── __init__.py      # 公共 API（pt_to_roofline）
-├── tracer.py        # 图追踪：symbolic trace + concrete trace fallback
-├── op_mapper.py     # 算子注册表（DIRECT_MAP / METADATA_OPS / SUB_OP_MAP）+ SubOpBuilder
-├── ir_builder.py    # NodeInfo → KernelIR
-├── pipeline.py      # 端到端 pipeline
-└── expansions/      # 复合算子展开（插件式，每个算子一个文件）
-    ├── __init__.py   # 自动导入所有 expand 模块
-    ├── registry.py   # @register_expansion 装饰器
-    ├── softmax.py
-    ├── rmsnorm.py
-    └── silu.py
+├── __init__.py              # 公共 API
+├── pipeline.py              # 端到端入口，默认 frontend="export"
+├── export_fx_graph.py       # torch.export -> ATen FX Graph -> NodeInfo
+├── custom_op_registry.py    # custom op reference 注册和查询
+├── tracer.py                # legacy_fx 兼容路径
+├── op_mapper.py             # canonical op -> TileOp / expansion 映射
+├── ir_builder.py            # NodeInfo -> KernelIR
+└── expansions/              # 复合 ATen/PyTorch 算子 expansion
 ```
 
 ## 注意事项
 
-1. **Dtype 一致性** — 输入 tensor 的 dtype 必须与模型参数的 dtype 匹配。如果输入是 `fp16`，需调用 `model.half()` 转换模型参数。
-2. **数据依赖控制流** — 支持 `if x.sum() > 0` 等 tensor 条件分支。优先使用 `torch.fx` symbolic trace（无需实跑），遇到 tensor 条件分支时自动 fallback 到 concrete tracing（用真实输入执行，自动过滤条件判断 ops，只保留贡献到最终输出的计算 ops）。
-3. **nn.Linear 权重** — 自动提取，无需手动声明为输入。
-4. **标量运算** — 如 `x * self.scale`，标量乘法会被自动处理为单输入 MUL。
-5. **内存模型** — PyTorch adaptor 产生的所有 TensorOp 的输入输出默认都在 GM（Global Memory）。tilesim 的 cache 复用分析会自动决定最优访存路径。只有复合算子（softmax、silu 等）展开后的内部中间变量才使用 UB/L0C。
-6. **STORE 语义** — 最终输出自动添加 STORE 回 GM，中间 tensor 通过 cache 复用分析决定最小访存。
+1. 默认前端是 `torch.export`，输入不会被强制转成 meta tensor；旧 `legacy_fx` 路径仍会将 tensor 转成 meta tensor。
+2. `torch.export` 不支持任意 Python data-dependent 控制流。需要改写为 export-friendly 代码，或显式使用 `frontend="legacy_fx"` 做兼容验证。
+3. `torch.fx.wrap()` 不是 export custom op 方案。需要保留真实 fused op 时，应由外部运行时包通过 `torch.library` / C++ extension 注册该 custom op，并在 tilesim 侧提供 PyTorch reference 或 export decomposition。
+4. 如果 `torch.library.Library` 在 Python 中注册 custom op，`Library` 对象需要保持模块级生命周期，不能在局部函数返回后被回收。
+5. `dump_exported_graph` 会输出 `exported_graph.txt`、`exported_graph_readable.py` 和 `exported_graph_nodes.json`，用于 review ATen target、shape/dtype 和 custom op lowering 策略。
+6. 当前 `/opt/anaconda3/envs/py310` 中 PyTorch 导入会出现 NumPy 2.0 兼容 warning，不影响 export 和当前 examples 运行。

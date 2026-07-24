@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 from core.common.entity import MemLoc
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.adaptor.pytorch.op_mapper import (
-    DIRECT_MAP, METADATA_OPS, RESOLVE_THROUGH_OPS, ATEN_ALIASES,
+    DIRECT_MAP, METADATA_OPS, RESOLVE_THROUGH_OPS, ATEN_ALIASES, FRONTEND_ONLY_OPS,
     OpKind, classify_op, normalize_aten_name, map_op, EXPANSIONS,
 )
 from core.frontend.adaptor.pytorch.expansions.softmax import expand_softmax
@@ -30,16 +30,20 @@ class TestDirectMap:
         assert DIRECT_MAP["mm"] == TileOpCode.GEMM
         assert DIRECT_MAP["bmm"] == TileOpCode.GEMM
         assert DIRECT_MAP["linear"] == TileOpCode.GEMM
+        assert DIRECT_MAP["convolution_backward"] == TileOpCode.GEMM
 
     def test_elementwise(self):
         assert DIRECT_MAP["add"] == TileOpCode.ADD
         assert DIRECT_MAP["sub"] == TileOpCode.SUB
         assert DIRECT_MAP["mul"] == TileOpCode.MUL
+        assert DIRECT_MAP["multiply"] == TileOpCode.MUL
         assert DIRECT_MAP["div"] == TileOpCode.DIV
         assert DIRECT_MAP["exp"] == TileOpCode.EXP
         assert DIRECT_MAP["sqrt"] == TileOpCode.SQRT
         assert DIRECT_MAP["rsqrt"] == TileOpCode.RSQRT
         assert DIRECT_MAP["relu"] == TileOpCode.RELU
+        assert DIRECT_MAP["zeros_like"] == TileOpCode.VEC_DUP
+        assert DIRECT_MAP["zero_"] == TileOpCode.VEC_DUP
 
     def test_reduction(self):
         assert DIRECT_MAP["sum"] == TileOpCode.REDUCE_SUM
@@ -49,12 +53,31 @@ class TestDirectMap:
     def test_transpose(self):
         assert DIRECT_MAP["transpose"] == TileOpCode.TRANSPOSE
 
+    def test_index_and_pad_backward_ops(self):
+        assert DIRECT_MAP["index_add_"] == TileOpCode.INDEX_PUT
+        assert DIRECT_MAP["index_copy_"] == TileOpCode.INDEX_PUT
+        assert DIRECT_MAP["replication_pad3d_backward"] == TileOpCode.PAD
+        assert DIRECT_MAP["adaptive_max_pool3d_backward"] == TileOpCode.INDEX_PUT
+        assert DIRECT_MAP["avg_pool3d_backward"] == TileOpCode.EXPAND
+
+    def test_norm_backward_ops(self):
+        assert DIRECT_MAP["native_layer_norm_backward"] == TileOpCode.REDUCE_SUM
+
 
 class TestClassifyOp:
     """Test op classification."""
 
     def test_metadata_ops(self):
         for op in ("view", "reshape", "contiguous", "dropout"):
+            assert classify_op(op) == OpKind.METADATA
+
+    def test_materialized_creation_ops_are_not_metadata(self):
+        for op in ("zeros", "zeros_like", "ones", "ones_like", "full", "full_like"):
+            assert op not in METADATA_OPS
+            assert classify_op(op) == OpKind.DIRECT
+
+    def test_view_autograd_metadata_ops(self):
+        for op in ("flatten", "faltten", "view_as", "detach_", "squeeze"):
             assert classify_op(op) == OpKind.METADATA
 
     def test_direct_ops(self):
@@ -65,6 +88,10 @@ class TestClassifyOp:
         assert classify_op("pad") == OpKind.DIRECT
         assert classify_op("gather") == OpKind.DIRECT
         assert classify_op("add") == OpKind.DIRECT
+
+    def test_frontend_only_ops(self):
+        assert "conv3d" in FRONTEND_ONLY_OPS
+        assert classify_op("conv3d") == OpKind.FRONTEND_ONLY
 
     def test_composite_ops(self):
         assert classify_op("softmax") == OpKind.COMPOSITE
@@ -82,6 +109,13 @@ class TestAtenAliases:
         assert normalize_aten_name("t") == "transpose"
         assert normalize_aten_name("_unsafe_view") == "view"
         assert normalize_aten_name("_softmax") == "softmax"
+        assert normalize_aten_name("multiply") == "mul"
+        assert normalize_aten_name("zero_") == "zero"
+        assert normalize_aten_name("detach_") == "detach"
+        assert normalize_aten_name("view_as") == "view"
+        assert normalize_aten_name("faltten") == "flatten"
+        assert normalize_aten_name("index_add_") == "index_add"
+        assert normalize_aten_name("index_copy_") == "index_copy"
 
     def test_passthrough(self):
         assert normalize_aten_name("matmul") == "matmul"
@@ -125,6 +159,16 @@ class TestMapOp:
         """Strict mode: unknown ops must raise ValueError."""
         with pytest.raises(ValueError, match="Unsupported PyTorch op"):
             map_op("nonexistent_op", None, None, (64,), ["x"], "out")
+
+    def test_frontend_only_raises_strict_error(self):
+        with pytest.raises(ValueError, match="frontend"):
+            map_op("conv3d", None, None, (1, 1, 8, 8, 8), ["x", "w"], "out")
+
+    def test_approx_mapping_is_marked(self):
+        m = map_op("floor", None, None, (64,), ["x"], "out")
+        assert m.tile_op == TileOpCode.ROUND
+        assert m.support_level == "approx"
+        assert m.approx_reason
 
 
 class TestExpandSoftmax:

@@ -57,8 +57,12 @@ def plain_simple_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
         raise KeyError(f"tile_op {tile_op.opcode} is not supported in plain_simple_op_based_on_cce now")
 
     input_tile = tile_op.i_operand[0]
-    workload_tile = tile_op.o_operand[0] if tile_op.opcode in [TileOpCode.BROADCAST, TileOpCode.TILE] else input_tile
-    input_d_type = input_tile.data_type_str
+    # Elementwise ops execute over the produced tensor.  Using the first input
+    # underestimates broadcast forms such as bias + x or gamma * normalized_x.
+    workload_tile = tile_op.o_operand[0]
+    # SELECT has a bool/predicate condition as its first input, but the vector
+    # select datapath is sized by the selected data/output dtype.
+    input_d_type = workload_tile.data_type_str if tile_op.opcode == TileOpCode.SELECT else input_tile.data_type_str
     repeats = math.ceil(
         math.prod(workload_tile.shape) * input_d_type.size / arc_config.vec_config.vec_size_single_repeat[input_d_type])
     cycles = arc_config.lookup_vec_cycle(vec_inst, input_d_type, CycleType.COMPUTING_CYCLES)
@@ -124,11 +128,6 @@ def plain_reduce_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
 
-@tile_op_handler(opcode=TileOpCode.TOPK, op_type=TileOpType.PLAIN)
-def plain_topk(tile_op: TileOpEntity) -> TileOpLatency:
-    return TileOpLatency(latency=0, unit_latency={}, cycles=0)
-
-
 @tile_op_handler(opcode=TileOpCode.RANGE, op_type=TileOpType.PLAIN)
 def plain_range(tile_op: TileOpEntity) -> TileOpLatency:
     """Model range generation as one vector pass over the output tensor."""
@@ -167,13 +166,13 @@ def plain_random_uniform(tile_op: TileOpEntity) -> TileOpLatency:
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
 
-@tile_op_handler(opcode=TileOpCode.BITSORT, op_type=TileOpType.PLAIN)
+@tile_op_handler(opcode=[TileOpCode.BITSORT, TileOpCode.TOPK, TileOpCode.SORT_INDICES], op_type=TileOpType.PLAIN)
 def plain_bitsort(tile_op: TileOpEntity) -> TileOpLatency:
-    """Model 32-element bitonic sorts followed by four-way merge stages."""
+    """Model topk/sort as 32-element bitonic sorts followed by merge stages."""
     arc_config = tile_op.context.arc_config
     input_tile = tile_op.i_operand[0]
     input_dtype = input_tile.data_type_str
-    sort_size = input_tile.shape[-1]
+    sort_size = input_tile.shape[-1] if input_tile.shape else 1
     row_count = math.prod(input_tile.shape[:-1]) if len(input_tile.shape) > 1 else 1
 
     blocks_per_row = math.ceil(sort_size / 32)
@@ -251,9 +250,9 @@ def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
 
-@tile_op_handler(opcode=[TileOpCode.VIEW, TileOpCode.ASSEMBLE, TileOpCode.BARRIER, TileOpCode.NULL_OP, TileOpCode.ALLOC,
+@tile_op_handler(opcode=[TileOpCode.VIEW, TileOpCode.BARRIER, TileOpCode.NULL_OP, TileOpCode.ALLOC,
                          TileOpCode.SET_FLAG, TileOpCode.WAIT_FLAG, TileOpCode.TENSOR_MOVE, TileOpCode.AS_STRIDED,
-                         TileOpCode.PACK, TileOpCode.STRIDED_SLICE, TileOpCode.INDEX_PUT, TileOpCode.SORT_INDICES],
+                         TileOpCode.PACK],
                  op_type=[TileOpType.PLAIN, TileOpType.PyPTO])
 def plain_empty(tile_op: TileOpEntity) -> TileOpLatency:
     return TileOpLatency(latency=0, unit_latency={}, cycles=0)

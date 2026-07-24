@@ -1,4 +1,4 @@
-"""ATK_CIDA golden-source adapter for PyTorch roofline simulation.
+"""golden-source adapter for PyTorch roofline simulation.
 
 This module executes only the Python golden logic under ``BaseApi.__call__``.
 It installs lightweight ATK stubs, loads golden files, builds inputs from the
@@ -12,6 +12,7 @@ import argparse
 from contextlib import contextmanager
 import csv
 import inspect
+import importlib.machinery
 import importlib.util
 import json
 import sys
@@ -76,6 +77,23 @@ class _OpsDataset:
         return None
 
 
+class _Logger:
+    def get_logger(self):
+        return self
+
+    @staticmethod
+    def info(*args, **kwargs):
+        return None
+
+    @staticmethod
+    def warning(*args, **kwargs):
+        return None
+
+    @staticmethod
+    def error(*args, **kwargs):
+        return None
+
+
 class _BaseApi:
     device = "cpu"
 
@@ -123,6 +141,28 @@ class _AclTensorlistStruct:
     pass
 
 
+class _AclSysParamOptTypes:
+    ACL_OPT_DETERMINISTIC = 1
+
+
+class _AclOptDeterministicTypes:
+    ACL_OPT_DETERMINISTIC_ENABLE = 1
+
+
+class _AclrtMemcpyKind:
+    ACL_MEMCPY_HOST_TO_DEVICE = 0
+    ACL_MEMCPY_DEVICE_TO_HOST = 1
+    ACL_MEMCPY_DEVICE_TO_DEVICE = 2
+
+
+class _AclrtMemMallocPolicy:
+    ACL_MEM_MALLOC_HUGE_FIRST = 0
+
+
+class _ACLRuntimeError(RuntimeError):
+    pass
+
+
 class _StubModule(types.ModuleType):
     def __getattr__(self, name):
         if name.startswith("__") and name.endswith("__"):
@@ -130,6 +170,32 @@ class _StubModule(types.ModuleType):
         value = type(name, (), {})
         setattr(self, name, value)
         return value
+
+
+def _bbox_overlaps(bboxes, gtboxes, mode="iou", aligned=False, eps=1):
+    """Small torch-only replacement for mmcv.ops.bbox_overlaps used by golden import."""
+    if aligned:
+        lt = torch.maximum(bboxes[:, :2], gtboxes[:, :2])
+        rb = torch.minimum(bboxes[:, 2:], gtboxes[:, 2:])
+        wh = (rb - lt).clamp(min=0)
+        overlap = wh[:, 0] * wh[:, 1]
+        area1 = ((bboxes[:, 2] - bboxes[:, 0]).clamp(min=0) *
+                 (bboxes[:, 3] - bboxes[:, 1]).clamp(min=0))
+        area2 = ((gtboxes[:, 2] - gtboxes[:, 0]).clamp(min=0) *
+                 (gtboxes[:, 3] - gtboxes[:, 1]).clamp(min=0))
+    else:
+        lt = torch.maximum(bboxes[:, None, :2], gtboxes[None, :, :2])
+        rb = torch.minimum(bboxes[:, None, 2:], gtboxes[None, :, 2:])
+        wh = (rb - lt).clamp(min=0)
+        overlap = wh[..., 0] * wh[..., 1]
+        area1 = ((bboxes[:, 2] - bboxes[:, 0]).clamp(min=0) *
+                 (bboxes[:, 3] - bboxes[:, 1]).clamp(min=0))[:, None]
+        area2 = ((gtboxes[:, 2] - gtboxes[:, 0]).clamp(min=0) *
+                 (gtboxes[:, 3] - gtboxes[:, 1]).clamp(min=0))[None, :]
+    union = area1 + area2 - overlap
+    if mode == "iof":
+        union = area1
+    return overlap / (union + eps)
 
 
 def install_atk_stubs() -> dict[str, type]:
@@ -162,6 +228,9 @@ def install_atk_stubs() -> dict[str, type]:
         "atk.tasks.dataset.base_dataset": types.ModuleType("atk.tasks.dataset.base_dataset"),
         "common": types.ModuleType("common"),
         "common.op_testcase": types.ModuleType("common.op_testcase"),
+        "tensorflow": _StubModule("tensorflow"),
+        "mmcv": _StubModule("mmcv"),
+        "mmcv.ops": types.ModuleType("mmcv.ops"),
         "torch_npu": _StubModule("torch_npu"),
         "torch_npu.npu": _StubModule("torch_npu.npu"),
     }
@@ -185,19 +254,29 @@ def install_atk_stubs() -> dict[str, type]:
     acl.AclIntArray = list
     acl.ctypes = types.SimpleNamespace()
     acl.aclnn = _StubModule("aclnn")
+    acl.ascendcl = _StubModule("ascendcl")
     acl.nnopbase = object
-    modules["atk.common.log"].logger = type("Logger", (), {
-        "info": staticmethod(lambda *args, **kwargs: None),
-        "warning": staticmethod(lambda *args, **kwargs: None),
-        "error": staticmethod(lambda *args, **kwargs: None),
-    })()
+    acl.OpExecutor = type("OpExecutor", (), {})
+    acl.AclSysParamOptTypes = _AclSysParamOptTypes
+    acl.AclOptDeterministicTypes = _AclOptDeterministicTypes
+    acl.AclrtMemcpyKind = _AclrtMemcpyKind
+    acl.AclrtMemMallocPolicy = _AclrtMemMallocPolicy
+    acl.check_signature_type_diff = lambda *args, **kwargs: None
+    acl.check_signature_type_diff_and_relist = lambda *args, **kwargs: None
+    acl.TORCH_TO_ACLTYPE = {}
+    acl.ACLRuntimeError = _ACLRuntimeError
+    modules["atk.common.log"].logger = _Logger()
+    modules["atk.common.log"].Logger = _Logger
     modules["atk.tasks.dataset.base_dataset"].OpsDataset = _OpsDataset
     modules["common.op_testcase"].OpTestCase = type("OpTestCase", (), {})
+    modules["mmcv"].ops = modules["mmcv.ops"]
+    modules["mmcv.ops"].bbox_overlaps = _bbox_overlaps
     modules["torch_npu"].npu = modules["torch_npu.npu"]
     modules["torch_npu.npu"].set_compile_mode = lambda *args, **kwargs: None
 
     for name, module in modules.items():
         module.__file__ = f"<{name}>"
+        module.__spec__ = importlib.machinery.ModuleSpec(name, loader=None)
         if isinstance(module, _StubModule) or name in {"atk", "common", "torch_npu"}:
             module.__path__ = []
         sys.modules.setdefault(name, module)
@@ -520,6 +599,96 @@ def _make_semantic_model(api_type: str, base_kwargs: dict, tensor_names: list[st
     """
     import torch.nn.functional as F
 
+    if api_type == "ascend_function_expand_into_jagged_permute":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            permute = kwargs["permute"]
+            return torch.arange(
+                int(kwargs["output_size"]),
+                dtype=permute.dtype,
+                device=permute.device,
+            )
+        return model
+
+    if api_type == "function_aclnn_kthvalue":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            return torch.kthvalue(
+                kwargs["self"],
+                int(kwargs["k"]),
+                dim=kwargs.get("dim"),
+                keepdim=bool(kwargs.get("keepdim", False)),
+            )
+        return model
+
+    if api_type == "execute_cummin":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            return torch.cummin(kwargs["self"], dim=int(kwargs["dim"]))
+        return model
+
+    if api_type == "execute_aclnn_nan_median_dim":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            return torch.nanmedian(
+                kwargs["input"],
+                dim=int(kwargs.get("dim", 0)),
+                keepdim=bool(kwargs.get("keepdim", False)),
+            )
+        return model
+
+    if api_type == "executor_apply_adam_w_quant":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            var_ref = kwargs["varRef"]
+            grad = kwargs["grad"]
+            work = var_ref.to(torch.float32) if var_ref.dtype != torch.float32 else var_ref
+            grad_work = grad.to(torch.float32) if grad.dtype != torch.float32 else grad
+            m_ref = kwargs["mRef"].to(torch.float32)
+            v_ref = kwargs["vRef"].to(torch.float32)
+            beta1 = float(kwargs.get("beta1", 0.9))
+            beta2 = float(kwargs.get("beta2", 0.999))
+            lr = float(kwargs.get("lr", 1e-3))
+            eps = float(kwargs.get("eps", 1e-6))
+            gnorm_scale = float(kwargs.get("gnormScale", 1.0))
+            weight_decay = float(kwargs.get("weightDecay", 0.0))
+
+            scaled_grad = grad_work * gnorm_scale
+            m_update = m_ref * beta1 + scaled_grad * (1.0 - beta1)
+            v_update = v_ref * beta2 + (scaled_grad * scaled_grad) * (1.0 - beta2)
+            denom = torch.sqrt(v_update) + eps
+            updated = work - (m_update / denom) * lr
+            if weight_decay > 0:
+                updated = updated * (1.0 - lr * weight_decay)
+            return updated.to(var_ref.dtype) if updated.dtype != var_ref.dtype else updated
+        return model
+
+    if api_type == "executor_aclnn_iou_atk":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            bboxes = kwargs["bboxes"].to(torch.float32)
+            gtboxes = kwargs["gtboxes"].to(torch.float32)
+            eps = float(kwargs.get("eps", 1.0))
+            if kwargs.get("aligned"):
+                left_top = torch.maximum(bboxes[:, :2], gtboxes[:, :2])
+                right_bottom = torch.minimum(bboxes[:, 2:], gtboxes[:, 2:])
+                wh = torch.clamp(right_bottom - left_top, min=0)
+                inter = wh[:, 0] * wh[:, 1]
+                area1 = torch.clamp(bboxes[:, 2] - bboxes[:, 0], min=0) * torch.clamp(bboxes[:, 3] - bboxes[:, 1], min=0)
+                area2 = torch.clamp(gtboxes[:, 2] - gtboxes[:, 0], min=0) * torch.clamp(gtboxes[:, 3] - gtboxes[:, 1], min=0)
+                out = inter / (area1 + area2 - inter + eps)
+                return out[:, None].to(kwargs["bboxes"].dtype)
+
+            left_top = torch.maximum(bboxes[:, None, :2], gtboxes[None, :, :2])
+            right_bottom = torch.minimum(bboxes[:, None, 2:], gtboxes[None, :, 2:])
+            wh = torch.clamp(right_bottom - left_top, min=0)
+            inter = wh[..., 0] * wh[..., 1]
+            area1 = torch.clamp(bboxes[:, 2] - bboxes[:, 0], min=0) * torch.clamp(bboxes[:, 3] - bboxes[:, 1], min=0)
+            area2 = torch.clamp(gtboxes[:, 2] - gtboxes[:, 0], min=0) * torch.clamp(gtboxes[:, 3] - gtboxes[:, 1], min=0)
+            union = area1[:, None] + area2[None, :] - inter + eps
+            return (inter / union).to(kwargs["bboxes"].dtype)
+        return model
+
     if api_type == "execute_aclnnMseLoss_atk":
         def model(*tensors):
             kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
@@ -746,8 +915,8 @@ def run_golden_tree(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run tilesim THEO roofline over ATK_CIDA golden sources.")
-    parser.add_argument("--root", required=True, help="ATK_CIDA Aclnn root or subdirectory")
+    parser = argparse.ArgumentParser(description="Run tilesim THEO roofline over golden sources.")
+    parser.add_argument("--root", required=True, help="golden root or subdirectory")
     parser.add_argument("--cases-per-api", type=int, default=1)
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--accelerator", default="core/config/arc_config/910B4/910B4.yaml")

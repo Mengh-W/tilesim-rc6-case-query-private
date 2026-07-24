@@ -1,8 +1,8 @@
 """
-Unit tests for tools/pt_to_ir/tracer.py
+Unit tests for the legacy PyTorch FX tracer.
 
-Tests torch.fx trace -> NodeInfo extraction for various PyTorch patterns.
-Requires torch installed; skipped otherwise.
+The default PyTorch adaptor frontend is torch.export; these tests keep the
+legacy_fx compatibility path covered.
 """
 
 import pytest

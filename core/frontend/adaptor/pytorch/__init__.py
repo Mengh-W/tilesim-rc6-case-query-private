@@ -1,22 +1,16 @@
 """
-PyTorch Adaptor — Auto-generate tilesim theoretical model from PyTorch code.
+PyTorch Adaptor — build tilesim models from torch.export ATen FX Graphs.
 
 Quick start:
     from core.frontend.adaptor.pytorch import pt_to_roofline
     result = pt_to_roofline(model_fn=my_model, sample_inputs=[...])
     print(f"Latency: {result.latency:.2f} us")
 
-Script format (for CLI --script):
-    The target .py file MUST expose:
-
-    1. class Model(nn.Module):
-           def forward(self, *args) -> Tensor: ...
-    2. def get_inputs() -> list[Tensor]: ...
-
-CLI usage:
-    python -m examples.api.operator_api.pytorch_examples.main --script my_model.py
+The default frontend is torch.export. Use frontend="legacy_fx" only for the
+old symbolic_trace/concrete-trace compatibility path.
 
 See docs/PYTORCH_ADAPTOR.md for full documentation.
 """
 
 from core.frontend.adaptor.pytorch.pipeline import pt_to_roofline
+from core.frontend.adaptor.pytorch.custom_op_registry import register_custom_op_reference

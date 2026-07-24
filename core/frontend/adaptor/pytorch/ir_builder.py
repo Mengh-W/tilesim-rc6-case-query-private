@@ -12,13 +12,23 @@ from core.common.tile_op_enum import TileOpCode
 from core.frontend.ir.core.ir import KernelIR
 from core.frontend.ir.core.ir_entity import TensorIR
 from core.frontend.ir.core.ir_logistic import OpIR
-from core.frontend.ir.core.ir_math import VarExprIR
+from core.frontend.ir.core.ir_math import ConstExprIR, VarExprIR
 
 from core.frontend.adaptor.pytorch.tracer import NodeInfo
 from core.frontend.adaptor.pytorch.op_mapper import METADATA_OPS, map_op
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
+
+ALIAS_METADATA_OPS = frozenset({
+    "view", "reshape", "contiguous", "identity", "detach",
+})
+
+INPUTLESS_TILE_OPS = frozenset({
+    TileOpCode.RANGE,
+    TileOpCode.RANDOM_UNIFORM,
+    TileOpCode.VEC_DUP,
+})
 
 def _op_default_memloc(tile_op: TileOpCode) -> MemLoc:
     """Return the default output mem_loc for a TileOpCode.
@@ -36,11 +46,36 @@ def _op_default_memloc(tile_op: TileOpCode) -> MemLoc:
     return MemLoc.UB
 
 
+def _gm_tensor_like(tensor: TensorIR) -> TensorIR:
+    return TensorIR(
+        name=tensor.name,
+        shape=tensor.shape,
+        dtype=tensor.dtype,
+        mem_loc=MemLoc.GM,
+        raw_tensor=tensor.raw_tensor,
+    )
+
+
+def _sub_op_output_memloc(op_code: TileOpCode, requested_memloc: MemLoc | None) -> MemLoc:
+    if requested_memloc is not None and requested_memloc != MemLoc.GM:
+        return requested_memloc
+    if op_code in (TileOpCode.STORE, TileOpCode.LOAD, TileOpCode.NULL_OP):
+        return requested_memloc or MemLoc.GM
+    return _op_default_memloc(op_code)
+
+
+def _shape_spec_to_expr(shape, dim_map):
+    if shape is None:
+        return None
+    return [VarExprIR(dim_map[d]) if d in dim_map else ConstExprIR(d) for d in tuple(shape)]
+
+
 @dataclass
 class IrBuildResult:
     kernel_ir: KernelIR
     variable_ctx: dict = field(default_factory=dict)
     skipped_ops: list[str] = field(default_factory=list)
+    mapping_records: list[dict] = field(default_factory=list)
 
 
 # ── Public API ──
@@ -64,19 +99,25 @@ def build_ir(node_list: list[NodeInfo], op_name: str = "pt_golden",
     ops = []
     registry = {}
     skipped_ops = []
+    mapping_records = []
 
     for node in node_list:
-        _process_node(node, ops, registry, dim_to_symbol, strict, skipped_ops)
+        _process_node(node, ops, registry, dim_to_symbol, strict, skipped_ops, mapping_records)
 
     _emit_store_ops(node_list, ops, registry, final_output_names)
     kernel_ir.add_op(ops)
 
-    return IrBuildResult(kernel_ir=kernel_ir, variable_ctx=symbol_values, skipped_ops=skipped_ops)
+    return IrBuildResult(
+        kernel_ir=kernel_ir,
+        variable_ctx=symbol_values,
+        skipped_ops=skipped_ops,
+        mapping_records=mapping_records,
+    )
 
 
 # ── Node dispatch ──
 
-def _process_node(node, ops, registry, dim_map, strict=True, skipped_ops=None):
+def _process_node(node, ops, registry, dim_map, strict=True, skipped_ops=None, mapping_records=None):
     """Dispatch a single node to the appropriate handler."""
     if node.op == "input":
         _handle_input(node, ops, registry, dim_map)
@@ -85,7 +126,7 @@ def _process_node(node, ops, registry, dim_map, strict=True, skipped_ops=None):
     elif node.op in METADATA_OPS:
         _handle_metadata(node, registry, dim_map)
     else:
-        _handle_compute(node, ops, registry, dim_map, strict, skipped_ops)
+        _handle_compute(node, ops, registry, dim_map, strict, skipped_ops, mapping_records)
 
 
 def _handle_input(node, ops, registry, dim_map):
@@ -111,21 +152,33 @@ def _handle_metadata(node, registry, dim_map):
     if node.op == "getitem" and node.inputs:
         out_name = node.outputs[0]
         base = node.inputs[0]
-        idx = node.kwargs.get("index")
+        idx = _metadata_getitem_index(node)
         tuple_name = f"{base}_{idx}" if idx is not None else None
         if tuple_name in registry:
             registry[out_name] = registry[tuple_name]
             return
 
-    src_mem = registry[node.inputs[0]].mem_loc if node.inputs and node.inputs[0] in registry else MemLoc.GM
+    src_tir = registry.get(node.inputs[0]) if node.inputs else None
+    src_mem = src_tir.mem_loc if src_tir is not None else MemLoc.GM
     for idx, out_name in enumerate(node.outputs):
         shape = node.output_shapes[idx] if idx < len(node.output_shapes) else node.output_shapes[0]
         dt = node.output_dtypes[idx] if idx < len(node.output_dtypes) else node.output_dtypes[0]
+        tensor_name = src_tir.name if src_tir is not None and node.op in ALIAS_METADATA_OPS else out_name
         registry[out_name] = TensorIR(
-            name=out_name,
+            name=tensor_name,
             shape=_shape_to_expr(shape, dim_map),
             dtype=dt, mem_loc=src_mem,
         )
+
+
+def _metadata_getitem_index(node):
+    """Return tuple/list getitem index captured by export or legacy trace."""
+    if node.kwargs.get("index") is not None:
+        return node.kwargs["index"]
+    args = node.kwargs.get("_args") or []
+    if args and isinstance(args[0], int):
+        return args[0]
+    return None
 
 
 def _handle_to(node, ops, registry, dim_map):
@@ -150,7 +203,7 @@ def _handle_to(node, ops, registry, dim_map):
                         inputs=[src_tir], outputs=[dst], config={}))
 
 
-def _handle_compute(node, ops, registry, dim_map, strict=True, skipped_ops=None):
+def _handle_compute(node, ops, registry, dim_map, strict=True, skipped_ops=None, mapping_records=None):
     """Handle a compute node: either direct op or composite expansion."""
     pt_op = node.op
     input_names = node.inputs
@@ -162,6 +215,7 @@ def _handle_compute(node, ops, registry, dim_map, strict=True, skipped_ops=None)
 
     mapping = map_op(pt_op, node, dtype, output_shape, input_names, output_name,
                      strict=strict)
+    _record_mapping(node, mapping, mapping_records)
 
     # Lenient mode: unknown op skipped, register output as pass-through
     if mapping.tile_op is None and not mapping.is_expanded:
@@ -186,21 +240,39 @@ def _handle_compute(node, ops, registry, dim_map, strict=True, skipped_ops=None)
         _emit_direct_op(mapping, node, ops, registry, dim_map)
 
 
+def _record_mapping(node, mapping, mapping_records):
+    if mapping_records is None:
+        return
+    mapping_records.append({
+        "node": node.name,
+        "op": node.op,
+        "tile_op": mapping.tile_op.name if mapping.tile_op is not None else None,
+        "is_expanded": mapping.is_expanded,
+        "support_level": mapping.support_level,
+        "approx_reason": mapping.approx_reason,
+    })
+
+
 # ── Direct op ──
 
 def _emit_direct_op(mapping, node, ops, registry, dim_map):
     """Emit a single TileOpCode op from a direct mapping."""
-    input_tirs = [registry[n] for n in node.inputs if n in registry]
+    input_tirs = [] if mapping.tile_op == TileOpCode.VEC_DUP else [registry[n] for n in node.inputs if n in registry]
 
-    # Skip if no resolvable tensor inputs (e.g., scalar mul)
+    # Generators such as torch.arange/range have no tensor inputs but still
+    # produce data and must be costed by the backend.
     if not input_tirs:
         if node.output_shapes:
-            registry[node.outputs[0]] = TensorIR(
+            out = TensorIR(
                 name=node.outputs[0],
                 shape=_shape_to_expr(node.output_shapes[0], dim_map),
                 dtype=node.output_dtypes[0],
                 mem_loc=_op_default_memloc(mapping.tile_op),
             )
+            registry[node.outputs[0]] = out
+            if mapping.tile_op in INPUTLESS_TILE_OPS:
+                ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=mapping.tile_op,
+                                inputs=[], outputs=[out], config=mapping.config))
         return
 
     out_shape = _shape_to_expr(node.output_shapes[0], dim_map) if node.output_shapes else input_tirs[0].shape
@@ -233,7 +305,7 @@ def _expand_sub_ops(sub_ops, ops, registry, dtype, output_shape, output_name, di
         if op_code == TileOpCode.STORE:
             _emit_sub_store(sub_op, ops, registry)
         elif op_code == TileOpCode.COPY:
-            _emit_sub_copy(sub_op, ops, registry)
+            _emit_sub_copy(sub_op, ops, registry, dim_map)
         else:
             _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, dim_map)
 
@@ -242,17 +314,21 @@ def _emit_sub_store(sub_op, ops, registry):
     src_tir = registry.get(sub_op[1])
     if src_tir is None:
         raise ValueError(f"store: unknown tensor {sub_op[1]}")
+    dst_tir = _gm_tensor_like(src_tir)
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.STORE,
-                    inputs=[src_tir], outputs=[src_tir]))
+                    inputs=[src_tir], outputs=[dst_tir]))
 
 
-def _emit_sub_copy(sub_op, ops, registry):
+def _emit_sub_copy(sub_op, ops, registry, dim_map):
     dst_name, src_name = sub_op[1], sub_op[2][0]
     src_tir = registry.get(src_name)
     if src_tir is None:
         raise ValueError(f"copy: unknown src tensor {src_name}")
     dst_mem = sub_op[4] if len(sub_op) > 4 else MemLoc.GM
-    tir = TensorIR(name=dst_name, shape=src_tir.shape, dtype=src_tir.dtype, mem_loc=dst_mem)
+    config = sub_op[3] if len(sub_op) > 3 else {}
+    shape = _shape_spec_to_expr(config.get("_output_shape"), dim_map) or src_tir.shape
+    dst_dtype = config.get("_output_dtype", src_tir.dtype)
+    tir = TensorIR(name=dst_name, shape=shape, dtype=dst_dtype, mem_loc=dst_mem)
     registry[dst_name] = tir
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.COPY,
                     inputs=[src_tir], outputs=[tir]))
@@ -263,7 +339,8 @@ def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, d
     op_code, dst_name = sub_op[0], sub_op[1]
     src_names = sub_op[2]
     config = sub_op[3] if len(sub_op) > 3 else {}
-    mem_loc = sub_op[4] if len(sub_op) > 4 else _op_default_memloc(op_code)
+    requested_mem_loc = sub_op[4] if len(sub_op) > 4 else None
+    mem_loc = _sub_op_output_memloc(op_code, requested_mem_loc)
 
     src_tirs = _resolve_sub_srcs(src_names, registry)
     if not src_tirs:
@@ -272,8 +349,11 @@ def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, d
     dst_shape = src_tirs[0].shape
     if output_name and dst_name == output_name:
         dst_shape = _shape_to_expr(output_shape, dim_map)
+    if config.get("_output_shape") is not None:
+        dst_shape = _shape_spec_to_expr(config["_output_shape"], dim_map)
+    dst_dtype = config.get("_output_dtype", dtype)
 
-    tir = TensorIR(name=dst_name, shape=dst_shape, dtype=dtype, mem_loc=mem_loc)
+    tir = TensorIR(name=dst_name, shape=dst_shape, dtype=dst_dtype, mem_loc=mem_loc)
     registry[dst_name] = tir
 
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=op_code,
@@ -304,10 +384,11 @@ def _emit_store_ops(node_list, ops, registry, final_output_names=None):
     if final_output_names:
         # Store every traced final output; tuple-return graphs can have multiple tensors.
         for out_name in final_output_names:
-            if out_name in registry:
-                st = registry[out_name]
+            for store_name in _resolve_final_store_names(out_name, registry):
+                st = registry[store_name]
+                dst = _gm_tensor_like(st)
                 ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.STORE,
-                                inputs=[st], outputs=[st]))
+                                inputs=[st], outputs=[dst]))
         return
 
     # Fallback: backward-traversal heuristic
@@ -316,9 +397,17 @@ def _emit_store_ops(node_list, ops, registry, final_output_names=None):
             for out_name in node.outputs:
                 if out_name in registry:
                     st = registry[out_name]
+                    dst = _gm_tensor_like(st)
                     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.STORE,
-                                    inputs=[st], outputs=[st]))
+                                    inputs=[st], outputs=[dst]))
             return
+
+
+def _resolve_final_store_names(out_name, registry):
+    if out_name in registry:
+        return [out_name]
+    prefix = f"{out_name}_"
+    return sorted(name for name in registry if name.startswith(prefix))
 
 
 # ── Symbol helpers ──
