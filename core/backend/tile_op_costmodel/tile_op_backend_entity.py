@@ -69,6 +69,8 @@ class TileOpContext:
     barrier: bool
     # 是否开启小包搬运的带宽系数拟合
     enable_small_pkt_bw: bool
+    # 是否计入一次指令 head 开销
+    include_head: bool = False
 
     def __eq__(self, other):
         if not isinstance(other, TileOpContext):
@@ -76,10 +78,12 @@ class TileOpContext:
         return (self.arc_config.spec_name == other.arc_config.spec_name and
                 self.core_num == other.core_num and
                 self.barrier == other.barrier and
-                self.enable_small_pkt_bw == other.enable_small_pkt_bw)
+                self.enable_small_pkt_bw == other.enable_small_pkt_bw and
+                self.include_head == other.include_head)
 
     def __hash__(self):
-        return hash((self.arc_config.spec_name, self.core_num, self.barrier, self.enable_small_pkt_bw))
+        return hash((self.arc_config.spec_name, self.core_num, self.barrier,
+                     self.enable_small_pkt_bw, self.include_head))
 
 
 @dataclass

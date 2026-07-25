@@ -19,7 +19,7 @@ def pt_to_roofline(
     sample_inputs: list,
     op_name: str = "pt_golden",
     backend_config=None,
-    accelerator: str = "core/config/arc_config/910B4/910B4.yaml",
+    accelerator: str = "core/config/arc_config/910B1/910B1.yaml",
     strict: bool = True,
     un_parallel_components: set = None,
     effective_program_count: int | None = None,
@@ -41,7 +41,7 @@ def pt_to_roofline(
             tensor inputs are converted to meta tensors to avoid real allocation.
         op_name: Name for the traced kernel.
         backend_config: tilesim BackendConfig (uses default if None).
-        accelerator: Path to accelerator config yaml (default: 910B4).
+        accelerator: Path to accelerator config yaml (default: 910B1).
         strict: If True (default), raises ValueError for unmapped ops.
                 If False, skips unknown ops with a warning (lenient mode).
         un_parallel_components: Set of component tuples (e.g. {(AIV_MTE2, AIV_MTE3)})

@@ -8,6 +8,7 @@ Does NOT require torch.
 import pytest
 import sys
 import os
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))))
 
@@ -20,6 +21,9 @@ from core.frontend.adaptor.pytorch.op_mapper import (
 from core.frontend.adaptor.pytorch.expansions.softmax import expand_softmax
 from core.frontend.adaptor.pytorch.expansions.rmsnorm import expand_rms_norm
 from core.frontend.adaptor.pytorch.expansions.silu import expand_silu
+from core.frontend.adaptor.pytorch.expansions.clamp import expand_clamp
+from core.frontend.adaptor.pytorch.expansions.gather_nd import expand_gather_nd
+from core.frontend.adaptor.pytorch.expansions.replication_pad3d import expand_replication_pad3d
 
 
 class TestDirectMap:
@@ -56,6 +60,7 @@ class TestDirectMap:
     def test_index_and_pad_backward_ops(self):
         assert DIRECT_MAP["index_add_"] == TileOpCode.INDEX_PUT
         assert DIRECT_MAP["index_copy_"] == TileOpCode.INDEX_PUT
+        assert "replication_pad3d" not in DIRECT_MAP
         assert DIRECT_MAP["replication_pad3d_backward"] == TileOpCode.PAD
         assert DIRECT_MAP["adaptive_max_pool3d_backward"] == TileOpCode.INDEX_PUT
         assert DIRECT_MAP["avg_pool3d_backward"] == TileOpCode.EXPAND
@@ -97,6 +102,9 @@ class TestClassifyOp:
         assert classify_op("softmax") == OpKind.COMPOSITE
         assert classify_op("silu") == OpKind.COMPOSITE
         assert classify_op("rmsnorm") == OpKind.COMPOSITE
+        assert classify_op("clamp") == OpKind.COMPOSITE
+        assert classify_op("gather_nd") == OpKind.COMPOSITE
+        assert classify_op("replication_pad3d") == OpKind.COMPOSITE
 
     def test_unknown_returns_none(self):
         assert classify_op("nonexistent_op_xyz") is None
@@ -154,6 +162,47 @@ class TestMapOp:
     def test_rmsnorm_expanded(self):
         m = map_op("rmsnorm", None, None, (4096,), ["x"], "out")
         assert m.is_expanded
+
+    def test_clamp_expanded_to_min_max_scalar_ops(self):
+        node = SimpleNamespace(kwargs={"min": 0, "max": 7})
+        m = map_op("clamp", node, None, (4096,), ["idx"], "idx_clamped")
+        assert m.is_expanded
+        assert [op[0] for op in m.sub_ops] == [TileOpCode.MINS, TileOpCode.MAXS]
+        assert m.sub_ops[0][3]["scalar"] == 7
+        assert m.sub_ops[1][3]["scalar"] == 0
+
+    def test_gather_nd_expanded_to_existing_gather(self):
+        node = SimpleNamespace(kwargs={"boundary_mode": "replicate", "index_rank": 3})
+        m = map_op("gather_nd", node, None, (1, 1, 4, 4, 4), ["x", "idx"], "out")
+        assert m.is_expanded
+        assert len(m.sub_ops) == 1
+        assert m.sub_ops[0][0] == TileOpCode.GATHER
+        assert m.sub_ops[0][3]["gather_mode"] == "nd"
+        assert m.sub_ops[0][3]["boundary_mode"] == "replicate"
+
+    def test_replication_pad3d_uses_expanded_path(self):
+        node = SimpleNamespace(input_shapes=[(1, 1, 4, 4, 4)], kwargs={"padding": (1, 1, 1, 1, 1, 1)})
+        m = map_op("replication_pad3d", node, None, (1, 1, 6, 6, 6), ["x"], "out")
+        assert m.is_expanded
+        assert [op[0] for op in m.sub_ops].count(TileOpCode.RANGE) == 3
+        assert [op[0] for op in m.sub_ops].count(TileOpCode.MINS) == 3
+        assert [op[0] for op in m.sub_ops].count(TileOpCode.MAXS) == 3
+        assert m.sub_ops[-1][0] == TileOpCode.GATHER
+
+    def test_exported_replicate_pad3d_overrides_generic_pad(self):
+        node = SimpleNamespace(
+            input_shapes=[(16, 4, 17, 9)],
+            kwargs={"pad": [1, 2, 3, 4, 1, 2], "mode": "replicate"},
+        )
+        m = map_op("pad", node, None, (16, 7, 24, 12), ["x"], "out")
+        assert m.is_expanded
+        assert m.sub_ops[-1][0] == TileOpCode.GATHER
+
+    def test_generic_pad_keeps_direct_path(self):
+        node = SimpleNamespace(kwargs={"pad": [1, 2], "mode": "constant"})
+        m = map_op("pad", node, None, (16, 11), ["x"], "out")
+        assert not m.is_expanded
+        assert m.tile_op == TileOpCode.PAD
 
     def test_unknown_raises_strict_error(self):
         """Strict mode: unknown ops must raise ValueError."""
@@ -257,3 +306,54 @@ class TestExpansionsRegistry:
         assert "softmax" in EXPANSIONS
         assert "rmsnorm" in EXPANSIONS
         assert "silu" in EXPANSIONS
+        assert "clamp" in EXPANSIONS
+        assert "gather_nd" in EXPANSIONS
+        assert "replication_pad3d" in EXPANSIONS
+
+
+class TestExpandClampAndGatherNd:
+    """Test boundary-index helper expansions."""
+
+    def test_clamp_uses_mins_then_maxs(self):
+        node = SimpleNamespace(kwargs={"min": 0, "max": 15})
+        ops = expand_clamp(node, ["idx"], "out", None, [128])
+        assert ops == [
+            (TileOpCode.MINS, "clamp_max", ["idx"], {"scalar": 15}, MemLoc.GM),
+            (TileOpCode.MAXS, "out", ["clamp_max"], {"scalar": 0}, MemLoc.GM),
+        ]
+
+    def test_gather_nd_uses_existing_gather_opcode(self):
+        node = SimpleNamespace(kwargs={"boundary_mode": "replicate"})
+        ops = expand_gather_nd(node, ["x", "idx"], "out", "float16", [2, 3, 4])
+        assert ops == [
+            (
+                TileOpCode.GATHER,
+                "out",
+                ["x", "idx"],
+                {
+                    "gather_mode": "nd",
+                    "_output_shape": [2, 3, 4],
+                    "_output_dtype": "float16",
+                    "boundary_mode": "replicate",
+                },
+                MemLoc.GM,
+            ),
+        ]
+
+    def test_replication_pad3d_uses_range_clamp_gather(self):
+        node = SimpleNamespace(input_shapes=[(16, 4, 17, 9)], kwargs={"padding": (1, 2, 3, 4, 1, 2)})
+        ops = expand_replication_pad3d(node, ["x"], "out", "int16", [16, 7, 24, 12])
+        op_codes = [op[0] for op in ops]
+        assert op_codes == [
+            TileOpCode.RANGE, TileOpCode.SUBS, TileOpCode.MINS, TileOpCode.MAXS,
+            TileOpCode.RANGE, TileOpCode.SUBS, TileOpCode.MINS, TileOpCode.MAXS,
+            TileOpCode.RANGE, TileOpCode.SUBS, TileOpCode.MINS, TileOpCode.MAXS,
+            TileOpCode.GATHER,
+        ]
+        assert ops[1][3]["scalar"] == 1
+        assert ops[2][3]["scalar"] == 3
+        assert ops[5][3]["scalar"] == 3
+        assert ops[6][3]["scalar"] == 16
+        assert ops[9][3]["scalar"] == 1
+        assert ops[10][3]["scalar"] == 8
+        assert ops[-1][3]["gather_mode"] == "nd"

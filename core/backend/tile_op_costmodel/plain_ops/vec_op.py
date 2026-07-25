@@ -5,6 +5,10 @@ from core.common.entity import VecOpType, CycleType, DType, CoreUnit
 from core.common.log_format import logging
 from core.backend.tile_op_costmodel.tile_op_backend_entity import TileOpEntity, TileOpLatency
 from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler, TileOpType, TileOpCode
+from core.backend.tile_op_costmodel.plain_ops.vec_overhead import (
+    estimate_tiles_per_core as _estimate_tiles_per_core,
+    tile_overhead_cycles as _tile_overhead_cycles,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -69,8 +73,7 @@ def plain_simple_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
 
     cycles *= repeats
 
-    if tile_op.context.barrier:
-        cycles += arc_config.lookup_vec_cycle(vec_inst, input_d_type, CycleType.INTERVAL_CYCLES)
+    cycles += _tile_overhead_cycles(tile_op, vec_inst, input_d_type)
 
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
@@ -106,10 +109,16 @@ def plain_reduce_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
     if repeats == 1:
         cycles += compute_cycle_reduce
         if tile_op.context.barrier:
-            cycles += arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.INTERVAL_CYCLES)
+            cycles += (
+                arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.INTERVAL_CYCLES)
+                * _estimate_tiles_per_core(tile_op)
+                * max(1, tile_op.context.core_num)
+            )
     else:
         basic_repeat = 0
-        loop = 1 if tile_op.context.barrier else 0
+        loop = 0
+        if tile_op.context.barrier:
+            loop = _estimate_tiles_per_core(tile_op) * max(1, tile_op.context.core_num)
         while repeats > 1:
             loop += 1
             basic_repeat += repeats - 1
@@ -124,6 +133,11 @@ def plain_reduce_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
         cycles += loop * interval_basic_cycle
         # 最后一轮的reduce操作
         cycles += compute_cycle_reduce + interval_cycle_reduce
+    if tile_op.context.include_head:
+        cycles += (
+            arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.HEAD_CYCLES)
+            * max(1, tile_op.context.core_num)
+        )
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
@@ -140,8 +154,7 @@ def plain_range(tile_op: TileOpEntity) -> TileOpLatency:
     )
     cycles = arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.COMPUTING_CYCLES) * repeats
 
-    if tile_op.context.barrier:
-        cycles += arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.INTERVAL_CYCLES)
+    cycles += _tile_overhead_cycles(tile_op, VecOpType.VADDS, output_dtype)
 
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
@@ -159,8 +172,7 @@ def plain_random_uniform(tile_op: TileOpEntity) -> TileOpLatency:
     )
     cycles = arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.COMPUTING_CYCLES) * repeats
 
-    if tile_op.context.barrier:
-        cycles += arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.INTERVAL_CYCLES)
+    cycles += _tile_overhead_cycles(tile_op, VecOpType.VADDS, output_dtype)
 
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
@@ -181,8 +193,7 @@ def plain_bitsort(tile_op: TileOpEntity) -> TileOpLatency:
     merge_cycles = arc_config.lookup_vec_cycle(VecOpType.VMS4V2, input_dtype, CycleType.COMPUTING_CYCLES)
     cycles = row_count * blocks_per_row * (bit_sort_cycles + merge_stages * merge_cycles)
 
-    if tile_op.context.barrier:
-        cycles += arc_config.lookup_vec_cycle(VecOpType.VMS4V2, input_dtype, CycleType.INTERVAL_CYCLES)
+    cycles += _tile_overhead_cycles(tile_op, VecOpType.VMS4V2, input_dtype)
 
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
@@ -200,8 +211,7 @@ def plain_vec_dup(tile_op: TileOpEntity) -> TileOpLatency:
     )
     cycles = arc_config.lookup_vec_cycle(VecOpType.VECTOR_DUP, output_dtype, CycleType.COMPUTING_CYCLES) * repeats
 
-    if tile_op.context.barrier:
-        cycles += arc_config.lookup_vec_cycle(VecOpType.VECTOR_DUP, output_dtype, CycleType.INTERVAL_CYCLES)
+    cycles += _tile_overhead_cycles(tile_op, VecOpType.VECTOR_DUP, output_dtype)
 
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
@@ -243,8 +253,7 @@ def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
 
     cycles *= repeats
 
-    if tile_op.context.barrier:
-        cycles += arc_config.lookup_vec_cycle(vec_inst, src_tensor.data_type_str, CycleType.INTERVAL_CYCLES)
+    cycles += _tile_overhead_cycles(tile_op, vec_inst, src_tensor.data_type_str)
 
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
@@ -311,9 +320,7 @@ def plain_round(tile_op: TileOpEntity) -> TileOpLatency:
         logger.warning(f"round not supported for dtype {input_d_type}")
         return TileOpLatency(latency=0, unit_latency={}, cycles=0)
 
-    if tile_op.context.barrier:
-        cycles += arc_config.lookup_vec_cycle(
-            rint_proxy, input_d_type, CycleType.INTERVAL_CYCLES)
+    cycles += _tile_overhead_cycles(tile_op, rint_proxy, input_d_type)
 
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
@@ -375,9 +382,7 @@ def plain_cumsum(tile_op: TileOpEntity) -> TileOpLatency:
         cycles += cast_out_repeats * arc_config.lookup_vec_cycle(
             VecOpType.CONV_F322F16, compute_dtype, CycleType.COMPUTING_CYCLES)
 
-    if tile_op.context.barrier:
-        cycles += arc_config.lookup_vec_cycle(
-            VecOpType.VADD, compute_dtype, CycleType.INTERVAL_CYCLES)
+    cycles += _tile_overhead_cycles(tile_op, VecOpType.VADD, compute_dtype)
 
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
@@ -432,9 +437,7 @@ def plain_pow(tile_op: TileOpEntity) -> TileOpLatency:
     cycles = repeats * (vabs_c + vln_c + vmul_c + vexp_c)  # Pass 1
     cycles += repeats * (vln_c + vmul_c + vexp_c)          # Pass 2
 
-    if tile_op.context.barrier:
-        cycles += arc_config.lookup_vec_cycle(
-            VecOpType.VEXP, input_d_type, CycleType.INTERVAL_CYCLES)
+    cycles += _tile_overhead_cycles(tile_op, VecOpType.VEXP, input_d_type)
 
     latency = cycles / arc_config.clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)

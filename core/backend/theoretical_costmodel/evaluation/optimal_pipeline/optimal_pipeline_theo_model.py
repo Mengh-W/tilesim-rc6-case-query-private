@@ -108,15 +108,17 @@ class OptimalPipelineModel(TheoEvaluation):
         outputs = [TileEntity.from_op_entity(tensor) for tensor in op.outputs]
         op_code = op.op_code
 
-        core_num = self.aiv_core
+        op_config = op.config or {}
+        core_num = op_config.get("core_num", self.aiv_core)
         if op_code in [TileOpCode.CONV2D, TileOpCode.CONV3D, TileOpCode.GEMM]:
             core_num = self.aic_core
 
         context = TileOpContext(
             arc_config=self.arc_config,
             core_num=core_num,
-            barrier=False,
-            enable_small_pkt_bw=False
+            barrier=op_config.get("barrier", False),
+            enable_small_pkt_bw=False,
+            include_head=op_config.get("include_head", False),
         )
 
         return TileOpEntity(
@@ -127,18 +129,25 @@ class OptimalPipelineModel(TheoEvaluation):
             opcode=op_code
         )
 
-    def _calc_copy_time(self, tensor: TileEntity, src_mem: MemLoc, dst_mem: MemLoc) -> float:
+    def _calc_copy_time(self, tensor: TileEntity, src_mem: MemLoc, dst_mem: MemLoc,
+                        core_num: int = None) -> float:
         """获取搬运时间"""
 
         if self.cache_storage.in_cache(tensor, dst_mem):
             return 0
 
+        if core_num is None:
+            core_num = self.aiv_core
+
         if src_mem == MemLoc.GM and dst_mem == MemLoc.UB:
-            bw = self.out_2_ub * self.aiv_core
+            per_core_bw, _ = self.arc_config.lookup_bw(MemLoc.GM, MemLoc.UB, core_num)
+            bw = per_core_bw * core_num
         elif src_mem == MemLoc.L2 and dst_mem == MemLoc.UB:
-            bw = self.l2_2_ub * self.aiv_core
+            per_core_bw, _ = self.arc_config.lookup_bw(MemLoc.L2, MemLoc.UB, core_num)
+            bw = per_core_bw * core_num
         elif src_mem == MemLoc.UB and dst_mem == MemLoc.L2:
-            bw = self.ub_2_out * self.aiv_core
+            per_core_bw, _ = self.arc_config.lookup_bw(MemLoc.UB, MemLoc.L2, core_num)
+            bw = per_core_bw * core_num
         elif src_mem == MemLoc.L0C and dst_mem == MemLoc.L2:
             bw = self.l0c_2_out * self.aic_core
         else:
@@ -153,7 +162,7 @@ class OptimalPipelineModel(TheoEvaluation):
 
         return tm
 
-    def _process_copy_out(self, tensor: TileEntity):
+    def _process_copy_out(self, tensor: TileEntity, core_num: int):
         """处理需要输出结果（搬出到GM）的张量"""
         store_cache = self.cache_storage.get_store_cache(tensor)
         if store_cache == MemLoc.L2:
@@ -161,7 +170,7 @@ class OptimalPipelineModel(TheoEvaluation):
         if store_cache == MemLoc.GM:
             # Tensor already in GM — no intermediate copy needed, STORE handles it
             return
-        copy_out_time = self._calc_copy_time(tensor, store_cache, MemLoc.L2)
+        copy_out_time = self._calc_copy_time(tensor, store_cache, MemLoc.L2, core_num)
         if store_cache == MemLoc.UB:
             core_unit = CoreUnit.AIV_MTE3
         elif store_cache == MemLoc.L0C:
@@ -207,13 +216,19 @@ class OptimalPipelineModel(TheoEvaluation):
                 copy_from_l2.append(input_tensor)
             else:
                 copy_from_gm.append(input_tensor)
-        copy_in_time = sum([self._calc_copy_time(tensor, MemLoc.GM, MemLoc.UB) for tensor in copy_from_gm])
-        copy_in_time += sum([self._calc_copy_time(tensor, MemLoc.L2, MemLoc.UB) for tensor in copy_from_l2])
+        copy_in_time = sum([
+            self._calc_copy_time(tensor, MemLoc.GM, MemLoc.UB, op.context.core_num)
+            for tensor in copy_from_gm
+        ])
+        copy_in_time += sum([
+            self._calc_copy_time(tensor, MemLoc.L2, MemLoc.UB, op.context.core_num)
+            for tensor in copy_from_l2
+        ])
         self.core_unit_pipe.update_pipe(CoreUnit.AIV_MTE2, copy_in_time)
 
         # 计算时间
         op_duration = tile_op_dispatch(op, TileOpType.PLAIN)
-        vec_time = op_duration.latency / self.aiv_core
+        vec_time = op_duration.latency / op.context.core_num
         self.core_unit_pipe.update_pipe(CoreUnit.VEC, vec_time)
 
         # 更新UB上存的张量
@@ -234,7 +249,7 @@ class OptimalPipelineModel(TheoEvaluation):
 
         for tensor in op.o_operand:
             if tensor.magic in self.store_tensor:
-                self._process_copy_out(tensor)
+                self._process_copy_out(tensor, op.context.core_num)
 
     def _find_store_tensor(self, op_list: list[OpEntity]):
         output_tensors = {}

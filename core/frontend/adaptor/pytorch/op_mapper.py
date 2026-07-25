@@ -63,11 +63,9 @@ APPROX_DIRECT_OPS = {
     "reflection_pad2d": "latency approximation: pad-like movement",
     "replication_pad1d": "latency approximation: pad-like movement",
     "replication_pad2d": "latency approximation: pad-like movement",
-    "replication_pad3d": "latency approximation: pad-like movement",
     "replication_pad3d_backward": "latency approximation: backward indexed accumulation",
     "scatter_add": "latency approximation: indexed update",
     "adaptive_max_pool3d_backward": "latency approximation: scatter grad_output by max indices",
-    "avg_pool3d_backward": "latency approximation: distribute grad_output over pooling windows",
     "roll": "latency approximation: indexed movement",
     "median": "latency approximation: order statistic",
     "nanmedian": "latency approximation: order statistic",
@@ -77,7 +75,6 @@ APPROX_DIRECT_OPS = {
     "adaptive_avg_pool2d": "latency approximation: windowed average as reduction",
     "max_pool3d": "latency approximation: windowed max as reduction",
     "adaptive_max_pool3d": "latency approximation: windowed max as reduction",
-    "native_layer_norm_backward": "coarse model: reductions + elementwise grad formulas",
     "native_group_norm": "coarse model: group reduction + affine",
     "glu": "coarse model: split + sigmoid + multiply",
     "_pdist_forward": "latency approximation: pairwise distance elementwise core",
@@ -167,7 +164,6 @@ DIRECT_MAP = {
     "reflection_pad2d": TileOpCode.PAD,  # latency approximation
     "replication_pad1d": TileOpCode.PAD,  # latency approximation
     "replication_pad2d": TileOpCode.PAD,  # latency approximation
-    "replication_pad3d": TileOpCode.PAD,  # latency approximation
     "replication_pad3d_backward": TileOpCode.PAD,  # latency approximation: backward indexed accumulation
     "gather": TileOpCode.GATHER,
     "index": TileOpCode.GATHER,
@@ -179,7 +175,6 @@ DIRECT_MAP = {
     "slice_scatter": TileOpCode.INDEX_PUT,
     "scatter_add": TileOpCode.GATHER,  # latency approximation: indexed update
     "adaptive_max_pool3d_backward": TileOpCode.INDEX_PUT,  # latency approximation: scatter grad_output by max indices
-    "avg_pool3d_backward": TileOpCode.EXPAND,  # latency approximation: distribute grad_output over pooling windows
     "argsort": TileOpCode.SORT_INDICES,
     "roll": TileOpCode.GATHER,  # latency approximation: indexed movement
     "cat": TileOpCode.ASSEMBLE,
@@ -218,13 +213,11 @@ DIRECT_MAP = {
     "adaptive_avg_pool2d": TileOpCode.REDUCE_SUM,  # latency approximation: windowed average
     "max_pool3d": TileOpCode.REDUCE_MAX,  # latency approximation: windowed max
     "adaptive_max_pool3d": TileOpCode.REDUCE_MAX,
-    "native_layer_norm_backward": TileOpCode.REDUCE_SUM,  # coarse model: reductions + elementwise grad formulas
     "native_group_norm": TileOpCode.REDUCE_SUM,  # coarse model: group reduction + affine
     "glu": TileOpCode.MUL,  # coarse model: split + sigmoid + multiply
     "_pdist_forward": TileOpCode.SUB,  # latency approximation: pairwise distance elementwise core
     "_linalg_slogdet": TileOpCode.LOG,  # latency approximation: determinant/log scalar core
 }
-
 
 # ── Op Mapping Result ──
 
@@ -277,6 +270,32 @@ def normalize_aten_name(aten_name: str) -> str:
     return ATEN_ALIASES.get(name, name)
 
 
+def _replicate_pad3d_padding(node):
+    kwargs = getattr(node, "kwargs", {}) or {}
+    padding = kwargs.get("padding", kwargs.get("pad"))
+    if padding is None:
+        args = kwargs.get("_args") or []
+        padding = args[0] if args else None
+    if isinstance(padding, int):
+        return (padding,) * 6
+    if isinstance(padding, (list, tuple)) and len(padding) == 6:
+        return tuple(padding)
+    return None
+
+
+def _is_replicate_pad3d(pt_op_name: str, node) -> bool:
+    if pt_op_name == "replication_pad3d":
+        return _replicate_pad3d_padding(node) is not None
+    if pt_op_name != "pad":
+        return False
+    kwargs = getattr(node, "kwargs", {}) or {}
+    mode = kwargs.get("mode")
+    if mode is None:
+        args = kwargs.get("_args") or []
+        mode = args[1] if len(args) > 1 else None
+    return mode == "replicate" and _replicate_pad3d_padding(node) is not None
+
+
 def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_name,
            strict: bool = True) -> OpMapping:
     """
@@ -303,6 +322,13 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
         logger.warning(hint)
         return OpMapping(tile_op=None, support_level="frontend_only")
 
+    # 2. Specialize exported ``aten.pad(..., mode="replicate")`` 3D cases and
+    # legacy ``replication_pad3d`` nodes into the semantic expansion. Generic
+    # pad modes keep the direct PAD approximation below.
+    if _is_replicate_pad3d(pt_op_name, node):
+        sub_ops = EXPANSIONS["replication_pad3d"](node, input_names, output_name, dtype_expr, shape_expr)
+        return OpMapping(is_expanded=True, sub_ops=sub_ops)
+
     # 2. Direct mapping
     tile_op = DIRECT_MAP.get(pt_op_name)
     if tile_op is not None:
@@ -316,6 +342,13 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
     # 3. Composite expansion
     if pt_op_name in EXPANSIONS:
         sub_ops = EXPANSIONS[pt_op_name](node, input_names, output_name, dtype_expr, shape_expr)
+        if pt_op_name == "avg_pool3d_backward":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason="approximation: clear + scale + distribute + scatter write",
+            )
         return OpMapping(is_expanded=True, sub_ops=sub_ops)
 
     # 4. Unknown op

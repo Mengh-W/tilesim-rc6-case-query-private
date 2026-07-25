@@ -848,7 +848,7 @@ def run_golden_tree(
     root: str | Path,
     cases_per_api: int = 1,
     strict: bool = False,
-    accelerator: str = "core/config/arc_config/910B4/910B4.yaml",
+    accelerator: str = "core/config/arc_config/910B1/910B1.yaml",
 ) -> list[GoldenCaseResult]:
     """Run roofline prediction for discoverable golden cases under ``root``."""
     registry = install_atk_stubs()
@@ -919,7 +919,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", required=True, help="golden root or subdirectory")
     parser.add_argument("--cases-per-api", type=int, default=1)
     parser.add_argument("--strict", action="store_true")
-    parser.add_argument("--accelerator", default="core/config/arc_config/910B4/910B4.yaml")
+    parser.add_argument("--accelerator", default="core/config/arc_config/910B1/910B1.yaml")
     parser.add_argument(
         "--output-csv",
         default="golden_theo_results.csv",
