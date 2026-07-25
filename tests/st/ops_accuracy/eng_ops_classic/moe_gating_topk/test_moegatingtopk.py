@@ -19,3 +19,8 @@ def test_moegatingtopk_softmax_without_group_910B4_1():
     accelerator = '910B4-1'
     profiling_path = f'moegatingtopk_softmax_without_group_910B4_1.csv'
     eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.95, accumulate_accuracy=True)
+
+def test_moegatingtopk_e_k_fullload_910B4_1():
+    accelerator = '910B4-1'
+    profiling_path = 'moegatingtopk_e_k_fullload_910B4_1.csv'
+    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.95)

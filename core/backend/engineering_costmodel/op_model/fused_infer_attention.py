@@ -15,6 +15,14 @@ from core.backend.engineering_costmodel.op_model.basic_operator import BasicOper
 from core.backend.engineering_costmodel.op_model.basic_operator import task_divide
 
 
+# CANN source: attention/common/op_host/arch22/fia_tiling_nonquant_mla.h
+# initializes the MLA M-axis base tile to 256 elements.
+MLA_M_BASE_SIZE = 256
+# CANN source: attention/common/op_host/arch22/fia_tiling_nonquant_mla.cpp,
+# FiaTilingNonQuantMla::CalcInnerSize initializes the S2 base tile to 512.
+MLA_INITIAL_S2_BASE_SIZE = 512
+
+
 class FaType(Enum):
     IFA = "IFA"
     FA = "FA"
@@ -103,11 +111,12 @@ class FusedInferAttentionV4(BasicOperatorModel):
                  input_layout: str = "BSND",
                  actual_seq_lengths: list[int] = None,
                  actual_seq_lengths_kv: list[int] = None,
+                 block_size: int = None,
                  **kwargs):
 
         super().__init__("FusedInferAttention", CoreType.MIX, input_precision, output_precision)
         self.fa = FlashAttentionInner(input_precision, output_precision, fa_type, input_layout, actual_seq_lengths,
-                                      actual_seq_lengths_kv)
+                                      actual_seq_lengths_kv, block_size=block_size)
         self.layout = Layout(input_layout)
         self.actual_seq_lengths = actual_seq_lengths
 
@@ -155,6 +164,11 @@ class FusedInferAttentionV4(BasicOperatorModel):
         else:
             self.fa.fa_type = FaType.PFA
             res = self.fa.time_predict(shapes, pfa_tiling_param, aicore)
+        if self.layout == Layout.TND:
+            # The TND kernel fuses the cube stages into the vector-controlled
+            # pipeline. VEC_TIME is already the source-ordered critical path;
+            # no synthetic control or synchronization latency is added.
+            res[ResultKey.CORE_TIME] = res[ResultKey.VEC_TIME]
         return res
 
 
@@ -169,6 +183,7 @@ class FlashAttentionInner(BasicOperatorModel):
                  actual_seq_lengths_kv: list[int] = None,
                  param: list = None,
                  triu: bool = False,
+                 block_size: int = None,
                  **kwargs
                  ):
         super().__init__("FlashAttentionV2Forward", CoreType.MIX, input_precision, output_precision)
@@ -186,8 +201,10 @@ class FlashAttentionInner(BasicOperatorModel):
         self.layout = Layout(layout)
         self.actual_seq_lengths = actual_seq_lengths
         self.actual_seq_lengths_kv = actual_seq_lengths_kv
+        self.block_size = block_size
         self.param = param
         self.triu = triu
+        self.source_s2_task_size = None
 
     @staticmethod
     def _get_ifa_scale_time(s2):
@@ -237,6 +254,10 @@ class FlashAttentionInner(BasicOperatorModel):
             kv_s2 = self.actual_seq_lengths_kv[0] if isinstance(self.actual_seq_lengths_kv, list) else self.actual_seq_lengths_kv
         d = max(d1, d2)
         shapes = b, q_n1, kv_n2, q_s1, kv_s2, d1, d2
+        self.tasks = 1
+        self.q_s1_block_num = 1
+        self.flash_decode_flag = False
+        self.source_s2_task_size = None
         self.__generate_sections(shapes, tiling_param)
         self.__generate_tiles()
         self._register_fused_op_to_tiles(d)
@@ -270,6 +291,8 @@ class FlashAttentionInner(BasicOperatorModel):
 
         if q_s1 == 1:
             flash_decode_tiling = self._task_divide_and_check_flash_decode(shapes, tiling_param)
+            if self.source_s2_task_size is not None:
+                n = self.source_s2_task_size
         else:
             if b != 1:
                 # if not ifa mul batch
@@ -493,6 +516,50 @@ class FlashAttentionInner(BasicOperatorModel):
         b, q_n1, kv_n2, q_s1, kv_s2, d1, d2 = shapes
         aic_num = tiling_param[0].core_num
         flash_decode_tiling = None
+
+        if self.layout == Layout.BNSD_NBSD:
+            # CANN source: attention/common/op_host/arch22/
+            # fia_tiling_nonquant_mla.cpp, FiaTilingNonQuantMla::Split, passes
+            # M=256 and S2=512 base blocks to split_core.cpp::SplitCore.  Model
+            # the slow core's serial block workload instead of treating B*N2
+            # heads as independent whole-sequence tasks.
+            s2_base_size = MLA_INITIAL_S2_BASE_SIZE
+            # The same CalcInnerSize function aligns an S2 tile down to a
+            # whole number of page-attention blocks when 512 is not divisible
+            # by blockSize.
+            if self.block_size and s2_base_size > self.block_size and s2_base_size % self.block_size != 0:
+                s2_base_size = (s2_base_size // self.block_size) * self.block_size
+
+            m_blocks = math.ceil(q_s1 * q_n1 / MLA_M_BASE_SIZE)
+            s2_blocks = math.ceil(kv_s2 / s2_base_size)
+            total_blocks = b * kv_n2 * m_blocks * s2_blocks
+            if total_blocks == 0:
+                return flash_decode_tiling
+            used_core_num = min(aic_num, total_blocks)
+            slow_core_blocks = math.ceil(total_blocks / used_core_num)
+            # CANN source: attention/common/op_kernel/arch22/
+            # fia_kernel_nonquant_mla.h, CalcParams shortens the final block
+            # through actualSingleProcessSInnerSize.
+            self.source_s2_task_size = min(kv_s2, s2_base_size)
+
+            for tiling in tiling_param:
+                tiling.w = 1
+                tiling.h = 1
+                tiling.core_num = tiling.d
+            # CANN source: attention/common/op_kernel/arch22/
+            # fia_kernel_nonquant_mla.h, FlashAttention iterates one complete
+            # MM1/Vec1/MM2/Vec2 pipeline task per S2 base block.
+            self.tasks = slow_core_blocks
+
+            # SplitCore records FlashDecode whenever an S2 row crosses a core
+            # boundary.  Uniform rows cross a boundary when blocks cannot be
+            # assigned as an integer number of complete rows per used core.
+            row_count = b * kv_n2 * m_blocks
+            whole_row_slow_blocks = math.ceil(row_count / used_core_num) * s2_blocks
+            if s2_blocks > 1 and slow_core_blocks < whole_row_slow_blocks:
+                self.flash_decode_flag = True
+                flash_decode_tiling = copy.deepcopy(tiling_param[-1])
+            return flash_decode_tiling
 
         if (b * kv_n2) < aic_num * 0.4:
             def split_bns(core_num):  # enable flash decode

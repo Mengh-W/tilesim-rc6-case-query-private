@@ -21,6 +21,12 @@ def test_qbmm_zhanlu_data_910B4_1():
     eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.83, accumulate_accuracy=True)
 
 
+def test_qbmm_calibration_910B4_1():
+    accelerator = '910B4-1'
+    profiling_path = 'quantbatchmatmulv3_calibration_910B4_1.csv'
+    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.85, accumulate_accuracy=False)
+
+
 def test_qbmm_zhanlu_data_910B1():
     accelerator = '910B1'
     profiling_path = f'quantbatchmatmulv3_dpsk_v4_decode_zhanlu_profiling_910B1.csv'
