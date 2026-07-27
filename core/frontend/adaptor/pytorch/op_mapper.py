@@ -63,7 +63,6 @@ APPROX_DIRECT_OPS = {
     "replication_pad1d": "latency approximation: pad-like movement",
     "replication_pad2d": "latency approximation: pad-like movement",
     "index": "approximation: advanced indexing as gather/data movement; does not model index broadcast, metadata, negative-index normalization, or bool/AICPU branches",
-    "scatter_add": "latency approximation: indexed update",
     "roll": "latency approximation: indexed movement",
     "median": "latency approximation: order statistic",
     "nanmedian": "latency approximation: order statistic",
@@ -140,6 +139,50 @@ ATEN_ALIASES = {
     "aclnnrepeatinterleaveint": "repeat_interleave",
     "aclnn_repeat_interleave": "repeat_interleave",
     "aclnn_repeat_inter_leave": "repeat_interleave",
+    "Scatter": "scatter",
+    "aclnnScatter": "scatter",
+    "scatter_": "scatter",
+    "aclnnscatter": "scatter",
+    "aclnn_scatter": "scatter",
+    "InplaceScatter": "scatter",
+    "aclnnInplaceScatter": "scatter",
+    "aclnninplacescatter": "scatter",
+    "aclnn_inplace_scatter": "scatter",
+    "ScatterAdd": "scatter_add",
+    "aclnnScatterAdd": "scatter_add",
+    "scatter_add_": "scatter_add",
+    "scatteradd": "scatter_add",
+    "aclnnscatteradd": "scatter_add",
+    "aclnn_scatter_add": "scatter_add",
+    "SwiGluQuant": "swi_glu_quant",
+    "aclnnSwiGluQuant": "swi_glu_quant",
+    "swigluquant": "swi_glu_quant",
+    "aclnnswigluquant": "swi_glu_quant",
+    "aclnn_swi_glu_quant": "swi_glu_quant",
+    "SwiGluQuantV2": "swi_glu_quant_v2",
+    "aclnnSwiGluQuantV2": "swi_glu_quant_v2",
+    "swigluquantv2": "swi_glu_quant_v2",
+    "aclnnswigluquantv2": "swi_glu_quant_v2",
+    "aclnn_swi_glu_quant_v2": "swi_glu_quant_v2",
+    "Unique2": "unique2",
+    "aclnnUnique2": "unique2",
+    "unique2": "unique2",
+    "aclnnunique2": "unique2",
+    "aclnn_unique2": "unique2",
+    "WeightQuantBatchMatmul": "weight_quant_batch_matmul",
+    "WeightQuantBatchMamul": "weight_quant_batch_matmul",
+    "WeightQuantBatchMatMul": "weight_quant_batch_matmul",
+    "aclnnWeightQuantBatchMatmul": "weight_quant_batch_matmul",
+    "aclnnWeightQuantBatchMamul": "weight_quant_batch_matmul",
+    "aclnnWeightQuantBatchMatMul": "weight_quant_batch_matmul",
+    "weightquantbatchmatmul": "weight_quant_batch_matmul",
+    "weightquantbatchmamul": "weight_quant_batch_matmul",
+    "aclnnweightquantbatchmatmul": "weight_quant_batch_matmul",
+    "aclnnweightquantbatchmamul": "weight_quant_batch_matmul",
+    "weight_quant_batch_matmul": "weight_quant_batch_matmul",
+    "weight_quant_batch_mamul": "weight_quant_batch_matmul",
+    "aclnn_weight_quant_batch_matmul": "weight_quant_batch_matmul",
+    "aclnn_weight_quant_batch_mamul": "weight_quant_batch_matmul",
 }
 
 # ── Direct Op Mapping ──
@@ -203,7 +246,6 @@ DIRECT_MAP = {
     "index_copy": TileOpCode.INDEX_PUT,
     "index_copy_": TileOpCode.INDEX_PUT,
     "slice_scatter": TileOpCode.INDEX_PUT,
-    "scatter_add": TileOpCode.GATHER,  # latency approximation: indexed update
     "argsort": TileOpCode.SORT_INDICES,
     "sort": TileOpCode.SORT_INDICES,  # coarse model: values + indices sort
     "roll": TileOpCode.GATHER,  # latency approximation: indexed movement
@@ -441,6 +483,70 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
                     "scalar repeats uses floor-div index generation, tensor repeats records "
                     "cumsum/searchsorted semantics but does not exactly model searchsorted, "
                     "RepeatInterleaveV2 branch selection, bool cast, empty fast paths, or viewcopy shortcuts"
+                ),
+            )
+        if pt_op_name in {"scatter", "scatter_"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnScatter as copy plus INDEX_PUT; models replace/add as indexed "
+                    "writes/accumulate flag but does not exactly model duplicate-index ordering, mul/max/min/mean "
+                    "reductions, ScatterElementsNoTranspose/ScatterAddWithSorted/ScatterUpdate branch selection, "
+                    "LinearIndex conversion, transpose routes, empty-index fast paths, or dtype cast branches"
+                ),
+            )
+        if pt_op_name in {"scatter_add", "scatter_add_"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnScatterAdd as copy plus INDEX_PUT(accumulate=True); "
+                    "models torch.scatter_add/aclnnScatterAdd includeSelf=true add semantics, but does not "
+                    "exactly model duplicate-index ordering/determinism, ScatterAddWithSorted/ScatterElements "
+                    "branch selection, LinearIndex conversion, transpose routes, empty-index fast paths, "
+                    "or dtype cast branches"
+                ),
+            )
+        if pt_op_name in {"swi_glu_quant", "swi_glu_quant_v2"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnSwiGluQuantV2 as split A/B, Swish(A)*B, smooth scale, "
+                    "dynamic row_max quant or static offset quant; records activateLeft/groupListType/dstType, "
+                    "but does not exactly model MoE row-to-group conversion, count-vs-cumsum prefix handling, "
+                    "per-tensor/per-channel kernel templates, int4 packing, workspace tiling, or exact cast "
+                    "rounding pipeline"
+                ),
+            )
+        if pt_op_name == "unique2":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnUnique2 as flatten, sort, adjacent boundary, prefix unique id, "
+                    "compact values, optional inverse scatter, and optional segment count; does not exactly "
+                    "model dynamic unique output length, AICPU UniqueWithCountsAndSorting, AICore "
+                    "UniqueConsecutive/AdjacentDifference details, zero/+0/-0 behavior, sorted=false "
+                    "ordering differences, or shape-dependent output meaningfulness"
+                ),
+            )
+        if pt_op_name == "weight_quant_batch_matmul":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnWeightQuantBatchMatmul as cast/dequantize x2, optional addOffset/mulScale, "
+                    "GEMM or batch GEMM, optional bias, and final cast; does not exactly model deprecated API "
+                    "fixpipe branch for M<=64, packed uint64 deqScale/diagonalMatrix details, MatMulNd vs "
+                    "BatchMatmul branch selection, non-contiguous transpose-only handling, empty tensor fill path, "
+                    "or exact output quantization/fixpipe rounding"
                 ),
             )
         if pt_op_name == "im2col":

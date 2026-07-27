@@ -34,6 +34,10 @@ from core.frontend.adaptor.pytorch.expansions.repeat_interleave import expand_re
 from core.frontend.adaptor.pytorch.expansions.glu_backward import expand_glu_backward
 from core.frontend.adaptor.pytorch.expansions.im2col import expand_im2col
 from core.frontend.adaptor.pytorch.expansions.col2im import expand_col2im
+from core.frontend.adaptor.pytorch.expansions.scatter import expand_scatter, expand_scatter_add
+from core.frontend.adaptor.pytorch.expansions.swi_glu_quant import expand_swi_glu_quant_v2
+from core.frontend.adaptor.pytorch.expansions.unique2 import expand_unique2
+from core.frontend.adaptor.pytorch.expansions.weight_quant_batch_matmul import expand_weight_quant_batch_matmul
 from core.frontend.adaptor.pytorch.expansions.cross_entropy_loss import expand_cross_entropy_loss
 from core.frontend.adaptor.pytorch.expansions.cross_entropy_loss_grad import expand_cross_entropy_loss_grad
 from core.frontend.adaptor.pytorch.expansions.index_add import expand_index_add
@@ -140,6 +144,9 @@ class TestClassifyOp:
         assert classify_op("moe_token_unpermute") == OpKind.COMPOSITE
         assert classify_op("moe_token_unpermute_grad") == OpKind.COMPOSITE
         assert classify_op("moe_token_permute_grad") == OpKind.COMPOSITE
+        assert classify_op("swi_glu_quant_v2") == OpKind.COMPOSITE
+        assert classify_op("unique2") == OpKind.COMPOSITE
+        assert classify_op("weight_quant_batch_matmul") == OpKind.COMPOSITE
 
     def test_unknown_returns_none(self):
         assert classify_op("nonexistent_op_xyz") is None
@@ -169,6 +176,10 @@ class TestAtenAliases:
         assert normalize_aten_name("aclnnMoeTokenUnpermuteGrad") == "moe_token_unpermute_grad"
         assert normalize_aten_name("MoeTokenPermuteGrad") == "moe_token_permute_grad"
         assert normalize_aten_name("aclnnMoeTokenPermuteGrad") == "moe_token_permute_grad"
+        assert normalize_aten_name("aclnnSwiGluQuantV2") == "swi_glu_quant_v2"
+        assert normalize_aten_name("aclnnUnique2") == "unique2"
+        assert normalize_aten_name("aclnnWeightQuantBatchMamul") == "weight_quant_batch_matmul"
+        assert normalize_aten_name("aclnnWeightQuantBatchMatmul") == "weight_quant_batch_matmul"
 
     def test_passthrough(self):
         assert normalize_aten_name("matmul") == "matmul"
@@ -434,6 +445,243 @@ class TestMapOp:
         assert op_codes == [TileOpCode.VIEW, TileOpCode.CUMSUM, TileOpCode.RANGE, TileOpCode.GATHER]
         assert ops[1][2] == ["repeats"]
         assert "searchsorted" in ops[-1][3]["index_rule"]
+
+    def test_scatter_expands_to_copy_and_index_put(self):
+        assert normalize_aten_name("aclnnScatter") == "scatter"
+        assert classify_op("scatter") == OpKind.COMPOSITE
+        node = SimpleNamespace(
+            input_shapes=[(3, 4), (3, 2), (3, 2)],
+            output_shapes=[(3, 4)],
+            input_dtypes=[DType.FP32, DType.INT64, DType.FP32],
+            output_dtypes=[DType.FP32],
+            kwargs={"dim": 1, "reduce": 0},
+        )
+        m = map_op("scatter", node, DType.FP32, (3, 4), ["self", "index", "src"], "out")
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert [op[0] for op in m.sub_ops] == [TileOpCode.COPY, TileOpCode.INDEX_PUT]
+        assert m.sub_ops[-1][2] == ["out", "src", "index"]
+        assert m.sub_ops[-1][3]["dim"] == 1
+        assert m.sub_ops[-1][3]["reduction"] == "none"
+        assert m.sub_ops[-1][3]["accumulate"] is False
+
+    def test_scatter_add_reduction_sets_accumulate_attr(self):
+        node = SimpleNamespace(
+            input_shapes=[(3, 4), (3, 2), (3, 2)],
+            output_shapes=[(3, 4)],
+            input_dtypes=[DType.FP32, DType.INT64, DType.FP32],
+            output_dtypes=[DType.FP32],
+            kwargs={"dim": 1, "reduce": 1},
+        )
+        ops = expand_scatter(node, ["self", "index", "src"], "out", DType.FP32, (3, 4))
+        assert [op[0] for op in ops] == [TileOpCode.COPY, TileOpCode.INDEX_PUT]
+        assert ops[-1][3]["reduction"] == "add"
+        assert ops[-1][3]["accumulate"] is True
+
+    def test_scatter_add_expands_to_copy_and_accumulate_index_put(self):
+        assert normalize_aten_name("aclnnScatterAdd") == "scatter_add"
+        assert classify_op("scatter_add") == OpKind.COMPOSITE
+        assert "scatter_add" not in DIRECT_MAP
+        node = SimpleNamespace(
+            input_shapes=[(3, 4), (3, 2), (3, 2)],
+            output_shapes=[(3, 4)],
+            input_dtypes=[DType.FP32, DType.INT64, DType.FP32],
+            output_dtypes=[DType.FP32],
+            kwargs={"dim": 1},
+        )
+        m = map_op("scatter_add", node, DType.FP32, (3, 4), ["self", "index", "src"], "out")
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert [op[0] for op in m.sub_ops] == [TileOpCode.COPY, TileOpCode.INDEX_PUT]
+        assert m.sub_ops[-1][2] == ["out", "src", "index"]
+        assert m.sub_ops[-1][3]["reduction"] == "add"
+        assert m.sub_ops[-1][3]["accumulate"] is True
+
+    def test_swi_glu_quant_v2_dynamic_expands_to_swiglu_and_rowmax_quant(self):
+        assert normalize_aten_name("aclnnSwiGluQuantV2") == "swi_glu_quant_v2"
+        assert classify_op("swi_glu_quant_v2") == OpKind.COMPOSITE
+        node = SimpleNamespace(
+            input_shapes=[(4, 64), (1, 32), (), ()],
+            output_shapes=[(4, 32), (4,)],
+            input_dtypes=[DType.BF16, DType.FP32, DType.UNDEFINED, DType.UNDEFINED],
+            output_dtypes=[DType.INT8, DType.FP32],
+            outputs=["y_out", "scale_out"],
+            kwargs={
+                "activateLeft": True,
+                "quantModeOptional": "dynamic",
+                "groupListType": 0,
+                "dstType": 2,
+            },
+        )
+        m = map_op("swi_glu_quant_v2", node, DType.INT8, (4, 32),
+                   ["x", "smooth", None, None], "y_out")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes[:4] == [TileOpCode.VIEW, TileOpCode.VIEW, TileOpCode.CAST, TileOpCode.CAST]
+        assert TileOpCode.EXP in op_codes
+        assert TileOpCode.REDUCE_MAX in op_codes
+        assert TileOpCode.MAXS in op_codes
+        assert m.sub_ops[-3][0] == TileOpCode.MUL
+        assert m.sub_ops[-2][0] == TileOpCode.ROUND
+        assert m.sub_ops[-1][0] == TileOpCode.CAST
+        assert m.sub_ops[-1][1] == "y_out"
+        scale_ops = [op for op in m.sub_ops if op[1] == "scale_out"]
+        assert scale_ops and scale_ops[0][0] == TileOpCode.DIVS
+        assert scale_ops[0][3]["scalar"] == 127.0
+        assert m.sub_ops[0][3]["slice"] == "left"
+        assert m.sub_ops[1][3]["slice"] == "right"
+
+    def test_swi_glu_quant_v2_static_expands_to_offset_cast_and_zero_scale(self):
+        node = SimpleNamespace(
+            input_shapes=[(2, 16), (1, 8), (1, 8), (1,)],
+            output_shapes=[(2, 8), (2,)],
+            input_dtypes=[DType.FP32, DType.FP32, DType.FP32, DType.INT32],
+            output_dtypes=[DType.INT8, DType.FP32],
+            outputs=["y_out", "scale_out"],
+            kwargs={"activateLeft": False, "quantModeOptional": "static", "groupListType": 1, "dstType": 2},
+        )
+        ops = expand_swi_glu_quant_v2(node, ["x", "smooth", "offsets", "group"], "y_out", DType.INT8, (2, 8))
+        op_codes = [op[0] for op in ops]
+        assert op_codes[0:2] == [TileOpCode.VIEW, TileOpCode.VIEW]
+        assert ops[0][3]["slice"] == "right"
+        assert ops[1][3]["slice"] == "left"
+        assert TileOpCode.GATHER in op_codes
+        assert TileOpCode.ADD in op_codes
+        assert ops[-3][0] == TileOpCode.ROUND
+        assert ops[-2][0] == TileOpCode.CAST
+        assert ops[-2][1] == "y_out"
+        assert ops[-1][0] == TileOpCode.VEC_DUP
+        assert ops[-1][1] == "scale_out"
+        assert ops[-1][3]["scalar"] == 0.0
+
+    def test_unique2_expands_to_sort_boundary_inverse_and_counts(self):
+        assert normalize_aten_name("aclnnUnique2") == "unique2"
+        assert classify_op("unique2") == OpKind.COMPOSITE
+        node = SimpleNamespace(
+            input_shapes=[(2, 4)],
+            output_shapes=[(8,), (2, 4), (8,)],
+            input_dtypes=[DType.INT32],
+            output_dtypes=[DType.INT32, DType.INT64, DType.INT64],
+            outputs=["value_out", "inverse_out", "counts_out"],
+            kwargs={"sorted": True, "returnInverse": True, "returnCounts": True},
+        )
+        m = map_op("unique2", node, DType.INT32, (8,), ["self"], "value_out")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [
+            TileOpCode.VIEW,
+            TileOpCode.BITSORT,
+            TileOpCode.SORT_INDICES,
+            TileOpCode.GATHER,
+            TileOpCode.NOT_EQUAL,
+            TileOpCode.CUMSUM,
+            TileOpCode.GATHER,
+            TileOpCode.VEC_DUP,
+            TileOpCode.INDEX_PUT,
+            TileOpCode.REDUCE_SUM,
+        ]
+        assert m.sub_ops[6][1] == "value_out"
+        assert m.sub_ops[8][1] == "inverse_out"
+        assert m.sub_ops[9][1] == "counts_out"
+        assert m.sub_ops[9][3]["reduce_mode"] == "segment_count"
+
+    def test_unique2_without_optional_outputs_only_compacts_values(self):
+        node = SimpleNamespace(
+            input_shapes=[(4,)],
+            output_shapes=[(4,), (4,), (4,)],
+            input_dtypes=[DType.INT32],
+            output_dtypes=[DType.INT32, DType.INT64, DType.INT64],
+            outputs=["value_out", "inverse_out", "counts_out"],
+            kwargs={"sorted": False, "returnInverse": False, "returnCounts": False},
+        )
+        ops = expand_unique2(node, ["self"], "value_out", DType.INT32, (4,))
+        assert [op[0] for op in ops] == [
+            TileOpCode.VIEW,
+            TileOpCode.BITSORT,
+            TileOpCode.SORT_INDICES,
+            TileOpCode.GATHER,
+            TileOpCode.NOT_EQUAL,
+            TileOpCode.CUMSUM,
+            TileOpCode.GATHER,
+        ]
+        assert ops[-1][1] == "value_out"
+
+    def test_weight_quant_batch_matmul_expands_scalar_antiquant_path(self):
+        assert normalize_aten_name("aclnnWeightQuantBatchMamul") == "weight_quant_batch_matmul"
+        assert normalize_aten_name("aclnnWeightQuantBatchMatmul") == "weight_quant_batch_matmul"
+        assert classify_op("weight_quant_batch_matmul") == OpKind.COMPOSITE
+        node = SimpleNamespace(
+            input_shapes=[(128, 64), (64, 32), (), (), (), (1, 32), (1, 32), (32,)],
+            output_shapes=[(128, 32)],
+            input_dtypes=[
+                DType.FP16,
+                DType.INT8,
+                DType.INT8,
+                DType.INT32,
+                DType.UINT64,
+                DType.FP16,
+                DType.FP16,
+                DType.FP32,
+            ],
+            output_dtypes=[DType.FP16],
+            kwargs={
+                "transposeX1": False,
+                "transposeX2": False,
+                "antiquantScale": 0.5,
+                "antiquantOffset": 1.0,
+            },
+        )
+        m = map_op(
+            "weight_quant_batch_matmul",
+            node,
+            DType.FP16,
+            (128, 32),
+            ["x1", "x2", None, None, None, "add_offset", "mul_scale", "bias"],
+            "out",
+        )
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [
+            TileOpCode.CAST,
+            TileOpCode.ADDS,
+            TileOpCode.MULS,
+            TileOpCode.CAST,
+            TileOpCode.ADD,
+            TileOpCode.MUL,
+            TileOpCode.GEMM,
+            TileOpCode.ADD,
+        ]
+        assert m.sub_ops[1][3]["scalar"] == 1.0
+        assert m.sub_ops[2][3]["scalar"] == 0.5
+        assert m.sub_ops[-1][1] == "out"
+
+    def test_weight_quant_batch_matmul_expands_fixpipe_tensors_as_dequant_proxy(self):
+        node = SimpleNamespace(
+            input_shapes=[(32, 64), (64, 16), (32, 32), (16,), (16,)],
+            output_shapes=[(32, 16)],
+            input_dtypes=[DType.FP16, DType.INT8, DType.INT8, DType.INT32, DType.UINT64],
+            output_dtypes=[DType.FP16],
+            kwargs={"transposeX1": False, "transposeX2": False},
+        )
+        ops = expand_weight_quant_batch_matmul(
+            node,
+            ["x1", "x2", "diag", "deq_offset", "deq_scale"],
+            "out",
+            DType.FP16,
+            (32, 16),
+        )
+        assert [op[0] for op in ops] == [
+            TileOpCode.CAST,
+            TileOpCode.ADD,
+            TileOpCode.MUL,
+            TileOpCode.CAST,
+            TileOpCode.GEMM,
+        ]
+        assert ops[1][3]["fixpipe_branch"] is True
+        assert ops[-1][1] == "out"
 
     def test_glu_backward_expanded_to_aclnn_a2_formula(self):
         node = SimpleNamespace(
@@ -798,6 +1046,13 @@ class TestExpansionsRegistry:
         assert "im2col" in EXPANSIONS
         assert "col2im" in EXPANSIONS
         assert "repeat_interleave" in EXPANSIONS
+        assert "scatter" in EXPANSIONS
+        assert "scatter_" in EXPANSIONS
+        assert "scatter_add" in EXPANSIONS
+        assert "scatter_add_" in EXPANSIONS
+        assert "swi_glu_quant" in EXPANSIONS
+        assert "swi_glu_quant_v2" in EXPANSIONS
+        assert "unique2" in EXPANSIONS
         assert "cross_entropy_loss" in EXPANSIONS
         assert "cross_entropy_loss_grad" in EXPANSIONS
         assert "index_add" in EXPANSIONS

@@ -38,3 +38,7 @@ from . import repeat_interleave  # noqa: F401
 from . import glu_backward  # noqa: F401
 from . import im2col  # noqa: F401
 from . import col2im  # noqa: F401
+from . import scatter  # noqa: F401
+from . import swi_glu_quant  # noqa: F401
+from . import unique2  # noqa: F401
+from . import weight_quant_batch_matmul  # noqa: F401
