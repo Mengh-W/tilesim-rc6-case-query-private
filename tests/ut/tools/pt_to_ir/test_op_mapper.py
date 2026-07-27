@@ -29,9 +29,16 @@ from core.frontend.adaptor.pytorch.expansions.replication_pad3d import (
 )
 from core.frontend.adaptor.pytorch.expansions.pooling import expand_adaptive_max_pool3d_backward
 from core.frontend.adaptor.pytorch.expansions.convolution_backward import expand_convolution_backward
+from core.frontend.adaptor.pytorch.expansions.quant_convolution import expand_quant_convolution
 from core.frontend.adaptor.pytorch.expansions.glu_backward import expand_glu_backward
 from core.frontend.adaptor.pytorch.expansions.im2col import expand_im2col
 from core.frontend.adaptor.pytorch.expansions.col2im import expand_col2im
+from core.frontend.adaptor.pytorch.expansions.cross_entropy_loss import expand_cross_entropy_loss
+from core.frontend.adaptor.pytorch.expansions.cross_entropy_loss_grad import expand_cross_entropy_loss_grad
+from core.frontend.adaptor.pytorch.expansions.index_add import expand_index_add
+from core.frontend.adaptor.pytorch.expansions.moe_token_unpermute import expand_moe_token_unpermute
+from core.frontend.adaptor.pytorch.expansions.moe_token_unpermute_grad import expand_moe_token_unpermute_grad
+from core.frontend.adaptor.pytorch.expansions.moe_token_permute_grad import expand_moe_token_permute_grad
 
 
 class TestDirectMap:
@@ -66,7 +73,8 @@ class TestDirectMap:
         assert DIRECT_MAP["transpose"] == TileOpCode.TRANSPOSE
 
     def test_index_and_pad_backward_ops(self):
-        assert DIRECT_MAP["index_add_"] == TileOpCode.INDEX_PUT
+        assert "index_add" not in DIRECT_MAP
+        assert "index_add_" not in DIRECT_MAP
         assert DIRECT_MAP["index_copy_"] == TileOpCode.INDEX_PUT
         assert DIRECT_MAP["sort"] == TileOpCode.SORT_INDICES
         assert "replication_pad3d" not in DIRECT_MAP
@@ -125,6 +133,12 @@ class TestClassifyOp:
         assert classify_op("glu_backward") == OpKind.COMPOSITE
         assert classify_op("im2col") == OpKind.COMPOSITE
         assert classify_op("col2im") == OpKind.COMPOSITE
+        assert classify_op("cross_entropy_loss") == OpKind.COMPOSITE
+        assert classify_op("cross_entropy_loss_grad") == OpKind.COMPOSITE
+        assert classify_op("index_add") == OpKind.COMPOSITE
+        assert classify_op("moe_token_unpermute") == OpKind.COMPOSITE
+        assert classify_op("moe_token_unpermute_grad") == OpKind.COMPOSITE
+        assert classify_op("moe_token_permute_grad") == OpKind.COMPOSITE
 
     def test_unknown_returns_none(self):
         assert classify_op("nonexistent_op_xyz") is None
@@ -144,6 +158,16 @@ class TestAtenAliases:
         assert normalize_aten_name("faltten") == "flatten"
         assert normalize_aten_name("index_add_") == "index_add"
         assert normalize_aten_name("index_copy_") == "index_copy"
+        assert normalize_aten_name("cross_entropy") == "cross_entropy_loss"
+        assert normalize_aten_name("crossentropyloss") == "cross_entropy_loss"
+        assert normalize_aten_name("cross_entropy_loss_backward") == "cross_entropy_loss_grad"
+        assert normalize_aten_name("crossentropylossgrad") == "cross_entropy_loss_grad"
+        assert normalize_aten_name("MoeTokenUnpermute") == "moe_token_unpermute"
+        assert normalize_aten_name("aclnnMoeTokenUnpermute") == "moe_token_unpermute"
+        assert normalize_aten_name("MoeTokenUnpermuteGrad") == "moe_token_unpermute_grad"
+        assert normalize_aten_name("aclnnMoeTokenUnpermuteGrad") == "moe_token_unpermute_grad"
+        assert normalize_aten_name("MoeTokenPermuteGrad") == "moe_token_permute_grad"
+        assert normalize_aten_name("aclnnMoeTokenPermuteGrad") == "moe_token_permute_grad"
 
     def test_passthrough(self):
         assert normalize_aten_name("matmul") == "matmul"
@@ -211,6 +235,13 @@ class TestMapOp:
         assert m.sub_ops[0][0] == TileOpCode.GATHER
         assert m.sub_ops[0][3]["gather_mode"] == "nd"
         assert m.sub_ops[0][3]["boundary_mode"] == "replicate"
+
+    def test_index_direct_gather_is_marked_approx(self):
+        m = map_op("index", None, DType.FP32, (2, 3), ["x", "idx"], "out")
+        assert not m.is_expanded
+        assert m.tile_op == TileOpCode.GATHER
+        assert m.support_level == "approx"
+        assert "advanced indexing" in m.approx_reason
 
     def test_replication_pad3d_uses_expanded_path(self):
         node = SimpleNamespace(input_shapes=[(1, 1, 4, 4, 4)], kwargs={"padding": (1, 1, 1, 1, 1, 1)})
@@ -326,6 +357,50 @@ class TestMapOp:
         assert m.sub_ops[5][1] == "convolution_backward_1"
         assert m.sub_ops[6][1] == "convolution_backward_2"
 
+    def test_quant_convolution_expanded_to_conv_fixpipe_proxy(self):
+        node = SimpleNamespace(
+            input_shapes=[(1, 3, 8, 8), (16, 3, 3, 3), (16,), (16,)],
+            output_shapes=[(1, 16, 6, 6)],
+            input_dtypes=[DType.INT8, DType.INT8, DType.INT32, DType.FP32],
+            output_dtypes=[DType.FP16],
+            kwargs={
+                "stride": (1, 1),
+                "padding": (0, 0),
+                "dilation": (1, 1),
+                "groups": 1,
+                "offsetx": 0,
+                "roundMode": "rint",
+            },
+        )
+        m = map_op("quant_convolution", node, DType.FP16, (1, 16, 6, 6),
+                   ["x", "w", "bias", "scale"], "out")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [
+            TileOpCode.VIEW, TileOpCode.VIEW, TileOpCode.GEMM,
+            TileOpCode.ADD, TileOpCode.BROADCAST, TileOpCode.MUL,
+            TileOpCode.ROUND, TileOpCode.CAST,
+        ]
+        assert m.sub_ops[0][3]["_output_shape"] == (36, 27)
+        assert m.sub_ops[1][3]["_output_shape"] == (27, 16)
+        assert m.sub_ops[4][3]["broadcast_shape"] == (1, 16, 1, 1)
+
+    def test_quant_convolution_alias_and_no_bias_layout(self):
+        assert normalize_aten_name("aclnnQuantConvolution") == "quant_convolution"
+        assert classify_op("quant_convolution") == OpKind.COMPOSITE
+        node = SimpleNamespace(
+            input_shapes=[(1, 3, 8, 8), (16, 3, 3, 3), (16,)],
+            output_shapes=[(1, 16, 6, 6)],
+            input_dtypes=[DType.INT8, DType.INT8, DType.FP32],
+            output_dtypes=[DType.FP32],
+            kwargs={"stride": (1, 1), "padding": (0, 0), "dilation": (1, 1), "groups": 1},
+        )
+        ops = expand_quant_convolution(node, ["x", "w", "scale"], "out", DType.FP32, (1, 16, 6, 6))
+        assert [op[0] for op in ops] == [TileOpCode.VIEW, TileOpCode.VIEW, TileOpCode.GEMM,
+                                         TileOpCode.BROADCAST, TileOpCode.MUL]
+        assert ops[-1][1] == "out"
+
     def test_glu_backward_expanded_to_aclnn_a2_formula(self):
         node = SimpleNamespace(
             input_shapes=[(2, 32, 64), (2, 32, 128)],
@@ -413,6 +488,151 @@ class TestMapOp:
         assert m.sub_ops[1][3]["accumulate"] is True
         assert m.sub_ops[1][3]["output_size"] == (8, 8)
         assert m.sub_ops[1][3]["kernel_size"] == (3, 3)
+
+    def test_cross_entropy_loss_expanded_to_logsoftmax_gather_reduce(self):
+        node = SimpleNamespace(
+            input_shapes=[(2, 5), (2,)],
+            output_shapes=[(1,)],
+            input_dtypes=[DType.FP32, "int64"],
+            output_dtypes=[DType.FP32],
+            kwargs={"reduction": "mean", "ignore_index": -100, "label_smoothing": 0.0},
+        )
+        m = map_op("cross_entropy_loss", node, DType.FP32, (1,), ["logits", "target"], "loss")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [
+            TileOpCode.REDUCE_MAX,
+            TileOpCode.BROADCAST,
+            TileOpCode.SUB,
+            TileOpCode.EXP,
+            TileOpCode.REDUCE_SUM,
+            TileOpCode.LOG,
+            TileOpCode.ADD,
+            TileOpCode.BROADCAST,
+            TileOpCode.SUB,
+            TileOpCode.GATHER,
+            TileOpCode.MULS,
+            TileOpCode.REDUCE_SUM,
+            TileOpCode.DIVS,
+        ]
+        assert m.sub_ops[9][3]["gather_mode"] == "class_index"
+        assert m.sub_ops[-1][3]["scalar"] == 2
+
+    def test_cross_entropy_loss_grad_expanded_to_exp_scatter_sub(self):
+        node = SimpleNamespace(
+            input_shapes=[(), (2, 5), (2,)],
+            output_shapes=[(2, 5)],
+            input_dtypes=[DType.FP32, DType.FP32, "int64"],
+            output_dtypes=[DType.FP32],
+            kwargs={"reduction": "mean", "ignore_index": -100, "label_smoothing": 0.0},
+        )
+        m = map_op("cross_entropy_loss_grad", node, DType.FP32, (2, 5),
+                   ["grad_loss", "log_prob", "target"], "x_grad")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [
+            TileOpCode.EXP,
+            TileOpCode.BROADCAST,
+            TileOpCode.DIVS,
+            TileOpCode.BROADCAST,
+            TileOpCode.MUL,
+            TileOpCode.VEC_DUP,
+            TileOpCode.INDEX_PUT,
+            TileOpCode.SUB,
+        ]
+        assert m.sub_ops[-2][3]["scatter_mode"] == "class_index"
+
+    def test_index_add_expanded_to_copy_scale_accumulate(self):
+        node = SimpleNamespace(
+            input_shapes=[(4, 3), (2,), (2, 3)],
+            output_shapes=[(4, 3)],
+            input_dtypes=[DType.FP32, "int64", DType.FP32],
+            output_dtypes=[DType.FP32],
+            kwargs={"dim": 0, "alpha": 2},
+        )
+        m = map_op("index_add", node, DType.FP32, (4, 3), ["self", "index", "source"], "out")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [TileOpCode.COPY, TileOpCode.MULS, TileOpCode.INDEX_PUT]
+        assert m.sub_ops[1][3]["scalar"] == 2
+        assert m.sub_ops[-1][3]["accumulate"] is True
+        assert m.sub_ops[-1][3]["dim"] == 0
+
+    def test_moe_token_permute_grad_expands_to_gather_view_reduce(self):
+        node = SimpleNamespace(
+            input_shapes=[(8, 16), (8,)],
+            output_shapes=[(4, 16)],
+            input_dtypes=[DType.FP16, "int32"],
+            output_dtypes=[DType.FP16],
+            kwargs={"num_topk": 2, "padded_mode": False},
+        )
+        m = map_op("moe_token_permute_grad", node, DType.FP16, (4, 16),
+                   ["permuted_grad", "sorted_indices"], "input_grad")
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert [op[0] for op in m.sub_ops] == [TileOpCode.GATHER, TileOpCode.VIEW, TileOpCode.REDUCE_SUM]
+        assert m.sub_ops[0][3]["axis"] == 0
+        assert m.sub_ops[1][3]["_output_shape"] == (4, 2, 16)
+        assert m.sub_ops[2][3]["reduce_axis"] == 1
+
+    def test_moe_token_unpermute_with_probs_expands_to_gather_mul_reduce(self):
+        node = SimpleNamespace(
+            input_shapes=[(8, 16), (8,), (4, 2)],
+            output_shapes=[(4, 16)],
+            input_dtypes=[DType.FP16, "int32", DType.FP16],
+            output_dtypes=[DType.FP16],
+            kwargs={"padded_mode": False},
+        )
+        m = map_op("moe_token_unpermute", node, DType.FP16, (4, 16),
+                   ["permuted", "sorted_indices", "probs"], "out")
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert [op[0] for op in m.sub_ops] == [
+            TileOpCode.GATHER,
+            TileOpCode.VIEW,
+            TileOpCode.BROADCAST,
+            TileOpCode.MUL,
+            TileOpCode.REDUCE_SUM,
+        ]
+        assert m.sub_ops[1][3]["_output_shape"] == (4, 2, 16)
+        assert m.sub_ops[2][3]["broadcast_shape"] == (4, 2, 16)
+        assert m.sub_ops[-1][3]["reduce_axis"] == 1
+
+    def test_moe_token_unpermute_grad_with_probs_expands_both_outputs(self):
+        node = SimpleNamespace(
+            input_shapes=[(8, 16), (4, 16), (8,), (4, 2)],
+            output_shapes=[(8, 16), (4, 2)],
+            input_dtypes=[DType.FP16, DType.FP16, "int32", DType.FP16],
+            output_dtypes=[DType.FP16, DType.FP16],
+            outputs=["permuted_grad", "probs_grad"],
+            kwargs={"padded_mode": False},
+        )
+        m = map_op("moe_token_unpermute_grad", node, DType.FP16, (8, 16),
+                   ["permuted", "unpermuted_grad", "sorted_indices", "probs"], "permuted_grad")
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        op_codes = [op[0] for op in m.sub_ops]
+        assert op_codes[:6] == [
+            TileOpCode.VEC_DUP,
+            TileOpCode.BROADCAST,
+            TileOpCode.BROADCAST,
+            TileOpCode.MUL,
+            TileOpCode.VIEW,
+            TileOpCode.INDEX_PUT,
+        ]
+        assert op_codes[-5:] == [
+            TileOpCode.GATHER,
+            TileOpCode.VIEW,
+            TileOpCode.BROADCAST,
+            TileOpCode.MUL,
+            TileOpCode.REDUCE_SUM,
+        ]
+        assert m.sub_ops[5][1] == "permuted_grad"
+        assert m.sub_ops[-1][1] == "probs_grad"
+        assert m.sub_ops[-1][3]["reduce_axis"] == 2
 
     def test_unknown_raises_strict_error(self):
         """Strict mode: unknown ops must raise ValueError."""
@@ -543,6 +763,216 @@ class TestExpansionsRegistry:
         assert "glu_backward" in EXPANSIONS
         assert "im2col" in EXPANSIONS
         assert "col2im" in EXPANSIONS
+        assert "cross_entropy_loss" in EXPANSIONS
+        assert "cross_entropy_loss_grad" in EXPANSIONS
+        assert "index_add" in EXPANSIONS
+        assert "moe_token_unpermute" in EXPANSIONS
+        assert "moe_token_unpermute_grad" in EXPANSIONS
+        assert "moe_token_permute_grad" in EXPANSIONS
+
+
+class TestExpandCrossEntropyLoss:
+    """Test CrossEntropyLoss expansion for CANN-compatible 2D logits."""
+
+    def test_fp16_compute_promotes_to_fp32_and_casts_loss_back(self):
+        node = SimpleNamespace(
+            input_shapes=[(2, 5), (2,)],
+            output_shapes=[(1,)],
+            input_dtypes=[DType.FP16, "int64"],
+            output_dtypes=[DType.FP16],
+            kwargs={"reduction": "sum"},
+        )
+        ops = expand_cross_entropy_loss(node, ["logits", "target"], "loss", DType.FP16, (1,))
+        assert ops[0][0] == TileOpCode.CAST
+        assert ops[0][3]["_output_dtype"] == DType.FP32
+        assert ops[-1][0] == TileOpCode.CAST
+        assert ops[-1][3]["_output_dtype"] == DType.FP16
+        assert TileOpCode.LOG in [op[0] for op in ops]
+
+    def test_label_smoothing_adds_class_reduction_branch(self):
+        node = SimpleNamespace(
+            input_shapes=[(2, 5), (2,)],
+            output_shapes=[(2,)],
+            input_dtypes=[DType.FP32, "int64"],
+            output_dtypes=[DType.FP32],
+            kwargs={"reduction": "none", "label_smoothing": 0.1},
+        )
+        ops = expand_cross_entropy_loss(node, ["logits", "target"], "loss", DType.FP32, (2,))
+        op_codes = [op[0] for op in ops]
+        assert op_codes.count(TileOpCode.REDUCE_SUM) == 2
+        assert op_codes[-1] == TileOpCode.COPY
+
+
+class TestExpandCrossEntropyLossGrad:
+    """Test CrossEntropyLossGrad expansion for explicit fused grad route."""
+
+    def test_fp16_compute_promotes_log_prob_and_grad_loss(self):
+        node = SimpleNamespace(
+            input_shapes=[(), (2, 5), (2,)],
+            output_shapes=[(2, 5)],
+            input_dtypes=[DType.FP16, DType.FP16, "int64"],
+            output_dtypes=[DType.FP16],
+            kwargs={"reduction": "sum"},
+        )
+        ops = expand_cross_entropy_loss_grad(node, ["grad_loss", "log_prob", "target"], "x_grad", DType.FP16, (2, 5))
+        assert [ops[0][0], ops[1][0]] == [TileOpCode.CAST, TileOpCode.CAST]
+        assert ops[-1][0] == TileOpCode.CAST
+        assert ops[-1][3]["_output_dtype"] == DType.FP16
+
+    def test_weighted_mean_adds_weight_denominator(self):
+        node = SimpleNamespace(
+            input_shapes=[(), (2, 5), (2,), (5,)],
+            output_shapes=[(2, 5)],
+            input_dtypes=[DType.FP32, DType.FP32, "int64", DType.FP32],
+            output_dtypes=[DType.FP32],
+            kwargs={"reduction": "mean"},
+        )
+        ops = expand_cross_entropy_loss_grad(
+            node, ["grad_loss", "log_prob", "target", "weight"], "x_grad", DType.FP32, (2, 5),
+        )
+        op_codes = [op[0] for op in ops]
+        assert TileOpCode.GATHER in op_codes
+        assert TileOpCode.REDUCE_SUM in op_codes
+        assert TileOpCode.DIV in op_codes
+        assert op_codes[-2:] == [TileOpCode.INDEX_PUT, TileOpCode.SUB]
+
+
+class TestExpandIndexAdd:
+    """Test IndexAdd expansion for PyTorch/CANN index_add semantics."""
+
+    def test_alpha_one_skips_scale_op(self):
+        node = SimpleNamespace(
+            input_shapes=[(4, 3), (2,), (2, 3)],
+            output_shapes=[(4, 3)],
+            output_dtypes=[DType.FP32],
+            kwargs={"dim": 0, "alpha": 1},
+        )
+        ops = expand_index_add(node, ["self", "index", "source"], "out", DType.FP32, (4, 3))
+        assert [op[0] for op in ops] == [TileOpCode.COPY, TileOpCode.INDEX_PUT]
+        assert ops[-1][2] == ["out", "source", "index"]
+        assert ops[-1][3]["accumulate"] is True
+
+    def test_alpha_tensor_uses_mul_before_accumulate(self):
+        node = SimpleNamespace(
+            input_shapes=[(4, 3), (2,), (2, 3), ()],
+            output_shapes=[(4, 3)],
+            output_dtypes=[DType.FP32],
+            kwargs={"dim": 0},
+        )
+        ops = expand_index_add(node, ["self", "index", "source", "alpha"], "out", DType.FP32, (4, 3))
+        assert [op[0] for op in ops] == [TileOpCode.COPY, TileOpCode.MUL, TileOpCode.INDEX_PUT]
+        assert ops[1][2] == ["source", "alpha"]
+        assert ops[-1][2] == ["out", "index_add_scaled_source", "index"]
+
+
+class TestExpandMoeTokenPermuteGrad:
+    """Test MoeTokenPermuteGrad expansion for CANN permute backward semantics."""
+
+    def test_gather_reshape_reduce_sum_chain(self):
+        node = SimpleNamespace(
+            input_shapes=[(12, 32), (12,)],
+            output_shapes=[(4, 32)],
+            output_dtypes=[DType.FP32],
+            kwargs={"numTopk": 3},
+        )
+        ops = expand_moe_token_permute_grad(
+            node, ["permuted_grad", "sorted_indices"], "input_grad", DType.FP32, (4, 32)
+        )
+        assert [op[0] for op in ops] == [TileOpCode.GATHER, TileOpCode.VIEW, TileOpCode.REDUCE_SUM]
+        assert ops[0][2] == ["permuted_grad", "sorted_indices"]
+        assert ops[1][3]["shape"] == (4, 3, 32)
+        assert ops[-1][2] == ["input_grad_sorted_grad_view"]
+        assert ops[-1][3]["_output_shape"] == (4, 32)
+
+
+class TestExpandMoeTokenUnpermute:
+    """Test MoeTokenUnpermute expansion for CANN unpermute semantics."""
+
+    def test_with_probs_broadcasts_and_scales_before_sum(self):
+        node = SimpleNamespace(
+            input_shapes=[(12, 32), (12,), (4, 3)],
+            output_shapes=[(4, 32)],
+            output_dtypes=[DType.FP32],
+            kwargs={"paddedMode": False},
+        )
+        ops = expand_moe_token_unpermute(
+            node, ["permuted", "sorted_indices", "probs"], "out", DType.FP32, (4, 32)
+        )
+        assert [op[0] for op in ops] == [
+            TileOpCode.GATHER,
+            TileOpCode.VIEW,
+            TileOpCode.BROADCAST,
+            TileOpCode.MUL,
+            TileOpCode.REDUCE_SUM,
+        ]
+        assert ops[1][3]["shape"] == (4, 3, 32)
+        assert ops[2][2] == ["probs"]
+        assert ops[3][2] == ["out_view", "out_probs_bc"]
+        assert ops[-1][3]["reduce_axis"] == 1
+
+    def test_probs_none_skips_scale_ops(self):
+        node = SimpleNamespace(
+            input_shapes=[(4, 32), (4,)],
+            output_shapes=[(4, 32)],
+            output_dtypes=[DType.FP16],
+            kwargs={"paddedMode": False},
+        )
+        ops = expand_moe_token_unpermute(
+            node, ["permuted", "sorted_indices"], "out", DType.FP16, (4, 32)
+        )
+        assert [op[0] for op in ops] == [TileOpCode.GATHER, TileOpCode.VIEW, TileOpCode.REDUCE_SUM]
+        assert ops[1][3]["shape"] == (4, 1, 32)
+        assert ops[-1][2] == ["out_view"]
+
+
+class TestExpandMoeTokenUnpermuteGrad:
+    """Test MoeTokenUnpermuteGrad expansion for CANN unpermute backward semantics."""
+
+    def test_probs_none_scatters_unpermuted_grad(self):
+        node = SimpleNamespace(
+            input_shapes=[(4, 32), (4, 32), (4,)],
+            output_shapes=[(4, 32)],
+            output_dtypes=[DType.FP16],
+            outputs=["permuted_grad"],
+            kwargs={"paddedMode": False},
+        )
+        ops = expand_moe_token_unpermute_grad(
+            node, ["permuted", "unpermuted_grad", "sorted_indices"], "permuted_grad", DType.FP16, (4, 32)
+        )
+        assert [op[0] for op in ops] == [TileOpCode.VEC_DUP, TileOpCode.INDEX_PUT]
+        assert ops[-1][1] == "permuted_grad"
+        assert ops[-1][2] == ["permuted_grad_zero", "unpermuted_grad", "sorted_indices"]
+        assert ops[-1][3]["accumulate"] is False
+
+    def test_with_probs_builds_permuted_and_probs_grad_outputs(self):
+        node = SimpleNamespace(
+            input_shapes=[(12, 32), (4, 32), (12,), (4, 3)],
+            output_shapes=[(12, 32), (4, 3)],
+            output_dtypes=[DType.FP32, DType.FP32],
+            outputs=["permuted_grad", "probs_grad"],
+            kwargs={"paddedMode": False},
+        )
+        ops = expand_moe_token_unpermute_grad(
+            node, ["permuted", "unpermuted_grad", "sorted_indices", "probs"],
+            "permuted_grad", DType.FP32, (12, 32)
+        )
+        assert [op[0] for op in ops] == [
+            TileOpCode.VEC_DUP,
+            TileOpCode.BROADCAST,
+            TileOpCode.BROADCAST,
+            TileOpCode.MUL,
+            TileOpCode.VIEW,
+            TileOpCode.INDEX_PUT,
+            TileOpCode.GATHER,
+            TileOpCode.VIEW,
+            TileOpCode.BROADCAST,
+            TileOpCode.MUL,
+            TileOpCode.REDUCE_SUM,
+        ]
+        assert ops[1][3]["broadcast_shape"] == (4, 3, 32)
+        assert ops[5][1] == "permuted_grad"
+        assert ops[-1][1] == "probs_grad"
+        assert ops[-1][3]["_output_shape"] == (4, 3)
 
 
 class TestExpandClampAndGatherNd:

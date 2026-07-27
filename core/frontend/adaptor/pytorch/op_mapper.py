@@ -62,6 +62,7 @@ APPROX_DIRECT_OPS = {
     "reflection_pad2d": "latency approximation: pad-like movement",
     "replication_pad1d": "latency approximation: pad-like movement",
     "replication_pad2d": "latency approximation: pad-like movement",
+    "index": "approximation: advanced indexing as gather/data movement; does not model index broadcast, metadata, negative-index normalization, or bool/AICPU branches",
     "scatter_add": "latency approximation: indexed update",
     "roll": "latency approximation: indexed movement",
     "median": "latency approximation: order statistic",
@@ -105,6 +106,30 @@ ATEN_ALIASES = {
     "_native_batch_norm_legit_no_training": "batch_norm",
     "max_pool3d_with_indices": "max_pool3d",
     "adaptive_max_pool3d_with_indices": "max_pool3d",
+    "cross_entropy": "cross_entropy_loss",
+    "crossentropyloss": "cross_entropy_loss",
+    "cross_entropy_loss_backward": "cross_entropy_loss_grad",
+    "crossentropylossgrad": "cross_entropy_loss_grad",
+    "MoeTokenUnpermute": "moe_token_unpermute",
+    "aclnnMoeTokenUnpermute": "moe_token_unpermute",
+    "moetokenunpermute": "moe_token_unpermute",
+    "aclnnmoetokenunpermute": "moe_token_unpermute",
+    "aclnn_moe_token_unpermute": "moe_token_unpermute",
+    "MoeTokenUnpermuteGrad": "moe_token_unpermute_grad",
+    "aclnnMoeTokenUnpermuteGrad": "moe_token_unpermute_grad",
+    "moetokenunpermutegrad": "moe_token_unpermute_grad",
+    "aclnnmoetokenunpermutegrad": "moe_token_unpermute_grad",
+    "aclnn_moe_token_unpermute_grad": "moe_token_unpermute_grad",
+    "MoeTokenPermuteGrad": "moe_token_permute_grad",
+    "aclnnMoeTokenPermuteGrad": "moe_token_permute_grad",
+    "moetokenpermutegrad": "moe_token_permute_grad",
+    "aclnnmoetokenpermutegrad": "moe_token_permute_grad",
+    "aclnn_moe_token_permute_grad": "moe_token_permute_grad",
+    "QuantConvolution": "quant_convolution",
+    "aclnnQuantConvolution": "quant_convolution",
+    "quantconvolution": "quant_convolution",
+    "aclnnquantconvolution": "quant_convolution",
+    "aclnn_quant_convolution": "quant_convolution",
 }
 
 # ── Direct Op Mapping ──
@@ -165,8 +190,6 @@ DIRECT_MAP = {
     "gather": TileOpCode.GATHER,
     "index": TileOpCode.GATHER,
     "index_select": TileOpCode.GATHER,
-    "index_add": TileOpCode.INDEX_PUT,
-    "index_add_": TileOpCode.INDEX_PUT,
     "index_copy": TileOpCode.INDEX_PUT,
     "index_copy_": TileOpCode.INDEX_PUT,
     "slice_scatter": TileOpCode.INDEX_PUT,
@@ -386,6 +409,18 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
                     "gradBias reduce_sum; does not model exact im2col/index/layout branches"
                 ),
             )
+        if pt_op_name == "quant_convolution":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnQuantConvolution as convolution GEMM proxy plus bias, "
+                    "per-channel scale, optional round, and cast; does not model exact "
+                    "ExtendConv2D/QuantConv3D/Conv3dV2 L0 branch selection, offsetx padding materialization, "
+                    "float8/hifloat8 decode, layout transforms, or CANN tiling/fixpipe details"
+                ),
+            )
         if pt_op_name == "im2col":
             return OpMapping(
                 is_expanded=True,
@@ -404,6 +439,73 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
                 approx_reason=(
                     "approximation: im2col backward/col2im as zero-init plus indexed scatter-add; "
                     "does not model exact overlap index generation, atomic/add scheduling, or kernel tiling branches"
+                ),
+            )
+        if pt_op_name == "cross_entropy_loss":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: 2D logits/index-target cross entropy loss main output; "
+                    "ignore_index masking, zloss/logProbOut multi-output ACLNN contract, and all CANN tiling branches "
+                    "are not modeled exactly"
+                ),
+            )
+        if pt_op_name == "cross_entropy_loss_grad":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: fused CrossEntropyLossGrad explicit route only; models "
+                    "exp(log_prob) * nll_grad minus target one-hot nll_grad, but does not "
+                    "alias PyTorch's decomposed nll_loss_backward/_log_softmax_backward_data path or "
+                    "exact ignore_index/zloss/label_smoothing branches"
+                ),
+            )
+        if pt_op_name in {"index_add", "index_add_"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: copy self, optional source*alpha, and indexed accumulate; "
+                    "does not model exact duplicate-index ordering, deterministic/sort/SIMD/SIMT branches, "
+                    "AICPU fallback, or in-place aliasing side effects"
+                ),
+            )
+        if pt_op_name == "moe_token_permute_grad":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: indexSelect + reshape + top-k reduce_sum for aclnnMoeTokenPermuteGrad; "
+                    "does not model padded/out-of-range index filtering, hidden-dimension split scheduling, "
+                    "dtype cast micro-ops, or CANN tiling branches"
+                ),
+            )
+        if pt_op_name == "moe_token_unpermute":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: gather + optional probs multiply + top-k reduce_sum for aclnnMoeTokenUnpermute; "
+                    "does not model paddedMode/restoreShape, out-of-range index filtering, hidden-dimension split "
+                    "scheduling, dtype cast micro-ops, or CANN product-specific fallback branches"
+                ),
+            )
+        if pt_op_name == "moe_token_unpermute_grad":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: scatter permuted token gradients and optional probsGrad hidden reduce for "
+                    "aclnnMoeTokenUnpermuteGrad; does not model paddedMode/restoreShape, out-of-range index "
+                    "filtering, hidden split scheduling, dtype cast micro-ops, or CANN product-specific fallback branches"
                 ),
             )
         return OpMapping(is_expanded=True, sub_ops=sub_ops)
