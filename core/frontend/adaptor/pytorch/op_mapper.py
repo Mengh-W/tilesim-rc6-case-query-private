@@ -339,6 +339,16 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
     # 3. Composite expansion
     if pt_op_name in EXPANSIONS:
         sub_ops = EXPANSIONS[pt_op_name](node, input_names, output_name, dtype_expr, shape_expr)
+        if pt_op_name in {"convolution", "conv1d", "conv2d"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: im2col/view plus cube GEMM proxy; does not model exact "
+                    "padding/dilation/groups/transposed/depthwise/layout/tiling branches"
+                ),
+            )
         if pt_op_name == "avg_pool3d":
             return OpMapping(
                 is_expanded=True,

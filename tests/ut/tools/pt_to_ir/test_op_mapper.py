@@ -117,6 +117,9 @@ class TestClassifyOp:
         assert classify_op("replication_pad3d") == OpKind.COMPOSITE
         assert classify_op("replication_pad3d_backward") == OpKind.COMPOSITE
         assert classify_op("avg_pool3d") == OpKind.COMPOSITE
+        assert classify_op("convolution") == OpKind.COMPOSITE
+        assert classify_op("conv1d") == OpKind.COMPOSITE
+        assert classify_op("conv2d") == OpKind.COMPOSITE
         assert classify_op("adaptive_max_pool3d_backward") == OpKind.COMPOSITE
         assert classify_op("convolution_backward") == OpKind.COMPOSITE
         assert classify_op("glu_backward") == OpKind.COMPOSITE
@@ -283,6 +286,22 @@ class TestMapOp:
         assert m.support_level == "approx"
         assert op_codes == [TileOpCode.REDUCE_SUM, TileOpCode.DIVS]
         assert m.sub_ops[-1][3]["scalar"] == 8
+
+    def test_convolution_expanded_to_gemm_proxy_with_bias(self):
+        node = SimpleNamespace(
+            input_shapes=[(1, 3, 8, 8), (16, 3, 3, 3), (16,)],
+            output_shapes=[(1, 16, 6, 6)],
+            input_dtypes=["float16", "float16", "float16"],
+            output_dtypes=["float16"],
+            kwargs={"stride": (1, 1), "padding": (0, 0), "dilation": (1, 1), "groups": 1},
+        )
+        m = map_op("convolution", node, "float16", (1, 16, 6, 6), ["x", "w", "bias"], "out")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [TileOpCode.VIEW, TileOpCode.VIEW, TileOpCode.GEMM, TileOpCode.ADD]
+        assert m.sub_ops[0][3]["_output_shape"] == (36, 27)
+        assert m.sub_ops[1][3]["_output_shape"] == (27, 16)
 
     def test_convolution_backward_expanded_to_executable_proxy_ops(self):
         node = SimpleNamespace(
