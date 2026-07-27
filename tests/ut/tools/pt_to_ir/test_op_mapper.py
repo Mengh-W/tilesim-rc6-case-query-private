@@ -30,6 +30,7 @@ from core.frontend.adaptor.pytorch.expansions.replication_pad3d import (
 from core.frontend.adaptor.pytorch.expansions.pooling import expand_adaptive_max_pool3d_backward
 from core.frontend.adaptor.pytorch.expansions.convolution_backward import expand_convolution_backward
 from core.frontend.adaptor.pytorch.expansions.quant_convolution import expand_quant_convolution
+from core.frontend.adaptor.pytorch.expansions.repeat_interleave import expand_repeat_interleave
 from core.frontend.adaptor.pytorch.expansions.glu_backward import expand_glu_backward
 from core.frontend.adaptor.pytorch.expansions.im2col import expand_im2col
 from core.frontend.adaptor.pytorch.expansions.col2im import expand_col2im
@@ -401,6 +402,39 @@ class TestMapOp:
                                          TileOpCode.BROADCAST, TileOpCode.MUL]
         assert ops[-1][1] == "out"
 
+    def test_repeat_interleave_scalar_expands_to_range_div_gather(self):
+        assert normalize_aten_name("aclnnRepeatInterLeave") == "repeat_interleave"
+        assert classify_op("repeat_interleave") == OpKind.COMPOSITE
+        node = SimpleNamespace(
+            input_shapes=[(2, 3)],
+            output_shapes=[(12,)],
+            input_dtypes=[DType.FP16],
+            output_dtypes=[DType.FP16],
+            kwargs={"repeats": 2, "outputSize": 12},
+        )
+        m = map_op("repeat_interleave", node, DType.FP16, (12,), ["self"], "out")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [TileOpCode.VIEW, TileOpCode.RANGE, TileOpCode.DIVS, TileOpCode.GATHER]
+        assert m.sub_ops[0][3]["_output_shape"] == (6,)
+        assert m.sub_ops[2][3]["scalar"] == 2
+        assert m.sub_ops[-1][3]["gather_mode"] == "repeat_interleave"
+
+    def test_repeat_interleave_tensor_repeats_records_cumsum_searchsorted_rule(self):
+        node = SimpleNamespace(
+            input_shapes=[(3,), (3,)],
+            output_shapes=[(6,)],
+            input_dtypes=[DType.INT32, DType.INT64],
+            output_dtypes=[DType.INT32],
+            kwargs={"output_size": 6},
+        )
+        ops = expand_repeat_interleave(node, ["self", "repeats"], "out", DType.INT32, (6,))
+        op_codes = [op[0] for op in ops]
+        assert op_codes == [TileOpCode.VIEW, TileOpCode.CUMSUM, TileOpCode.RANGE, TileOpCode.GATHER]
+        assert ops[1][2] == ["repeats"]
+        assert "searchsorted" in ops[-1][3]["index_rule"]
+
     def test_glu_backward_expanded_to_aclnn_a2_formula(self):
         node = SimpleNamespace(
             input_shapes=[(2, 32, 64), (2, 32, 128)],
@@ -763,6 +797,7 @@ class TestExpansionsRegistry:
         assert "glu_backward" in EXPANSIONS
         assert "im2col" in EXPANSIONS
         assert "col2im" in EXPANSIONS
+        assert "repeat_interleave" in EXPANSIONS
         assert "cross_entropy_loss" in EXPANSIONS
         assert "cross_entropy_loss_grad" in EXPANSIONS
         assert "index_add" in EXPANSIONS

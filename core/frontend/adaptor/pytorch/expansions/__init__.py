@@ -34,6 +34,7 @@ from . import pooling  # noqa: F401
 from . import convolution  # noqa: F401
 from . import quant_convolution  # noqa: F401
 from . import convolution_backward  # noqa: F401
+from . import repeat_interleave  # noqa: F401
 from . import glu_backward  # noqa: F401
 from . import im2col  # noqa: F401
 from . import col2im  # noqa: F401

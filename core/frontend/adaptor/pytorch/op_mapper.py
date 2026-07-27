@@ -130,6 +130,16 @@ ATEN_ALIASES = {
     "quantconvolution": "quant_convolution",
     "aclnnquantconvolution": "quant_convolution",
     "aclnn_quant_convolution": "quant_convolution",
+    "RepeatInterleave": "repeat_interleave",
+    "RepeatInterLeave": "repeat_interleave",
+    "aclnnRepeatInterleave": "repeat_interleave",
+    "aclnnRepeatInterLeave": "repeat_interleave",
+    "repeatinterleave": "repeat_interleave",
+    "repeatinterleaveint": "repeat_interleave",
+    "aclnnrepeatinterleave": "repeat_interleave",
+    "aclnnrepeatinterleaveint": "repeat_interleave",
+    "aclnn_repeat_interleave": "repeat_interleave",
+    "aclnn_repeat_inter_leave": "repeat_interleave",
 }
 
 # ── Direct Op Mapping ──
@@ -419,6 +429,18 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
                     "per-channel scale, optional round, and cast; does not model exact "
                     "ExtendConv2D/QuantConv3D/Conv3dV2 L0 branch selection, offsetx padding materialization, "
                     "float8/hifloat8 decode, layout transforms, or CANN tiling/fixpipe details"
+                ),
+            )
+        if pt_op_name == "repeat_interleave":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: repeat_interleave as generated source indices plus gather; "
+                    "scalar repeats uses floor-div index generation, tensor repeats records "
+                    "cumsum/searchsorted semantics but does not exactly model searchsorted, "
+                    "RepeatInterleaveV2 branch selection, bool cast, empty fast paths, or viewcopy shortcuts"
                 ),
             )
         if pt_op_name == "im2col":
