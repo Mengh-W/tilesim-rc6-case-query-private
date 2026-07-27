@@ -13,6 +13,30 @@ from core.frontend.dsl.grammar.tensor import Tensor
 x_size, cos_sin_size, dtype = T.define_symbol(3)
 
 
+# ============================================================================
+# vllm-ascend 源码参考 (repo: vllm-project/vllm-ascend, branch: main)
+#
+# 算子定义 (op_def):
+#   csrc/attention/inplace_partial_rotary_mul/op_host/inplace_partial_rotary_mul_def.cpp
+# Tiling 实现:
+#   csrc/attention/inplace_partial_rotary_mul/op_host/inplace_partial_rotary_mul_tiling.h
+#   csrc/attention/inplace_partial_rotary_mul/op_host/inplace_partial_rotary_mul_tiling.cpp
+#   csrc/attention/inplace_partial_rotary_mul/op_host/inplace_partial_rotary_mul_a3_tiling.cpp
+# Kernel 实现:
+#   csrc/attention/inplace_partial_rotary_mul/op_kernel/inplace_partial_rotary_mul.cpp
+#   csrc/attention/inplace_partial_rotary_mul/op_kernel/inplace_partial_rotary_mul.h
+#   csrc/attention/inplace_partial_rotary_mul/op_kernel/inplace_partial_rotary_mul_common.h
+#   csrc/attention/inplace_partial_rotary_mul/op_kernel/apply_rotary_pos_emb_common.h
+#   csrc/attention/inplace_partial_rotary_mul/op_kernel/rotate_half.h
+#   csrc/attention/inplace_partial_rotary_mul/op_kernel/rotate_half_base.h
+#   csrc/attention/inplace_partial_rotary_mul/op_kernel/rotate_half_bf16.h
+#   csrc/attention/inplace_partial_rotary_mul/op_kernel/rotate_interleaved_common.h
+# Python 调用方:
+#   vllm_ascend/ops/rope_dsv4.py (ComplexExpRotaryEmbedding.forward)
+#   vllm_ascend/ops/rotary_embedding.py (AscendRotaryEmbedding 等)
+# ============================================================================
+
+
 def inplace_partial_rotary_mul(
     x: Tensor(shape=[x_size], dtype=dtype, mem_loc=MemLoc.GM),
     cos: Tensor(shape=[cos_sin_size], dtype=dtype, mem_loc=MemLoc.GM),
