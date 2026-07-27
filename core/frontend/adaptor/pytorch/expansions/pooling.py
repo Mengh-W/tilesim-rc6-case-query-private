@@ -1,9 +1,73 @@
-"""Pooling backward expansions used for opt-in latency refinement."""
+"""Pooling expansions used for opt-in latency refinement."""
+
+import math
 
 from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode
 from .registry import register_expansion
 from ._shape import output_dtype, output_shape
+
+
+def _arg(node, name, pos, default=None):
+    kwargs = getattr(node, "kwargs", {}) or {}
+    if name in kwargs:
+        return kwargs[name]
+    args = kwargs.get("_args") or []
+    if pos < len(args):
+        return args[pos]
+    return default
+
+
+def _triple(value, default):
+    if value is None or value == []:
+        value = default
+    if isinstance(value, int):
+        return (value, value, value)
+    if isinstance(value, (list, tuple)):
+        if len(value) == 0:
+            return _triple(default, (1, 1, 1))
+        if len(value) == 1:
+            return (value[0], value[0], value[0])
+        if len(value) == 3:
+            return tuple(value)
+    return default
+
+
+@register_expansion("avg_pool3d")
+def expand_avg_pool3d(node, inputs, output, dtype_expr, shape_expr) -> list:
+    """Approximate AvgPool3d as window reduce_sum followed by divisor scaling."""
+    if not inputs:
+        raise ValueError("avg_pool3d expects an input tensor")
+
+    kernel = _triple(_arg(node, "kernel_size", 1, default=(1, 1, 1)), (1, 1, 1))
+    stride = _triple(_arg(node, "stride", 2, default=kernel), kernel)
+    padding = _triple(_arg(node, "padding", 3, default=(0, 0, 0)), (0, 0, 0))
+    ceil_mode = bool(_arg(node, "ceil_mode", 4, default=False))
+    count_include_pad = bool(_arg(node, "count_include_pad", 5, default=True))
+    divisor_override = _arg(node, "divisor_override", 6, default=None)
+    divisor = divisor_override if divisor_override not in (None, 0) else math.prod(kernel)
+
+    out_shape = output_shape(node, fallback=shape_expr)
+    out_dtype = output_dtype(node, fallback=dtype_expr)
+    window_sum = "avg_pool3d_window_sum"
+
+    common_attrs = {
+        "kernel_size": kernel,
+        "stride": stride,
+        "padding": padding,
+        "ceil_mode": ceil_mode,
+        "count_include_pad": count_include_pad,
+        "divisor_override": divisor_override,
+        "_output_shape": out_shape,
+        "_output_dtype": out_dtype,
+    }
+
+    return [
+        (TileOpCode.REDUCE_SUM, window_sum, [inputs[0]],
+         {**common_attrs, "semantic": "sum over each 3D pooling window"}, MemLoc.GM),
+        (TileOpCode.DIVS, output, [window_sum],
+         {**common_attrs, "scalar": divisor, "semantic": "divide by pooling divisor"}, MemLoc.GM),
+    ]
 
 
 @register_expansion("avg_pool3d_backward")

@@ -116,6 +116,7 @@ class TestClassifyOp:
         assert classify_op("gather_nd") == OpKind.COMPOSITE
         assert classify_op("replication_pad3d") == OpKind.COMPOSITE
         assert classify_op("replication_pad3d_backward") == OpKind.COMPOSITE
+        assert classify_op("avg_pool3d") == OpKind.COMPOSITE
         assert classify_op("adaptive_max_pool3d_backward") == OpKind.COMPOSITE
         assert classify_op("convolution_backward") == OpKind.COMPOSITE
         assert classify_op("glu_backward") == OpKind.COMPOSITE
@@ -267,6 +268,21 @@ class TestMapOp:
         assert TileOpCode.EQUAL in op_codes
         assert TileOpCode.SELECT in op_codes
         assert op_codes[-1] == TileOpCode.INDEX_PUT
+
+    def test_avg_pool3d_expanded_to_window_sum_and_divisor(self):
+        node = SimpleNamespace(
+            input_shapes=[(1, 3, 8, 8, 8)],
+            output_shapes=[(1, 3, 4, 4, 4)],
+            input_dtypes=["float16"],
+            output_dtypes=["float16"],
+            kwargs={"kernel_size": (2, 2, 2), "stride": (2, 2, 2), "padding": (0, 0, 0)},
+        )
+        m = map_op("avg_pool3d", node, "float16", (1, 3, 8, 8, 8), ["x"], "out")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [TileOpCode.REDUCE_SUM, TileOpCode.DIVS]
+        assert m.sub_ops[-1][3]["scalar"] == 8
 
     def test_convolution_backward_expanded_to_executable_proxy_ops(self):
         node = SimpleNamespace(

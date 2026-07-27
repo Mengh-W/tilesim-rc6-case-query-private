@@ -339,6 +339,16 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
     # 3. Composite expansion
     if pt_op_name in EXPANSIONS:
         sub_ops = EXPANSIONS[pt_op_name](node, input_names, output_name, dtype_expr, shape_expr)
+        if pt_op_name == "avg_pool3d":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: 3D pooling window reduce_sum plus divisor scaling; "
+                    "does not model exact boundary divisor, layout transpose, or CANN tiling branches"
+                ),
+            )
         if pt_op_name == "avg_pool3d_backward":
             return OpMapping(
                 is_expanded=True,
