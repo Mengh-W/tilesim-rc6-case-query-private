@@ -315,6 +315,7 @@ class OpType(Enum):
     AtbRopeKernel = ({"AtbRopeKernel"}, CoreType.AIV)
     InterleaveRope = ({"InterleaveRope", "Interleaverope"}, CoreType.AIV)
     InplacePartialRotaryMul = ({"InplacePartialRotaryMul", "Inplacepartialrotarymul"}, CoreType.AIV)
+    MoeGatingTopKHash = ({"MoeGatingTopKHash", "Moegatingtopkhash"}, CoreType.AIV)
 
     def __init__(self, desc, core_type):
         self.desc = desc
