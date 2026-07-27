@@ -314,6 +314,7 @@ class OpType(Enum):
     MemSet = ({"MemSet", "AclnnconstantpadndPadvaicoreMemset"}, CoreType.AIV)
     AtbRopeKernel = ({"AtbRopeKernel"}, CoreType.AIV)
     InterleaveRope = ({"InterleaveRope", "Interleaverope"}, CoreType.AIV)
+    InplacePartialRotaryMul = ({"InplacePartialRotaryMul", "Inplacepartialrotarymul"}, CoreType.AIV)
 
     def __init__(self, desc, core_type):
         self.desc = desc
