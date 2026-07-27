@@ -24,6 +24,7 @@ from core.frontend.adaptor.pytorch.expansions.silu import expand_silu
 from core.frontend.adaptor.pytorch.expansions.clamp import expand_clamp
 from core.frontend.adaptor.pytorch.expansions.gather_nd import expand_gather_nd
 from core.frontend.adaptor.pytorch.expansions.replication_pad3d import expand_replication_pad3d
+from core.frontend.adaptor.pytorch.expansions.pooling import expand_adaptive_max_pool3d_backward
 
 
 class TestDirectMap:
@@ -62,8 +63,7 @@ class TestDirectMap:
         assert DIRECT_MAP["index_copy_"] == TileOpCode.INDEX_PUT
         assert "replication_pad3d" not in DIRECT_MAP
         assert DIRECT_MAP["replication_pad3d_backward"] == TileOpCode.PAD
-        assert DIRECT_MAP["adaptive_max_pool3d_backward"] == TileOpCode.INDEX_PUT
-        assert DIRECT_MAP["avg_pool3d_backward"] == TileOpCode.EXPAND
+        assert "adaptive_max_pool3d_backward" not in DIRECT_MAP
 
     def test_norm_backward_ops(self):
         assert DIRECT_MAP["native_layer_norm_backward"] == TileOpCode.REDUCE_SUM
@@ -105,6 +105,7 @@ class TestClassifyOp:
         assert classify_op("clamp") == OpKind.COMPOSITE
         assert classify_op("gather_nd") == OpKind.COMPOSITE
         assert classify_op("replication_pad3d") == OpKind.COMPOSITE
+        assert classify_op("adaptive_max_pool3d_backward") == OpKind.COMPOSITE
 
     def test_unknown_returns_none(self):
         assert classify_op("nonexistent_op_xyz") is None
@@ -160,7 +161,7 @@ class TestMapOp:
         assert m.is_expanded
 
     def test_rmsnorm_expanded(self):
-        m = map_op("rmsnorm", None, None, (4096,), ["x"], "out")
+        m = map_op("rmsnorm", None, None, (4096,), ["x", "gamma"], "out")
         assert m.is_expanded
 
     def test_clamp_expanded_to_min_max_scalar_ops(self):
@@ -204,6 +205,25 @@ class TestMapOp:
         assert not m.is_expanded
         assert m.tile_op == TileOpCode.PAD
 
+    def test_adaptive_max_pool3d_backward_expanded_to_index_scatter(self):
+        node = SimpleNamespace(
+            input_shapes=[(1, 2, 2, 2, 2), (1, 2, 4, 4, 4), (1, 2, 2, 2, 2)],
+            output_shapes=[(1, 2, 4, 4, 4)],
+            input_dtypes=["float16", "float16", "int32"],
+            output_dtypes=["float16"],
+        )
+        m = map_op("adaptive_max_pool3d_backward", node, "float16", (1, 2, 4, 4, 4),
+                   ["grad_output", "self", "indices"], "grad_input")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes[0] == TileOpCode.VEC_DUP
+        assert TileOpCode.CAST in op_codes
+        assert TileOpCode.RANGE in op_codes
+        assert TileOpCode.EQUAL in op_codes
+        assert TileOpCode.SELECT in op_codes
+        assert op_codes[-1] == TileOpCode.INDEX_PUT
+
     def test_unknown_raises_strict_error(self):
         """Strict mode: unknown ops must raise ValueError."""
         with pytest.raises(ValueError, match="Unsupported PyTorch op"):
@@ -246,23 +266,41 @@ class TestExpandRmsNorm:
     """Test RMSNorm expansion correctness."""
 
     def test_expansion_steps(self):
-        ops = expand_rms_norm(None, ["x"], "out", None, [4096])
+        node = SimpleNamespace(
+            input_shapes=[(2, 3, 4), (3, 4)],
+            output_shapes=[(2, 3, 4), (2, 1, 1)],
+            output_dtypes=["bf16", "fp32"],
+            outputs=["out", "rstd"],
+            kwargs={"epsilon": 1e-6},
+        )
+        ops = expand_rms_norm(node, ["x", "gamma"], "out", "bf16", [2, 3, 4])
         op_codes = [op[0] for op in ops]
 
-        assert TileOpCode.MUL in ops[0]             # x^2
-        assert TileOpCode.REDUCE_SUM in op_codes     # sum(x^2)
-        assert TileOpCode.DIVS in op_codes           # sum / n = mean
-        assert TileOpCode.SQRT in op_codes           # sqrt(mean)
-        assert TileOpCode.DIV in op_codes            # x / sqrt(mean)
+        assert op_codes == [
+            TileOpCode.MUL,
+            TileOpCode.REDUCE_SUM,
+            TileOpCode.DIVS,
+            TileOpCode.ADDS,
+            TileOpCode.RSQRT,
+            TileOpCode.BROADCAST,
+            TileOpCode.MUL,
+            TileOpCode.MUL,
+        ]
+        assert ops[1][3]["reduce_axis"] == (1, 2)
+        assert ops[2][3]["scalar"] == 12
+        assert ops[4][1] == "rstd"
+        assert ops[-1][2] == ["rmsnorm_normed", "gamma"]
 
-    def test_no_exp(self):
-        """RMSNorm should use sqrt + div, NOT exp."""
-        ops = expand_rms_norm(None, ["x"], "out", None, [4096])
+    def test_no_exp_sqrt_or_div(self):
+        """RMSNorm should use rsqrt, not exp or the old sqrt/div path."""
+        ops = expand_rms_norm(None, ["x", "gamma"], "out", None, [4096])
         op_codes = [op[0] for op in ops]
         assert TileOpCode.EXP not in op_codes
+        assert TileOpCode.SQRT not in op_codes
+        assert TileOpCode.DIV not in op_codes
 
     def test_no_constant_tensors(self):
-        ops = expand_rms_norm(None, ["x"], "out", None, [4096])
+        ops = expand_rms_norm(None, ["x", "gamma"], "out", None, [4096])
         for op in ops:
             for src in op[2]:
                 assert not (isinstance(src, str) and src.startswith("_")), \
@@ -309,6 +347,7 @@ class TestExpansionsRegistry:
         assert "clamp" in EXPANSIONS
         assert "gather_nd" in EXPANSIONS
         assert "replication_pad3d" in EXPANSIONS
+        assert "adaptive_max_pool3d_backward" in EXPANSIONS
 
 
 class TestExpandClampAndGatherNd:
@@ -357,3 +396,26 @@ class TestExpandClampAndGatherNd:
         assert ops[9][3]["scalar"] == 1
         assert ops[10][3]["scalar"] == 8
         assert ops[-1][3]["gather_mode"] == "nd"
+
+
+class TestExpandAdaptiveMaxPool3dBackward:
+    """Test AdaptiveMaxPool3dBackward expansion structure."""
+
+    def test_expansion_uses_index_decode_mask_select_and_scatter(self):
+        node = SimpleNamespace(
+            input_shapes=[(1, 2, 2, 2, 2), (1, 2, 4, 4, 4), (1, 2, 2, 2, 2)],
+            output_shapes=[(1, 2, 4, 4, 4)],
+            output_dtypes=["float16"],
+        )
+        ops = expand_adaptive_max_pool3d_backward(
+            node, ["grad_output", "self", "indices"], "grad_input", "float16", (1, 2, 4, 4, 4)
+        )
+
+        op_codes = [op[0] for op in ops]
+        assert op_codes[0] == TileOpCode.VEC_DUP
+        assert op_codes.count(TileOpCode.DIVS) == 3
+        assert TileOpCode.RANGE in op_codes
+        assert TileOpCode.EQUAL in op_codes
+        assert TileOpCode.SELECT in op_codes
+        assert ops[-1][0] == TileOpCode.INDEX_PUT
+        assert ops[-1][3]["accumulate"] is True

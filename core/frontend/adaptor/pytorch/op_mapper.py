@@ -65,7 +65,6 @@ APPROX_DIRECT_OPS = {
     "replication_pad2d": "latency approximation: pad-like movement",
     "replication_pad3d_backward": "latency approximation: backward indexed accumulation",
     "scatter_add": "latency approximation: indexed update",
-    "adaptive_max_pool3d_backward": "latency approximation: scatter grad_output by max indices",
     "roll": "latency approximation: indexed movement",
     "median": "latency approximation: order statistic",
     "nanmedian": "latency approximation: order statistic",
@@ -174,7 +173,6 @@ DIRECT_MAP = {
     "index_copy_": TileOpCode.INDEX_PUT,
     "slice_scatter": TileOpCode.INDEX_PUT,
     "scatter_add": TileOpCode.GATHER,  # latency approximation: indexed update
-    "adaptive_max_pool3d_backward": TileOpCode.INDEX_PUT,  # latency approximation: scatter grad_output by max indices
     "argsort": TileOpCode.SORT_INDICES,
     "roll": TileOpCode.GATHER,  # latency approximation: indexed movement
     "cat": TileOpCode.ASSEMBLE,
@@ -348,6 +346,16 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
                 sub_ops=sub_ops,
                 support_level="approx",
                 approx_reason="approximation: clear + scale + distribute + scatter write",
+            )
+        if pt_op_name == "adaptive_max_pool3d_backward":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: zero grad_input, decode indices, select grad_output, "
+                    "scatter/atomic-add by max indices"
+                ),
             )
         return OpMapping(is_expanded=True, sub_ops=sub_ops)
 
