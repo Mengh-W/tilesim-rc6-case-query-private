@@ -49,7 +49,6 @@ FRONTEND_ONLY_OPS = frozenset({
 })
 
 APPROX_DIRECT_OPS = {
-    "convolution_backward": "coarse model: input/weight gradients are convolution/GEMM-like",
     "leaky_relu": "latency approximation: compare/select class",
     "rrelu_with_noise": "latency approximation: randomized leaky_relu",
     "log1p": "latency approximation: same instruction family as log",
@@ -63,12 +62,13 @@ APPROX_DIRECT_OPS = {
     "reflection_pad2d": "latency approximation: pad-like movement",
     "replication_pad1d": "latency approximation: pad-like movement",
     "replication_pad2d": "latency approximation: pad-like movement",
-    "replication_pad3d_backward": "latency approximation: backward indexed accumulation",
     "scatter_add": "latency approximation: indexed update",
     "roll": "latency approximation: indexed movement",
     "median": "latency approximation: order statistic",
     "nanmedian": "latency approximation: order statistic",
     "kthvalue": "latency approximation: order statistic",
+    "topk": "coarse model: top-k values and indices as TOPK, without dim/k/largest/sorted branch costs",
+    "sort": "coarse model: sort values and indices as SORT_INDICES",
     "cummin": "latency approximation: prefix min has cumsum-like scan structure",
     "floor": "latency approximation: same vector class as round",
     "adaptive_avg_pool2d": "latency approximation: windowed average as reduction",
@@ -117,7 +117,6 @@ DIRECT_MAP = {
     "bmm": TileOpCode.GEMM,
     "linear": TileOpCode.GEMM,
     "addmm": TileOpCode.GEMM,
-    "convolution_backward": TileOpCode.GEMM,  # coarse model: input/weight gradients are convolution/GEMM-like
 
     # Binary elementwise
     "add": TileOpCode.ADD,
@@ -163,7 +162,6 @@ DIRECT_MAP = {
     "reflection_pad2d": TileOpCode.PAD,  # latency approximation
     "replication_pad1d": TileOpCode.PAD,  # latency approximation
     "replication_pad2d": TileOpCode.PAD,  # latency approximation
-    "replication_pad3d_backward": TileOpCode.PAD,  # latency approximation: backward indexed accumulation
     "gather": TileOpCode.GATHER,
     "index": TileOpCode.GATHER,
     "index_select": TileOpCode.GATHER,
@@ -174,6 +172,7 @@ DIRECT_MAP = {
     "slice_scatter": TileOpCode.INDEX_PUT,
     "scatter_add": TileOpCode.GATHER,  # latency approximation: indexed update
     "argsort": TileOpCode.SORT_INDICES,
+    "sort": TileOpCode.SORT_INDICES,  # coarse model: values + indices sort
     "roll": TileOpCode.GATHER,  # latency approximation: indexed movement
     "cat": TileOpCode.ASSEMBLE,
     "diag_embed": TileOpCode.ASSEMBLE,
@@ -355,6 +354,36 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
                 approx_reason=(
                     "approximation: zero grad_input, decode indices, select grad_output, "
                     "scatter/atomic-add by max indices"
+                ),
+            )
+        if pt_op_name == "convolution_backward":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: outputMask-aware dx/dw cube GEMM proxies plus "
+                    "gradBias reduce_sum; does not model exact im2col/index/layout branches"
+                ),
+            )
+        if pt_op_name == "im2col":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: sliding-window im2col materialization as one indexed gather; "
+                    "does not model exact AIV branch selection, index generation, or padding copy micro-ops"
+                ),
+            )
+        if pt_op_name == "col2im":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: im2col backward/col2im as zero-init plus indexed scatter-add; "
+                    "does not model exact overlap index generation, atomic/add scheduling, or kernel tiling branches"
                 ),
             )
         return OpMapping(is_expanded=True, sub_ops=sub_ops)

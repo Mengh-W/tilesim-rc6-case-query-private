@@ -25,3 +25,7 @@ from . import clone  # noqa: F401
 from . import layer_norm  # noqa: F401
 from . import layer_norm_backward  # noqa: F401
 from . import pooling  # noqa: F401
+from . import convolution_backward  # noqa: F401
+from . import glu_backward  # noqa: F401
+from . import im2col  # noqa: F401
+from . import col2im  # noqa: F401

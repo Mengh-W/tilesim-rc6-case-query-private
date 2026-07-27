@@ -738,6 +738,26 @@ def _make_semantic_model(api_type: str, base_kwargs: dict, tensor_names: list[st
             return torch.eq(kwargs["self"], kwargs["other"]).sum()
         return model
 
+    if api_type == "gdd_function_rms_norm_grad":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            dy = kwargs["dy"]
+            x = kwargs["x"]
+            rstd = kwargs["rstd"].to(torch.float32)
+            gamma = kwargs["gamma"]
+
+            work_dy = dy.to(torch.float32)
+            work_x = x.to(torch.float32)
+            work_gamma = gamma.to(torch.float32)
+
+            x_rstd = work_x * rstd
+            dy_gamma = work_dy * work_gamma
+            mean = (dy_gamma * x_rstd).mean(dim=-1, keepdim=True)
+            dx = (dy_gamma - x_rstd * mean) * rstd
+            dgamma = (work_dy * x_rstd).reshape(-1, gamma.numel()).sum(dim=0).reshape(gamma.shape)
+            return dx.to(dy.dtype), dgamma
+        return model
+
     if api_type == "ascend_function_replication_pad3d":
         def model(*tensors):
             kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)

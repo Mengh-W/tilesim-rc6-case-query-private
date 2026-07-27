@@ -1,161 +1,124 @@
-# aclnnTopk / aclnnTok Torch Modeling Audit
+# aclnnTopK Torch Modeling Audit
 
 ## 通路结论
 
-- route: `op_mapper reachable` for `torch.topk` and `torch.kthvalue`; `golden_adapter reachable` only for `aclnnKthvalue`.
-- reachable from pytorch_examples: no source hit in `/Users/zzh/Documents/tilesim/examples/api/operator_api/pytorch_examples`.
-- reachable from golden_adapter: `function_aclnn_kthvalue` is supported; `function_aclnnTopk` / `aclnn_function_topk` is not found in tilesim golden_adapter.
-- reachable from op_mapper/expansion: `topk -> TileOpCode.TOPK`, `kthvalue -> TileOpCode.TOPK`.
-- backend OpType only: `OpType.TopKV2` exists, but the torch path found here lowers to `TileOpCode.TOPK`, not a direct `TopKV2` theoretical OpType route.
-- alias note: exact `aclnnTok` was not found locally. The plausible ordinary-topk name is `aclnnTopk`; if the intended operator is MoE token routing, candidates are `aclnnMoeTokenPermute`, `aclnnMoeTokenUnpermute`, and their grad/routing-map variants, which are different semantics.
+- 通路分类：`op_mapper reachable`。
+- pytorch_examples 是否可达：未找到专门的 `torch.topk` 示例；但 PyTorch adaptor 直接支持 canonical op `topk`。
+- golden_adapter 是否可达：未找到 ATK_CIDA exact golden。`/Users/zzh/Documents/ATK_CIDA-main/ascend`、`/Users/zzh/Documents/ATK_CIDA-main/gdd` 中只命中 MoE 相关变量名 `topk`，没有 `aclnnTopk`/`aclnnTopK` golden 入口。
+- op_mapper/expansion 是否可达：可达。`/Users/zzh/Documents/tilesim/core/frontend/adaptor/pytorch/op_mapper.py:199` 将 `topk` 直接映射到 `TileOpCode.TOPK`。
+- 是否仅存在后端 OpType：否。torch route 已可达；另有 `/Users/zzh/Documents/tilesim/core/common/entity.py:231` 的 `OpType.TopKV2 = ({"TopKV2", "TopK"}, CoreType.AIV)`，但本轮 torch 链实际走的是 `TileOpCode.TOPK` direct mapping。
+- 别名/命名判断：CANN 源码文件使用 `aclnnTopk` 大小写；用户给出的 `aclnnTopK` 与其语义对应。MoE `MoeGatingTopK`、`TopKTopPSample`、`ApplyTopKTopP` 不是本算子。
 
 ## Golden/示例入口
 
-- ATK_CIDA golden has `aclnnKthvalue` under `/Users/zzh/Documents/ATK_CIDA-main/ascend/Aclnn/math/aclnnKthvalue`.
-- ATK_CIDA did not show ordinary `aclnnTopk`; it did show MoE token permute/unpermute directories.
-- Local `ops-nn` has ordinary `aclnnTopk` ST executor under `/Users/zzh/Documents/ops-nn/index/gather_elements/tests/st/aclnnTopk/executor_aclnnTopk.py`; CPU reference calls `torch.topk(x, k, dim, largest, sorted)`, but zeroes returned indices in the executor, so it should not be used as complete index-value golden semantics.
-- Local `ops-nn` has `aclnnKthvalue` source under `/Users/zzh/Documents/ops-nn/index/gather_v2/op_api/aclnn_kthvalue.cpp`.
+本轮没有找到 ATK_CIDA exact golden。tilesim torch 链通过 `topk` direct mapping 可达：
+
+```text
+classify_op("topk") -> OpKind.DIRECT
+map_op("topk").tile_op -> TileOpCode.TOPK
+```
+
+修改前 `topk` 不在 `APPROX_DIRECT_OPS` 中，因此 `map_op("topk")` 会返回 `support_level="semantic"`。这和当前成本模型的粗粒度程度不一致。
+
+修改后：
+
+```text
+classify_op("topk") -> OpKind.DIRECT
+map_op("topk").tile_op -> TileOpCode.TOPK
+map_op("topk").support_level -> "approx"
+map_op("topk").approx_reason -> "coarse model: top-k values and indices as TOPK, without dim/k/largest/sorted branch costs"
+```
 
 ## tilesim 当前建模数学语义
 
-Current torch mapper:
+torch adaptor 当前把 `topk` 降成单个 `TileOpCode.TOPK`：
 
-```text
-torch.topk     -> TileOpCode.TOPK
-torch.kthvalue -> TileOpCode.TOPK
-median/nanmedian also reuse TOPK as order-statistic latency approximation
-```
+- `op_mapper.py:199`：`"topk": TileOpCode.TOPK`。
+- `op_mapper.py:70`：本轮新增 approximate reason。
+- `/Users/zzh/Documents/tilesim/core/backend/tile_op_costmodel/plain_ops/vec_op.py:181` 将 `TileOpCode.BITSORT`、`TileOpCode.TOPK`、`TileOpCode.SORT_INDICES` 共用 `plain_bitsort`。
+- `plain_bitsort` 的成本模型取 `input_tile.shape[-1]` 作为 `sort_size`，按 32 元 bitonic sort block 和 4 路 merge stage 估算 cycles。
 
-Evidence:
+这说明当前模型是可用的 top-k/sort 类成本代理，但不是完整语义建模：
 
-- `/Users/zzh/Documents/tilesim/core/frontend/adaptor/pytorch/op_mapper.py:202`
-- `/Users/zzh/Documents/tilesim/core/frontend/adaptor/pytorch/op_mapper.py:205`
-
-Golden adapter has a semantic model for `function_aclnn_kthvalue`:
-
-```python
-torch.kthvalue(self, int(k), dim=dim, keepdim=keepdim)
-```
-
-Evidence:
-
-- shape-only fallback: `/Users/zzh/Documents/tilesim/core/frontend/adaptor/pytorch/golden_adapter.py:531`
-- semantic model: `/Users/zzh/Documents/tilesim/core/frontend/adaptor/pytorch/golden_adapter.py:613`
-
-Backend basic cost for `TileOpCode.TOPK`:
-
-```text
-sort_size = input.shape[-1]
-row_count = prod(input.shape[:-1])
-blocks_per_row = ceil(sort_size / 32)
-merge_stages = ceil(log_4(blocks_per_row))
-cycles = row_count * blocks_per_row * (VBS32 + merge_stages * VMS4V2) + overhead
-```
-
-Evidence: `/Users/zzh/Documents/tilesim/core/backend/tile_op_costmodel/plain_ops/vec_op.py:181`.
-
-Semantic implication: current tilesim `TOPK` is mostly a sort/topk latency model over the last input dimension. It does not explicitly model output shape changes, `dim` not being the last axis, `largest`, `sorted`, index dtype cast, transpose, split, gather, copy, or special copy/full-sort/radix branches.
+- 没有读取 `k`，不能体现 `k << dim_size` 与 `k ~= dim_size` 的成本差异。
+- 没有读取 `dim`，默认按最后一维估算。
+- 没有区分 `largest=True/False`。
+- 没有区分 `sorted=True/False`。
+- 没有表达非尾轴 `Transpose -> TopK -> Transpose`。
+- 没有表达 CANN 中 `Sort`、`SortAndTopK`、radix TopK、copy shortcut、indices cast 等分支。
+- 两输出语义由 PyTorch graph/shape 侧承接，backend cost 侧没有分别建模 values 和 indices 的写回成本。
 
 ## CANN 源码核心数学语义
 
-### aclnnTopk
+本轮使用本地 `/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp` 作为 CANN 来源，未做在线搜索。`/Users/zzh/Documents/ops-math` 在本机不存在；本算子本体未在 `ops-transformer` 中找到。
 
-Source: `/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp`.
+`/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp:123` 校验 `dim` 和 `k`：
 
-Mathematical result:
+- 0 维 tensor 下 `dim` 只能为 `0` 或 `-1`。
+- 非 0 维 tensor 下 `dim` 需在 `[-rank, rank-1]`。
+- `dim` 会通过 `MakeWrapDim` 规范化负轴。
+- `k` 需满足 `0 <= k <= self.size(dim)`。
 
-```text
-values, indices = topk(self, k, dim, largest, sorted)
+`/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp:153` 校验 dtype：
 
-values shape: self.shape with self.shape[dim] replaced by k
-indices shape: same as values
-values dtype: self dtype
-indices dtype: int64 at API output
+- `values` dtype 跟随 `self`。
+- `indices` dtype 为 `INT64`。
+- 输入 dtype 支持范围按平台变化，包含常见浮点和整数类型，部分平台支持 `BF16/UINT*`。
+
+`/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp:643` 的 ACLNN 入口为：
+
+```c++
+aclnnTopkGetWorkspaceSize(self, k, dim, largest, sorted, valuesOut, indicesOut, workspaceSize, executor)
 ```
 
-Major implementation branches:
+核心分支：
 
-- Normalize `dim` to `positiveDim`, handle zero-dim tensor by reshape, make input contiguous.
-- If `k == axis_len == 1` on RegBase: copy values and output zero indices.
-- If `k == axis_len` and `sorted == false` on RegBase: copy full values and synthesize indices by `Arange/Broadcast/Mod/Concat`.
-- If supported non-last axis path is profitable: call L0 `Topk` directly on `positiveDim`.
-- If `dim` is not last and direct non-transpose path is not used: transpose target axis to last, then compute, then transpose values and indices back.
-- For full-sort or large sorted cases: use `Sort`, or `Sort + SplitV(first k)`.
-- For radix-supported cases: use `Topk`, then `Sort(values)`, then recover original indices with `GatherElementsV2`.
-- Otherwise call L0 `Topk`.
-- Finally copy values to output; cast indices to int64 if needed, then copy.
+- 先对输入做 `Contiguous`，再规范化 `positiveDim` 和 `lastDim`。
+- `IsTopkAxisOneCopy` 和 `IsTopKCopy` 下走 copy/indices 生成快捷路径。
+- `IsTopKUseNoTranspose` 为真时，直接 `l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, ...)`。
+- 非尾轴通常先 `Transpose` 到尾轴，执行 `Sort`、`SortAndTopK`、radix TopK 或 `Topk`，再把 values/indices 转回原轴顺序。
+- 尾轴场景也会按 `k`、`sorted`、dtype、shape 选择 `Sort`、`SortAndTopK`、radix TopK 或 `Topk`。
+- 最后校验输出 shape，将 values 写入 `valuesOut`，indices 必要时 cast 到 `INT64` 后写入 `indicesOut`。
 
-Key evidence:
-
-- main API and shape/dim setup: `/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp:643`
-- axis-one copy and copy branch: `/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp:690`
-- no-transpose/direct topk: `/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp:715`
-- non-last transpose branch: `/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp:722`
-- sort/sort+topk/radix branches: `/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp:733`
-- final cast/copy: `/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp:816`
-
-### aclnnKthvalue
-
-Source: `/Users/zzh/Documents/ops-nn/index/gather_v2/op_api/aclnn_kthvalue.cpp`.
-
-Mathematical result:
-
-```text
-values, indices = kthvalue(self, k, dim, keepdim)
-
-Equivalent to selecting the k-th smallest element along dim.
-If keepdim=false, squeeze dim.
-values dtype: self dtype
-indices dtype: int64
-```
-
-Major branches:
-
-- RegBase native path: `KthValue(x, k, positiveDim)` directly for last axis or supported small non-last axes.
-- Otherwise, transpose non-last axis to last, run `KthValue`, and transpose outputs back.
-- Older path: stable ascending `Sort`, then `GatherV2(..., index=k-1)` for values and indices.
-- If `keepdim=false`, squeeze values and indices.
-- Cast indices to int64 and copy outputs.
-
-Key evidence:
-
-- direct KthValue path and transpose fallback: `/Users/zzh/Documents/ops-nn/index/gather_v2/op_api/aclnn_kthvalue.cpp:237`
-- `Sort + GatherV2(k-1)` helper: `/Users/zzh/Documents/ops-nn/index/gather_v2/op_api/aclnn_kthvalue.cpp:264`
-- main API branch selection: `/Users/zzh/Documents/ops-nn/index/gather_v2/op_api/aclnn_kthvalue.cpp:275`
-- final squeeze/cast/copy: `/Users/zzh/Documents/ops-nn/index/gather_v2/op_api/aclnn_kthvalue.cpp:380`
+因此 CANN 的数学语义是沿指定 `dim` 选出 `k` 个最大或最小元素，返回 `values` 与原轴上的 `indices`；`sorted` 控制返回的 top-k 是否排序。实现成本则高度依赖 `k/dim/largest/sorted/dtype/shape/platform`。
 
 ## 差异分析
 
-- gap level: `P1/P2`.
-- P1 semantics gap: tilesim maps both `topk` and `kthvalue` to one coarse `TileOpCode.TOPK`, so `dim`, `keepdim`, non-last-axis transpose, output-shape behavior, `largest`, `sorted`, and indices dtype/cast are not explicit in the basic-op chain.
-- P2 cost granularity gap: CANN branches include `Contiguous/ViewCopy`, `Transpose`, `Sort`, `SplitV`, `Topk`, `GatherElements/GatherV2`, `Arange`, `BroadcastTo`, `Mod`, `Cast`, and branch-specific copy paths. Current tilesim backend estimates only a bitonic-sort-like pattern on the last dimension.
-- Route gap: ordinary `aclnnTopk` is present in local `ops-nn`, but tilesim golden_adapter currently only has `function_aclnn_kthvalue`. Therefore `aclnnTopk` is not golden-adapter reachable unless a new adapter entry is added.
+- 差异等级：`P2`。当前 `TileOpCode.TOPK` 能表达 top-k 类算子的大方向，torch route 可达；但成本粒度过粗，且此前误标为 `semantic`。
+- 缺失语义：`k` 成本影响、指定 `dim`、`largest`、`sorted`、非尾轴 transpose、full-sort/copy/radix/sort-and-topk 分支、indices cast/writeback。
+- 对建模的影响：对常见最后一维 top-k 可作为粗略 latency proxy；对非尾轴、小 `k`、`sorted=False`、`k==dim_size`、大 shape radix TopK 等场景可能偏差明显。将支持等级标成 `approx` 能避免上层误认为它是完整语义/成本建模。
 
 ## 修改方案
 
-No code change in this audit.
+- 修改文件：`/Users/zzh/Documents/tilesim/core/frontend/adaptor/pytorch/op_mapper.py`。
+- 新 op chain：仍为 `TOPK`。
+- 兼容性说明：不改变 `DIRECT_MAP`，不改变 graph lowering，不影响 `classify_op("topk") == OpKind.DIRECT`。只在 `APPROX_DIRECT_OPS` 中增加 `topk` 的 coarse reason，使 `map_op("topk")` 返回 `support_level="approx"`。
 
-Potential next modeling improvement:
+本轮修改：
 
-- For `torch.kthvalue`, build an expansion closer to source semantics:
-  - last-axis/direct case: `TOPK` or `SORT + GATHER` depending intended fidelity.
-  - non-last axis: `TRANSPOSE -> TOPK/SORT -> GATHER -> TRANSPOSE -> optional SQUEEZE -> CAST(indices)`.
-- For `torch.topk`, preserve the direct `TileOpCode.TOPK` route initially, but add a separate expansion path only when explicitly requested:
-  - non-last dim: `TRANSPOSE -> TOPK -> TRANSPOSE`.
-  - sorted/radix-like path: `TOPK -> SORT -> GATHER`.
-  - full-k unsorted copy path: `COPY + RANGE/BROADCAST/MOD` if these basic ops are available.
-- Add golden_adapter support for `function_aclnnTopk` / `aclnn_function_topk` only after confirming the actual golden source to use; the local ops-nn ST executor zeroes indices, so it is not a complete oracle.
+```python
+"topk": "coarse model: top-k values and indices as TOPK, without dim/k/largest/sorted branch costs",
+```
 
 ## 新老建模对比
 
-- shape/dtype/attrs: not run in this audit.
-- old chain: `TOPK`.
-- old latency: not run.
-- new chain: no change.
-- new latency: not run.
+- shape/dtype/attrs：未指定具体 shape；语义参数为 `self, k, dim, largest, sorted`，输出为 `values, indices`。
+- 旧建模链路：`topk -> TileOpCode.TOPK`，`support_level="semantic"`。
+- 旧建模 latency：未跑具体 shape；成本函数为 `plain_bitsort`。
+- 新建模链路：`topk -> TileOpCode.TOPK`，`support_level="approx"`，附带 coarse reason。
+- 新建模 latency：不变。只修正支持等级标注，不改变成本公式。
 
 ## 结论/待确认
 
-If the user meant ordinary top-k, `aclnnTok` should be treated as `aclnnTopk` / `torch.topk`, with `aclnnKthvalue` as the only currently golden-adapter reachable adjacent operator. Current tilesim modeling is usable as coarse topk/sort cost, but it is not a faithful decomposition of CANN's main branches. The most important missing math/cost substeps are non-last-axis transpose, sorted/full-sort branch, `kthvalue` gather/squeeze, index gather/cast, and copy/index-generation fast paths.
+`aclnnTopK` 在 tilesim torch chain 中已经可达，当前单个 `TileOpCode.TOPK` 模型可作为 top-k/sort 类粗粒度成本代理。本轮没有重写建模，只修正 `op_mapper` 的支持等级：从隐式 `semantic` 改为明确 `approx`。
 
-If the user meant MoE token operators rather than TopK, this report should not be reused; the relevant route is `aclnnMoeTokenPermute` / `aclnnMoeTokenUnpermute` and the semantics are token reorder/scatter/gather, not order statistics.
+后续若要进一步逼近 CANN，需要让 `TOPK` 成本模型至少读取 `k` 和 `dim`，并区分 `sorted=False`、`k==dim_size` full sort/copy、非尾轴 transpose、radix TopK、SortAndTopK 等分支。
+
+验证记录：
+
+- `rg` 搜索 tilesim PyTorch examples、PyTorch adaptor、`core/common/entity.py`、`ops/theoretical_model`、`core/backend/tile_op_costmodel`。
+- `rg` 搜索 ATK_CIDA，未找到 exact golden。
+- 读取本地 CANN `/Users/zzh/Documents/ops-nn/index/gather_elements/op_api/aclnn_topk.cpp`。
+- `/opt/anaconda3/envs/ZZH/bin/python -m py_compile core/frontend/adaptor/pytorch/op_mapper.py` 通过。
+- direct smoke 确认 `classify_op("topk") == OpKind.DIRECT`，`map_op("topk").tile_op == TileOpCode.TOPK`，`support_level == "approx"`。
+- 未运行 `pytest`；当前环境此前已确认缺少 `pytest`。

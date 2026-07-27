@@ -28,3 +28,14 @@ def expand_clamp(node, inputs, output, dtype_expr, shape_expr) -> list:
     elif current != output:
         ops.append((TileOpCode.COPY, output, [current], {}, MemLoc.GM))
     return ops
+
+
+@register_expansion("clamp_max")
+def expand_clamp_max(node, inputs, output, dtype_expr, shape_expr) -> list:
+    """Clamp upper bound: out = min(input, max)."""
+    max_val = _clamp_bound(node, "max", 0)
+    if max_val is not None:
+        return [(TileOpCode.MINS, output, [inputs[0]], {"scalar": max_val}, MemLoc.GM)]
+    if len(inputs) > 1:
+        return [(TileOpCode.MIN, output, [inputs[0], inputs[1]], {}, MemLoc.GM)]
+    raise ValueError("clamp_max expects a scalar max attr or a tensor max input")

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))))
 
-from core.common.entity import MemLoc
+from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.adaptor.pytorch.op_mapper import (
     DIRECT_MAP, METADATA_OPS, RESOLVE_THROUGH_OPS, ATEN_ALIASES, FRONTEND_ONLY_OPS,
@@ -21,10 +21,17 @@ from core.frontend.adaptor.pytorch.op_mapper import (
 from core.frontend.adaptor.pytorch.expansions.softmax import expand_softmax
 from core.frontend.adaptor.pytorch.expansions.rmsnorm import expand_rms_norm
 from core.frontend.adaptor.pytorch.expansions.silu import expand_silu
-from core.frontend.adaptor.pytorch.expansions.clamp import expand_clamp
+from core.frontend.adaptor.pytorch.expansions.clamp import expand_clamp, expand_clamp_max
 from core.frontend.adaptor.pytorch.expansions.gather_nd import expand_gather_nd
-from core.frontend.adaptor.pytorch.expansions.replication_pad3d import expand_replication_pad3d
+from core.frontend.adaptor.pytorch.expansions.replication_pad3d import (
+    expand_replication_pad3d,
+    expand_replication_pad3d_backward,
+)
 from core.frontend.adaptor.pytorch.expansions.pooling import expand_adaptive_max_pool3d_backward
+from core.frontend.adaptor.pytorch.expansions.convolution_backward import expand_convolution_backward
+from core.frontend.adaptor.pytorch.expansions.glu_backward import expand_glu_backward
+from core.frontend.adaptor.pytorch.expansions.im2col import expand_im2col
+from core.frontend.adaptor.pytorch.expansions.col2im import expand_col2im
 
 
 class TestDirectMap:
@@ -35,7 +42,7 @@ class TestDirectMap:
         assert DIRECT_MAP["mm"] == TileOpCode.GEMM
         assert DIRECT_MAP["bmm"] == TileOpCode.GEMM
         assert DIRECT_MAP["linear"] == TileOpCode.GEMM
-        assert DIRECT_MAP["convolution_backward"] == TileOpCode.GEMM
+        assert "convolution_backward" not in DIRECT_MAP
 
     def test_elementwise(self):
         assert DIRECT_MAP["add"] == TileOpCode.ADD
@@ -61,8 +68,9 @@ class TestDirectMap:
     def test_index_and_pad_backward_ops(self):
         assert DIRECT_MAP["index_add_"] == TileOpCode.INDEX_PUT
         assert DIRECT_MAP["index_copy_"] == TileOpCode.INDEX_PUT
+        assert DIRECT_MAP["sort"] == TileOpCode.SORT_INDICES
         assert "replication_pad3d" not in DIRECT_MAP
-        assert DIRECT_MAP["replication_pad3d_backward"] == TileOpCode.PAD
+        assert "replication_pad3d_backward" not in DIRECT_MAP
         assert "adaptive_max_pool3d_backward" not in DIRECT_MAP
 
     def test_norm_backward_ops(self):
@@ -92,6 +100,7 @@ class TestClassifyOp:
         assert classify_op("expand") == OpKind.DIRECT
         assert classify_op("pad") == OpKind.DIRECT
         assert classify_op("gather") == OpKind.DIRECT
+        assert classify_op("sort") == OpKind.DIRECT
         assert classify_op("add") == OpKind.DIRECT
 
     def test_frontend_only_ops(self):
@@ -103,9 +112,15 @@ class TestClassifyOp:
         assert classify_op("silu") == OpKind.COMPOSITE
         assert classify_op("rmsnorm") == OpKind.COMPOSITE
         assert classify_op("clamp") == OpKind.COMPOSITE
+        assert classify_op("clamp_max") == OpKind.COMPOSITE
         assert classify_op("gather_nd") == OpKind.COMPOSITE
         assert classify_op("replication_pad3d") == OpKind.COMPOSITE
+        assert classify_op("replication_pad3d_backward") == OpKind.COMPOSITE
         assert classify_op("adaptive_max_pool3d_backward") == OpKind.COMPOSITE
+        assert classify_op("convolution_backward") == OpKind.COMPOSITE
+        assert classify_op("glu_backward") == OpKind.COMPOSITE
+        assert classify_op("im2col") == OpKind.COMPOSITE
+        assert classify_op("col2im") == OpKind.COMPOSITE
 
     def test_unknown_returns_none(self):
         assert classify_op("nonexistent_op_xyz") is None
@@ -172,6 +187,18 @@ class TestMapOp:
         assert m.sub_ops[0][3]["scalar"] == 7
         assert m.sub_ops[1][3]["scalar"] == 0
 
+    def test_clamp_max_scalar_expanded_to_mins(self):
+        node = SimpleNamespace(kwargs={"max": 7})
+        m = map_op("clamp_max", node, None, (4096,), ["x"], "out")
+        assert m.is_expanded
+        assert m.sub_ops == [(TileOpCode.MINS, "out", ["x"], {"scalar": 7}, MemLoc.GM)]
+
+    def test_clamp_max_tensor_expanded_to_min(self):
+        node = SimpleNamespace(kwargs={})
+        m = map_op("clamp_max", node, None, (4096,), ["x", "limit"], "out")
+        assert m.is_expanded
+        assert m.sub_ops == [(TileOpCode.MIN, "out", ["x", "limit"], {}, MemLoc.GM)]
+
     def test_gather_nd_expanded_to_existing_gather(self):
         node = SimpleNamespace(kwargs={"boundary_mode": "replicate", "index_rank": 3})
         m = map_op("gather_nd", node, None, (1, 1, 4, 4, 4), ["x", "idx"], "out")
@@ -205,6 +232,23 @@ class TestMapOp:
         assert not m.is_expanded
         assert m.tile_op == TileOpCode.PAD
 
+    def test_replication_pad3d_backward_uses_scatter_accumulation(self):
+        node = SimpleNamespace(
+            input_shapes=[(1, 2, 7, 11, 9), (1, 2, 4, 4, 6)],
+            input_dtypes=["float16", "float16"],
+            kwargs={"padding": [1, 2, 3, 4, 1, 2]},
+        )
+        m = map_op("replication_pad3d_backward", node, "float16", (1, 2, 4, 4, 6),
+                   ["grad_output", "self"], "grad_input")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert op_codes[0] == TileOpCode.VEC_DUP
+        assert op_codes.count(TileOpCode.RANGE) == 3
+        assert op_codes.count(TileOpCode.MINS) == 3
+        assert op_codes.count(TileOpCode.MAXS) == 3
+        assert op_codes[-1] == TileOpCode.INDEX_PUT
+        assert m.sub_ops[-1][3]["accumulate"] is True
+
     def test_adaptive_max_pool3d_backward_expanded_to_index_scatter(self):
         node = SimpleNamespace(
             input_shapes=[(1, 2, 2, 2, 2), (1, 2, 4, 4, 4), (1, 2, 2, 2, 2)],
@@ -223,6 +267,117 @@ class TestMapOp:
         assert TileOpCode.EQUAL in op_codes
         assert TileOpCode.SELECT in op_codes
         assert op_codes[-1] == TileOpCode.INDEX_PUT
+
+    def test_convolution_backward_expanded_to_executable_proxy_ops(self):
+        node = SimpleNamespace(
+            input_shapes=[(1, 2, 3, 3), (1, 3, 5, 5), (2, 3, 3, 3)],
+            output_shapes=[(1, 3, 5, 5), (2, 3, 3, 3), (2,)],
+            input_dtypes=["float32", "float32", "float32"],
+            output_dtypes=["float32", "float32", "float32"],
+            outputs=["convolution_backward_0", "convolution_backward_1", "convolution_backward_2"],
+            kwargs={"output_mask": [True, True, True], "groups": 1},
+        )
+        m = map_op("convolution_backward", node, "float32", (1, 3, 5, 5),
+                   ["grad_output", "input", "weight"], "convolution_backward_0")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert op_codes == [
+            TileOpCode.VIEW, TileOpCode.VIEW, TileOpCode.GEMM,
+            TileOpCode.VIEW, TileOpCode.VIEW, TileOpCode.GEMM,
+            TileOpCode.REDUCE_SUM,
+        ]
+        assert m.sub_ops[2][1] == "convolution_backward_0"
+        assert m.sub_ops[5][1] == "convolution_backward_1"
+        assert m.sub_ops[6][1] == "convolution_backward_2"
+
+    def test_glu_backward_expanded_to_aclnn_a2_formula(self):
+        node = SimpleNamespace(
+            input_shapes=[(2, 32, 64), (2, 32, 128)],
+            output_shapes=[(2, 32, 128)],
+            input_dtypes=[DType.FP32, DType.FP32],
+            output_dtypes=[DType.FP32],
+            kwargs={"dim": -1},
+        )
+        m = map_op("glu_backward", node, DType.FP32, (2, 32, 128),
+                   ["grad_out", "self"], "out")
+        op_codes = [op[0] for op in m.sub_ops]
+        assert m.is_expanded
+        assert op_codes == [
+            TileOpCode.VIEW,
+            TileOpCode.VIEW,
+            TileOpCode.MULS,
+            TileOpCode.EXP,
+            TileOpCode.ADDS,
+            TileOpCode.DIVS,
+            TileOpCode.MUL,
+            TileOpCode.MUL,
+            TileOpCode.SUB,
+            TileOpCode.MUL,
+            TileOpCode.ASSEMBLE,
+        ]
+        assert m.sub_ops[0][3]["_output_shape"] == (2, 32, 64)
+        assert m.sub_ops[-1][3]["axis"] == 2
+
+    def test_glu_backward_fp16_expansion_models_a2_casts(self):
+        node = SimpleNamespace(
+            input_shapes=[(2, 64), (2, 128)],
+            output_shapes=[(2, 128)],
+            input_dtypes=[DType.FP16, DType.FP16],
+            output_dtypes=[DType.FP16],
+            kwargs={"dim": 1},
+        )
+        ops = expand_glu_backward(node, ["grad_out", "self"], "out", DType.FP16, (2, 128))
+        assert [op[0] for op in ops[:2]] == [TileOpCode.CAST, TileOpCode.CAST]
+        assert ops[-1][0] == TileOpCode.CAST
+        assert ops[-2][0] == TileOpCode.ASSEMBLE
+        assert ops[-2][3]["_output_dtype"] == DType.FP32
+
+    def test_im2col_expanded_to_sliding_window_gather(self):
+        node = SimpleNamespace(
+            input_shapes=[(2, 3, 8, 8)],
+            output_shapes=[(2, 27, 16)],
+            output_dtypes=[DType.FP16],
+            kwargs={"kernel_size": [3, 3], "dilation": [1, 1], "padding": [1, 1], "stride": [2, 2]},
+        )
+        m = map_op("im2col", node, DType.FP16, (2, 27, 16), ["x"], "out")
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert m.sub_ops == [(
+            TileOpCode.GATHER,
+            "out",
+            ["x"],
+            {
+                "gather_mode": "im2col",
+                "kernel_size": (3, 3),
+                "dilation": (1, 1),
+                "padding": (1, 1),
+                "stride": (2, 2),
+                "boundary_mode": "zero",
+                "_output_shape": (2, 27, 16),
+                "_output_dtype": DType.FP16,
+            },
+            MemLoc.GM,
+        )]
+
+    def test_col2im_expanded_to_zero_and_scatter_add(self):
+        node = SimpleNamespace(
+            input_shapes=[(2, 27, 16)],
+            output_shapes=[(2, 3, 8, 8)],
+            output_dtypes=[DType.FP16],
+            kwargs={"output_size": [8, 8], "kernel_size": [3, 3],
+                    "dilation": [1, 1], "padding": [1, 1], "stride": [2, 2]},
+        )
+        m = map_op("col2im", node, DType.FP16, (2, 3, 8, 8), ["grad_out"], "out")
+        assert m.is_expanded
+        assert m.support_level == "approx"
+        assert [op[0] for op in m.sub_ops] == [TileOpCode.VEC_DUP, TileOpCode.INDEX_PUT]
+        assert m.sub_ops[0][3]["_output_shape"] == (2, 3, 8, 8)
+        assert m.sub_ops[1][2] == ["out_zero", "grad_out"]
+        assert m.sub_ops[1][3]["scatter_mode"] == "col2im"
+        assert m.sub_ops[1][3]["accumulate"] is True
+        assert m.sub_ops[1][3]["output_size"] == (8, 8)
+        assert m.sub_ops[1][3]["kernel_size"] == (3, 3)
 
     def test_unknown_raises_strict_error(self):
         """Strict mode: unknown ops must raise ValueError."""
@@ -345,9 +500,14 @@ class TestExpansionsRegistry:
         assert "rmsnorm" in EXPANSIONS
         assert "silu" in EXPANSIONS
         assert "clamp" in EXPANSIONS
+        assert "clamp_max" in EXPANSIONS
         assert "gather_nd" in EXPANSIONS
         assert "replication_pad3d" in EXPANSIONS
         assert "adaptive_max_pool3d_backward" in EXPANSIONS
+        assert "convolution_backward" in EXPANSIONS
+        assert "glu_backward" in EXPANSIONS
+        assert "im2col" in EXPANSIONS
+        assert "col2im" in EXPANSIONS
 
 
 class TestExpandClampAndGatherNd:
@@ -360,6 +520,16 @@ class TestExpandClampAndGatherNd:
             (TileOpCode.MINS, "clamp_max", ["idx"], {"scalar": 15}, MemLoc.GM),
             (TileOpCode.MAXS, "out", ["clamp_max"], {"scalar": 0}, MemLoc.GM),
         ]
+
+    def test_clamp_max_uses_mins_for_scalar_bound(self):
+        node = SimpleNamespace(kwargs={"max": 15})
+        ops = expand_clamp_max(node, ["x"], "out", None, [128])
+        assert ops == [(TileOpCode.MINS, "out", ["x"], {"scalar": 15}, MemLoc.GM)]
+
+    def test_clamp_max_uses_min_for_tensor_bound(self):
+        node = SimpleNamespace(kwargs={})
+        ops = expand_clamp_max(node, ["x", "limit"], "out", None, [128])
+        assert ops == [(TileOpCode.MIN, "out", ["x", "limit"], {}, MemLoc.GM)]
 
     def test_gather_nd_uses_existing_gather_opcode(self):
         node = SimpleNamespace(kwargs={"boundary_mode": "replicate"})
@@ -397,6 +567,31 @@ class TestExpandClampAndGatherNd:
         assert ops[10][3]["scalar"] == 8
         assert ops[-1][3]["gather_mode"] == "nd"
 
+    def test_replication_pad3d_backward_uses_range_clamp_scatter(self):
+        node = SimpleNamespace(
+            input_shapes=[(1, 2, 7, 11, 9), (1, 2, 4, 4, 6)],
+            input_dtypes=["float16", "float16"],
+            kwargs={"padding": (1, 2, 3, 4, 1, 2)},
+        )
+        ops = expand_replication_pad3d_backward(
+            node, ["grad_output", "self"], "grad_input", "float16", [1, 2, 4, 4, 6],
+        )
+        op_codes = [op[0] for op in ops]
+        assert op_codes == [
+            TileOpCode.VEC_DUP,
+            TileOpCode.RANGE, TileOpCode.SUBS, TileOpCode.MINS, TileOpCode.MAXS,
+            TileOpCode.RANGE, TileOpCode.SUBS, TileOpCode.MINS, TileOpCode.MAXS,
+            TileOpCode.RANGE, TileOpCode.SUBS, TileOpCode.MINS, TileOpCode.MAXS,
+            TileOpCode.INDEX_PUT,
+        ]
+        assert ops[2][3]["scalar"] == 1
+        assert ops[3][3]["scalar"] == 3
+        assert ops[6][3]["scalar"] == 3
+        assert ops[7][3]["scalar"] == 3
+        assert ops[10][3]["scalar"] == 1
+        assert ops[11][3]["scalar"] == 5
+        assert ops[-1][3]["accumulate"] is True
+
 
 class TestExpandAdaptiveMaxPool3dBackward:
     """Test AdaptiveMaxPool3dBackward expansion structure."""
@@ -419,3 +614,60 @@ class TestExpandAdaptiveMaxPool3dBackward:
         assert TileOpCode.SELECT in op_codes
         assert ops[-1][0] == TileOpCode.INDEX_PUT
         assert ops[-1][3]["accumulate"] is True
+
+
+class TestExpandConvolutionBackward:
+    """Test ConvolutionBackward proxy expansion structure."""
+
+    def test_bias_only_honors_output_mask(self):
+        node = SimpleNamespace(
+            input_shapes=[(1, 2, 3, 3), (1, 3, 5, 5), (2, 3, 3, 3)],
+            output_shapes=[(2,)],
+            output_dtypes=["float32"],
+            outputs=["convolution_backward_2"],
+            kwargs={"output_mask": [False, False, True], "groups": 1},
+        )
+        ops = expand_convolution_backward(
+            node, ["grad_output", "input", "weight"], "convolution_backward_2", "float32", (2,)
+        )
+        assert ops == [(
+            TileOpCode.REDUCE_SUM,
+            "convolution_backward_2",
+            ["grad_output"],
+            {"reduce_axis": (0, 2, 3), "keepdim": False,
+             "_output_shape": (2,), "_output_dtype": "float32"},
+            MemLoc.UB,
+        )]
+
+
+class TestExpandIm2col:
+    """Test Im2col sliding-window gather expansion."""
+
+    def test_infers_3d_output_shape_without_node_output_shape(self):
+        node = SimpleNamespace(
+            input_shapes=[(3, 8, 8)],
+            output_shapes=[],
+            output_dtypes=[DType.FP32],
+            kwargs={"kernelSize": [3, 3], "dilation": [1, 1], "padding": [0, 0], "stride": [1, 1]},
+        )
+        ops = expand_im2col(node, ["x"], "out", DType.FP32, None)
+        assert ops[0][0] == TileOpCode.GATHER
+        assert ops[0][3]["_output_shape"] == (27, 36)
+        assert ops[0][3]["boundary_mode"] == "valid"
+
+
+class TestExpandCol2im:
+    """Test Col2im scatter-add expansion."""
+
+    def test_infers_2d_output_shape_without_node_output_shape(self):
+        node = SimpleNamespace(
+            input_shapes=[(27, 16)],
+            output_shapes=[],
+            output_dtypes=[DType.FP32],
+            kwargs={"output_size": [8, 8], "kernelSize": [3, 3],
+                    "dilation": [1, 1], "padding": [1, 1], "stride": [2, 2]},
+        )
+        ops = expand_col2im(node, ["cols"], "out", DType.FP32, None)
+        assert [op[0] for op in ops] == [TileOpCode.VEC_DUP, TileOpCode.INDEX_PUT]
+        assert ops[0][3]["_output_shape"] == (3, 8, 8)
+        assert ops[1][3]["accumulate"] is True
