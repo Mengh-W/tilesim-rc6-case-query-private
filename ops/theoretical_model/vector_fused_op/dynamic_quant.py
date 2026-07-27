@@ -44,6 +44,15 @@ class TheoDynamicQuant(TheoreticalOperator):
     operator_dsl = dynamic_quant
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = ["row", "col", "input_dtype"]
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.{TheoDynamicQuant.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 1:
@@ -71,6 +80,17 @@ class TheoDynamicQuant(TheoreticalOperator):
             )
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "ROW": int(input_dict["row"]),
+                "COL": int(input_dict["col"]),
+                "dtype_x": DType.from_str(input_dict["input_dtype"]),
+                "dtype_y": DType.from_str(
+                    input_dict.get("output_dtype", input_dict["input_dtype"])
+                ),
+            }
+
         input_shapes = self.op_input.input_shapes
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes

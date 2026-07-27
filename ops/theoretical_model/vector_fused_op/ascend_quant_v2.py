@@ -16,12 +16,14 @@ def _ascend_quant_base_fp16bf16(
     offset: Tensor(shape=[COL], dtype=DType.FP32, mem_loc=MemLoc.GM),
     out: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.UB),
 ):
+    x_ub = Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     x_fp32 = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_scaled = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_int32 = Tensor(shape=[ROW, COL], dtype=DType.INT32, mem_loc=MemLoc.UB)
     x_fp16 = Tensor(shape=[ROW, COL], dtype=DType.FP16, mem_loc=MemLoc.UB)
 
-    T.TensorOp.cast(x_fp32, x)
+    T.TensorOp.null_op(x_ub, x)
+    T.TensorOp.cast(x_fp32, x_ub)
     T.TensorOp.mul(x_scaled, x_fp32, scale)
     T.TensorOp.cast(x_int32, x_scaled)
     T.TensorOp.cast(x_fp16, x_int32)
@@ -52,13 +54,15 @@ def _ascend_quant_offset_fp16bf16(
     offset: Tensor(shape=[COL], dtype=DType.FP32, mem_loc=MemLoc.GM),
     out: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.UB),
 ):
+    x_ub = Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     x_fp32 = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_scaled = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_bias = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_int32 = Tensor(shape=[ROW, COL], dtype=DType.INT32, mem_loc=MemLoc.UB)
     x_fp16 = Tensor(shape=[ROW, COL], dtype=DType.FP16, mem_loc=MemLoc.UB)
 
-    T.TensorOp.cast(x_fp32, x)
+    T.TensorOp.null_op(x_ub, x)
+    T.TensorOp.cast(x_fp32, x_ub)
     T.TensorOp.mul(x_scaled, x_fp32, scale)
     T.TensorOp.add(x_bias, x_scaled, offset)
     T.TensorOp.cast(x_int32, x_bias)
@@ -92,12 +96,14 @@ def _ascend_quant_sqrt_fp16bf16(
     offset: Tensor(shape=[COL], dtype=DType.FP32, mem_loc=MemLoc.GM),
     out: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.UB),
 ):
+    x_ub = Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     x_fp32 = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_scaled = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_int32 = Tensor(shape=[ROW, COL], dtype=DType.INT32, mem_loc=MemLoc.UB)
     x_fp16 = Tensor(shape=[ROW, COL], dtype=DType.FP16, mem_loc=MemLoc.UB)
 
-    T.TensorOp.cast(x_fp32, x)
+    T.TensorOp.null_op(x_ub, x)
+    T.TensorOp.cast(x_fp32, x_ub)
     T.TensorOp.mul(x_scaled, x_fp32, scale)
     T.TensorOp.mul(x_scaled, x_scaled, scale)
     T.TensorOp.cast(x_int32, x_scaled)
@@ -130,13 +136,15 @@ def _ascend_quant_offset_sqrt_fp16bf16(
     offset: Tensor(shape=[COL], dtype=DType.FP32, mem_loc=MemLoc.GM),
     out: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.UB),
 ):
+    x_ub = Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
     x_fp32 = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_scaled = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_bias = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
     x_int32 = Tensor(shape=[ROW, COL], dtype=DType.INT32, mem_loc=MemLoc.UB)
     x_fp16 = Tensor(shape=[ROW, COL], dtype=DType.FP16, mem_loc=MemLoc.UB)
 
-    T.TensorOp.cast(x_fp32, x)
+    T.TensorOp.null_op(x_ub, x)
+    T.TensorOp.cast(x_fp32, x_ub)
     T.TensorOp.mul(x_scaled, x_fp32, scale)
     T.TensorOp.mul(x_scaled, x_scaled, scale)
     T.TensorOp.add(x_bias, x_scaled, offset)
@@ -202,20 +210,54 @@ class TheoAscendQuantV2(TheoreticalOperator):
         return _ascend_quant_base_fp16bf16
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {
+                "ROW",
+                "COL",
+                "input_dtype",
+            }
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.{TheoAscendQuantV2.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 3:
-            raise ValueError(f"[TheoOp.{TheoAscendQuantV2.op_name}]: inputs len must be 3")
+            raise ValueError(
+                f"[TheoOp.{TheoAscendQuantV2.op_name}]: inputs len must be 3"
+            )
         if len(output_shapes) != 1:
-            raise ValueError(f"[TheoOp.{TheoAscendQuantV2.op_name}]: outputs len must be 1")
+            raise ValueError(
+                f"[TheoOp.{TheoAscendQuantV2.op_name}]: outputs len must be 1"
+            )
         if input_shapes[0] != output_shapes[0]:
-            raise ValueError(f"[TheoOp.{TheoAscendQuantV2.op_name}]: input and output shape must be equal")
+            raise ValueError(
+                f"[TheoOp.{TheoAscendQuantV2.op_name}]: input and output shape must be equal"
+            )
         if input_shapes[1][0] != input_shapes[0][1]:
-            raise ValueError(f"[TheoOp.{TheoAscendQuantV2.op_name}]: scale shape mismatch")
+            raise ValueError(
+                f"[TheoOp.{TheoAscendQuantV2.op_name}]: scale shape mismatch"
+            )
         if input_shapes[2][0] != input_shapes[0][1]:
-            raise ValueError(f"[TheoOp.{TheoAscendQuantV2.op_name}]: offset shape mismatch")
+            raise ValueError(
+                f"[TheoOp.{TheoAscendQuantV2.op_name}]: offset shape mismatch"
+            )
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "ROW": int(input_dict["ROW"]),
+                "COL": int(input_dict["COL"]),
+                "dtype_x": DType.from_str(input_dict["input_dtype"]),
+                "dtype_y": DType.from_str(
+                    input_dict.get("output_dtype", input_dict["input_dtype"])
+                ),
+            }
+
         input_shapes = self.op_input.input_shapes
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes

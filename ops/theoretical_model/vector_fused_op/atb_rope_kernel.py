@@ -4,6 +4,7 @@ from typing import Any
 
 from core.common import OpType, BackendType, MemLoc
 from core.common import op_registry
+from core.common.entity import DType
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
@@ -39,6 +40,15 @@ class TheoAtbRopeKernel(TheoreticalOperator):
     operator_dsl = atb_rope_kernel
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"x_size", "sin_cos_size", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.atb_rope_kernel]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
@@ -51,7 +61,9 @@ class TheoAtbRopeKernel(TheoreticalOperator):
         if input_shapes[1] != input_shapes[2]:
             raise ValueError("[TheoOp.atb_rope_kernel]: sin and cos shapes must match")
         if input_shapes[0] != output_shapes[0]:
-            raise ValueError("[TheoOp.atb_rope_kernel]: input and output shapes must match")
+            raise ValueError(
+                "[TheoOp.atb_rope_kernel]: input and output shapes must match"
+            )
         if input_shapes[0][-1] != input_shapes[1][-1]:
             raise ValueError("[TheoOp.atb_rope_kernel]: rotary dimensions must match")
         if len(input_dtypes) != 3 or len(output_dtypes) != 1:
@@ -62,6 +74,14 @@ class TheoAtbRopeKernel(TheoreticalOperator):
             raise ValueError("[TheoOp.atb_rope_kernel]: output dtype must match inputs")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "x_size": int(input_dict["x_size"]),
+                "sin_cos_size": int(input_dict["sin_cos_size"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         return {
             "x_size": math.prod(self.op_input.output_shapes[0]),
             "sin_cos_size": math.prod(self.op_input.input_shapes[1]),

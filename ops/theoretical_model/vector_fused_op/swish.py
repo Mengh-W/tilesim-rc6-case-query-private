@@ -37,6 +37,15 @@ class TheoSwish(TheoreticalOperator):
     operator_dsl = swish
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"row", "col", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.{TheoSwish.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 2:
@@ -49,6 +58,14 @@ class TheoSwish(TheoreticalOperator):
             )
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "ROW": int(input_dict["row"]),
+                "COL": int(input_dict["col"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         input_shapes = self.op_input.input_shapes
         input_dtypes = self.op_input.input_dtypes
         return {

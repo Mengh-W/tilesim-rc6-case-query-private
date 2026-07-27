@@ -11,8 +11,10 @@ from core.frontend.dsl.grammar.tensor import Tensor
 dtype, m = T.define_symbol(2)
 
 
-def theo_abs(src: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM),
-             dst: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM)):
+def theo_abs(
+    src: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM),
+    dst: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM),
+):
     """基础vec运算 - ABS"""
     dst_ub = Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.UB)
     T.TensorOp.abs(dst_ub, src)
@@ -24,6 +26,15 @@ class TheoAbs(TheoreticalOperator):
     operator_dsl = theo_abs
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"total_elements", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.abs]: missing required input_dict key '{key}'"
+                    )
+            return
+
         if len(self.op_input.input_shapes) != 1:
             raise ValueError("[TheoOp.abs]: inputs len must be 1")
 
@@ -31,8 +42,15 @@ class TheoAbs(TheoreticalOperator):
             raise ValueError("[TheoOp.abs]: input len must be equal to output len")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "m": int(input_dict["total_elements"]),
+                "dtype": self.op_input.input_dtypes[0],
+            }
+
         dynamic_shape = {
-            'm': math.prod(self.op_input.input_shapes[0]),
-            'dtype': self.op_input.input_dtypes[0],
+            "m": math.prod(self.op_input.input_shapes[0]),
+            "dtype": self.op_input.input_dtypes[0],
         }
         return dynamic_shape
