@@ -172,6 +172,7 @@ class OpType(Enum):
     MatmulEinsum = ({"MatmulEinsum"}, CoreType.AIC)
     Conv2D = ({"Conv2d", "Conv2D"}, CoreType.AIC)
     RmsNorm = ({"RmsNorm"}, CoreType.AIV)
+    TritonRmsKernel = ({"TritonRmsKernel", "triton_rms_kernel", "TritonQRms"}, CoreType.AIV)
     AddRmsNorm = ({"AddRmsNorm"}, CoreType.AIV)
     AddRmsNormBias = ({"AddRmsNormBias"}, CoreType.AIV)
     KvRmsNormRopeCache = ({"KvRmsNormRopeCache"}, CoreType.AIV)
