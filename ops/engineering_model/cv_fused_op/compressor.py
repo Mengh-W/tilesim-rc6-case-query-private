@@ -162,10 +162,138 @@ def compressor_eng(
         T.TileOp.copy(state_cache_out_gm_out[b_i:b_i + 1, row_start:row_end, :], cache_out_ub[:, 0:row_size, :])
 
 
+def compressor_eng_vllm(
+    x: Tensor(shape=[TOKEN, HIDDEN], dtype=X_TYPE, mem_loc=MemLoc.GM),
+    wkv: Tensor(shape=[COFF_HEAD, HIDDEN], dtype=X_TYPE, mem_loc=MemLoc.GM),
+    wgate: Tensor(shape=[COFF_HEAD, HIDDEN], dtype=X_TYPE, mem_loc=MemLoc.GM),
+    state_cache: Tensor(shape=[STATE_BLOCK_NUM, STATE_BLOCK_SIZE, COFF_HEAD], dtype=STATE_TYPE, mem_loc=MemLoc.GM),
+    ape: Tensor(shape=[CMP_RATIO, COFF_HEAD], dtype=STATE_TYPE, mem_loc=MemLoc.GM),
+    norm_weight: Tensor(shape=[HEAD_DIM], dtype=STATE_TYPE, mem_loc=MemLoc.GM),
+    rope_sin: Tensor(shape=[OUT_TC, ROPE_HEAD_DIM], dtype=X_TYPE, mem_loc=MemLoc.GM),
+    rope_cos: Tensor(shape=[OUT_TC, ROPE_HEAD_DIM], dtype=X_TYPE, mem_loc=MemLoc.GM),
+    state_block_table: Tensor(shape=[1, 1], dtype=DType.INT32, mem_loc=MemLoc.GM),
+    cu_seqlens: Tensor(shape=[1, 1], dtype=DType.INT32, mem_loc=MemLoc.GM),
+    seq_used: Tensor(shape=[1], dtype=DType.INT32, mem_loc=MemLoc.GM),
+    start_pos: Tensor(shape=[1], dtype=DType.INT32, mem_loc=MemLoc.GM),
+    cmp_kv_out: Tensor(shape=[OUT_TC, HEAD_DIM], dtype=OUT_TYPE, mem_loc=MemLoc.GM),
+    state_cache_gm_out: Tensor(shape=[STATE_BLOCK_NUM, STATE_BLOCK_SIZE, COFF_HEAD], dtype=STATE_TYPE, mem_loc=MemLoc.GM),
+):
+    """Compressor arch35/vLLM TH-layout path.
+
+    state_cache_gm_out exposes the whole paged cache tensor, while the kernel
+    only updates rows selected by block table/start position. The model keeps
+    the compute and current-token output path explicit and avoids expanding a
+    full-cache copy over the storage shape.
+    """
+    mm1_kv = Tensor(shape=[TOKEN, COFF_HEAD], dtype=DType.FP32, mem_loc=MemLoc.GM)
+    mm1_score = Tensor(shape=[TOKEN, COFF_HEAD], dtype=DType.FP32, mem_loc=MemLoc.GM)
+    vec1_res = Tensor(shape=[OUT_TC, HEAD_DIM], dtype=DType.FP32, mem_loc=MemLoc.GM)
+
+    mm1_loop_tiles = T.ceil(TOKEN / LOOP_M_BASE)
+    with T.Task(name="compressor_mm1", range=[mm1_loop_tiles]) as ([m_i]):
+        m_start = m_i * LOOP_M_BASE
+        m_end = T.min((m_i + 1) * LOOP_M_BASE, TOKEN)
+        m_size = m_end - m_start
+
+        x_l1 = Tensor(shape=[LOOP_M_BASE, HIDDEN], dtype=X_TYPE, mem_loc=MemLoc.L1)
+        wkv_l1 = Tensor(shape=[COFF_HEAD, HIDDEN], dtype=X_TYPE, mem_loc=MemLoc.L1)
+        wgate_l1 = Tensor(shape=[COFF_HEAD, HIDDEN], dtype=X_TYPE, mem_loc=MemLoc.L1)
+        kv_l0c = Tensor(shape=[LOOP_M_BASE, COFF_HEAD], dtype=DType.FP32, mem_loc=MemLoc.L0C)
+        score_l0c = Tensor(shape=[LOOP_M_BASE, COFF_HEAD], dtype=DType.FP32, mem_loc=MemLoc.L0C)
+
+        T.TileOp.copy(x_l1[0:m_size, :], x[m_start:m_end, :])
+        T.TileOp.copy(wkv_l1, wkv)
+        T.TileOp.copy(wgate_l1, wgate)
+        T.TileOp.gemm(kv_l0c[0:m_size, :], x_l1[0:m_size, :], wkv_l1)
+        T.TileOp.gemm(score_l0c[0:m_size, :], x_l1[0:m_size, :], wgate_l1)
+        T.TileOp.copy(mm1_kv[m_start:m_end, :], kv_l0c[0:m_size, :])
+        T.TileOp.copy(mm1_score[m_start:m_end, :], score_l0c[0:m_size, :])
+
+    v1_tc_tiles = T.ceil(OUT_TC / VEC1_TC_BASE)
+    v1_d_tiles = T.ceil(HEAD_DIM / VEC1_D_BASE)
+    mm1_score_pack = Tensor(shape=[OUT_TC, HEAD_DIM, REDUCE_SIZE], dtype=DType.FP32, mem_loc=MemLoc.GM)
+    mm1_kv_pack = Tensor(shape=[OUT_TC, HEAD_DIM, REDUCE_SIZE], dtype=DType.FP32, mem_loc=MemLoc.GM)
+    with T.Task(name="compressor_vec1", range=[v1_tc_tiles, v1_d_tiles]) as ([tc_i, d_i]):
+        tc_start = tc_i * VEC1_TC_BASE
+        tc_end = T.min((tc_i + 1) * VEC1_TC_BASE, OUT_TC)
+        d_start = d_i * VEC1_D_BASE
+        d_end = T.min((d_i + 1) * VEC1_D_BASE, HEAD_DIM)
+        tc_size = tc_end - tc_start
+        d_size = d_end - d_start
+
+        score = Tensor(shape=[VEC1_TC_BASE, VEC1_D_BASE, REDUCE_SIZE], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        kv = Tensor(shape=[VEC1_TC_BASE, VEC1_D_BASE, REDUCE_SIZE], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        softmax_max = Tensor(shape=[VEC1_TC_BASE, VEC1_D_BASE, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        softmax_bc = Tensor(shape=[VEC1_TC_BASE, VEC1_D_BASE, REDUCE_SIZE], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        softmax_sum = Tensor(shape=[VEC1_TC_BASE, VEC1_D_BASE, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        reduced = Tensor(shape=[VEC1_TC_BASE, VEC1_D_BASE], dtype=DType.FP32, mem_loc=MemLoc.UB)
+
+        T.TileOp.copy(score[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                      mm1_score_pack[tc_start:tc_end, d_start:d_end, 0:REDUCE_SIZE])
+        T.TileOp.copy(kv[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                      mm1_kv_pack[tc_start:tc_end, d_start:d_end, 0:REDUCE_SIZE])
+        T.TileOp.add(score[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                     score[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                     score[0:tc_size, 0:d_size, 0:REDUCE_SIZE])
+        T.TileOp.reduce_max(softmax_max[0:tc_size, 0:d_size, :],
+                            score[0:tc_size, 0:d_size, 0:REDUCE_SIZE], axis=-1)
+        T.TileOp.broadcast(softmax_bc[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                           softmax_max[0:tc_size, 0:d_size, :], axis=-1)
+        T.TileOp.sub(score[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                     score[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                     softmax_bc[0:tc_size, 0:d_size, 0:REDUCE_SIZE])
+        T.TileOp.exp(score[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                     score[0:tc_size, 0:d_size, 0:REDUCE_SIZE])
+        T.TileOp.reduce_sum(softmax_sum[0:tc_size, 0:d_size, :],
+                            score[0:tc_size, 0:d_size, 0:REDUCE_SIZE], axis=-1)
+        T.TileOp.broadcast(softmax_bc[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                           softmax_sum[0:tc_size, 0:d_size, :], axis=-1)
+        T.TileOp.div(score[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                     score[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                     softmax_bc[0:tc_size, 0:d_size, 0:REDUCE_SIZE])
+        T.TileOp.mul(kv[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                     kv[0:tc_size, 0:d_size, 0:REDUCE_SIZE],
+                     score[0:tc_size, 0:d_size, 0:REDUCE_SIZE])
+        T.TileOp.reduce_sum(reduced[0:tc_size, 0:d_size],
+                            kv[0:tc_size, 0:d_size, 0:REDUCE_SIZE], axis=-1)
+        T.TileOp.copy(vec1_res[tc_start:tc_end, d_start:d_end], reduced[0:tc_size, 0:d_size])
+
+    v2_tiles = T.ceil(OUT_TC / VEC2_M_BASE)
+    with T.Task(name="compressor_vec2", range=[v2_tiles]) as ([tc_i]):
+        tc_start = tc_i * VEC2_M_BASE
+        tc_end = T.min((tc_i + 1) * VEC2_M_BASE, OUT_TC)
+        tc_size = tc_end - tc_start
+
+        vec2_ub = Tensor(shape=[VEC2_M_BASE, HEAD_DIM], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        norm = Tensor(shape=[VEC2_M_BASE, HEAD_DIM], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        row_reduce = Tensor(shape=[VEC2_M_BASE, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        row_bc = Tensor(shape=[VEC2_M_BASE, HEAD_DIM], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        rope_tmp = Tensor(shape=[VEC2_M_BASE, ROPE_HEAD_DIM], dtype=DType.FP32, mem_loc=MemLoc.UB)
+        out_ub = Tensor(shape=[VEC2_M_BASE, HEAD_DIM], dtype=OUT_TYPE, mem_loc=MemLoc.UB)
+
+        T.TileOp.copy(vec2_ub[0:tc_size, :], vec1_res[tc_start:tc_end, :])
+        T.TileOp.mul(norm[0:tc_size, :], vec2_ub[0:tc_size, :], vec2_ub[0:tc_size, :])
+        T.TileOp.reduce_sum(row_reduce[0:tc_size, :], norm[0:tc_size, :], axis=-1)
+        T.TileOp.broadcast(row_bc[0:tc_size, :], row_reduce[0:tc_size, :], axis=-1)
+        T.TileOp.sqrt(row_bc[0:tc_size, :], row_bc[0:tc_size, :])
+        T.TileOp.div(norm[0:tc_size, :], vec2_ub[0:tc_size, :], row_bc[0:tc_size, :])
+        T.TileOp.mul(norm[0:tc_size, :], norm[0:tc_size, :], norm_weight[:])
+        T.TileOp.copy(rope_tmp[0:tc_size, :], norm[0:tc_size, 0:ROPE_HEAD_DIM])
+        T.TileOp.mul(rope_tmp[0:tc_size, :], rope_tmp[0:tc_size, :], rope_cos[tc_start:tc_end, :])
+        T.TileOp.mul(norm[0:tc_size, 0:ROPE_HEAD_DIM],
+                     norm[0:tc_size, 0:ROPE_HEAD_DIM], rope_sin[tc_start:tc_end, :])
+        T.TileOp.add(norm[0:tc_size, 0:ROPE_HEAD_DIM],
+                     norm[0:tc_size, 0:ROPE_HEAD_DIM], rope_tmp[0:tc_size, :])
+        T.TileOp.cast(out_ub[0:tc_size, :], norm[0:tc_size, :])
+        T.TileOp.copy(cmp_kv_out[tc_start:tc_end, :], out_ub[0:tc_size, :])
+
+
 @op_registry.register(OpType.Compressor, BackendType.ENG)
 class EngCompressor(EngineeringOperator):
     @property
     def operator_dsl(self):
+        if len(self.op_input.input_shapes) == 12:
+            return compressor_eng_vllm
         return compressor_eng
 
     @property
@@ -173,10 +301,10 @@ class EngCompressor(EngineeringOperator):
         return OptimType.GENERAL_BY_SEQ_OPTIM
 
     def _input_check(self):
-        if len(self.op_input.input_shapes) != 14:
-            raise ValueError(f"[EngOp.{EngCompressor.op_name}]: inputs len must be 14")
-        if len(self.op_input.output_shapes) != 3:
-            raise ValueError(f"[EngOp.{EngCompressor.op_name}]: outputs len must be 3")
+        input_len = len(self.op_input.input_shapes)
+        output_len = len(self.op_input.output_shapes)
+        if (input_len, output_len) not in [(14, 3), (12, 2)]:
+            raise ValueError(f"[EngOp.{EngCompressor.op_name}]: inputs/outputs len must be 14/3 or 12/2")
         if self.op_input.input_shapes[0][1] != self.op_input.input_shapes[1][1]:
             raise ValueError(f"[EngOp.{EngCompressor.op_name}]: hidden size must match")
 
@@ -191,9 +319,13 @@ class EngCompressor(EngineeringOperator):
         head_dim = output_shapes[0][1]
         coff_head = input_shapes[1][0]
         coff = max(1, coff_head // head_dim)
-        cmp_ratio = input_shapes[5][0]
+        # The arch35/vLLM kernel uses one state-cache input and one state-cache
+        # output, so ape/norm/rope shift left by one position versus older data.
+        ape_idx = 4 if len(input_shapes) == 12 else 5
+        rope_sin_idx = 6 if len(input_shapes) == 12 else 7
+        cmp_ratio = input_shapes[ape_idx][0]
         out_tc = output_shapes[0][0]
-        rope_head_dim = input_shapes[7][1]
+        rope_head_dim = input_shapes[rope_sin_idx][1]
         state_block_num = input_shapes[3][0]
         state_block_size = input_shapes[3][1]
 

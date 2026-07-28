@@ -7,3 +7,9 @@ def test_compressor_zhanlu_910B4_1():
     accelerator = "910B4-1"
     profiling_path = "compressor.csv"
     eng_operator_check(accelerator, profiling_path, accuracy_required=0.95)
+
+
+def test_compressor_dsv4_vllm_910B4_1():
+    accelerator = "910B4-1"
+    profiling_path = "compressor_dsv4_vllm.csv"
+    eng_operator_check(accelerator, profiling_path, accuracy_required=0.70)
