@@ -246,7 +246,6 @@ class OpType(Enum):
     Triu = ({"Triu"}, CoreType.AIV)
     PTO_FA = ({"PTO_FA"}, CoreType.MIX)
     LightningIndexer = ({"LightningIndexer", "VllmQuantLightningIndexer"}, CoreType.MIX)
-    LightningIndexerV2 = ({"LightningIndexerV2", "VllmQuantLightningIndexerV2"}, CoreType.MIX)
     SparseFlashAttention = ({"SparseFlashAttention"}, CoreType.MIX)
     SparseAttnSharedkv = ({"SparseAttnSharedkv"}, CoreType.MIX)
     TransposeBatchMatMul = ({"TransposeBatchMatMul"}, CoreType.AIC)

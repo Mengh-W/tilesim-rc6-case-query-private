@@ -152,8 +152,7 @@ def vllm_quant_lightning_indexer(
     T.TensorOp.store(topk_indices)
 
 
-# OpType.LightningIndexerV2 保留为历史别名, 解析到同一个修正版实现。
-@op_registry.register([OpType.LightningIndexer, OpType.LightningIndexerV2], BackendType.THEO)
+@op_registry.register(OpType.LightningIndexer, BackendType.THEO)
 class TheoVllmQuantLightningIndexer(TheoreticalOperator):
     """vLLM Quant Lightning Indexer 的 910B/A3 理论模型."""
 

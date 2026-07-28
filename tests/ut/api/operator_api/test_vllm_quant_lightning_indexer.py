@@ -46,19 +46,6 @@ def test_existing_lightning_indexer_alias_also_resolves():
     assert "error" not in result
 
 
-def test_v2_names_resolve_to_same_model():
-    # LightningIndexerV2/VllmQuantLightningIndexerV2 是历史别名,
-    # 与 VllmQuantLightningIndexer 指向同一修正版实现。
-    base = op_latency_predict(_dict_request())
-    for alias in ("LightningIndexerV2", "VllmQuantLightningIndexerV2"):
-        request = _dict_request()
-        request["op_name"] = alias
-        result = op_latency_predict(request)
-        assert "error" not in result
-        assert result["latency"] == base["latency"]
-        assert result["mem_volume"] == base["mem_volume"]
-
-
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
