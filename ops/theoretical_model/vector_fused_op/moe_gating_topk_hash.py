@@ -1,168 +1,197 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
-import math
 from typing import Any
 
-from core.common import OpType, BackendType, MemLoc, DType
-from core.common import op_registry
-from core.common.backend_config import BackendConfig, FitParamKey
-from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
+from core.common import BackendType, DType, MemLoc, OpType, op_registry
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
+from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 
-ROW, COL, dtype = T.define_symbol(3)
+ROW, COL, TOP_K, input_ids_dtype, tid2eid_dtype = T.define_symbol(5)
 
 
 # ============================================================================
 # vllm-ascend 源码参考 (repo: vllm-project/vllm-ascend, branch: main)
 #
-# 算子定义 (op_def):
+# 算子定义:
 #   csrc/moe/moe_gating_top_k_hash/op_host/moe_gating_top_k_hash_def.cpp
-# Tiling 实现:
+# Tiling:
 #   csrc/moe/moe_gating_top_k_hash/op_host/moe_gating_top_k_hash_tiling.h
 #   csrc/moe/moe_gating_top_k_hash/op_host/moe_gating_top_k_hash_tiling.cpp
 #   csrc/moe/moe_gating_top_k_hash/op_host/moe_gating_top_k_hash_tiling_arch35.h
-# Kernel 实现:
-#   csrc/moe/moe_gating_top_k_hash/op_kernel/moe_gating_top_k_hash.cpp (入口)
-#   csrc/moe/moe_gating_top_k_hash/op_kernel/moe_gating_top_k_hash_regbase.h (A3/950 主实现)
-#   csrc/moe/moe_gating_top_k_hash/op_kernel/moe_gating_top_k_hash_e_k_fullload.h (全量加载)
-#   csrc/moe/moe_gating_top_k_hash/op_kernel/moe_gating_top_k_hash_generalized.h (通用分组)
-#   csrc/moe/moe_gating_top_k_hash/op_kernel/moe_gating_top_k_hash_without_group.h (无分组)
-#   csrc/moe/moe_gating_top_k_hash/op_kernel/common.h
-#   csrc/moe/moe_gating_top_k_hash/op_kernel/common_regbase.h
+# Kernel:
+#   csrc/moe/moe_gating_top_k_hash/op_kernel/moe_gating_top_k_hash.cpp
+#   csrc/moe/moe_gating_top_k_hash/op_kernel/arch35/moe_gating_top_k_hash_regbase.h
 # Python 调用方:
-#   vllm_ascend/ops/fused_moe.py (MoeLayer 中调用)
+#   vllm_ascend/ops/fused_moe/experts_selector.py
 #
-# 算子功能:
-#   MoE 门控 TopK 选择 + Hash 路由，用于 DeepSeek V4 MoE 层。
-#   输入 x [num_tokens, num_experts] 经 Sigmoid 归一化后做 TopK 选择，
-#   通过 input_ids 和 tid2eid 进行 Hash 路由，输出 TopK 值、专家索引和归一化结果。
-#
-# 输入:
-#   x:         [num_tokens, num_experts] FP32/FP16/BF16 - 门控 logits
-#   bias:      [num_experts] (可选) - 偏置
-#   input_ids: [num_tokens] INT64/INT32 - hash 路由输入 ID
-#   tid2eid:   [hash_table_size, k] INT32/INT64 - token 到 expert 映射表
-# 输出:
-#   y:          [num_tokens, k] - TopK 值
-#   expert_idx: [num_tokens, k] INT32 - 专家索引
-#   out:        [num_tokens, k] FP32 - 归一化输出
-# 属性:
-#   k:                     Top-K 选择数 (必填)
-#   k_group:               分组路由组数 (默认 1)
-#   group_count:           组数量 (默认 1)
-#   renorm:                重归一化模式 (默认 0)
-#   routed_scaling_factor: 路由缩放因子 (默认 1.0)
+# 本模型当前只覆盖 DeepSeek V4 使用的 hash 路径:
+#   bias=None, input_ids/tid2eid 均存在, norm_type=2, out_flag=False。
+#   k 由属性给出；shape 模式下同时要求 k == tid2eid.shape[1]。
 # ============================================================================
 
 
 def moe_gating_topk_hash(
-    x: Tensor(shape=[ROW, COL], dtype=dtype, mem_loc=MemLoc.GM),
-    out: Tensor(shape=[ROW, COL], dtype=dtype, mem_loc=MemLoc.GM),
+    x: Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.GM),
+    input_ids: Tensor(shape=[ROW], dtype=input_ids_dtype, mem_loc=MemLoc.GM),
+    # 真实 tid2eid 的 shape 为 [hash_table_size, TOP_K]，但每个 token 只根据
+    # input_ids 读取其中一行。理论模型以 [ROW, TOP_K] 表示实际访问量，避免
+    # 把未访问的整张 hash 表错误计入 MTE2。
+    tid2eid_access: Tensor(shape=[ROW, TOP_K], dtype=tid2eid_dtype, mem_loc=MemLoc.GM),
+    y: Tensor(shape=[ROW, TOP_K], dtype=DType.FP32, mem_loc=MemLoc.GM),
+    expert_idx: Tensor(shape=[ROW, TOP_K], dtype=DType.INT32, mem_loc=MemLoc.GM),
 ):
-    """MoeGatingTopKHash 理论极限 DSL 实现（近似）
+    """DeepSeek V4 MoeGatingTopKHash hash 分支的理论极限 DSL。
 
-    实际 kernel 包含: Sigmoid 归一化 + TopK 排序选择 + Hash 路由查找 + 重归一化。
-    此处通过 exp + mul + max + min 等操作近似建模整体计算量。
-    Hash 路由的数据搬入开销通过拟合系数补偿。
+    真实主路径:
+      sqrt(log(exp(x) + 1))
+        -> input_ids[row]
+        -> tid2eid[key, :k]
+        -> gather normalized scores
+        -> reduce_sum + eps
+        -> div + routed_scaling_factor
+        -> y/expert_idx
+
+    当前 DSL/Core 层限制（这里只做局部代理，不修改 core）:
+      1. TensorOp 没有 Gather。这里以 TOP_K 大小的一次 copy 代理 Gather 的
+         VCOPY 开销；它表达计算开销，不额外产生 GM 流量。
+      2. +1、+eps 和 routed_scaling_factor 都是指令立即数。当前 evaluator
+         会把 *S 指令的标量 Tensor 当作 GM 输入，因此暂不显式加入这些
+         标量指令，避免虚构 GM 搬运；VEC 时间会略低估。
+      3. input_ids[row] 是逐行标量 GM 读取，tid2eid 是间接随机行读取。
+         DSL 用 null_op 表达逻辑字节量，无法反映随机访问、cache 命中和
+         32-byte transaction 对 24-byte(k=6,int32) 行的放大。后续若评估
+         公共层改动，可增加 gather/indirect-load 以及立即数语义。
     """
-    sig = Tensor(shape=[ROW, COL], dtype=dtype, mem_loc=MemLoc.UB)
-    tmp1 = Tensor(shape=[ROW, COL], dtype=dtype, mem_loc=MemLoc.UB)
-    tmp2 = Tensor(shape=[ROW, COL], dtype=dtype, mem_loc=MemLoc.UB)
-    output_ub = Tensor(shape=[ROW, COL], dtype=dtype, mem_loc=MemLoc.UB)
+    input_ids_ub = Tensor(shape=[ROW], dtype=input_ids_dtype, mem_loc=MemLoc.UB)
 
-    # Sigmoid 归一化近似: exp(x) + 额外乘法模拟加法和除法开销
-    T.TensorOp.exp(sig, x)
-    T.TensorOp.mul(sig, sig, sig)
+    exp_fp32 = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    log_fp32 = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    norm_fp32 = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
 
-    # TopK 排序选择近似: mul + max + min 模拟排序和选择计算量
-    T.TensorOp.mul(tmp1, sig, sig)
-    T.TensorOp.max(tmp2, tmp1, sig)
-    T.TensorOp.min(tmp1, tmp2, sig)
+    selected_fp32 = Tensor(shape=[ROW, TOP_K], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    selected_sum = Tensor(shape=[ROW, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    selected_sum_broadcast = Tensor(shape=[ROW, TOP_K], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    y_ub = Tensor(shape=[ROW, TOP_K], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    expert_idx_ub = Tensor(shape=[ROW, TOP_K], dtype=DType.INT32, mem_loc=MemLoc.UB)
 
-    # 重归一化近似
-    T.TensorOp.mul(output_ub, tmp1, sig)
-    T.TensorOp.store(output_ub)
+    # Hash 路由输入的实际访问量。
+    T.TensorOp.null_op(input_ids_ub, input_ids)
+    # tid2eid_access 在下面首次 copy 时搬入；若先加 null_op，当前 DSL 会因
+    # UB Tensor 身份未贯通而把同一段数据重复计入一次 GM_2_UB。
+
+    # norm_type=2: sqrt(log(exp(x) + 1))。立即数 +1 暂不显式建模。
+    T.TensorOp.exp(exp_fp32, x)
+    T.TensorOp.log(log_fp32, exp_fp32)
+    T.TensorOp.sqrt(norm_fp32, log_fp32)
+
+    # Hash expert id 直接来自 tid2eid；copy 兼作 INT32 输出传递。
+    T.TensorOp.copy(expert_idx_ub, tid2eid_access)
+
+    # 根据 expert_idx 从 norm_fp32 Gather k 个分数。
+    # copy 的输出规模为 [ROW, TOP_K]，表示从完整 norm_fp32 中 Gather 的结果。
+    T.TensorOp.copy(selected_fp32, norm_fp32)
+    T.TensorOp.reduce_sum(selected_sum, selected_fp32, config={"reduce_axis": 1})
+    T.TensorOp.broadcast(selected_sum_broadcast, selected_sum)
+    T.TensorOp.div(y_ub, selected_fp32, selected_sum_broadcast)
+
+    T.TensorOp.store(y_ub)
+    T.TensorOp.store(expert_idx_ub)
 
 
 @op_registry.register(OpType.MoeGatingTopKHash, BackendType.THEO)
 class TheoMoeGatingTopKHash(TheoreticalOperator):
-    """MoeGatingTopKHash 理论极限模型
-
-    Profiling 参数示例:
-      x:         [32768, 256] FP32
-      bias:      未提供 (可选)
-      input_ids: [32768] INT64
-      tid2eid:   [129280, 6] INT32
-    推断: num_tokens=32768, num_experts=256, k=6
-    """
+    """DeepSeek V4 MoeGatingTopKHash hash 路径理论极限模型."""
 
     operator_dsl = moe_gating_topk_hash
 
     def _input_check(self):
-        input_dict = getattr(self.op_input, 'input_dict', None)
+        input_dict = getattr(self.op_input, "input_dict", None)
         if input_dict:
-            required_keys = ['num_tokens', 'num_experts', 'input_dtype']
-            missing = [k for k in required_keys if k not in input_dict]
+            required = [
+                "num_tokens",
+                "num_experts",
+                "top_k",
+                "input_dtype",
+                "input_ids_dtype",
+                "tid2eid_dtype",
+            ]
+            missing = [key for key in required if key not in input_dict]
             if missing:
-                raise ValueError(
-                    f"[TheoOp.{TheoMoeGatingTopKHash.op_name}]: missing keys: {missing}"
-                )
-        else:
-            input_shapes = self.op_input.input_shapes
-            output_shapes = self.op_input.output_shapes
-            if len(input_shapes) < 1:
-                raise ValueError(
-                    f"[TheoOp.{TheoMoeGatingTopKHash.op_name}]: inputs len must be >= 1"
-                )
-            if len(output_shapes) < 1:
-                raise ValueError(
-                    f"[TheoOp.{TheoMoeGatingTopKHash.op_name}]: outputs len must be >= 1"
-                )
-            # x 至少是 2 维: [num_tokens, num_experts]
-            if len(input_shapes[0]) < 2:
-                raise ValueError(
-                    f"[TheoOp.{TheoMoeGatingTopKHash.op_name}]: x must be at least 2D"
-                )
+                raise ValueError(f"[TheoOp.{self.op_name}]: missing keys: {missing}")
+            self._check_common(
+                int(input_dict["num_tokens"]),
+                int(input_dict["num_experts"]),
+                int(input_dict["top_k"]),
+                DType.from_str(input_dict["input_dtype"]),
+                DType.from_str(input_dict["input_ids_dtype"]),
+                DType.from_str(input_dict["tid2eid_dtype"]),
+            )
+            return
+
+        shapes = self.op_input.input_shapes
+        dtypes = self.op_input.input_dtypes
+        output_shapes = self.op_input.output_shapes
+        output_dtypes = self.op_input.output_dtypes
+
+        if len(shapes) != 4 or len(dtypes) != 4:
+            raise ValueError(f"[TheoOp.{self.op_name}]: expected x, bias, input_ids and tid2eid")
+        if shapes[1] != [] or dtypes[1] != DType.UNDEFINED:
+            raise ValueError(f"[TheoOp.{self.op_name}]: current model only supports absent bias")
+        if len(shapes[0]) != 2:
+            raise ValueError(f"[TheoOp.{self.op_name}]: x must have shape [num_tokens, num_experts]")
+        if shapes[2] != [shapes[0][0]]:
+            raise ValueError(f"[TheoOp.{self.op_name}]: input_ids must have shape [num_tokens]")
+        if len(shapes[3]) != 2:
+            raise ValueError(f"[TheoOp.{self.op_name}]: tid2eid must be 2D")
+
+        num_tokens, num_experts = shapes[0]
+        top_k = shapes[3][1]
+        self._check_common(num_tokens, num_experts, top_k, dtypes[0], dtypes[2], dtypes[3])
+
+        if len(output_shapes) != 3 or len(output_dtypes) != 3:
+            raise ValueError(f"[TheoOp.{self.op_name}]: expected y, expert_idx and out outputs")
+        if output_shapes[0] != [num_tokens, top_k] or output_dtypes[0] != DType.FP32:
+            raise ValueError(f"[TheoOp.{self.op_name}]: y must be [num_tokens, top_k] FP32")
+        if output_shapes[1] != [num_tokens, top_k] or output_dtypes[1] != DType.INT32:
+            raise ValueError(f"[TheoOp.{self.op_name}]: expert_idx must be [num_tokens, top_k] INT32")
+        if output_shapes[2] != [num_tokens, num_experts] or output_dtypes[2] != DType.FP32:
+            raise ValueError(f"[TheoOp.{self.op_name}]: out must be [num_tokens, num_experts] FP32")
+
+    @staticmethod
+    def _check_common(
+        num_tokens: int,
+        num_experts: int,
+        top_k: int,
+        input_dtype: DType,
+        input_ids_dtype: DType,
+        tid2eid_dtype: DType,
+    ):
+        if num_tokens <= 0 or num_experts <= 0:
+            raise ValueError("[TheoOp.TheoMoeGatingTopKHash]: token and expert counts must be positive")
+        if top_k <= 0 or top_k > num_experts:
+            raise ValueError("[TheoOp.TheoMoeGatingTopKHash]: top_k must be in [1, num_experts]")
+        if input_dtype != DType.FP32:
+            raise ValueError("[TheoOp.TheoMoeGatingTopKHash]: current DeepSeek V4 model requires FP32 x")
+        if input_ids_dtype not in {DType.INT32, DType.INT64}:
+            raise ValueError("[TheoOp.TheoMoeGatingTopKHash]: input_ids must be INT32 or INT64")
+        if tid2eid_dtype not in {DType.INT32, DType.INT64}:
+            raise ValueError("[TheoOp.TheoMoeGatingTopKHash]: tid2eid must be INT32 or INT64")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
-        input_dict = getattr(self.op_input, 'input_dict', None)
+        input_dict = getattr(self.op_input, "input_dict", None)
         if input_dict:
-            num_tokens = int(input_dict['num_tokens'])
-            num_experts = int(input_dict['num_experts'])
-            d_type = DType.from_str(input_dict['input_dtype'])
-        else:
-            input_shapes = self.op_input.input_shapes
-            # x: [num_tokens, num_experts]
-            x_shape = input_shapes[0]
-            num_tokens = x_shape[0]
-            num_experts = x_shape[1] if len(x_shape) > 1 else 1
-            d_type = self.op_input.input_dtypes[0]
+            return {
+                "ROW": int(input_dict["num_tokens"]),
+                "COL": int(input_dict["num_experts"]),
+                "TOP_K": int(input_dict["top_k"]),
+                "input_ids_dtype": DType.from_str(input_dict["input_ids_dtype"]),
+                "tid2eid_dtype": DType.from_str(input_dict["tid2eid_dtype"]),
+            }
 
         return {
-            'ROW': num_tokens,
-            'COL': num_experts,
-            'dtype': d_type,
+            "ROW": self.op_input.input_shapes[0][0],
+            "COL": self.op_input.input_shapes[0][1],
+            "TOP_K": self.op_input.input_shapes[3][1],
+            "input_ids_dtype": self.op_input.input_dtypes[2],
+            "tid2eid_dtype": self.op_input.input_dtypes[3],
         }
-
-    def _adjust_coeff(self, backend_config: BackendConfig):
-        """拟合系数设置
-
-        实际 kernel 中包含 DSL 未显式建模的操作:
-        - Sigmoid 的 add 和 div 操作
-        - TopK 排序的 bitsort 操作
-        - Hash 路由的 input_ids 和 tid2eid 数据搬入 (MTE2)
-        - 3 个输出的搬出 (MTE3): y, expert_idx, out (均为 [num_tokens, k])
-        - Cast 操作 (若输入非 FP32)
-
-        通过 COMP_COEFF 和 BW_COEFF 进行整体拟合。
-        """
-        fit_param = backend_config.eval_config.fit_param
-
-        if FitParamKey.BW_COEFF not in fit_param:
-            fit_param[FitParamKey.BW_COEFF] = 0.5
-
-        if FitParamKey.COMP_COEFF not in fit_param:
-            fit_param[FitParamKey.COMP_COEFF] = 0.8
-
-        if FitParamKey.SCALAR_TIME not in fit_param:
-            fit_param[FitParamKey.SCALAR_TIME] = 5.0
