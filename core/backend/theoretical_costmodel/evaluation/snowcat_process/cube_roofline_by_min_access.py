@@ -224,4 +224,6 @@ class MinAccessCubeRoofline:
 
         core_time = memory_time + compute_time if self.db == 1 else max(memory_time - tile_move_time, compute_time) + tile_move_time
 
+        if kwargs.get("return_access_detail", False):
+            return core_time, compute_time, memory_time, min_access, min_a, min_b, tile_move_time
         return core_time, compute_time, memory_time, min_access

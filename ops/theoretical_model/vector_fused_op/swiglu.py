@@ -25,6 +25,8 @@ def swiglu(x: Tensor(shape=[i_shape], dtype=dtype, mem_loc=MemLoc.GM),
     _one = Tensor(shape=[1], dtype=DType.FP32, mem_loc=MemLoc.UB)
 
     T.TensorOp.null_op(input_ub, x)
+    T.TensorOp.view(_A, input_ub)
+    T.TensorOp.view(_B, input_ub)
     T.TensorOp.muls(_A, _A, _one)
     T.TensorOp.exp(_A, _A)
     T.TensorOp.adds(_A, _A, _one)

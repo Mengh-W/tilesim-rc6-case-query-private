@@ -19,10 +19,10 @@ def scatter_nd_update(input_x: Tensor(shape=[TOTAL_SIZE], dtype=dtype, mem_loc=M
     scatter_nd_update算子DSL实现，根据给定下标，把updates内容更新到input_x上
     """
     updates_ub = Tensor(shape=[UPDATE_SIZE], dtype=dtype, mem_loc=MemLoc.UB)
-    input_ub = Tensor(shape=[TOTAL_SIZE], dtype=dtype, mem_loc=MemLoc.UB)
+    # input_ub = Tensor(shape=[TOTAL_SIZE], dtype=dtype, mem_loc=MemLoc.UB)
 
     T.TensorOp.null_op(updates_ub, updates)
-    T.TensorOp.null_op(input_ub, input_x)
+    # T.TensorOp.null_op(input_ub, input_x)
     T.TensorOp.copy(updates_ub, updates_ub)
     T.TensorOp.store(updates_ub)
 
@@ -49,7 +49,7 @@ class TheoScatterNdUpdate(TheoreticalOperator):
         input_dtypes = self.op_input.input_dtypes
         dynamic_shape = {
             'TOTAL_SIZE': math.prod(input_shapes[0]),
-            'UPDATE_SIZE': input_shapes[1][0] * math.prod(input_shapes[2]),
+            'UPDATE_SIZE': math.prod(input_shapes[2]),
             'dtype': input_dtypes[0]
         }
         return dynamic_shape

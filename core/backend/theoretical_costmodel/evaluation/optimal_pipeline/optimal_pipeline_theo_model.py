@@ -58,6 +58,9 @@ def _get_op_core_type(op: OpEntity) -> CoreType:
     if op.op_code in [TileOpCode.CONV2D, TileOpCode.CONV3D, TileOpCode.GEMM]:
         return CoreType.AIC
 
+    if op.op_code == TileOpCode.SPARSE_CUBE_LOAD:
+        return CoreType.AIC
+
     if op.op_code == TileOpCode.STORE:
         raise NotImplementedError("store op not in any core")
 
@@ -110,7 +113,7 @@ class OptimalPipelineModel(TheoEvaluation):
 
         op_config = op.config or {}
         core_num = op_config.get("core_num", self.aiv_core)
-        if op_code in [TileOpCode.CONV2D, TileOpCode.CONV3D, TileOpCode.GEMM]:
+        if op_code in [TileOpCode.CONV2D, TileOpCode.CONV3D, TileOpCode.GEMM, TileOpCode.SPARSE_CUBE_LOAD]:
             core_num = self.aic_core
 
         context = TileOpContext(
@@ -126,7 +129,8 @@ class OptimalPipelineModel(TheoEvaluation):
             i_operand=inputs,
             o_operand=outputs,
             context=context,
-            opcode=op_code
+            opcode=op_code,
+            config=op_config,
         )
 
     def _calc_copy_time(self, tensor: TileEntity, src_mem: MemLoc, dst_mem: MemLoc,
@@ -202,6 +206,57 @@ class OptimalPipelineModel(TheoEvaluation):
     def _process_conv(self, op: TileOpEntity):
         raise NotImplementedError("conv op not implemented")
 
+    def _lookup_total_bw(self, src_mem: MemLoc, dst_mem: MemLoc, core_num: int) -> float:
+        per_core_bw, _ = self.arc_config.lookup_bw(src_mem, dst_mem, core_num)
+        return per_core_bw * core_num
+
+    def _process_sparse_cube_load(self, op: TileOpEntity):
+        """Model sparse K/V cube-side load into L1 on AIC MTE2."""
+        if len(op.i_operand) != 1 or len(op.o_operand) != 1:
+            raise ValueError("sparse_cube_load should have one input and one output")
+
+        src_tensor = op.i_operand[0]
+        dst_tensor = op.o_operand[0]
+
+        src_mem = src_tensor.buffer_type
+        dst_mem = dst_tensor.buffer_type
+        if dst_mem != MemLoc.L1:
+            raise ValueError("sparse_cube_load dst should be in L1")
+
+        op_config = getattr(op, "config", None) or {}
+        access_groups = op_config.get("access_groups", 1)
+        distinct_ratio = op_config.get("distinct_ratio", 1.0)
+
+        data_size = math.prod(dst_tensor.shape) * dst_tensor.data_type_str.size
+        data_size *= access_groups * distinct_ratio
+
+        if data_size <= 0:
+            self.cache_storage.mov_in(dst_tensor, MemLoc.L1)
+            return
+
+        path = MemLoc.path_name(src_mem, dst_mem)
+        if self.arc_config.bandwidth_exist(src_mem, dst_mem, op.context.core_num):
+            bw = self._lookup_total_bw(src_mem, dst_mem, op.context.core_num)
+            copy_time = data_size / bw
+            self.data_transfer[path] = self.data_transfer.get(path, 0) + data_size
+        elif src_mem == MemLoc.GM and dst_mem == MemLoc.L1:
+            gm_l2_bw = self._lookup_total_bw(MemLoc.GM, MemLoc.L2, op.context.core_num)
+            l2_l1_bw = self._lookup_total_bw(MemLoc.L2, MemLoc.L1, op.context.core_num)
+            gm_l2_time = data_size / gm_l2_bw
+            l2_l1_time = data_size / l2_l1_bw
+            copy_time = max(gm_l2_time, l2_l1_time)
+            self.data_transfer[MemLoc.path_name(MemLoc.GM, MemLoc.L2)] = (
+                self.data_transfer.get(MemLoc.path_name(MemLoc.GM, MemLoc.L2), 0) + data_size
+            )
+            self.data_transfer[MemLoc.path_name(MemLoc.L2, MemLoc.L1)] = (
+                self.data_transfer.get(MemLoc.path_name(MemLoc.L2, MemLoc.L1), 0) + data_size
+            )
+        else:
+            raise NotImplementedError(f"{src_mem} -> {dst_mem} sparse cube load not implemented")
+
+        self.core_unit_pipe.update_pipe(CoreUnit.AIC_MTE2, copy_time)
+        self.cache_storage.mov_in(dst_tensor, MemLoc.L1)
+
     def _process_vec_op(self, op: TileOpEntity):
         """处理vector类型的指令"""
         # 计算 vec op 的搬入时间
@@ -241,6 +296,8 @@ class OptimalPipelineModel(TheoEvaluation):
             self._process_gemm(op)
         elif op.opcode in [TileOpCode.CONV2D, TileOpCode.CONV3D]:
             self._process_conv(op)
+        elif op.opcode == TileOpCode.SPARSE_CUBE_LOAD:
+            self._process_sparse_cube_load(op)
         elif op.opcode in [TileOpCode.STORE, TileOpCode.LOAD]:
             # load可以通过张量位置判断得到，不需要处理
             pass

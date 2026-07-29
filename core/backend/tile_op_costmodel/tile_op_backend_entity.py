@@ -98,6 +98,7 @@ class TileOpEntity:
     o_operand: list[TileEntity]
     # 建模用到的额外入参
     context: TileOpContext = None
+    config: dict = None
 
     def __hash__(self):
         return hash((self.opcode, tuple(self.i_operand), tuple(self.o_operand), self.context))
@@ -108,7 +109,8 @@ class TileOpEntity:
         return (self.opcode == other.opcode and
                 tuple(self.i_operand) == tuple(other.i_operand) and
                 tuple(self.o_operand) == tuple(other.o_operand) and
-                self.context == other.context)
+                self.context == other.context and
+                self.config == other.config)
 
 
 @dataclass
