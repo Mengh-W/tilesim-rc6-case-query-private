@@ -21,10 +21,10 @@ def sparse_flash_attention(
     """SFA 理论 DSL：复用 FA 计算骨架，并标记 cube 侧稀疏搬入。"""
     sparse_k_l1 = Tensor(shape=[D1, S2], dtype=dtype, mem_loc=MemLoc.L1)
     sparse_v_l1 = Tensor(shape=[S2, D2], dtype=dtype, mem_loc=MemLoc.L1)
-    qk_l0c = Tensor(shape=[S1, S2], dtype=dtype, mem_loc=MemLoc.L0C)
+    qk_l0c = Tensor(shape=[S1, S2], dtype=DType.FP32, mem_loc=MemLoc.L0C)
     qk_ub = Tensor(shape=[S1, S2], dtype=dtype, mem_loc=MemLoc.UB)
     reduce_result = Tensor(shape=[S1, 1], dtype=dtype, mem_loc=MemLoc.UB)
-    out_l0c = Tensor(shape=[S1, D2], dtype=dtype, mem_loc=MemLoc.L0C)
+    out_l0c = Tensor(shape=[S1, D2], dtype=DType.FP32, mem_loc=MemLoc.L0C)
 
     T.TensorOp.sparse_cube_load(sparse_k_l1, sparse_k, config={"access_groups": LOAD_GROUPS + 0})
     T.TensorOp.gemm(qk_l0c, q, sparse_k_l1)
