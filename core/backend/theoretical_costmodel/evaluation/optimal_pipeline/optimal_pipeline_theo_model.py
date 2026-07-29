@@ -193,6 +193,30 @@ class OptimalPipelineModel(TheoEvaluation):
     def _process_conv(self, op: TileOpEntity):
         raise NotImplementedError("conv op not implemented")
 
+    def _process_index_gather(self, op: TileOpEntity):
+        """index 按 index 逐 token 离散搬入(GM->UB/MTE2) + 连续搬出(UB/VCOPY)。
+
+        costmodel 已自行建模 copy-in（仅被选中的 token，而非整个源张量），
+        因此这里不复用 _process_vec_op 的 operand 全量自动拷贝，避免把整个
+        源 KV 连续搬入导致高估/误模。copy-in 归到 AIV_MTE2 流水，copy-out
+        (连续 VCOPY, VEC) 按 aiv_core 并行化，与 _process_vec_op 的 VEC 处理一致。
+        """
+        op_duration = tile_op_dispatch(op, TileOpType.PLAIN)
+
+        copy_in = op_duration.unit_latency.get(CoreUnit.AIV_MTE2, 0.0)
+        copy_out = op_duration.unit_latency.get(CoreUnit.VEC, 0.0)
+        if copy_in > 0:
+            self.core_unit_pipe.update_pipe(CoreUnit.AIV_MTE2, copy_in)
+        if copy_out > 0:
+            self.core_unit_pipe.update_pipe(CoreUnit.VEC, copy_out / self.aiv_core)
+
+        for k, v in op_duration.data_transfer.items():
+            path = MemLoc.path_name(k)
+            self.data_transfer[path] = self.data_transfer.get(path, 0) + v
+
+        # 输出落在 UB，标记缓存供下游(matmul)直接复用，避免重复搬入
+        self.cache_storage.mov_in(op.o_operand, MemLoc.UB)
+
     def _process_vec_op(self, op: TileOpEntity):
         """处理vector类型的指令"""
         # 计算 vec op 的搬入时间
@@ -226,6 +250,10 @@ class OptimalPipelineModel(TheoEvaluation):
             self._process_gemm(op)
         elif op.opcode in [TileOpCode.CONV2D, TileOpCode.CONV3D]:
             self._process_conv(op)
+        elif op.opcode == TileOpCode.INDEX_GATHER:
+            # 按 index 逐 token 离散搬入 + 连续搬出；costmodel 已建模 copy-in，
+            # 不走 _process_vec_op 的全量 operand 自动拷贝（否则会把整个源 KV 连续搬入）。
+            self._process_index_gather(op)
         elif op.opcode in [TileOpCode.STORE, TileOpCode.LOAD]:
             # load可以通过张量位置判断得到，不需要处理
             pass
