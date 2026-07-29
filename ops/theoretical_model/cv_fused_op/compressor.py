@@ -1,4 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -204,18 +205,62 @@ def _parse_shape_prof_format(op_input: OperatorInput) -> dict:
     return dynamic_shape
 
 
+def _parse_shape_vllm_format(op_input: OperatorInput) -> dict:
+    input_x, w_kv, _, _, ape = op_input.input_shapes[:5]
+    comp_kv = op_input.output_shapes[0]
+
+    s = math.prod(input_x[:-1])
+    h = input_x[-1]
+    coff_d = w_kv[0]
+    sc = comp_kv[0]
+    d = comp_kv[-1]
+    r = ape[0]
+    coff = max(1, coff_d // d)
+    dr = op_input.input_shapes[6][-1] if len(op_input.input_shapes) > 6 and op_input.input_shapes[6] else 64
+
+    dynamic_shape = {
+        'S': s,
+        'H': h,
+        'COFF_D': coff_d,
+        'CUTOFF': sc * r,
+        'COFF_R': coff * r,
+        'D': d,
+        'R': r,
+        'HALF_DR': dr // 2,
+        'DR': dr,
+        'SC': sc,
+        'should_compress': True,
+        'is_prefill': s > 1
+    }
+    return dynamic_shape
+
+
 @op_registry.register(OpType.Compressor, BackendType.THEO)
 class TheoCompressor(TheoreticalOperator):
     operator_dsl = compressor
     extra_param_class = CompressorExtraParam
 
     def _input_check(self):
-        pass
+        input_shapes = self.op_input.input_shapes
+        output_shapes = self.op_input.output_shapes
+        if len(input_shapes) not in (3, 12, 14):
+            raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: inputs len must be 3, 12, or 14")
+        if len(output_shapes) not in (1, 2, 3):
+            raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: outputs len must be 1, 2, or 3")
+        if len(input_shapes[0]) not in (2, 3):
+            raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: x rank must be 2 or 3")
+        if len(input_shapes) == 12:
+            if len(output_shapes[0]) != 2:
+                raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: vLLM compressed kv output must be rank-2")
+            if not input_shapes[1] or not output_shapes[0] or input_shapes[1][0] % output_shapes[0][-1] != 0:
+                raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: wKv rows must be a multiple of compressed output width")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         shape_format = self.op_input.layout_format
         if shape_format == 'prof':
             dynamic_shape = _parse_shape_prof_format(self.op_input)
+        elif len(self.op_input.input_shapes) == 12 and len(self.op_input.output_shapes) == 2:
+            dynamic_shape = _parse_shape_vllm_format(self.op_input)
         else:
             dynamic_shape = _parse_shape_zhanlu_format(self.op_input)
         return dynamic_shape
