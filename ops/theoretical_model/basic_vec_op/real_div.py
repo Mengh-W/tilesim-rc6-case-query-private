@@ -53,9 +53,6 @@ class TheoRealDiv(TheoreticalOperator):
         if len(output_shapes) != 1:
             raise ValueError("[TheoOp.real_div]: outputs len must be 1")
 
-        if input_shapes[0] != input_shapes[1]:
-            raise ValueError("[TheoOp.real_div]: input shapes must match")
-
         if output_shapes[0] != input_shapes[0]:
             raise ValueError("[TheoOp.real_div]: output shape must match input")
         if len(input_dtypes) != 2 or len(output_dtypes) != 1:

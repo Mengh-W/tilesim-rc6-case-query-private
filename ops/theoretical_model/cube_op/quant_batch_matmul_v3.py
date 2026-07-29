@@ -79,10 +79,9 @@ class TheoQuantBatchMatmulV3(TheoreticalOperator):
                 "k1",
                 "n0",
                 "k0",
-                "x_dtype",
+                "input_dtype",
                 "scale_dtype",
                 "offset_dtype",
-                "out_dtype",
             }
             for key in required_keys:
                 if key not in self.op_input.input_dict:
@@ -119,16 +118,6 @@ class TheoQuantBatchMatmulV3(TheoreticalOperator):
         n = _nz_logical_n(weight_nz, x[1])
         if out != [x[0], n]:
             raise ValueError(f"{ERR_PREFIX}: output shape must be [{x[0]}, {n}]")
-        if dequant_scale[0] != n or dequant_offset[0] != n:
-            raise ValueError(
-                f"{ERR_PREFIX}: dequant scale and offset lengths must equal N={n}"
-            )
-        if input_dtypes[0] != DType.INT8 or input_dtypes[1] != DType.INT8:
-            raise ValueError(
-                f"{ERR_PREFIX}: x and FRACTAL_NZ weight dtypes must be INT8"
-            )
-        if output_dtypes[0] not in (DType.FP16, DType.BF16, DType.FP32):
-            raise ValueError(f"{ERR_PREFIX}: output dtype must be FP16, BF16, or FP32")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
@@ -136,22 +125,24 @@ class TheoQuantBatchMatmulV3(TheoreticalOperator):
             return {
                 "M": int(input_dict["m"]),
                 "K": int(input_dict["k"]),
-                "N_Dynamic": int(input_dict["n_dynamic"]),
+                "N": int(input_dict["n_dynamic"]),
                 "N1": int(input_dict["n1"]),
                 "K1": int(input_dict["k1"]),
                 "N0": int(input_dict["n0"]),
                 "K0": int(input_dict["k0"]),
-                "x_dtype": DType.from_str(input_dict["x_dtype"]),
+                "x_dtype": DType.from_str(input_dict["input_dtype"]),
                 "scale_dtype": DType.from_str(input_dict["scale_dtype"]),
                 "offset_dtype": DType.from_str(input_dict["offset_dtype"]),
-                "out_dtype": DType.from_str(input_dict["out_dtype"]),
+                "out_dtype": DType.from_str(
+                    input_dict.get("output_dtype", input_dict["input_dtype"])
+                ),
             }
 
         x, weight_nz, _, _ = self.op_input.input_shapes
         return {
             "M": x[0],
             "K": x[1],
-            "N_Dynamic": _nz_logical_n(weight_nz, x[1]),
+            "N": _nz_logical_n(weight_nz, x[1]),
             "N1": weight_nz[0],
             "K1": weight_nz[1],
             "N0": weight_nz[2],

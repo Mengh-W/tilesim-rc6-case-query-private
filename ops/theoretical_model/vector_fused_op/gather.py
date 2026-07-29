@@ -41,8 +41,8 @@ class TheoGather(TheoreticalOperator):
     def _input_check(self):
         if self.op_input.input_dict:
             required_keys = {
-                "rows",
-                "cols",
+                "row",
+                "col",
                 "index_count",
                 "input_dtype",
                 "index_dtype",
@@ -84,8 +84,8 @@ class TheoGather(TheoreticalOperator):
         input_dict = self.op_input.input_dict
         if input_dict:
             return {
-                "ROWS": int(input_dict["rows"]),
-                "COLS": int(input_dict["cols"]),
+                "ROWS": int(input_dict["row"]),
+                "COLS": int(input_dict["col"]),
                 "INDEX_COUNT": int(input_dict["index_count"]),
                 "data_dtype": DType.from_str(input_dict["input_dtype"]),
                 "index_dtype": DType.from_str(input_dict["index_dtype"]),

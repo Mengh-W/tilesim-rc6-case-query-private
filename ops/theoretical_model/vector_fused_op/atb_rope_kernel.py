@@ -54,22 +54,18 @@ class TheoAtbRopeKernel(TheoreticalOperator):
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes
 
-        if len(input_shapes) != 3:
-            raise ValueError("[TheoOp.atb_rope_kernel]: inputs len must be 3")
-        if len(output_shapes) != 1:
-            raise ValueError("[TheoOp.atb_rope_kernel]: outputs len must be 1")
+        if len(input_shapes) > 5:
+            raise ValueError("[TheoOp.atb_rope_kernel]: inputs len must be <= 5")
+        if len(output_shapes) != 2:
+            raise ValueError("[TheoOp.atb_rope_kernel]: outputs len must be 2")
         if input_shapes[1] != input_shapes[2]:
             raise ValueError("[TheoOp.atb_rope_kernel]: sin and cos shapes must match")
         if input_shapes[0] != output_shapes[0]:
             raise ValueError(
                 "[TheoOp.atb_rope_kernel]: input and output shapes must match"
             )
-        if input_shapes[0][-1] != input_shapes[1][-1]:
+        if input_shapes[2][-1] != input_shapes[1][-1]:
             raise ValueError("[TheoOp.atb_rope_kernel]: rotary dimensions must match")
-        if len(input_dtypes) != 3 or len(output_dtypes) != 1:
-            raise ValueError("[TheoOp.atb_rope_kernel]: dtype count mismatch")
-        if any(dtype != input_dtypes[0] for dtype in input_dtypes[1:]):
-            raise ValueError("[TheoOp.atb_rope_kernel]: all input dtypes must match")
         if output_dtypes[0] != input_dtypes[0]:
             raise ValueError("[TheoOp.atb_rope_kernel]: output dtype must match inputs")
 

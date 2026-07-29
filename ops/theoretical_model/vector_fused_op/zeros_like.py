@@ -32,7 +32,7 @@ class TheoZerosLike(TheoreticalOperator):
 
     def _input_check(self):
         if self.op_input.input_dict:
-            required_keys = {"total_elements", "output_dtype"}
+            required_keys = {"output_elements", "output_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
                     raise ValueError(
@@ -63,7 +63,7 @@ class TheoZerosLike(TheoreticalOperator):
         input_dict = self.op_input.input_dict
         if input_dict:
             return {
-                "m": int(input_dict["total_elements"]),
+                "m": int(input_dict["output_elements"]),
                 "dtype": DType.from_str(input_dict["output_dtype"]),
             }
 

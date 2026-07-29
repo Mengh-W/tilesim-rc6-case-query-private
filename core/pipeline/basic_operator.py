@@ -207,14 +207,9 @@ class BasicOperator(ABC):
         if 'input_dict' in op_input and op_input['input_dict'] is not None:
             input_dict = {k.lower(): v for k, v in op_input.get('input_dict').items()}  # key全部转为小写
             ret.input_dict = input_dict
-        
-        
-        ret.input_shapes = op_input.get('input_shapes')
-        ret.output_shapes = op_input.get('output_shapes')
-        input_dtypes_raw = op_input.get('input_dtypes')
-        output_dtypes_raw = op_input.get('output_dtypes')
-        if input_dtypes_raw is not None:
-            ret.input_dtypes = [DType.from_str(d) for d in input_dtypes_raw]
-        if output_dtypes_raw is not None:
-            ret.output_dtypes = [DType.from_str(d) for d in output_dtypes_raw]
+        else:
+            ret.input_shapes = op_input.get('input_shapes')
+            ret.output_shapes = op_input.get('output_shapes')
+            ret.input_dtypes = [DType.from_str(d) for d in op_input.get('input_dtypes')]
+            ret.output_dtypes = [DType.from_str(d) for d in op_input.get('output_dtypes')]
         return ret

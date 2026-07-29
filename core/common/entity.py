@@ -227,7 +227,6 @@ class OpType(Enum):
     LogicalAnd = ({"LogicalAnd", "AclnnbitwiseandtensorLogicalandaicoreLogicaland"}, CoreType.AIV)
     LogicalNot = ({"LogicalNot", "AclnnbitwisenotLogicalnotaicoreLogicalnot"}, CoreType.AIV)
     MaskedSelectV3 = ({"MaskedSelectV3", "AclnnmaskedselectMaskedselectaicoreMaskedselectv"}, CoreType.AIV)
-    MakedFill = ({"MaskedFill"}, CoreType.AIV)
     NonZero = ({"NonZero", "AclnnnonzerovNonzeroaicoreNonzero"}, CoreType.AIV)
     OnesLike = ({"OnesLike", "AclnninplaceoneOneslikeaicoreOneslike"}, CoreType.AIV)
     ZerosLike = ({"ZerosLike", "AclnninplacezeroZeroslikeaicoreZeroslike"}, CoreType.AIV)

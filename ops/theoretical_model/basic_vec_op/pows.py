@@ -45,9 +45,9 @@ class TheoPows(TheoreticalOperator):
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes
 
-        if len(input_shapes) != 1:
+        if len(input_shapes) > 2:
             raise ValueError(
-                "[TheoOp.pows]: inputs len must be 1 for tensor-scalar pow"
+                "[TheoOp.pows]: inputs len must be <= 2 for tensor-scalar pow"
             )
 
         if len(output_shapes) != 1:
@@ -56,8 +56,6 @@ class TheoPows(TheoreticalOperator):
         if output_shapes[0] != input_shapes[0]:
             raise ValueError("[TheoOp.pows]: output shape must match input")
 
-        if len(input_dtypes) != 1 or len(output_dtypes) != 1:
-            raise ValueError("[TheoOp.pows]: dtype count mismatch")
         if input_dtypes[0] != output_dtypes[0]:
             raise ValueError("[TheoOp.pows]: input and output dtypes must be equal")
 

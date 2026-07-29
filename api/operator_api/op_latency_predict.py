@@ -48,9 +48,9 @@ def op_latency_predict(op_input_data: dict | OperatorPredictRequest) -> dict:
         if isinstance(op_input_data, OperatorPredictRequest):
             op_input_data = asdict(op_input_data)
         op_input_data = _reset_core_num(op_input_data)
-        if op_input_data.get('input_precision'):
+        if op_input_data.get('input_dict') is None:
+            # 有input_dict的情况下，可以不给input_precision和output_precision
             op_input_data['input_dtypes'] = op_input_data['input_precision']
-        if op_input_data.get('output_precision'):
             op_input_data['output_dtypes'] = op_input_data['output_precision']
         op_type = OpType.from_str(op_input_data.get('op_name'))
         backend_type = BackendType.from_str(op_input_data.get('backend_type'))

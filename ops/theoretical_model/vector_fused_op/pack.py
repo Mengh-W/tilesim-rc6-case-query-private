@@ -29,7 +29,7 @@ class TheoPack(TheoreticalOperator):
 
     def _input_check(self):
         if self.op_input.input_dict:
-            required_keys = {"total_elements", "input_dtype"}
+            required_keys = {"index_size", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
                     raise ValueError(
@@ -63,7 +63,7 @@ class TheoPack(TheoreticalOperator):
         input_dict = self.op_input.input_dict
         if input_dict:
             return {
-                "elements": int(input_dict["total_elements"]),
+                "elements": int(input_dict["index_size"]),
                 "dtype": DType.from_str(input_dict["input_dtype"]),
             }
 

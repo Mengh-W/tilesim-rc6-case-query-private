@@ -51,10 +51,6 @@ class TheoSelectV2(TheoreticalOperator):
                 "N1",
                 "M2",
                 "N2",
-                "M3",
-                "N3",
-                "M4",
-                "N4",
                 "input_dtype",
             }
             for key in required_keys:
@@ -97,10 +93,6 @@ class TheoSelectV2(TheoreticalOperator):
                 "N1": int(input_dict["N1"]),
                 "M2": int(input_dict["M2"]),
                 "N2": int(input_dict["N2"]),
-                "M3": int(input_dict["M3"]),
-                "N3": int(input_dict["N3"]),
-                "M4": int(input_dict["M4"]),
-                "N4": int(input_dict["N4"]),
                 "dtype": DType.from_str(input_dict["input_dtype"]),
             }
 

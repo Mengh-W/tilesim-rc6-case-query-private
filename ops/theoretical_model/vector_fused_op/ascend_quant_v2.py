@@ -212,8 +212,8 @@ class TheoAscendQuantV2(TheoreticalOperator):
     def _input_check(self):
         if self.op_input.input_dict:
             required_keys = {
-                "ROW",
-                "COL",
+                "row",
+                "col",
                 "input_dtype",
             }
             for key in required_keys:
@@ -250,8 +250,8 @@ class TheoAscendQuantV2(TheoreticalOperator):
         input_dict = self.op_input.input_dict
         if input_dict:
             return {
-                "ROW": int(input_dict["ROW"]),
-                "COL": int(input_dict["COL"]),
+                "ROW": int(input_dict["row"]),
+                "COL": int(input_dict["col"]),
                 "dtype_x": DType.from_str(input_dict["input_dtype"]),
                 "dtype_y": DType.from_str(
                     input_dict.get("output_dtype", input_dict["input_dtype"])

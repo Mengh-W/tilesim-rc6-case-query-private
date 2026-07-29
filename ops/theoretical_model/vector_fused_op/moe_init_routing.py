@@ -78,9 +78,10 @@ class TheoMoeInitRouting(TheoreticalOperator):
     def _input_check(self):
         if self.op_input.input_dict:
             required_keys = {
-                "rows",
-                "cols",
+                "row",
+                "col",
                 "top_k",
+                "expanded_rows",
                 "experts",
                 "input_dtype",
                 "index_dtype",
@@ -132,8 +133,6 @@ class TheoMoeInitRouting(TheoreticalOperator):
                 f"{ERR_PREFIX}: expertTokensCountOrCumsumOut must be a non-empty 1D tensor"
             )
 
-        if output_dtypes[0] != input_dtypes[0]:
-            raise ValueError(f"{ERR_PREFIX}: expandedXOut dtype must match x dtype")
         if input_dtypes[1] not in (DType.INT32, DType.INT64):
             raise ValueError(f"{ERR_PREFIX}: expertIdx dtype must be INT32 or INT64")
 
@@ -141,9 +140,10 @@ class TheoMoeInitRouting(TheoreticalOperator):
         input_dict = self.op_input.input_dict
         if input_dict:
             return {
-                "ROWS": int(input_dict["rows"]),
-                "COLS": int(input_dict["cols"]),
+                "ROWS": int(input_dict["row"]),
+                "COLS": int(input_dict["col"]),
                 "TOP_K": int(input_dict["top_k"]),
+                "EXPANDED_ROWS": int(input_dict["expanded_rows"]),
                 "EXPERTS": int(input_dict["experts"]),
                 "x_dtype": DType.from_str(input_dict["input_dtype"]),
                 "index_dtype": DType.from_str(input_dict["index_dtype"]),

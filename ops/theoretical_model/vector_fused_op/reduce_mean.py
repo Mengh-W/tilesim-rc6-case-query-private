@@ -49,15 +49,13 @@ class TheoReduceMean(TheoreticalOperator):
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes
 
-        if len(input_shapes) != 1:
-            raise ValueError("[TheoOp.reduce_mean]: inputs len must be 1")
+        if len(input_shapes) > 2:
+            raise ValueError("[TheoOp.reduce_mean]: inputs len must be <= 2")
 
         if len(output_shapes) != 1:
             raise ValueError("[TheoOp.reduce_mean]: outputs len must be 1")
         if not input_shapes[0] or not output_shapes[0]:
             raise ValueError("[TheoOp.reduce_mean]: input and output must not be empty")
-        if len(input_dtypes) != 1 or len(output_dtypes) != 1:
-            raise ValueError("[TheoOp.reduce_mean]: dtype count mismatch")
         if input_dtypes[0] != output_dtypes[0]:
             raise ValueError("[TheoOp.reduce_mean]: input and output dtypes must match")
 

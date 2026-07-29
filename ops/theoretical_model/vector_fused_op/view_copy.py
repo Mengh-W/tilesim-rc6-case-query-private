@@ -42,7 +42,7 @@ class TheoViewCopy(TheoreticalOperator):
         # src_stride：一个一维tensor，如[3]，其中具体的value值为src的stride大小，如[16800,2,1]。
         # src_storage_offset：一个一维tensor，如[1]，其中具体的value值为src的offset大小，如[0]。
         if self.op_input.input_dict:
-            required_keys = {"total_elements", "src_elements", "input_dtype"}
+            required_keys = {"dest_size", "src_size", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
                     raise ValueError(
@@ -67,8 +67,8 @@ class TheoViewCopy(TheoreticalOperator):
         input_dict = self.op_input.input_dict
         if input_dict:
             return {
-                "DEST_SIZE": int(input_dict["total_elements"]),
-                "SRC_SIZE": int(input_dict["src_elements"]),
+                "DEST_SIZE": int(input_dict["dest_size"]),
+                "SRC_SIZE": int(input_dict["src_size"]),
                 "dtype": DType.from_str(input_dict["input_dtype"]),
             }
 

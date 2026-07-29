@@ -126,11 +126,12 @@ class TheoGroupedMatmulSwigluQuant(TheoreticalOperator):
                 "m",
                 "k",
                 "n_dynamic",
+                "experts",
                 "n1",
                 "k1",
                 "n0",
                 "k0",
-                "x_dtype",
+                "input_dtype",
                 "weight_scale_dtype",
                 "x_scale_dtype",
                 "group_dtype",
@@ -200,17 +201,17 @@ class TheoGroupedMatmulSwigluQuant(TheoreticalOperator):
                 "K": int(input_dict["k"]),
                 "N": int(input_dict["n_dynamic"]),
                 "H": int(input_dict["n_dynamic"]) // 2,
-                "EXPERTS": int(input_dict["weight_nz"][0]),
+                "EXPERTS": int(input_dict["experts"]),
                 "N1": int(input_dict["n1"]),
                 "K1": int(input_dict["k1"]),
                 "K0": int(input_dict["k0"]),
                 "N0": int(input_dict["n0"]),
-                "x_dtype": DType.from_str(input_dict["x_dtype"]),
+                "x_dtype": DType.from_str(input_dict["input_dtype"]),
                 "weight_scale_dtype": DType.from_str(input_dict["weight_scale_dtype"]),
                 "x_scale_dtype": DType.from_str(input_dict["x_scale_dtype"]),
                 "group_dtype": DType.from_str(input_dict["group_dtype"]),
                 "out_dtype": DType.from_str(
-                    input_dict.get("out_dtype", input_dict["x_dtype"])
+                    input_dict.get("output_dtype", input_dict["input_dtype"])
                 ),
                 "out_scale_dtype": DType.from_str(
                     input_dict.get("out_scale_dtype", input_dict["x_scale_dtype"])

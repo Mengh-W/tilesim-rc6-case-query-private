@@ -53,7 +53,7 @@ class TheoGreaterEqual(TheoreticalOperator):
 
     def _input_check(self):
         if self.op_input.input_dict:
-            required_keys = ["input_elements", "output_elements"]
+            required_keys = ["total_elements", "output_elements"]
             for key in required_keys:
                 if key not in self.op_input.input_dict:
                     raise ValueError(
@@ -79,7 +79,7 @@ class TheoGreaterEqual(TheoreticalOperator):
         input_dict = self.op_input.input_dict
         if input_dict:
             return {
-                "a": input_dict["input_elements"],
+                "a": input_dict["total_elements"],
                 "b": input_dict["output_elements"],
             }
 

@@ -8,14 +8,14 @@ from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
 
 M1, N1, M2, N2, N3, M4, N4 = 128, 128, 128, 128, 128, 128, 128
-d_type = DType.FP32
+dtype = DType.FP32
 
 
 def theo_addrmsnorm(
-    input1: Tensor(shape=[M1, N1], dtype=d_type, mem_loc=MemLoc.GM),
-    input2: Tensor(shape=[M2, N2], dtype=d_type, mem_loc=MemLoc.GM),
-    input_gama: Tensor(shape=[N3], dtype=d_type, mem_loc=MemLoc.GM),
-    output: Tensor(shape=[M4, N4], dtype=d_type, mem_loc=MemLoc.GM),
+    input1: Tensor(shape=[M1, N1], dtype=DType.FP32, mem_loc=MemLoc.GM),
+    input2: Tensor(shape=[M2, N2], dtype=DType.FP32, mem_loc=MemLoc.GM),
+    input_gama: Tensor(shape=[N3], dtype=DType.FP32, mem_loc=MemLoc.GM),
+    output: Tensor(shape=[M4, N4], dtype=DType.FP32, mem_loc=MemLoc.GM),
 ):
     """
     add rms norm 算子DSL实现
@@ -28,13 +28,13 @@ def theo_addrmsnorm(
     Returns:
 
     """
-    x1_add_x2 = Tensor([M1, N1], d_type, MemLoc.UB)
-    x_square = Tensor([M1, N1], d_type, MemLoc.UB)
-    reduce_sum_result = Tensor([M1, 1], DType.FP32, MemLoc.UB)
-    reduce_sum_add_eps = Tensor([M1, 1], DType.FP32, MemLoc.UB)
-    div_result = Tensor([M1, N1], d_type, MemLoc.UB)
-    sqrt_result = Tensor([M1, 1], DType.FP32, MemLoc.UB)
-    output_ub = Tensor(shape=[M4, N4], dtype=d_type, mem_loc=MemLoc.UB)
+    x1_add_x2 = Tensor(shape=[M1, N1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    x_square = Tensor(shape=[M1, N1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    reduce_sum_result = Tensor(shape=[M1, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    reduce_sum_add_eps = Tensor(shape=[M1, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    div_result = Tensor(shape=[M1, N1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    sqrt_result = Tensor(shape=[M1, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    output_ub = Tensor(shape=[M4, N4], dtype=DType.FP32, mem_loc=MemLoc.UB)
 
     T.TensorOp.add(x1_add_x2, input1, input2)  # x1+x2
     T.TensorOp.mul(x_square, x1_add_x2, x1_add_x2)  # x_square*xquare

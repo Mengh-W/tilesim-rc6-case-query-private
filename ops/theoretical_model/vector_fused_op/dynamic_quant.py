@@ -64,21 +64,6 @@ class TheoDynamicQuant(TheoreticalOperator):
                 f"[TheoOp.{TheoDynamicQuant.op_name}]: outputs len must be 2"
             )
 
-        row = input_shapes[0][0]
-        col = input_shapes[0][1]
-        scale_shape = output_shapes[0]
-        y_shape = output_shapes[1]
-        out_row = output_shapes[0][0]
-        out_col = output_shapes[0][1]
-        if out_row != row or out_col != 1:
-            raise ValueError(
-                f"[TheoOp.{TheoDynamicQuant.op_name}]: scale shape {scale_shape} is not compatible with input shape {input_shapes[0]}"
-            )
-        if y_shape != [row, col]:
-            raise ValueError(
-                f"[TheoOp.{TheoDynamicQuant.op_name}]: output y shape {y_shape} is not compatible with input shape {input_shapes[0]}"
-            )
-
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
         if input_dict:

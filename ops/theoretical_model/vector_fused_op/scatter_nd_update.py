@@ -35,7 +35,7 @@ class TheoScatterNdUpdate(TheoreticalOperator):
 
     def _input_check(self):
         if self.op_input.input_dict:
-            required_keys = {"total_elements", "update_elements", "input_dtype"}
+            required_keys = {"total_size", "update_size", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
                     raise ValueError(
@@ -63,8 +63,8 @@ class TheoScatterNdUpdate(TheoreticalOperator):
         input_dict = self.op_input.input_dict
         if input_dict:
             return {
-                "TOTAL_SIZE": int(input_dict["total_elements"]),
-                "UPDATE_SIZE": int(input_dict["update_elements"]),
+                "TOTAL_SIZE": int(input_dict["total_size"]),
+                "UPDATE_SIZE": int(input_dict["update_size"]),
                 "dtype": DType.from_str(input_dict["input_dtype"]),
             }
 
