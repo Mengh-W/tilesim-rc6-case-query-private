@@ -115,6 +115,14 @@ class TheoHcPre(TheoreticalOperator):
     operator_dsl = hc_pre
 
     def _input_check(self):
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            required_keys = ['input_dtype']
+            missing = [key for key in required_keys if key not in input_dict]
+            if missing:
+                raise ValueError(f"[TheoOp.{TheoHcPre.op_name}]: inputs dict missing keys: {missing}")
+            self._parse_input_dict(input_dict)
+            return
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 4:
@@ -134,6 +142,9 @@ class TheoHcPre(TheoreticalOperator):
             raise ValueError(f"[TheoOp.{TheoHcPre.op_name}]: hc_fn shape must be [(2 + HC) * HC, HC * D]")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            return self._parse_input_dict(input_dict)
         shape_tok, shape_hc, shape_d = self._parse_x_shape(self.op_input.input_shapes[0])
         return {
             'TOK': shape_tok,
@@ -155,3 +166,29 @@ class TheoHcPre(TheoreticalOperator):
         if len(x_shape) == 4:
             return x_shape[0] * x_shape[1], x_shape[2], x_shape[3]
         return x_shape[0], x_shape[1], x_shape[2]
+
+    @staticmethod
+    def _dict_int(input_dict: dict, *keys, default=None) -> int:
+        for key in keys:
+            if key in input_dict:
+                return int(input_dict[key])
+        if default is not None:
+            return int(default)
+        raise ValueError(f"[TheoOp.{TheoHcPre.op_name}]: inputs dict missing one of keys: {keys}")
+
+    def _parse_input_dict(self, input_dict: dict) -> dict[str, Any]:
+        tok = self._dict_int(input_dict, 'tok', 't', 'seq', 'tokens')
+        hc = self._dict_int(input_dict, 'hc', 'n')
+        d = self._dict_int(input_dict, 'd', 'hidden_dim')
+        return {
+            'TOK': tok,
+            'HC': hc,
+            'D': d,
+            'MIX_HC': (2 + hc) * hc,
+            'HC_D': self._dict_int(input_dict, 'hc_d', default=hc * d),
+            'HC_HC': hc * hc,
+            'x_dtype': DType.from_str(input_dict['input_dtype']),
+            'param_dtype': DType.from_str(input_dict.get('param_dtype', 'FLOAT32')),
+            'y_dtype': DType.from_str(input_dict.get('output_dtype', input_dict['input_dtype'])),
+            'aux_dtype': DType.from_str(input_dict.get('aux_dtype', 'FLOAT32')),
+        }
