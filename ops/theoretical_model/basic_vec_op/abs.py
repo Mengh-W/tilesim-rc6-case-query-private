@@ -4,6 +4,7 @@ from typing import Any
 
 from core.common import OpType, BackendType, MemLoc
 from core.common import op_registry
+from core.common.entity import DType
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
@@ -46,7 +47,7 @@ class TheoAbs(TheoreticalOperator):
         if input_dict:
             return {
                 "m": int(input_dict["total_elements"]),
-                "dtype": self.op_input.input_dtypes[0],
+                "dtype": DType.from_str(input_dict["input_dtype"]),
             }
 
         dynamic_shape = {

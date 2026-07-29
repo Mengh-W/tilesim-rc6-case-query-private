@@ -53,6 +53,7 @@ class TheoMin(TheoreticalOperator):
                     raise ValueError(
                         f"[TheoOp.min]: missing required input_dict key '{key}'"
                     )
+            return
 
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes

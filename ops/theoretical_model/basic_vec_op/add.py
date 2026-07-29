@@ -5,6 +5,7 @@ from typing import Any
 from core.common import OpType, BackendType, MemLoc
 from core.common import op_registry
 from core.common.backend_config import FitParamKey, BackendConfig
+from core.common.entity import DType
 from core.pipeline.basic_operator import OperatorResult
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.frontend.dsl.grammar.kernel import T
@@ -57,7 +58,7 @@ class TheoAdd(TheoreticalOperator):
         if input_dict:
             return {
                 "m": int(input_dict["total_elements"]),
-                "dtype": self.op_input.input_dtypes[0],
+                "dtype": DType.from_str(input_dict["input_dtype"]),
             }
 
         input_shapes = self.op_input.input_shapes
