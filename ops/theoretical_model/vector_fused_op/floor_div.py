@@ -58,7 +58,7 @@ class TheoFloorDiv(TheoreticalOperator):
             raise ValueError(f"{ERR_PREFIX}: outputs len must be 1")
         if len(input_dtypes) != 2 or len(output_dtypes) != 1:
             raise ValueError(f"{ERR_PREFIX}: dtype count mismatch")
-        if not input_shapes[0] or math.prod(input_shapes[0]) <= 0:
+        if math.prod(input_shapes[0]) <= 0:
             raise ValueError(f"{ERR_PREFIX}: dividend must be non-empty")
         if math.prod(input_shapes[1]) != 1:
             raise ValueError(f"{ERR_PREFIX}: divisor must be a scalar")

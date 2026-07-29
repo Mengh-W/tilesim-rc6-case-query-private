@@ -5,6 +5,7 @@ import math
 from typing import Any
 
 from core.common import BackendType, DType, MemLoc, OpType, op_registry
+from core.common.backend_config import BackendConfig, FitParamKey
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
@@ -105,3 +106,12 @@ class TheoPadV3(TheoreticalOperator):
             "data_dtype": self.op_input.input_dtypes[0],
             "pad_dtype": self.op_input.input_dtypes[1],
         }
+
+    def _adjust_coeff(self, backend_config: BackendConfig):
+        fit_param = backend_config.eval_config.fit_param
+        if FitParamKey.BW_COEFF not in fit_param:
+            fit_param[FitParamKey.BW_COEFF] = 1.0
+        if FitParamKey.COMP_COEFF not in fit_param:
+            fit_param[FitParamKey.COMP_COEFF] = 1.0
+        if FitParamKey.SCALAR_TIME not in fit_param:
+            fit_param[FitParamKey.SCALAR_TIME] = 49.73
