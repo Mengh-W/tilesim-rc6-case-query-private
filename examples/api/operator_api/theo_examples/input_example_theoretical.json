@@ -707,5 +707,36 @@
       "quant_mode": 0,
       "quant_dtype": 0
     }
+  },
+  {
+    "op_name": "QuantBatchMatmulV3",
+    "input_shapes": [
+      [8193, 7168],
+      [144, 448, 16, 32],
+      [4608],
+      [8193]
+    ],
+    "output_shapes": [
+      [8193, 4608]
+    ],
+    "input_precision": [
+      "INT8",
+      "INT8",
+      "FLOAT32",
+      "FLOAT32"
+    ],
+    "output_precision": [
+      "BF16"
+    ],
+    "core_num": 20,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4-1/910B4-1.yaml",
+    "extra_param": {
+      "x1_format": "ND",
+      "x2_format": "FRACTAL_NZ",
+      "transpose_x1": false,
+      "transpose_x2": false,
+      "group_size": 0
+    }
   }
 ]
