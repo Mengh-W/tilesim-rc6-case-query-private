@@ -84,7 +84,8 @@ def _torch_dtype_to_dtype(torch_dtype, strict=True) -> DType:
     _MAP = {
         torch.float32: DType.FP32, torch.float16: DType.FP16,
         torch.bfloat16: DType.BF16, torch.int32: DType.INT32,
-        torch.int8: DType.INT8, torch.uint8: DType.INT8, torch.int64: DType.INT64,
+        torch.int16: DType.INT16, torch.int8: DType.INT8,
+        torch.uint8: DType.INT8, torch.int64: DType.INT64,
         torch.bool: DType.BOOL,
         torch.complex64: DType.FP32,
         torch.complex128: DType.FP32,

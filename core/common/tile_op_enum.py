@@ -91,6 +91,7 @@ class TileOpCode(Enum):
     STRIDED_SLICE = ("strided_slice", [CoreUnit.VEC])
     INDEX_PUT = ("index_put", [CoreUnit.VEC])
     LESS = ("less", [CoreUnit.VEC])
+    SPARSE_CUBE_LOAD = ("sparse_cube_load", [CoreUnit.AIC_MTE2])
 
     # 同步操作
     SET_FLAG = ("set_flag", [])

@@ -202,6 +202,8 @@ class OpType(Enum):
     GroupedMatmulSwigluQuant = (
         {
             "GroupedMatmulSwigluQuant",
+            "aclnnGroupedMatmulSwigluQuant",
+            "npu_grouped_matmul_swiglu_quant",
             "AclnngroupedmatmulswigluquantweightnzGroupedmatmulswigluquantGroupedmatmulswigluquant",
         },
         CoreType.MIX,

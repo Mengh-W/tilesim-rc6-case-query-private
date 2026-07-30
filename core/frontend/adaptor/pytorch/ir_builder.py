@@ -30,6 +30,17 @@ INPUTLESS_TILE_OPS = frozenset({
     TileOpCode.VEC_DUP,
 })
 
+TORCH_COMPUTE_DEFAULT_CONFIG = {
+    "barrier": True,
+    "include_head": True,
+}
+
+
+def _torch_compute_config(config=None):
+    """Apply Torch-pipeline compute defaults while preserving explicit overrides."""
+    return {**TORCH_COMPUTE_DEFAULT_CONFIG, **(config or {})}
+
+
 def _op_default_memloc(tile_op: TileOpCode) -> MemLoc:
     """Return the default output mem_loc for a TileOpCode.
 
@@ -200,7 +211,7 @@ def _handle_to(node, ops, registry, dim_map):
     registry[node.outputs[0]] = dst
     if dst_dtype != src_tir.dtype:
         ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.CAST,
-                        inputs=[src_tir], outputs=[dst], config={}))
+                        inputs=[src_tir], outputs=[dst], config=_torch_compute_config()))
 
 
 def _handle_compute(node, ops, registry, dim_map, strict=True, skipped_ops=None, mapping_records=None):
@@ -272,7 +283,8 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
             registry[node.outputs[0]] = out
             if mapping.tile_op in INPUTLESS_TILE_OPS:
                 ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=mapping.tile_op,
-                                inputs=[], outputs=[out], config=mapping.config))
+                                inputs=[], outputs=[out],
+                                config=_torch_compute_config(mapping.config)))
         return
 
     out_shape = _shape_to_expr(node.output_shapes[0], dim_map) if node.output_shapes else input_tirs[0].shape
@@ -292,7 +304,8 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
         registry[out_name] = tir
         output_tirs.append(tir)
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=mapping.tile_op,
-                    inputs=input_tirs, outputs=output_tirs, config=mapping.config))
+                    inputs=input_tirs, outputs=output_tirs,
+                    config=_torch_compute_config(mapping.config)))
 
 
 # ── Composite expansion ──
@@ -331,7 +344,8 @@ def _emit_sub_copy(sub_op, ops, registry, dim_map):
     tir = TensorIR(name=dst_name, shape=shape, dtype=dst_dtype, mem_loc=dst_mem)
     registry[dst_name] = tir
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.COPY,
-                    inputs=[src_tir], outputs=[tir]))
+                    inputs=[src_tir], outputs=[tir],
+                    config=_torch_compute_config(config)))
 
 
 def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, dim_map):
@@ -343,8 +357,25 @@ def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, d
     mem_loc = _sub_op_output_memloc(op_code, requested_mem_loc)
 
     src_tirs = _resolve_sub_srcs(src_names, registry)
+    if not src_tirs and op_code in INPUTLESS_TILE_OPS:
+        dst_shape = config.get("_output_shape")
+        if dst_shape is None:
+            dst_shape = output_shape
+        tir = TensorIR(
+            name=dst_name,
+            shape=_shape_spec_to_expr(dst_shape, dim_map),
+            dtype=config.get("_output_dtype", dtype),
+            mem_loc=mem_loc,
+        )
+        registry[dst_name] = tir
+        ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=op_code,
+                        inputs=[], outputs=[tir],
+                        config=_torch_compute_config(config)))
+        return
     if not src_tirs:
         return
+    if op_code == TileOpCode.CAST:
+        mem_loc = src_tirs[0].mem_loc
 
     dst_shape = src_tirs[0].shape
     if output_name and dst_name == output_name:
@@ -357,7 +388,8 @@ def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, d
     registry[dst_name] = tir
 
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=op_code,
-                    inputs=src_tirs, outputs=[tir], config=config))
+                    inputs=src_tirs, outputs=[tir],
+                    config=_torch_compute_config(config)))
 
 
 def _resolve_sub_srcs(src_names, registry):

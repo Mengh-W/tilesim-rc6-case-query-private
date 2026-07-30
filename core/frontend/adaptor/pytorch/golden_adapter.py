@@ -738,6 +738,26 @@ def _make_semantic_model(api_type: str, base_kwargs: dict, tensor_names: list[st
             return torch.eq(kwargs["self"], kwargs["other"]).sum()
         return model
 
+    if api_type == "gdd_function_rms_norm_grad":
+        def model(*tensors):
+            kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
+            dy = kwargs["dy"]
+            x = kwargs["x"]
+            rstd = kwargs["rstd"].to(torch.float32)
+            gamma = kwargs["gamma"]
+
+            work_dy = dy.to(torch.float32)
+            work_x = x.to(torch.float32)
+            work_gamma = gamma.to(torch.float32)
+
+            x_rstd = work_x * rstd
+            dy_gamma = work_dy * work_gamma
+            mean = (dy_gamma * x_rstd).mean(dim=-1, keepdim=True)
+            dx = (dy_gamma - x_rstd * mean) * rstd
+            dgamma = (work_dy * x_rstd).reshape(-1, gamma.numel()).sum(dim=0).reshape(gamma.shape)
+            return dx.to(dy.dtype), dgamma
+        return model
+
     if api_type == "ascend_function_replication_pad3d":
         def model(*tensors):
             kwargs = _bound_kwargs(base_kwargs, tensor_names, tensors)
@@ -848,7 +868,7 @@ def run_golden_tree(
     root: str | Path,
     cases_per_api: int = 1,
     strict: bool = False,
-    accelerator: str = "core/config/arc_config/910B4/910B4.yaml",
+    accelerator: str = "core/config/arc_config/910B1/910B1.yaml",
 ) -> list[GoldenCaseResult]:
     """Run roofline prediction for discoverable golden cases under ``root``."""
     registry = install_atk_stubs()
@@ -919,7 +939,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", required=True, help="golden root or subdirectory")
     parser.add_argument("--cases-per-api", type=int, default=1)
     parser.add_argument("--strict", action="store_true")
-    parser.add_argument("--accelerator", default="core/config/arc_config/910B4/910B4.yaml")
+    parser.add_argument("--accelerator", default="core/config/arc_config/910B1/910B1.yaml")
     parser.add_argument(
         "--output-csv",
         default="golden_theo_results.csv",

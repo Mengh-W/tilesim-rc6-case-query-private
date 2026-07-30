@@ -14,7 +14,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 from core.common.entity import MemLoc, DType, OpLevel
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.adaptor.pytorch.tracer import NodeInfo
-from core.frontend.adaptor.pytorch.ir_builder import build_ir, _generate_symbols
+from core.frontend.adaptor.pytorch.ir_builder import (
+    _generate_symbols,
+    _torch_compute_config,
+    build_ir,
+)
 
 
 class TestGenerateSymbols:
@@ -105,21 +109,130 @@ class TestBuildIRAdd:
             if op.op_code == TileOpCode.ADD:
                 assert op.outputs[0].mem_loc == MemLoc.UB
 
+    def test_add_uses_torch_compute_defaults(self):
+        result = build_ir(self._make_add_nodes())
+        add = next(op for op in result.kernel_ir.ops if op.op_code == TileOpCode.ADD)
+
+        assert add.config["barrier"] is True
+        assert add.config["include_head"] is True
+
+
+class TestTorchComputeDefaults:
+    def test_explicit_config_overrides_defaults(self):
+        config = _torch_compute_config({"barrier": False, "include_head": False})
+
+        assert config["barrier"] is False
+        assert config["include_head"] is False
+
+    def test_implicit_cast_uses_defaults(self):
+        nodes = [
+            NodeInfo("x", "input", [], [(256,)], [], [DType.FP16], outputs=["x"]),
+            NodeInfo("cast", "to", [(256,)], [(256,)],
+                     [DType.FP16], [DType.FP32], inputs=["x"], outputs=["cast"]),
+        ]
+        result = build_ir(nodes)
+        cast = next(op for op in result.kernel_ir.ops if op.op_code == TileOpCode.CAST)
+
+        assert cast.config["barrier"] is True
+        assert cast.config["include_head"] is True
+
+    def test_inplace_zero_is_inputless_and_uses_defaults(self):
+        shape = (40, 44, 14, 36)
+        nodes = [
+            NodeInfo("x", "input", [], [shape], [], [DType.INT32], outputs=["x"]),
+            NodeInfo("zero", "zero", [shape], [shape],
+                     [DType.INT32], [DType.INT32], inputs=["x"], outputs=["zero"]),
+        ]
+        result = build_ir(nodes, final_output_names=["zero", "zero"])
+        vec_dup_ops = [op for op in result.kernel_ir.ops if op.op_code == TileOpCode.VEC_DUP]
+
+        assert len(vec_dup_ops) == 1
+        assert vec_dup_ops[0].inputs == []
+        assert vec_dup_ops[0].config["barrier"] is True
+        assert vec_dup_ops[0].config["include_head"] is True
+
+    def test_expansion_copy_uses_defaults(self):
+        nodes = [
+            NodeInfo("x", "input", [], [(256,)], [], [DType.FP16], outputs=["x"]),
+            NodeInfo("cloned", "clone", [(256,)], [(256,)],
+                     [DType.FP16], [DType.FP16], inputs=["x"], outputs=["cloned"]),
+        ]
+        result = build_ir(nodes)
+        copies = [op for op in result.kernel_ir.ops if op.op_code == TileOpCode.COPY]
+
+        assert len(copies) == 2
+        assert all(op.config["barrier"] is True for op in copies)
+        assert all(op.config["include_head"] is True for op in copies)
+
+
+class TestBuildIRLayerNormBackward:
+    def test_native_layer_norm_backward_expands_for_tuple_getitem(self):
+        shape = (19, 21, 7)
+        mean_shape = (19, 1, 1)
+        nodes = [
+            NodeInfo("grad_out", "input", [], [shape], [], [DType.FP32], outputs=["grad_out"]),
+            NodeInfo("x", "input", [], [shape], [], [DType.FP32], outputs=["x"]),
+            NodeInfo("mean", "input", [], [mean_shape], [], [DType.FP32], outputs=["mean"]),
+            NodeInfo("rstd", "input", [], [mean_shape], [], [DType.FP32], outputs=["rstd"]),
+            NodeInfo(
+                "native_layer_norm_backward",
+                "native_layer_norm_backward",
+                [shape, shape, mean_shape, mean_shape],
+                [shape],
+                [DType.FP32] * 4,
+                [DType.FP32],
+                inputs=["grad_out", "x", "mean", "rstd"],
+                outputs=["native_layer_norm_backward"],
+                kwargs={"normalized_shape": [21, 7], "output_mask": [True, True, True]},
+            ),
+            NodeInfo(
+                "getitem",
+                "getitem",
+                [shape],
+                [shape],
+                [DType.FP32],
+                [DType.FP32],
+                inputs=["native_layer_norm_backward"],
+                outputs=["getitem"],
+                kwargs={"_args": [0]},
+            ),
+        ]
+
+        result = build_ir(nodes, final_output_names=["getitem"])
+        tensor_ops = [
+            op for op in result.kernel_ir.ops
+            if op.level == OpLevel.TENSOR_OP and op.op_code != TileOpCode.STORE
+        ]
+
+        assert result.mapping_records == [{
+            "node": "native_layer_norm_backward",
+            "op": "native_layer_norm_backward",
+            "tile_op": None,
+            "is_expanded": True,
+            "support_level": "semantic",
+            "approx_reason": None,
+        }]
+        assert [op.op_code for op in tensor_ops].count(TileOpCode.REDUCE_SUM) == 2
+        assert TileOpCode.DIVS in [op.op_code for op in tensor_ops]
+        assert TileOpCode.BROADCAST in [op.op_code for op in tensor_ops]
+        store = result.kernel_ir.ops[-1]
+        assert store.op_code == TileOpCode.STORE
+        assert store.inputs[0].name == "native_layer_norm_backward_0"
+
 
 class TestBuildIRSoftmax:
     """Test IR construction for softmax (expanded)."""
 
-    def _make_softmax_nodes(self):
+    def _make_softmax_nodes(self, dtype=DType.FP16, shape=(32, 16), dim=-1):
         return [
-            NodeInfo("x", "input", [], [(32, 16)], [], [DType.FP16], outputs=["x"]),
-            NodeInfo("smax", "softmax", [(32, 16)], [(32, 16)],
-                     [DType.FP16], [DType.FP16], inputs=["x"], outputs=["smax"]),
+            NodeInfo("x", "input", [], [shape], [], [dtype], outputs=["x"]),
+            NodeInfo("smax", "softmax", [shape], [shape],
+                     [dtype], [dtype], inputs=["x"], outputs=["smax"], kwargs={"dim": dim}),
         ]
 
     def test_softmax_expands_to_multiple_ops(self):
         result = build_ir(self._make_softmax_nodes())
-        # softmax expands to: reduce_max + broadcast + vsub + vexp + reduce_sum + broadcast + vdiv
-        # plus ALLOC + STORE = at least 9 ops
+        # Low-precision softmax adds two CASTs around the seven compute stages.
         assert len(result.kernel_ir.ops) >= 9
 
     def test_softmax_no_none_inputs(self):
@@ -128,6 +241,60 @@ class TestBuildIRSoftmax:
         for op in result.kernel_ir.ops:
             for inp in op.inputs:
                 assert inp is not None, f"Op {op.op_code} has None input"
+
+    @pytest.mark.parametrize("input_dtype", [DType.FP16, DType.BF16])
+    def test_low_precision_softmax_casts_through_fp32(self, input_dtype):
+        result = build_ir(self._make_softmax_nodes(input_dtype))
+        tensor_ops = [
+            op for op in result.kernel_ir.ops
+            if op.level == OpLevel.TENSOR_OP and op.op_code != TileOpCode.STORE
+        ]
+
+        assert [op.op_code for op in tensor_ops] == [
+            TileOpCode.CAST,
+            TileOpCode.REDUCE_MAX,
+            TileOpCode.BROADCAST,
+            TileOpCode.SUB,
+            TileOpCode.EXP,
+            TileOpCode.REDUCE_SUM,
+            TileOpCode.BROADCAST,
+            TileOpCode.DIV,
+            TileOpCode.CAST,
+        ]
+        assert tensor_ops[0].inputs[0].dtype == input_dtype
+        assert tensor_ops[0].outputs[0].dtype == DType.FP32
+        assert all(
+            tensor.dtype == DType.FP32
+            for op in tensor_ops[1:-1]
+            for tensor in (*op.inputs, *op.outputs)
+        )
+        assert tensor_ops[-1].inputs[0].dtype == DType.FP32
+        assert tensor_ops[-1].outputs[0].dtype == input_dtype
+        assert all(op.config["barrier"] is True for op in tensor_ops)
+        assert all(op.config["include_head"] is True for op in tensor_ops)
+
+    def test_fp32_softmax_does_not_add_casts(self):
+        result = build_ir(self._make_softmax_nodes(DType.FP32))
+        tensor_ops = [
+            op for op in result.kernel_ir.ops
+            if op.level == OpLevel.TENSOR_OP and op.op_code != TileOpCode.STORE
+        ]
+        assert all(op.op_code != TileOpCode.CAST for op in tensor_ops)
+
+    def test_softmax_reduction_shape_tracks_axis(self):
+        result = build_ir(self._make_softmax_nodes(shape=(17, 9, 1), dim=0))
+        reduce_ops = [
+            op for op in result.kernel_ir.ops
+            if op.op_code in {TileOpCode.REDUCE_MAX, TileOpCode.REDUCE_SUM}
+        ]
+
+        def resolve(dim):
+            return dim.value if hasattr(dim, "value") else result.variable_ctx[dim.name]
+
+        assert [tuple(resolve(dim) for dim in op.outputs[0].shape) for op in reduce_ops] == [
+            (1, 9, 1),
+            (1, 9, 1),
+        ]
 
 
 class TestBuildIRFlashAttn:

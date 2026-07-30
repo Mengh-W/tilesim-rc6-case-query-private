@@ -99,6 +99,7 @@ def _call_matmul_snowcat(tile_op: TileOpEntity, m, k, n, a_matrix, b_matrix):
         output_d_type=b_matrix.data_type_str,
         arc_config=tile_op.context.arc_config,
         block_dim=tile_op.context.core_num,
+        input_mem_locs=[a_matrix.buffer_type, b_matrix.buffer_type],
     )
     step = 32 / a_matrix.data_type_str.size
     param_range = matmul.get_tiling_range(step)

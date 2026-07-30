@@ -140,7 +140,7 @@ dim,dim,...:dtype
 | 参数 | 默认值 | 说明 |
 |---|---|---|
 | `--script` | 必填 | PyTorch 示例脚本路径。 |
-| `--accelerator` | `core/config/arc_config/910B4/910B4.yaml` | 硬件配置文件路径。 |
+| `--accelerator` | `core/config/arc_config/910B1/910B1.yaml` | 硬件配置文件路径。 |
 | `--entry` | 自动探测 | 指定脚本中的入口函数名。未设置时会依次查找 `Model` 和 `model()`。 |
 | `--inputs-spec` | 使用脚本内 `get_inputs()` | 在命令行提供输入 tensor 的 shape 和 dtype。 |
 | `--frontend` | `export` | PyTorch 前端。`export` 使用 `torch.export` ATen FX Graph，`legacy_fx` 使用旧 FX/concrete trace 兼容路径。 |

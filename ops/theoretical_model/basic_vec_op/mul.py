@@ -35,8 +35,17 @@ def theo_mul(
     T.TensorOp.store(dst_ub)
 
 
+def theo_muls(src: Tensor(shape=[a], dtype=dtype, mem_loc=mem_loc),
+              dst: Tensor(shape=[c], dtype=dtype, mem_loc=mem_loc)):
+    """张量乘标量。scalar 建模为 UB 中的单元素张量，触发 VMULS 路径。"""
+    scalar = Tensor(shape=[1], dtype=dtype, mem_loc=MemLoc.UB)
+    dst_ub = Tensor(shape=[c], dtype=dtype, mem_loc=MemLoc.UB)
+
+    T.TensorOp.muls(dst_ub, src, scalar)
+    T.TensorOp.store(dst_ub)
+
+
 @op_registry.register(OpType.Mul, BackendType.THEO)
-@op_registry.register(OpType.Muls, BackendType.THEO)
 class TheoMul(TheoreticalOperator):
     operator_dsl = theo_mul
 
@@ -94,3 +103,39 @@ class TheoMul(TheoreticalOperator):
             "mem_loc": MemLoc.GM,
         }
         return dynamic_shape
+
+
+@op_registry.register(OpType.Muls, BackendType.THEO)
+class TheoMuls(TheoreticalOperator):
+    operator_dsl = theo_muls
+
+    def _input_check(self):
+        input_shapes = self.op_input.input_shapes
+        output_shapes = self.op_input.output_shapes
+        input_dtypes = self.op_input.input_dtypes
+        output_dtypes = self.op_input.output_dtypes
+
+        if len(input_shapes) != 1:
+            raise ValueError("[TheoOp.muls]: inputs len must be 1")
+
+        if len(output_shapes) != 1:
+            raise ValueError("[TheoOp.muls]: outputs len must be 1")
+
+        if input_shapes[0] != output_shapes[0]:
+            raise ValueError("[TheoOp.muls]: output shape must match input")
+
+        if len(input_dtypes) != 1 or len(output_dtypes) != 1:
+            raise ValueError("[TheoOp.muls]: dtype count mismatch")
+
+        if input_dtypes[0] != output_dtypes[0]:
+            raise ValueError("[TheoOp.muls]: input and output dtypes must be equal")
+
+    def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_shapes = self.op_input.input_shapes
+        output_shapes = self.op_input.output_shapes
+        return {
+            'a': math.prod(input_shapes[0]),
+            'c': math.prod(output_shapes[0]),
+            'dtype': self.op_input.input_dtypes[0],
+            'mem_loc': MemLoc.GM,
+        }

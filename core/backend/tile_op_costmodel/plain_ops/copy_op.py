@@ -6,6 +6,7 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common.entity import MemLoc, VecOpType, CycleType
 from core.common.log_format import logging
 from core.common.tile_op_enum import TileOpCode, TileOpType
+from core.backend.tile_op_costmodel.plain_ops.vec_overhead import tile_overhead_cycles
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +38,7 @@ def plain_copy(tile_op: TileOpEntity) -> TileOpLatency:
 
         cycles *= repeats
 
-        if context.barrier:
-            cycles += arc_config.lookup_vec_cycle(vec_inst, input_d_type, CycleType.INTERVAL_CYCLES)
+        cycles += tile_overhead_cycles(tile_op, vec_inst, input_d_type)
 
         latency = cycles / arc_config.clock_freq
     else:

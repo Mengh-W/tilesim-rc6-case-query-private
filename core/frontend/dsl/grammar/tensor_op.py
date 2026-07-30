@@ -1,7 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import math
 
-from core.common.entity import DType
+from core.common.entity import DType, MemLoc
 from core.frontend.dsl.grammar.tensor import Tensor
 
 
@@ -86,6 +86,9 @@ class TensorOp:
 
     def divs(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
         self.__basic_scalar_vector_op_validation(dst, src, scalar, "divs", config)
+
+    def maxs(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
+        self.__basic_scalar_vector_op_validation(dst, src, scalar, "maxs", config)
 
     def rsubs(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
         self.__basic_scalar_vector_op_validation(dst, src, scalar, "rsubs", config)
@@ -268,6 +271,20 @@ class TensorOp:
         tensor_op = "TensorOp.tensor_move"
         self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
 
+        if math.prod(dst.shape) != math.prod(src.shape):
+            raise ValueError(f"{tensor_op} tensor size mismatch")
+        if dst.dtype != src.dtype:
+            raise ValueError(f"{tensor_op} tensor dtype mismatch")
+
+    def sparse_cube_load(self, dst: Tensor, src: Tensor, config: dict = None):
+        """Model sparse cube-side GM/L2 to L1 loads without materializing UB data."""
+        tensor_op = "TensorOp.sparse_cube_load"
+        self.parent.record_call(tensor_op, [dst.to_str()], [src.to_str()], config)
+
+        if dst.mem_loc != MemLoc.L1:
+            raise ValueError(f"{tensor_op} dst must be in L1")
+        if src.mem_loc not in (MemLoc.GM, MemLoc.L2):
+            raise ValueError(f"{tensor_op} src must be in GM or L2")
         if math.prod(dst.shape) != math.prod(src.shape):
             raise ValueError(f"{tensor_op} tensor size mismatch")
         if dst.dtype != src.dtype:
