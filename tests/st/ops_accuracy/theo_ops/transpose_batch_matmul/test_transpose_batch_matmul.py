@@ -31,6 +31,25 @@ def _build_case(canonical_four_slot=False):
     return handler(op_input)
 
 
+def _build_input_dict_case():
+    init_registry()
+    handler = op_registry.get_handler(OpType.TransposeBatchMatMul, BackendType.THEO)
+    op_input = OperatorInput(
+        accelerator="core/config/arc_config/910B4-1/910B4-1.yaml",
+        input_dict={
+            "batch": 16,
+            "m": 128,
+            "k": 512,
+            "n": 128,
+            "input_dtype": "BF16",
+        },
+        aic_core_num=20,
+        aiv_core_num=40,
+        param=TransposeBatchMatMulExtraParam(),
+    )
+    return handler(op_input)
+
+
 @pytest.mark.parametrize("canonical_four_slot", [False, True])
 def test_provided_case_runs(canonical_four_slot):
     operator = _build_case(canonical_four_slot)
@@ -59,6 +78,19 @@ def test_provided_case_runs(canonical_four_slot):
     assert result.data_transfer["GM_2_L2"] == input_bytes
     assert result.data_transfer["L2_2_L1"] == input_bytes
     assert result.data_transfer["L0C_2_L2"] == output_bytes
+
+
+def test_master_input_dict_matches_shape_path():
+    shape_result = _build_case().run()
+    input_dict_operator = _build_input_dict_case()
+    input_dict_result = input_dict_operator.run()
+
+    assert input_dict_operator._logical_dimensions() == (16, 128, 512, 128)
+    assert input_dict_result.latency == shape_result.latency
+    assert input_dict_result.aic_cube_time == shape_result.aic_cube_time
+    assert input_dict_result.aic_mte2_time == shape_result.aic_mte2_time
+    assert input_dict_result.aic_fixpipe_time == shape_result.aic_fixpipe_time
+    assert input_dict_result.data_transfer == shape_result.data_transfer
 
 
 def test_rejects_wrong_permuted_output_shape():

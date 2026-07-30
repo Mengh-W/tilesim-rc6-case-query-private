@@ -12,9 +12,10 @@ from core.frontend.dsl.grammar.tensor import Tensor
 i_shape, o_shape, dtype = T.define_symbol(3)
 
 
-def swiglu(x: Tensor(shape=[i_shape], dtype=dtype, mem_loc=MemLoc.GM),
-           out: Tensor(shape=[o_shape], dtype=dtype, mem_loc=MemLoc.GM)
-           ):
+def swiglu(
+    x: Tensor(shape=[i_shape], dtype=dtype, mem_loc=MemLoc.GM),
+    out: Tensor(shape=[o_shape], dtype=dtype, mem_loc=MemLoc.GM),
+):
     """
     swiglu算子DSL实现
     """
@@ -41,6 +42,15 @@ class TheoSwiglu(TheoreticalOperator):
     operator_dsl = swiglu
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"total_elements", "output_elements", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.{TheoSwiglu.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 1:
@@ -49,24 +59,33 @@ class TheoSwiglu(TheoreticalOperator):
             raise ValueError(f"[TheoOp.{TheoSwiglu.op_name}]: outputs len must be 1")
         if input_shapes[0][-1] != 2 * output_shapes[0][-1]:
             raise ValueError(
-                f"[TheoOp.{TheoSwiglu.op_name}]: input_shape last dim must be twice the size of output_shape last dim")
+                f"[TheoOp.{TheoSwiglu.op_name}]: input_shape last dim must be twice the size of output_shape last dim"
+            )
         pass
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         """
-            InputShapes:
-            1. x
+        InputShapes:
+        1. x
 
-            OutputShapes:
-            1. out
+        OutputShapes:
+        1. out
         """
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "i_shape": int(input_dict["total_elements"]),
+                "o_shape": int(input_dict["output_elements"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
         dynamic_shape = {
-            'i_shape': math.prod(input_shapes[0]),
-            'o_shape': math.prod(output_shapes[0]),
-            'dtype': input_dtypes[0]
+            "i_shape": math.prod(input_shapes[0]),
+            "o_shape": math.prod(output_shapes[0]),
+            "dtype": input_dtypes[0],
         }
         return dynamic_shape
 

@@ -1,0 +1,2 @@
+kernel_type,inputs_shape,outputs_shape,inputs_dtype,outputs_dtype,block_dim,profiling_time,parameters_input,ori_inputs
+SparseFlashAttention,"[[16, 16, 512], [2197, 128, 1, 512], [2197, 128, 1, 512], [16, 1, 2048], [16, 36], [16], [16], [16, 16, 64], [2197, 128, 1, 64]]","[[16, 16, 512]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16', 'torch.int32', 'torch.int32', 'torch.int32', 'torch.int32', 'torch.bfloat16', 'torch.bfloat16']",['torch.bfloat16'],20,97.822,,

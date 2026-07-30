@@ -57,6 +57,15 @@ class TheoTransposeBatchMatMul(TheoreticalOperator):
         return [shape[index] for index in perm]
 
     def _logical_dimensions(self) -> tuple[int, int, int, int]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return (
+                int(input_dict["batch"]),
+                int(input_dict["m"]),
+                int(input_dict["k"]),
+                int(input_dict["n"]),
+            )
+
         param = self.op_input.param
         x1_shape = self._permuted_shape(
             self.op_input.input_shapes[0], param.perm_x1, "x1"
@@ -77,6 +86,33 @@ class TheoTransposeBatchMatMul(TheoreticalOperator):
         return batch, m_size, k_size, n_size
 
     def _input_check(self):
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            required_keys = {"batch", "m", "k", "n", "input_dtype"}
+            missing_keys = sorted(required_keys - input_dict.keys())
+            if missing_keys:
+                raise ValueError(
+                    "[TheoOp.transpose_batch_matmul]: missing required input_dict "
+                    f"keys {missing_keys}"
+                )
+            if any(int(input_dict[key]) <= 0 for key in ("batch", "m", "k", "n")):
+                raise ValueError(
+                    "[TheoOp.transpose_batch_matmul]: batch/m/k/n must be positive"
+                )
+            input_dtype = DType.from_str(input_dict["input_dtype"])
+            output_dtype = DType.from_str(
+                input_dict.get("output_dtype", input_dict["input_dtype"])
+            )
+            if input_dtype not in (DType.BF16, DType.FP16):
+                raise ValueError(
+                    "[TheoOp.transpose_batch_matmul]: current inputs must be BF16 or FP16"
+                )
+            if output_dtype != input_dtype:
+                raise ValueError(
+                    "[TheoOp.transpose_batch_matmul]: current output dtype must match inputs"
+                )
+            return
+
         input_shapes = self.op_input.input_shapes
         input_dtypes = self.op_input.input_dtypes
         output_shapes = self.op_input.output_shapes
@@ -146,11 +182,16 @@ class TheoTransposeBatchMatMul(TheoreticalOperator):
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         batch, m_size, k_size, n_size = self._logical_dimensions()
+        input_dtype = (
+            DType.from_str(self.op_input.input_dict["input_dtype"])
+            if self.op_input.input_dict
+            else self.op_input.input_dtypes[0]
+        )
         return {
             "TBMM_BM": batch * m_size,
             "TBMM_K": k_size,
             "TBMM_N": n_size,
-            "TBMM_DTYPE": self.op_input.input_dtypes[0],
+            "TBMM_DTYPE": input_dtype,
         }
 
     def _batched_b_traffic_ratio(self) -> float:

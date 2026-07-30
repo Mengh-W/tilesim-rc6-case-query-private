@@ -87,7 +87,8 @@ class TestDirectMap:
         assert "adaptive_max_pool3d_backward" not in DIRECT_MAP
 
     def test_norm_backward_ops(self):
-        assert DIRECT_MAP["native_layer_norm_backward"] == TileOpCode.REDUCE_SUM
+        assert "native_layer_norm_backward" not in DIRECT_MAP
+        assert classify_op("native_layer_norm_backward") == OpKind.COMPOSITE
 
 
 class TestClassifyOp:
@@ -248,10 +249,10 @@ class TestMapOp:
         assert m.sub_ops[0][3]["gather_mode"] == "nd"
         assert m.sub_ops[0][3]["boundary_mode"] == "replicate"
 
-    def test_index_direct_gather_is_marked_approx(self):
+    def test_index_direct_index_gather_is_marked_approx(self):
         m = map_op("index", None, DType.FP32, (2, 3), ["x", "idx"], "out")
         assert not m.is_expanded
-        assert m.tile_op == TileOpCode.GATHER
+        assert m.tile_op == TileOpCode.INDEX_GATHER
         assert m.support_level == "approx"
         assert "advanced indexing" in m.approx_reason
 

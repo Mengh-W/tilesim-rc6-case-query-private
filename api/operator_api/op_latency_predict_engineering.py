@@ -329,10 +329,16 @@ def op_latency_predict(op_input: dict | OperatorPredictRequest):
                 'ub_to_gm_bw': ub_to_gm_bw,
                 'clock_freq': arc_config.clock_freq,
             }
+        if op_type == OpType.QuantBatchMatmulV3:
+            op_input.extra_param |= {'input_dtypes': input_precision}
         if op_type == OpType.Gather:
             op_input.extra_param |= {'block_dim': core_num}
         if op_type in [OpType.MoeGatingTopK, OpType.LightningIndexer, OpType.TransposeBatchMatMul]:
             op_input.extra_param |= {'output_shape': op_input.output_shapes}
+        if op_type == OpType.MoeGatingTopK:
+            # The source dispatch distinguishes optional bias/hash inputs.
+            # Pass their shapes as execution structure, not as fitted features.
+            op_input.extra_param |= {'input_shape': op_input.input_shapes}
         op_state = OpState.from_str(op_input.op_state)
         # 构建算子建模实体
         op_model = _build_op(op_function, input_precision, output_precision, op_state, op_input.extra_param)

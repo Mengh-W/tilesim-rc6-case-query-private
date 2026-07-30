@@ -241,8 +241,8 @@ DIRECT_MAP = {
     "replication_pad1d": TileOpCode.PAD,  # latency approximation
     "replication_pad2d": TileOpCode.PAD,  # latency approximation
     "gather": TileOpCode.GATHER,
-    "index": TileOpCode.GATHER,
-    "index_select": TileOpCode.GATHER,
+    "index": TileOpCode.INDEX_GATHER,
+    "index_select": TileOpCode.INDEX_GATHER,
     "index_copy": TileOpCode.INDEX_PUT,
     "index_copy_": TileOpCode.INDEX_PUT,
     "slice_scatter": TileOpCode.INDEX_PUT,

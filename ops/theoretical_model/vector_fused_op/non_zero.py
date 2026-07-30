@@ -35,6 +35,20 @@ class TheoNonZero(TheoreticalOperator):
         return nonzero
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {
+                "total_elements",
+                "output_elements",
+                "input_dtype",
+                "output_dtype",
+            }
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.nonzero]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
@@ -53,6 +67,15 @@ class TheoNonZero(TheoreticalOperator):
             raise ValueError("[TheoOp.nonzero]: dtype count mismatch")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "m": int(input_dict["total_elements"]),
+                "n": int(input_dict["output_elements"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+                "out_dtype": DType.from_str(input_dict["output_dtype"]),
+            }
+
         return {
             "m": math.prod(self.op_input.input_shapes[0]),
             "n": math.prod(self.op_input.output_shapes[0]),

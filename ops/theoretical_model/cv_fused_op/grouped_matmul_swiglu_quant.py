@@ -99,6 +99,15 @@ class TheoGroupedMatmulSwigluQuant(TheoreticalOperator):
     operator_dsl = grouped_matmul_swiglu_quant
     extra_param_class = GroupedMatmulSwigluQuantExtraParam
 
+    def _input_dict_dimensions(self) -> tuple[int, int, int, int]:
+        input_dict = self.op_input.input_dict
+        return (
+            int(input_dict["m"]),
+            int(input_dict["k"]),
+            int(input_dict["n_dynamic"]),
+            int(input_dict["experts"]),
+        )
+
     def _weight_shape(self) -> tuple[int, int, int]:
         weight_shape = self.op_input.input_shapes[1]
         if len(weight_shape) == 5:
@@ -118,9 +127,15 @@ class TheoGroupedMatmulSwigluQuant(TheoreticalOperator):
         )
 
     def _group_sizes(self) -> list[int]:
-        param = self.op_input.param
-        group_list = list(param.group_list)
-        if param.group_list_type == 0:
+        if self.op_input.input_dict:
+            group_list = list(self.op_input.input_dict["group_list"])
+            group_list_type = int(self.op_input.input_dict.get("group_list_type", 0))
+        else:
+            param = self.op_input.param
+            group_list = list(param.group_list)
+            group_list_type = param.group_list_type
+
+        if group_list_type == 0:
             return [group_list[0]] + [
                 group_list[index] - group_list[index - 1]
                 for index in range(1, len(group_list))
@@ -128,6 +143,10 @@ class TheoGroupedMatmulSwigluQuant(TheoreticalOperator):
         return group_list
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            self._check_input_dict()
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
@@ -220,14 +239,141 @@ class TheoGroupedMatmulSwigluQuant(TheoreticalOperator):
                 "[TheoOp.grouped_matmul_swiglu_quant]: current A8W8 model only supports mode 0"
             )
 
+    def _check_input_dict(self):
+        input_dict = self.op_input.input_dict
+        required_keys = {
+            "m",
+            "k",
+            "n_dynamic",
+            "experts",
+            "n1",
+            "k1",
+            "n0",
+            "k0",
+            "input_dtype",
+            "weight_scale_dtype",
+            "x_scale_dtype",
+            "group_dtype",
+            "group_list",
+        }
+        missing_keys = sorted(required_keys - input_dict.keys())
+        if missing_keys:
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: missing required input_dict "
+                f"keys {missing_keys}"
+            )
+
+        physical_m, group_k, group_n, experts = self._input_dict_dimensions()
+        n1 = int(input_dict["n1"])
+        k1 = int(input_dict["k1"])
+        n0 = int(input_dict["n0"])
+        k0 = int(input_dict["k0"])
+        if any(value <= 0 for value in (physical_m, group_k, group_n, experts, n1, k1, n0, k0)):
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: dimensions must be positive"
+            )
+        if group_k != k1 * k0 or group_n != n1 * n0:
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: input_dict K/N must match "
+                "non-transposed FRACTAL_NZ dimensions"
+            )
+        if group_n % 2:
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: weight N must be even"
+            )
+
+        input_dtype = DType.from_str(input_dict["input_dtype"])
+        weight_scale_dtype = DType.from_str(input_dict["weight_scale_dtype"])
+        x_scale_dtype = DType.from_str(input_dict["x_scale_dtype"])
+        group_dtype = DType.from_str(input_dict["group_dtype"])
+        output_dtype = DType.from_str(
+            input_dict.get("output_dtype", input_dict["input_dtype"])
+        )
+        out_scale_dtype = DType.from_str(
+            input_dict.get("out_scale_dtype", input_dict["x_scale_dtype"])
+        )
+        if input_dtype != DType.INT8:
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: current theoretical model supports A8W8 only"
+            )
+        if weight_scale_dtype not in (DType.FP16, DType.BF16, DType.FP32):
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: weight_scale must be FP16/BF16/FP32"
+            )
+        if x_scale_dtype != DType.FP32 or group_dtype not in (DType.INT32, DType.INT64):
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: x_scale/group_list must be "
+                "FP32 and INT32/INT64"
+            )
+        if output_dtype != DType.INT8 or out_scale_dtype != DType.FP32:
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: outputs must be INT8 and FP32"
+            )
+
+        group_list = input_dict["group_list"]
+        group_list_type = int(input_dict.get("group_list_type", 0))
+        self._validate_group_list(group_list, group_list_type, experts, physical_m)
+
+        mode_keys = ("dequant_mode", "dequant_dtype", "quant_mode", "quant_dtype")
+        if any(int(input_dict.get(key, 0)) != 0 for key in mode_keys):
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: current A8W8 model only supports mode 0"
+            )
+
+    @staticmethod
+    def _validate_group_list(
+        group_list: list[int],
+        group_list_type: int,
+        experts: int,
+        physical_m: int,
+    ):
+        if group_list_type not in (0, 1):
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: group_list_type must be 0 or 1"
+            )
+        if not isinstance(group_list, (list, tuple)) or len(group_list) != experts:
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: group_list values must have length E"
+            )
+        if any(not isinstance(value, int) or value < 0 for value in group_list):
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: group_list values must be "
+                "non-negative integers"
+            )
+        if group_list_type == 0 and any(
+            left > right for left, right in zip(group_list, group_list[1:])
+        ):
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: cumsum group_list must be non-decreasing"
+            )
+
+        if group_list_type == 0:
+            group_sizes = [group_list[0]] + [
+                group_list[index] - group_list[index - 1]
+                for index in range(1, len(group_list))
+            ]
+        else:
+            group_sizes = list(group_list)
+        if sum(group_sizes) <= 0 or sum(group_sizes) > physical_m:
+            raise ValueError(
+                "[TheoOp.grouped_matmul_swiglu_quant]: effective grouped rows must be in (0,M]"
+            )
+
     def _dynamic_shape_for_group(self, group_m: int) -> dict[str, Any]:
-        _, group_k = self.op_input.input_shapes[0]
-        _, _, group_n = self._weight_shape()
+        if self.op_input.input_dict:
+            _, group_k, group_n, _ = self._input_dict_dimensions()
+            scale_dtype = DType.from_str(
+                self.op_input.input_dict["weight_scale_dtype"]
+            )
+        else:
+            _, group_k = self.op_input.input_shapes[0]
+            _, _, group_n = self._weight_shape()
+            scale_dtype = self.op_input.input_dtypes[2]
         return {
             "GROUP_M": group_m,
             "GROUP_K": group_k,
             "GROUP_N": group_n,
-            "SCALE_DTYPE": self.op_input.input_dtypes[2],
+            "SCALE_DTYPE": scale_dtype,
         }
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:

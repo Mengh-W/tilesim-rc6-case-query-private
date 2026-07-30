@@ -54,6 +54,7 @@ class TileOpCode(Enum):
     TRANSPOSE_VNCHWCONV = ("transpose_vnchwconv", [CoreUnit.VEC])
     ROWEXPAND = ("rowexpand", [CoreUnit.VEC])
     GATHER = ("gather", [CoreUnit.VEC])
+    INDEX_GATHER = ("index_gather", [CoreUnit.AIV_MTE2])  # 按 index 逐 token 离散搬入(GM→UB) + 连续搬出
     RANGE = ("range", [CoreUnit.VEC])
     VEC_DUP = ("vec_dup", [CoreUnit.VEC])
     BROADCAST = ("broadcast", [CoreUnit.VEC])

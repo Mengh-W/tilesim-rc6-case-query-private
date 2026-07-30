@@ -1,4 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -204,18 +205,117 @@ def _parse_shape_prof_format(op_input: OperatorInput) -> dict:
     return dynamic_shape
 
 
+def _parse_shape_vllm_format(op_input: OperatorInput) -> dict:
+    input_x, w_kv, _, _, ape = op_input.input_shapes[:5]
+    comp_kv = op_input.output_shapes[0]
+
+    s = math.prod(input_x[:-1])
+    h = input_x[-1]
+    coff_d = w_kv[0]
+    sc = comp_kv[0]
+    d = comp_kv[-1]
+    r = ape[0]
+    coff = max(1, coff_d // d)
+    dr = op_input.input_shapes[6][-1] if len(op_input.input_shapes) > 6 and op_input.input_shapes[6] else 64
+
+    dynamic_shape = {
+        'S': s,
+        'H': h,
+        'COFF_D': coff_d,
+        'CUTOFF': sc * r,
+        'COFF_R': coff * r,
+        'D': d,
+        'R': r,
+        'HALF_DR': dr // 2,
+        'DR': dr,
+        'SC': sc,
+        'should_compress': True,
+        'is_prefill': s > 1
+    }
+    return dynamic_shape
+
+
+def _dict_value(input_dict: dict, *keys, default=None):
+    for key in keys:
+        if key in input_dict:
+            return input_dict[key]
+    return default
+
+
+def _dict_int(input_dict: dict, *keys, default=None) -> int:
+    value = _dict_value(input_dict, *keys, default=default)
+    if value is None:
+        raise ValueError(f"missing input_dict key, expected one of: {keys}")
+    return int(value)
+
+
+def _dict_bool(input_dict: dict, *keys, default=False) -> bool:
+    value = _dict_value(input_dict, *keys, default=default)
+    if isinstance(value, str):
+        return value.lower() in ("1", "true", "yes", "y")
+    return bool(value)
+
+
+def _parse_shape_input_dict(input_dict: dict) -> dict:
+    s = _dict_int(input_dict, "s", "seq", "seq_len", "tok", "tokens")
+    h = _dict_int(input_dict, "h", "hidden", "hidden_dim")
+    coff_d = _dict_int(input_dict, "coff_d", "compress_dim", "compressed_dim")
+    d = _dict_int(input_dict, "d", "head_dim")
+    r = _dict_int(input_dict, "r", "compress_ratio", "cmp_ratio")
+    coff_r = _dict_int(input_dict, "coff_r", "compressed_window", default=0)
+    sc = _dict_int(input_dict, "sc", "compressed_seq_len", "compressed_tokens")
+    dr = _dict_int(input_dict, "dr", "rope_dim", default=64)
+    if coff_r == 0:
+        coff_r = max(1, coff_d // max(1, d)) * r
+    return {
+        "S": s,
+        "H": h,
+        "COFF_D": coff_d,
+        "CUTOFF": sc * r,
+        "COFF_R": coff_r,
+        "D": d,
+        "R": r,
+        "HALF_DR": dr // 2,
+        "DR": dr,
+        "SC": sc,
+        "should_compress": _dict_bool(input_dict, "should_compress", default=True),
+        "is_prefill": _dict_bool(input_dict, "is_prefill", default=s > 1),
+    }
+
+
 @op_registry.register(OpType.Compressor, BackendType.THEO)
 class TheoCompressor(TheoreticalOperator):
     operator_dsl = compressor
     extra_param_class = CompressorExtraParam
 
     def _input_check(self):
-        pass
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            _parse_shape_input_dict(input_dict)
+            return
+        input_shapes = self.op_input.input_shapes
+        output_shapes = self.op_input.output_shapes
+        if len(input_shapes) not in (3, 12, 14):
+            raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: inputs len must be 3, 12, or 14")
+        if len(output_shapes) not in (1, 2, 3):
+            raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: outputs len must be 1, 2, or 3")
+        if len(input_shapes[0]) not in (2, 3):
+            raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: x rank must be 2 or 3")
+        if len(input_shapes) == 12:
+            if len(output_shapes[0]) != 2:
+                raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: vLLM compressed kv output must be rank-2")
+            if not input_shapes[1] or not output_shapes[0] or input_shapes[1][0] % output_shapes[0][-1] != 0:
+                raise ValueError(f"[TheoOp.{TheoCompressor.op_name}]: wKv rows must be a multiple of compressed output width")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = getattr(self.op_input, 'input_dict', None)
+        if input_dict:
+            return _parse_shape_input_dict(input_dict)
         shape_format = self.op_input.layout_format
         if shape_format == 'prof':
             dynamic_shape = _parse_shape_prof_format(self.op_input)
+        elif len(self.op_input.input_shapes) == 12 and len(self.op_input.output_shapes) == 2:
+            dynamic_shape = _parse_shape_vllm_format(self.op_input)
         else:
             dynamic_shape = _parse_shape_zhanlu_format(self.op_input)
         return dynamic_shape

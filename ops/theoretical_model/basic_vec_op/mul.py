@@ -15,9 +15,11 @@ b = 128 * 128
 c = 128 * 128
 
 
-def theo_mul(src1: Tensor(shape=[a], dtype=dtype, mem_loc=mem_loc),
-             src2: Tensor(shape=[b], dtype=dtype, mem_loc=mem_loc),
-             dst: Tensor(shape=[c], dtype=dtype, mem_loc=mem_loc)):
+def theo_mul(
+    src1: Tensor(shape=[a], dtype=dtype, mem_loc=mem_loc),
+    src2: Tensor(shape=[b], dtype=dtype, mem_loc=mem_loc),
+    dst: Tensor(shape=[c], dtype=dtype, mem_loc=mem_loc),
+):
     """
     支持维度不对齐的张量加减，但仅支持二维，更高纬度的请转换成二维
     """
@@ -48,6 +50,20 @@ class TheoMul(TheoreticalOperator):
     operator_dsl = theo_mul
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {
+                "total_elements",
+                "src2_elements",
+                "output_elements",
+                "input_dtype",
+            }
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.mul]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) == 1:
@@ -65,16 +81,26 @@ class TheoMul(TheoreticalOperator):
                     raise ValueError(f"[TheoOp.mul]: input dim{i} not match output")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "a": int(input_dict["total_elements"]),
+                "b": int(input_dict["src2_elements"]),
+                "c": int(input_dict["output_elements"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+                "mem_loc": MemLoc.GM,
+            }
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) == 1:
             input_shapes.append([1, 1])
         dynamic_shape = {
-            'a': math.prod(input_shapes[0]),
-            'b': math.prod(input_shapes[1]),
-            'c': math.prod(output_shapes[0]),
-            'dtype': self.op_input.input_dtypes[0],
-            'mem_loc': MemLoc.GM,
+            "a": math.prod(input_shapes[0]),
+            "b": math.prod(input_shapes[1]),
+            "c": math.prod(output_shapes[0]),
+            "dtype": self.op_input.input_dtypes[0],
+            "mem_loc": MemLoc.GM,
         }
         return dynamic_shape
 
