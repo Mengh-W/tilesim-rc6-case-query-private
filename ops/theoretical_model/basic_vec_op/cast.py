@@ -71,7 +71,6 @@ class TheoCast(TheoreticalOperator):
         return dynamic_shape
 
     def _adjust_coeff(self, backend_config: BackendConfig):
-        input_shape = self.op_input.input_shapes[0]
         fit_param = backend_config.eval_config.fit_param
 
         if FitParamKey.BW_COEFF not in fit_param:

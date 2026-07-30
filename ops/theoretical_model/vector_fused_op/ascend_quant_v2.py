@@ -190,7 +190,10 @@ class TheoAscendQuantV2(TheoreticalOperator):
         input_dict = self.op_input.input_dict or {}
         has_offset = int(input_dict.get("has_offset", 1))
         sqrt_mode = int(input_dict.get("sqrt_mode", 0))
-        dtype_x = self.op_input.input_dtypes[0]
+        if input_dict:
+            dtype_x = DType.from_str(input_dict["input_dtype"])
+        else:
+            dtype_x = self.op_input.input_dtypes[0]
 
         if dtype_x == DType.FP32:
             if has_offset and sqrt_mode:

@@ -71,9 +71,15 @@ class TheoAdd(TheoreticalOperator):
         return dynamic_shape
 
     def _adjust_coeff(self, backend_config: BackendConfig):
-        total_size_per_core = (
-            math.prod(self.op_input.input_shapes[0]) / self.op_input.aiv_core_num
-        )
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            total_size_per_core = (
+                int(input_dict["total_elements"]) / self.op_input.aiv_core_num
+            )
+        else:
+            total_size_per_core = (
+                math.prod(self.op_input.input_shapes[0]) / self.op_input.aiv_core_num
+            )
         fit_param = backend_config.eval_config.fit_param
 
         if FitParamKey.BW_COEFF not in fit_param:
@@ -90,7 +96,11 @@ class TheoAdd(TheoreticalOperator):
     def _post_fit(
         self, backend_config: BackendConfig, op_result: OperatorResult
     ) -> OperatorResult:
-        elements_cnt = math.prod(self.op_input.input_shapes[0])
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            elements_cnt = int(input_dict["total_elements"])
+        else:
+            elements_cnt = math.prod(self.op_input.input_shapes[0])
         cnt_per_core = elements_cnt / self.op_input.aiv_core_num
         if cnt_per_core < 8192:
             op_result.latency += backend_config.eval_config.fit_param.get(
