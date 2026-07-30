@@ -29,6 +29,14 @@ class TheoDSARandomUniform(TheoreticalOperator):
         return dsa_random_uniform
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = ["output_elements", "output_dtype"]
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.dsa_random_uniform]: missing required input_dict key '{key}'"
+                    )
+            return
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         output_dtypes = self.op_input.output_dtypes
@@ -44,6 +52,13 @@ class TheoDSARandomUniform(TheoreticalOperator):
             raise ValueError("[TheoOp.dsa_random_uniform]: output dtypes len must be 1")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "m": input_dict["output_elements"],
+                "dtype": input_dict["output_dtype"],
+            }
+
         return {
             "m": math.prod(self.op_input.output_shapes[0]),
             "dtype": self.op_input.output_dtypes[0],

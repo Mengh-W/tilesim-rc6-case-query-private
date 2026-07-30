@@ -5,6 +5,7 @@ from typing import Any
 from core.common import OpType, BackendType, MemLoc
 from core.common import op_registry
 from core.common.backend_config import FitParamKey, BackendConfig
+from core.common.entity import DType
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
@@ -12,9 +13,10 @@ from core.frontend.dsl.grammar.tensor import Tensor
 a, dtype = T.define_symbol(2)
 
 
-def transpose(x: Tensor(shape=[a], dtype=dtype, mem_loc=MemLoc.GM),
-              out: Tensor(shape=[a], dtype=dtype, mem_loc=MemLoc.GM)
-              ):
+def transpose(
+    x: Tensor(shape=[a], dtype=dtype, mem_loc=MemLoc.GM),
+    out: Tensor(shape=[a], dtype=dtype, mem_loc=MemLoc.GM),
+):
     """Transpose 算子DSL实现"""
     out_ub = Tensor(shape=[a], dtype=dtype, mem_loc=MemLoc.UB)
     T.TensorOp.null_op(out_ub, x)
@@ -26,6 +28,15 @@ class TheoTranspose(TheoreticalOperator):
     operator_dsl = transpose
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"total_elements", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.transpose]: missing required input_dict key '{key}'"
+                    )
+            return
+
         if len(self.op_input.output_shapes) < 1:
             raise ValueError("[TheoTranspose] input length must >= 1")
         if len(self.op_input.output_shapes) != 1:
@@ -36,9 +47,16 @@ class TheoTranspose(TheoreticalOperator):
             raise ValueError("[TheoTranspose] input and output size must be equal")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "a": int(input_dict["total_elements"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         dynamic_shape = {
-            'a': math.prod(self.op_input.input_shapes[0]),
-            'dtype': self.op_input.input_dtypes[0],
+            "a": math.prod(self.op_input.input_shapes[0]),
+            "dtype": self.op_input.input_dtypes[0],
         }
         return dynamic_shape
 

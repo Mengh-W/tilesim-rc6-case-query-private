@@ -47,19 +47,20 @@ class TheoEqual(TheoreticalOperator):
     def _input_check(self):
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
-        if len(input_shapes) != 1:
-            raise ValueError("[TheoOp.equal]: inputs len must be 1")
+        if len(input_shapes) != 2:
+            raise ValueError("[TheoOp.equal]: inputs len must be 2")
 
         if len(output_shapes) != 1:
             raise ValueError("[TheoOp.equal]: outputs len must be 1")
 
         for shape in input_shapes:
-            if len(shape) != 2:
-                raise ValueError("[TheoOp.equal]: input dim must be 2")
-            if shape[0] != output_shapes[0][0]:
-                raise ValueError("[TheoOp.equal]: input dim0 not match output")
-            if shape[1] != output_shapes[0][1]:
-                raise ValueError("[TheoOp.equal]: input dim1 not match output")
+            if shape:
+                if len(shape) != 2:
+                    raise ValueError("[TheoOp.equal]: input dim must be 2")
+                if shape[0] != output_shapes[0][0]:
+                    raise ValueError("[TheoOp.equal]: input dim0 not match output")
+                if shape[1] != output_shapes[0][1]:
+                    raise ValueError("[TheoOp.equal]: input dim1 not match output")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_shapes = self.op_input.input_shapes
