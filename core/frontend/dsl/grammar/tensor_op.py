@@ -87,6 +87,9 @@ class TensorOp:
     def divs(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
         self.__basic_scalar_vector_op_validation(dst, src, scalar, "divs", config)
 
+    def maxs(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
+        self.__basic_scalar_vector_op_validation(dst, src, scalar, "maxs", config)
+
     def rsubs(self, dst: Tensor, src: Tensor, scalar: Tensor, config: dict = None):
         self.__basic_scalar_vector_op_validation(dst, src, scalar, "rsubs", config)
 

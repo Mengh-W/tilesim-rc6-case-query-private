@@ -671,5 +671,41 @@
     "core_num": 20,
     "backend_type": "theo",
     "accelerator": "../../../../core/config/arc_config/910B4/910B4.yaml"
+  },
+  {
+    "op_name": "GroupedMatmulSwigluQuant",
+    "input_shapes": [
+      [1048704, 7168],
+      [2, 128, 448, 16, 32],
+      [2, 4096],
+      [1048704],
+      [2]
+    ],
+    "output_shapes": [
+      [1048704, 2048],
+      [1048704]
+    ],
+    "input_precision": [
+      "INT8",
+      "INT8",
+      "FLOAT32",
+      "FLOAT32",
+      "INT64"
+    ],
+    "output_precision": [
+      "INT8",
+      "FLOAT32"
+    ],
+    "core_num": 20,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4-1/910B4-1.yaml",
+    "extra_param": {
+      "group_list": [4106, 8244],
+      "group_list_type": 0,
+      "dequant_mode": 0,
+      "dequant_dtype": 0,
+      "quant_mode": 0,
+      "quant_dtype": 0
+    }
   }
 ]

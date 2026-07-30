@@ -265,6 +265,7 @@ class OptimalPipelineModel(TheoEvaluation):
 
         for input_tensor in op.i_operand:
             if self.cache_storage.in_cache(input_tensor, MemLoc.UB):
+                input_tensor.buffer_type = MemLoc.UB
                 continue
 
             if self.cache_storage.in_cache(input_tensor, MemLoc.L2):
@@ -279,6 +280,8 @@ class OptimalPipelineModel(TheoEvaluation):
             self._calc_copy_time(tensor, MemLoc.L2, MemLoc.UB, op.context.core_num)
             for tensor in copy_from_l2
         ])
+        for input_tensor in copy_from_gm + copy_from_l2:
+            input_tensor.buffer_type = MemLoc.UB
         self.core_unit_pipe.update_pipe(CoreUnit.AIV_MTE2, copy_in_time)
 
         # 计算时间

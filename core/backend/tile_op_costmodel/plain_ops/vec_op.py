@@ -224,8 +224,8 @@ def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
     if src_tensor.buffer_type != dst_tensor.buffer_type:
         raise Exception("cast input and output should in the same mem")
 
-    if src_tensor.data_type_str.size == dst_tensor.data_type_str.size:
-        logger.warning("cast instruction with same size, skip this instruction")
+    if src_tensor.data_type_str == dst_tensor.data_type_str:
+        logger.warning("cast instruction with same dtype, skip this instruction")
         return TileOpLatency(latency=0, unit_latency={}, cycles=0)
 
     vec_inst = None
@@ -234,12 +234,21 @@ def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
             vec_inst = VecOpType.CONV_F322F16
         elif dst_tensor.data_type_str == DType.BF16:
             vec_inst = VecOpType.CONV_F322BF16
+        elif dst_tensor.data_type_str == DType.INT32:
+            vec_inst = VecOpType.CONV_F322S32R
     elif src_tensor.data_type_str == DType.FP16:
         if dst_tensor.data_type_str == DType.FP32:
             vec_inst = VecOpType.CONV_F162F32
+        elif dst_tensor.data_type_str == DType.INT8:
+            vec_inst = VecOpType.CONV_F162S8R
     elif src_tensor.data_type_str == DType.BF16:
         if dst_tensor.data_type_str == DType.FP32:
             vec_inst = VecOpType.CONV_BF162F32
+    elif src_tensor.data_type_str == DType.INT32:
+        if dst_tensor.data_type_str == DType.FP32:
+            vec_inst = VecOpType.CONV_S322F32
+        elif dst_tensor.data_type_str == DType.FP16:
+            vec_inst = VecOpType.CONV_DEQ
 
     if vec_inst is None:
         logger.warning(f"not support cast from {src_tensor.data_type_str} to {dst_tensor.data_type_str}")

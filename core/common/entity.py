@@ -187,6 +187,14 @@ class OpType(Enum):
         CoreType.AIC,
     )
     GroupedMatmulSwigluGMM = ({"GroupedMatmulSwigluGMM"}, CoreType.MIX)
+    GroupedMatmulSwigluQuant = (
+        {
+            "GroupedMatmulSwigluQuant",
+            "aclnnGroupedMatmulSwigluQuant",
+            "npu_grouped_matmul_swiglu_quant",
+        },
+        CoreType.MIX,
+    )
     Gelu = ({"Gelu"}, CoreType.AIV)
     ClipByValueV2 = ({"ClipByValueV2"}, CoreType.AIV)
     Add = ({"Add", "AddInplace"}, CoreType.AIV)
