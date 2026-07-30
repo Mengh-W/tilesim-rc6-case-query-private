@@ -47,10 +47,10 @@ class TheoSelectV2(TheoreticalOperator):
     def _input_check(self):
         if self.op_input.input_dict:
             required_keys = {
-                "M1",
-                "N1",
-                "M2",
-                "N2",
+                "m1",
+                "n1",
+                "m2",
+                "n2",
                 "input_dtype",
             }
             for key in required_keys:
@@ -89,10 +89,10 @@ class TheoSelectV2(TheoreticalOperator):
         input_dict = self.op_input.input_dict
         if input_dict:
             return {
-                "M1": int(input_dict["M1"]),
-                "N1": int(input_dict["N1"]),
-                "M2": int(input_dict["M2"]),
-                "N2": int(input_dict["N2"]),
+                "M1": int(input_dict["m1"]),
+                "N1": int(input_dict["n1"]),
+                "M2": int(input_dict["m2"]),
+                "N2": int(input_dict["n2"]),
                 "dtype": DType.from_str(input_dict["input_dtype"]),
             }
 
