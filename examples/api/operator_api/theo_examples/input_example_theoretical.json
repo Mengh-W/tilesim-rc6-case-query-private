@@ -769,5 +769,34 @@
       "transpose_x2": false,
       "group_size": 0
     }
+  },
+  {
+    "op_name": "TransposeBatchMatMul",
+    "input_shapes": [
+      [16, 128, 512],
+      [16, 512, 128]
+    ],
+    "output_shapes": [
+      [128, 16, 128]
+    ],
+    "input_precision": [
+      "BF16",
+      "BF16"
+    ],
+    "output_precision": [
+      "BF16"
+    ],
+    "core_num": 20,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4-1/910B4-1.yaml",
+    "extra_param": {
+      "x1_format": "ND",
+      "x2_format": "ND",
+      "perm_x1": [0, 1, 2],
+      "perm_x2": [0, 1, 2],
+      "perm_y": [1, 0, 2],
+      "enable_hf32": false,
+      "batch_split_factor": 1
+    }
   }
 ]
