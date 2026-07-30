@@ -40,6 +40,37 @@ def quant_batch_matmul_kc(
     T.TensorOp.store(output_ub)
 
 
+def quant_batch_matmul_tc_bias(
+    x1: Tensor(shape=[QBMM_M, QBMM_K], dtype=DType.INT8, mem_loc=MemLoc.GM),
+    x2: Tensor(shape=[QBMM_N, QBMM_K], dtype=DType.INT8, mem_loc=MemLoc.GM),
+    scale: Tensor(shape=[QBMM_N], dtype=QBMM_SCALE_DTYPE, mem_loc=MemLoc.GM),
+    bias: Tensor(shape=[QBMM_N], dtype=DType.INT32, mem_loc=MemLoc.GM),
+    output: Tensor(shape=[QBMM_M, QBMM_N], dtype=QBMM_OUT_DTYPE, mem_loc=MemLoc.GM),
+):
+    """A8W8 T-C path: INT32 bias is applied before per-channel scale."""
+    accum = Tensor(shape=[QBMM_M, QBMM_N], dtype=DType.INT32, mem_loc=MemLoc.L0C)
+    accum_fp32 = Tensor(shape=[QBMM_M, QBMM_N], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    bias_fp32 = Tensor(shape=[QBMM_N], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    bias_bc = Tensor(shape=[QBMM_M, QBMM_N], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    biased_fp32 = Tensor(shape=[QBMM_M, QBMM_N], dtype=DType.FP32, mem_loc=MemLoc.UB)
+
+    scale_fp32 = Tensor(shape=[QBMM_N], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    scale_bc = Tensor(shape=[QBMM_M, QBMM_N], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    dequantized = Tensor(shape=[QBMM_M, QBMM_N], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    output_ub = Tensor(shape=[QBMM_M, QBMM_N], dtype=QBMM_OUT_DTYPE, mem_loc=MemLoc.UB)
+
+    T.TensorOp.gemm(accum, x1, x2)
+    T.TensorOp.cast(accum_fp32, accum)
+    T.TensorOp.cast(bias_fp32, bias)
+    T.TensorOp.broadcast(bias_bc, bias_fp32)
+    T.TensorOp.add(biased_fp32, accum_fp32, bias_bc)
+    T.TensorOp.cast(scale_fp32, scale)
+    T.TensorOp.broadcast(scale_bc, scale_fp32)
+    T.TensorOp.mul(dequantized, biased_fp32, scale_bc)
+    T.TensorOp.cast(output_ub, dequantized)
+    T.TensorOp.store(output_ub)
+
+
 @dataclass
 class QuantBatchMatmulV3ExtraParam(OperatorExtraParam):
     x1_format: str = "ND"
@@ -51,10 +82,16 @@ class QuantBatchMatmulV3ExtraParam(OperatorExtraParam):
 
 @op_registry.register(OpType.QuantBatchMatmulV3, BackendType.THEO)
 class TheoQuantBatchMatmulV3(TheoreticalOperator):
-    """Theoretical model for 2-D A8W8 K-C QuantBatchMatmulV3."""
+    """Theoretical model for 2-D A8W8 K-C and T-C QuantBatchMatmulV3."""
 
-    operator_dsl = quant_batch_matmul_kc
     extra_param_class = QuantBatchMatmulV3ExtraParam
+
+    @property
+    def operator_dsl(self):
+        role, _, _ = self._fourth_input_role()
+        if role == "pertoken_scale":
+            return quant_batch_matmul_kc
+        return quant_batch_matmul_tc_bias
 
     def _logical_shape(self) -> tuple[int, int, int]:
         x1_shape = self.op_input.input_shapes[0]
@@ -97,25 +134,42 @@ class TheoQuantBatchMatmulV3(TheoreticalOperator):
             raise ValueError("[TheoOp.quant_batch_matmul]: x1 K must match x2 K")
         return m_size, k_size, n_size
 
-    def _kc_input(self) -> tuple[list[int], DType]:
-        """Return pertoken_scale for compact-4 or canonical-6 input lists."""
+    def _fourth_input_role(self) -> tuple[str, list[int], DType]:
+        """Resolve compact input 4, or canonical bias/pertoken slots."""
         input_shapes = self.op_input.input_shapes
         input_dtypes = self.op_input.input_dtypes
+        m_size, _, n_size = self._logical_shape()
+
         if len(input_shapes) == 4:
-            return input_shapes[3], input_dtypes[3]
+            shape, dtype = input_shapes[3], input_dtypes[3]
+            if dtype == DType.FP32 and shape in ([m_size], [1]):
+                return "pertoken_scale", shape, dtype
+            if dtype == DType.INT32 and shape == [n_size]:
+                return "bias", shape, dtype
+            raise ValueError(
+                "[TheoOp.quant_batch_matmul]: compact input 4 must be "
+                "FLOAT32 pertoken_scale [M]/[1], or INT32 bias [N]"
+            )
+
         if len(input_shapes) == 6:
             if input_shapes[3] or input_dtypes[3] != DType.UNDEFINED:
                 raise ValueError(
-                    "[TheoOp.quant_batch_matmul]: K-C v1 does not support offset"
+                    "[TheoOp.quant_batch_matmul]: current model does not support offset"
                 )
-            if input_shapes[4] or input_dtypes[4] != DType.UNDEFINED:
+            has_bias = bool(input_shapes[4]) or input_dtypes[4] != DType.UNDEFINED
+            has_pertoken = bool(input_shapes[5]) or input_dtypes[5] != DType.UNDEFINED
+            if has_bias == has_pertoken:
                 raise ValueError(
-                    "[TheoOp.quant_batch_matmul]: K-C v1 does not support bias"
+                    "[TheoOp.quant_batch_matmul]: exactly one of bias and "
+                    "pertoken_scale must be present"
                 )
-            return input_shapes[5], input_dtypes[5]
+            if has_bias:
+                return "bias", input_shapes[4], input_dtypes[4]
+            return "pertoken_scale", input_shapes[5], input_dtypes[5]
+
         raise ValueError(
             "[TheoOp.quant_batch_matmul]: inputs must be compact "
-            "[x1,x2,scale,pertoken_scale] or canonical six-slot form"
+            "[x1,x2,scale,input4] or canonical six-slot form"
         )
 
     def _input_check(self):
@@ -131,41 +185,43 @@ class TheoQuantBatchMatmulV3(TheoreticalOperator):
             raise ValueError("[TheoOp.quant_batch_matmul]: exactly one output is required")
 
         m_size, _, n_size = self._logical_shape()
-        pertoken_shape, pertoken_dtype = self._kc_input()
+        input_role, fourth_shape, fourth_dtype = self._fourth_input_role()
 
         if input_shapes[2] != [n_size]:
             raise ValueError(
-                "[TheoOp.quant_batch_matmul]: K-C scale must be per-channel [N]"
-            )
-        if pertoken_shape != [m_size]:
-            raise ValueError(
-                "[TheoOp.quant_batch_matmul]: K-C pertoken_scale must be [M]"
+                "[TheoOp.quant_batch_matmul]: scale must be per-channel [N]"
             )
         if output_shapes[0] != [m_size, n_size]:
             raise ValueError("[TheoOp.quant_batch_matmul]: output must be [M,N]")
 
         if input_dtypes[0:2] != [DType.INT8, DType.INT8]:
             raise ValueError(
-                "[TheoOp.quant_batch_matmul]: current K-C model supports A8W8 only"
+                "[TheoOp.quant_batch_matmul]: current model supports A8W8 only"
             )
         if input_dtypes[2] not in (DType.FP32, DType.BF16):
             raise ValueError(
                 "[TheoOp.quant_batch_matmul]: scale must be FLOAT32 or BF16"
             )
-        if pertoken_dtype != DType.FP32:
+        if input_role == "pertoken_scale":
+            if fourth_shape not in ([m_size], [1]) or fourth_dtype != DType.FP32:
+                raise ValueError(
+                    "[TheoOp.quant_batch_matmul]: pertoken_scale must be "
+                    "FLOAT32 [M] or [1]"
+                )
+        elif fourth_shape != [n_size] or fourth_dtype != DType.INT32:
             raise ValueError(
-                "[TheoOp.quant_batch_matmul]: pertoken_scale must be FLOAT32"
+                "[TheoOp.quant_batch_matmul]: current T-C bias must be INT32 [N]"
             )
         if output_dtypes[0] not in (DType.BF16, DType.FP16):
             raise ValueError(
-                "[TheoOp.quant_batch_matmul]: current K-C output must be BF16 or FP16"
+                "[TheoOp.quant_batch_matmul]: current output must be BF16 or FP16"
             )
 
         if param.x1_format.upper() != "ND":
-            raise ValueError("[TheoOp.quant_batch_matmul]: current K-C x1_format must be ND")
+            raise ValueError("[TheoOp.quant_batch_matmul]: current x1_format must be ND")
         if param.transpose_x2:
             raise ValueError(
-                "[TheoOp.quant_batch_matmul]: current FRACTAL_NZ K-C model "
+                "[TheoOp.quant_batch_matmul]: current FRACTAL_NZ model "
                 "does not support transpose_x2"
             )
         if param.group_size != 0:
