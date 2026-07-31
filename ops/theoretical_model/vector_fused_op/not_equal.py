@@ -28,23 +28,37 @@ class TheoNotEqual(TheoreticalOperator):
     operator_dsl = not_equal_op
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"total_elements", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.not_equal]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes
 
-        if len(input_shapes) != 1:
-            raise ValueError("[TheoOp.not_equal]: inputs len must be 1")
+        if len(input_shapes) > 2:
+            raise ValueError("[TheoOp.not_equal]: inputs len must be <= 2")
         if len(output_shapes) != 1:
             raise ValueError("[TheoOp.not_equal]: outputs len must be 1")
         if input_shapes[0] != output_shapes[0]:
             raise ValueError("[TheoOp.not_equal]: output shape must match input")
-        if len(input_dtypes) != 1 or len(output_dtypes) != 1:
-            raise ValueError("[TheoOp.not_equal]: dtype count mismatch")
         if output_dtypes[0] != DType.BOOL:
             raise ValueError("[TheoOp.not_equal]: output dtype must be BOOL")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "m": int(input_dict["total_elements"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         return {
             "m": math.prod(self.op_input.input_shapes[0]),
             "dtype": self.op_input.input_dtypes[0],

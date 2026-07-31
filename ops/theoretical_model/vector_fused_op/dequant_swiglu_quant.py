@@ -12,9 +12,10 @@ from core.frontend.dsl.grammar.tensor import Tensor
 x_shape, yout_shape, i_dtype, o_dtype, scale_dtype = T.define_symbol(5)
 
 
-def dequant_swiglu_quant(x: Tensor(shape=[x_shape], dtype=i_dtype, mem_loc=MemLoc.GM),
-                         yout: Tensor(shape=[yout_shape], dtype=o_dtype, mem_loc=MemLoc.GM)
-                         ):
+def dequant_swiglu_quant(
+    x: Tensor(shape=[x_shape], dtype=i_dtype, mem_loc=MemLoc.GM),
+    yout: Tensor(shape=[yout_shape], dtype=o_dtype, mem_loc=MemLoc.GM),
+):
     """
     dequant_swiglu_quant算子DSL实现
     """
@@ -52,42 +53,72 @@ class TheoDequantSwigluQuant(TheoreticalOperator):
     operator_dsl = dequant_swiglu_quant
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = [
+                "x_shape",
+                "yout_shape",
+                "i_dtype",
+                "o_dtype",
+                "scale_dtype",
+            ]
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.{TheoDequantSwigluQuant.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 7:
-            raise ValueError(f"[TheoOp.{TheoDequantSwigluQuant.op_name}]: inputs len must be 7")
+            raise ValueError(
+                f"[TheoOp.{TheoDequantSwigluQuant.op_name}]: inputs len must be 7"
+            )
         if len(output_shapes) != 2:
-            raise ValueError(f"[TheoOp.{TheoDequantSwigluQuant.op_name}]: outputs len must be 2")
+            raise ValueError(
+                f"[TheoOp.{TheoDequantSwigluQuant.op_name}]: outputs len must be 2"
+            )
         if input_shapes[0][-1] != 2 * output_shapes[0][-1]:
             raise ValueError(
-                f"[TheoOp.{TheoDequantSwigluQuant.op_name}]: input_shape last dim must be twice the size of output_shape last dim")
+                f"[TheoOp.{TheoDequantSwigluQuant.op_name}]: input_shape last dim must be twice the size of output_shape last dim"
+            )
         pass
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         """
-            InputShapes:
-            1. x
-            2. weightScaleOptional
-            3. activationScaleOptional
-            4. biasOptional
-            5. quantScaleOptional
-            6. quantOffsetOptional
-            7. groupIndexOptional
+        InputShapes:
+        1. x
+        2. weightScaleOptional
+        3. activationScaleOptional
+        4. biasOptional
+        5. quantScaleOptional
+        6. quantOffsetOptional
+        7. groupIndexOptional
 
-            OutputShapes:
-            1. yOut
-            2. scaleOut
+        OutputShapes:
+        1. yOut
+        2. scaleOut
         """
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "x_shape": int(input_dict["x_shape"]),
+                "yout_shape": int(input_dict["yout_shape"]),
+                "i_dtype": DType.from_str(input_dict["i_dtype"]),
+                "o_dtype": DType.from_str(input_dict["o_dtype"]),
+                "scale_dtype": DType.from_str(input_dict["scale_dtype"]),
+            }
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes
         dynamic_shape = {
-            'x_shape': math.prod(input_shapes[0]),
-            'yout_shape': math.prod(output_shapes[0]),
-            'i_dtype': input_dtypes[0],
-            'o_dtype': output_dtypes[0],
-            'scale_dtype': output_dtypes[1],
+            "x_shape": math.prod(input_shapes[0]),
+            "yout_shape": math.prod(output_shapes[0]),
+            "i_dtype": input_dtypes[0],
+            "o_dtype": output_dtypes[0],
+            "scale_dtype": output_dtypes[1],
         }
         return dynamic_shape
 

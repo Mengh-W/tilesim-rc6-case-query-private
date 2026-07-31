@@ -6,5 +6,5 @@ from tests.st.profiling_convert_util import ProfilingDataFormat
 def test_floor_div_zhanlu_910B1_fit():
     accelerator = '910B1'
     profiling_path = f'floor_div.csv'
-    theo_operator_check(accelerator, profiling_path, accuracy_required=0.0641, accumulate_accuracy=True, enable_fit=True,
+    theo_operator_check(accelerator, profiling_path, accuracy_required=0.9999, accumulate_accuracy=True, enable_fit=True,
                         profiling_format=ProfilingDataFormat.SGLANG_PROF)

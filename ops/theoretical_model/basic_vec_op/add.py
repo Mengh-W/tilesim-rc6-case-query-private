@@ -5,6 +5,7 @@ from typing import Any
 from core.common import OpType, BackendType, MemLoc
 from core.common import op_registry
 from core.common.backend_config import FitParamKey, BackendConfig
+from core.common.entity import DType
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
@@ -12,9 +13,11 @@ from core.frontend.dsl.grammar.tensor import Tensor
 m, dtype = T.define_symbol(2)
 
 
-def add(src1: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM),
-        src2: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM),
-        dst: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM)):
+def add(
+    src1: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM),
+    src2: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM),
+    dst: Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.GM),
+):
     """支持维度不对齐的张量加减"""
     dst_ub = Tensor(shape=[m], dtype=dtype, mem_loc=MemLoc.UB)
     T.TensorOp.add(dst_ub, src1, src2)
@@ -29,23 +32,39 @@ class TheoAdd(TheoreticalOperator):
         return add
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"total_elements", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.add]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) == 1:
             input_shapes.append(input_shapes[0])
 
         if len(input_shapes) > 8:
-            raise ValueError("[TheoOp.add]: inputs len must be <= 2")
+            raise ValueError("[TheoOp.add]: inputs len must be <= 8")
 
         if len(output_shapes) != 1:
             raise ValueError("[TheoOp.add]: outputs len must be 1")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "m": int(input_dict["total_elements"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         input_shapes = self.op_input.input_shapes
         total_dimension = math.prod(input_shapes[0])
         dynamic_shape = {
-            'm': total_dimension,
-            'dtype': self.op_input.input_dtypes[0],
+            "m": total_dimension,
+            "dtype": self.op_input.input_dtypes[0],
         }
 
         return dynamic_shape

@@ -12,10 +12,10 @@ d_type = DType.FP32
 
 
 def theo_addmm_bias_2d(
-        input_bias: Tensor(shape=[m, n], dtype=d_type, mem_loc=MemLoc.GM),
-        input1: Tensor(shape=[m, k], dtype=d_type, mem_loc=MemLoc.GM),
-        input2: Tensor(shape=[k, n], dtype=d_type, mem_loc=MemLoc.GM),
-        output: Tensor(shape=[m, n], dtype=d_type, mem_loc=MemLoc.GM)
+    input_bias: Tensor(shape=[m, n], dtype=d_type, mem_loc=MemLoc.GM),
+    input1: Tensor(shape=[m, k], dtype=d_type, mem_loc=MemLoc.GM),
+    input2: Tensor(shape=[k, n], dtype=d_type, mem_loc=MemLoc.GM),
+    output: Tensor(shape=[m, n], dtype=d_type, mem_loc=MemLoc.GM),
 ):
     """AddMM: output = mat1 @ mat2 + bias, with 2-D bias."""
     temp_value = Tensor(shape=[m, n], dtype=d_type, mem_loc=MemLoc.UB)
@@ -27,10 +27,10 @@ def theo_addmm_bias_2d(
 
 
 def theo_addmm_bias_1d(
-        input_bias: Tensor(shape=[n], dtype=d_type, mem_loc=MemLoc.GM),
-        input1: Tensor(shape=[m, k], dtype=d_type, mem_loc=MemLoc.GM),
-        input2: Tensor(shape=[k, n], dtype=d_type, mem_loc=MemLoc.GM),
-        output: Tensor(shape=[m, n], dtype=d_type, mem_loc=MemLoc.GM)
+    input_bias: Tensor(shape=[n], dtype=d_type, mem_loc=MemLoc.GM),
+    input1: Tensor(shape=[m, k], dtype=d_type, mem_loc=MemLoc.GM),
+    input2: Tensor(shape=[k, n], dtype=d_type, mem_loc=MemLoc.GM),
+    output: Tensor(shape=[m, n], dtype=d_type, mem_loc=MemLoc.GM),
 ):
     """AddMM: output = mat1 @ mat2 + bias, with 1-D bias."""
     temp_value = Tensor(shape=[m, n], dtype=d_type, mem_loc=MemLoc.UB)
@@ -54,6 +54,15 @@ class TheoAddMm(TheoreticalOperator):
         return theo_addmm_bias_2d
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = ["m", "k", "n", "input_dtype"]
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.{TheoAddMm.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
@@ -88,6 +97,15 @@ class TheoAddMm(TheoreticalOperator):
             raise ValueError("[TheoOp.addMm]: bias shape mismatch")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "m": int(input_dict["m"]),
+                "k": int(input_dict["k"]),
+                "n": int(input_dict["n"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         input_shapes = self.op_input.input_shapes
 
         if len(input_shapes) == 4:

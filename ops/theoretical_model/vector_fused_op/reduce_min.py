@@ -17,8 +17,8 @@ e = 64
 
 
 def reduce_min_basic(
-        src: Tensor(shape=[d1, d2], dtype=d_type, mem_loc=mem_loc),
-        dst: Tensor(shape=[d1, 1], dtype=d_type, mem_loc=mem_loc),
+    src: Tensor(shape=[d1, d2], dtype=d_type, mem_loc=mem_loc),
+    dst: Tensor(shape=[d1, 1], dtype=d_type, mem_loc=mem_loc),
 ):
     """
     ReduceSum 算子DSL实现
@@ -52,6 +52,17 @@ class TheoReduceMin(TheoreticalOperator):
         pass
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "d1": int(input_dict["non_reduce_elements"]),
+                "d2": int(input_dict["reduce_elements"]),
+                "r": int(input_dict["reduce_iterations"]),
+                "e": int(input_dict["elements_per_iter"]),
+                "d_type": DType.from_str(input_dict["input_dtype"]),
+                "mem_loc": MemLoc.GM,
+            }
+
         a_axis = 1
         r_axis = 1
         has_r_axis = False
@@ -74,7 +85,9 @@ class TheoReduceMin(TheoreticalOperator):
         a_axis /= r_axis
 
         if not has_r_axis:
-            raise ValueError("[TheoOp.reduce_min]: reduce_axis must have at least one element")
+            raise ValueError(
+                "[TheoOp.reduce_min]: reduce_axis must have at least one element"
+            )
 
         dynamic_shape = {
             "d1": int(a_axis),

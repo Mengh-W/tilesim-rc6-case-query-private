@@ -98,6 +98,29 @@ class TestPipelineBasic:
         assert result.aiv_vec_time > 0
         assert result.aiv_mte2_time == 0
 
+    def test_inplace_zero_is_inputless_and_stores_once(self):
+        shape = (40, 44, 14, 36)
+        input_tensor = torch.empty(shape, dtype=torch.int32)
+        result = pt_to_roofline(
+            model_fn=lambda x: x.zero_(),
+            sample_inputs=[input_tensor],
+            frontend="export",
+            decomposition="none",
+            strict=True,
+        )
+
+        zero_records = [
+            record for record in result.frontend_report["mapping_records"]
+            if record["op"] == "zero"
+        ]
+        assert len(zero_records) == 1
+        assert zero_records[0]["tile_op"] == "VEC_DUP"
+        assert result.aiv_vec_time > 0
+        assert result.aiv_mte2_time == 0
+        assert result.aiv_mte3_time > 0
+        assert result.data_transfer.get("GM_2_UB", 0) == 0
+        assert result.data_transfer["UB_2_L2"] == input_tensor.numel() * input_tensor.element_size()
+
     def test_where_bool_mask_runs_on_data_path(self):
         result = pt_to_roofline(
             model_fn=lambda mask, x, y: torch.where(mask, x, y),

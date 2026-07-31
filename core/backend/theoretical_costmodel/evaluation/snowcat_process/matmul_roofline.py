@@ -16,6 +16,7 @@ class MatmulRoofline:
                  output_d_type: DType,
                  arc_config: ArcConfig,
                  block_dim: int = None,
+                 input_mem_locs: list[MemLoc] = None,
                  model_level: ModelLevel = ModelLevel.MODEL_L3):
         self.model_level = model_level
         m, ka = input_shapes[0]
@@ -32,6 +33,7 @@ class MatmulRoofline:
         self.input_d_type = input_d_type
         self.output_d_type = output_d_type
         self.arc_config = arc_config
+        self.input_mem_locs = input_mem_locs or [MemLoc.GM, MemLoc.GM]
         l1_cache = self.arc_config.lookup_cache_size(MemLoc.L1)
         if l1_cache[0] != MemType.LOCAL_MEM:
             raise ValueError("L1 cache size not in local memory")
@@ -78,12 +80,27 @@ class MatmulRoofline:
         ]
         return range_list
 
+    def _input_resident_for_path(self, input_idx: int, src_mem: MemLoc, dst_mem: MemLoc) -> bool:
+        input_mem = self.input_mem_locs[input_idx]
+        if src_mem == MemLoc.GM and dst_mem == MemLoc.L2:
+            return input_mem in (MemLoc.L2, MemLoc.L1)
+        if src_mem == MemLoc.L2 and dst_mem == MemLoc.L1:
+            return input_mem == MemLoc.L1
+        return False
+
+    @staticmethod
+    def _tile_db(tiling) -> float:
+        if len(tiling) in (4, 7):
+            return tiling[3]
+        return 2
+
     def _calc_roofline(self, tiling, src_mem, dst_mem):
         kwargs = {
             "tiling_direction": 2,
             "src_mem": src_mem,
             "dst_mem": dst_mem,
             "mid_buffer": dst_mem,
+            "return_access_detail": True,
         }
 
         cube_roofline = MinAccessCubeRoofline(self.arc_config)
@@ -96,7 +113,42 @@ class MatmulRoofline:
             block_dim=self.block_dim,
             **kwargs
         )
-        return res_roofline_matmul_gm_l2
+        core_time, compute_time, memory_time, min_access, min_a, min_b, tile_move_time = res_roofline_matmul_gm_l2
+
+        skip_a = self._input_resident_for_path(0, src_mem, dst_mem)
+        skip_b = self._input_resident_for_path(1, src_mem, dst_mem)
+        if not skip_a and not skip_b:
+            return core_time, compute_time, memory_time, min_access
+
+        effective_access = 0
+        if not skip_a:
+            effective_access += min_a
+        if not skip_b:
+            effective_access += min_b
+
+        if min_access == 0:
+            effective_memory_time = 0
+        else:
+            effective_memory_time = memory_time * effective_access / min_access
+
+        tm, tn, tk = min(tiling[0], self.m), min(tiling[1], self.n), min(tiling[2], self.k)
+        a_tile_size = tm * tk * self.input_d_type.size
+        b_tile_size = tn * tk * self.input_d_type.size
+        effective_tile_size = 0
+        if not skip_a:
+            effective_tile_size += a_tile_size
+        if not skip_b:
+            effective_tile_size += b_tile_size
+        tile_size = a_tile_size + b_tile_size
+        effective_tile_move_time = 0 if tile_size == 0 else tile_move_time * effective_tile_size / tile_size
+
+        db = self._tile_db(tiling)
+        if db == 1:
+            effective_core_time = effective_memory_time + compute_time
+        else:
+            effective_core_time = max(effective_memory_time - effective_tile_move_time, compute_time) + effective_tile_move_time
+
+        return effective_core_time, compute_time, effective_memory_time, effective_access
 
     def get_roofline(self, tiling: list[float]) -> list[float]:
         # 判断是否满足约束

@@ -13,7 +13,7 @@ def test_swiglu_910B1():
 def test_swiglu_910B1_fit():
     accelerator = '910B1'
     profiling_path = f'swiglu.csv'
-    theo_operator_check(accelerator, profiling_path, accuracy_required=0.3418, accumulate_accuracy=True,
+    theo_operator_check(accelerator, profiling_path, accuracy_required=0.9997, accumulate_accuracy=True,
                         enable_fit=True, profiling_format=ProfilingDataFormat.SGLANG_PROF)
 
 

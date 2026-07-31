@@ -49,7 +49,6 @@ FRONTEND_ONLY_OPS = frozenset({
 })
 
 APPROX_DIRECT_OPS = {
-    "convolution_backward": "coarse model: input/weight gradients are convolution/GEMM-like",
     "leaky_relu": "latency approximation: compare/select class",
     "rrelu_with_noise": "latency approximation: randomized leaky_relu",
     "log1p": "latency approximation: same instruction family as log",
@@ -63,21 +62,18 @@ APPROX_DIRECT_OPS = {
     "reflection_pad2d": "latency approximation: pad-like movement",
     "replication_pad1d": "latency approximation: pad-like movement",
     "replication_pad2d": "latency approximation: pad-like movement",
-    "replication_pad3d": "latency approximation: pad-like movement",
-    "replication_pad3d_backward": "latency approximation: backward indexed accumulation",
-    "scatter_add": "latency approximation: indexed update",
-    "adaptive_max_pool3d_backward": "latency approximation: scatter grad_output by max indices",
-    "avg_pool3d_backward": "latency approximation: distribute grad_output over pooling windows",
+    "index": "approximation: advanced indexing as gather/data movement; does not model index broadcast, metadata, negative-index normalization, or bool/AICPU branches",
     "roll": "latency approximation: indexed movement",
     "median": "latency approximation: order statistic",
     "nanmedian": "latency approximation: order statistic",
     "kthvalue": "latency approximation: order statistic",
+    "topk": "coarse model: top-k values and indices as TOPK, without dim/k/largest/sorted branch costs",
+    "sort": "coarse model: sort values and indices as SORT_INDICES",
     "cummin": "latency approximation: prefix min has cumsum-like scan structure",
     "floor": "latency approximation: same vector class as round",
     "adaptive_avg_pool2d": "latency approximation: windowed average as reduction",
     "max_pool3d": "latency approximation: windowed max as reduction",
     "adaptive_max_pool3d": "latency approximation: windowed max as reduction",
-    "native_layer_norm_backward": "coarse model: reductions + elementwise grad formulas",
     "native_group_norm": "coarse model: group reduction + affine",
     "glu": "coarse model: split + sigmoid + multiply",
     "_pdist_forward": "latency approximation: pairwise distance elementwise core",
@@ -109,6 +105,84 @@ ATEN_ALIASES = {
     "_native_batch_norm_legit_no_training": "batch_norm",
     "max_pool3d_with_indices": "max_pool3d",
     "adaptive_max_pool3d_with_indices": "max_pool3d",
+    "cross_entropy": "cross_entropy_loss",
+    "crossentropyloss": "cross_entropy_loss",
+    "cross_entropy_loss_backward": "cross_entropy_loss_grad",
+    "crossentropylossgrad": "cross_entropy_loss_grad",
+    "MoeTokenUnpermute": "moe_token_unpermute",
+    "aclnnMoeTokenUnpermute": "moe_token_unpermute",
+    "moetokenunpermute": "moe_token_unpermute",
+    "aclnnmoetokenunpermute": "moe_token_unpermute",
+    "aclnn_moe_token_unpermute": "moe_token_unpermute",
+    "MoeTokenUnpermuteGrad": "moe_token_unpermute_grad",
+    "aclnnMoeTokenUnpermuteGrad": "moe_token_unpermute_grad",
+    "moetokenunpermutegrad": "moe_token_unpermute_grad",
+    "aclnnmoetokenunpermutegrad": "moe_token_unpermute_grad",
+    "aclnn_moe_token_unpermute_grad": "moe_token_unpermute_grad",
+    "MoeTokenPermuteGrad": "moe_token_permute_grad",
+    "aclnnMoeTokenPermuteGrad": "moe_token_permute_grad",
+    "moetokenpermutegrad": "moe_token_permute_grad",
+    "aclnnmoetokenpermutegrad": "moe_token_permute_grad",
+    "aclnn_moe_token_permute_grad": "moe_token_permute_grad",
+    "QuantConvolution": "quant_convolution",
+    "aclnnQuantConvolution": "quant_convolution",
+    "quantconvolution": "quant_convolution",
+    "aclnnquantconvolution": "quant_convolution",
+    "aclnn_quant_convolution": "quant_convolution",
+    "RepeatInterleave": "repeat_interleave",
+    "RepeatInterLeave": "repeat_interleave",
+    "aclnnRepeatInterleave": "repeat_interleave",
+    "aclnnRepeatInterLeave": "repeat_interleave",
+    "repeatinterleave": "repeat_interleave",
+    "repeatinterleaveint": "repeat_interleave",
+    "aclnnrepeatinterleave": "repeat_interleave",
+    "aclnnrepeatinterleaveint": "repeat_interleave",
+    "aclnn_repeat_interleave": "repeat_interleave",
+    "aclnn_repeat_inter_leave": "repeat_interleave",
+    "Scatter": "scatter",
+    "aclnnScatter": "scatter",
+    "scatter_": "scatter",
+    "aclnnscatter": "scatter",
+    "aclnn_scatter": "scatter",
+    "InplaceScatter": "scatter",
+    "aclnnInplaceScatter": "scatter",
+    "aclnninplacescatter": "scatter",
+    "aclnn_inplace_scatter": "scatter",
+    "ScatterAdd": "scatter_add",
+    "aclnnScatterAdd": "scatter_add",
+    "scatter_add_": "scatter_add",
+    "scatteradd": "scatter_add",
+    "aclnnscatteradd": "scatter_add",
+    "aclnn_scatter_add": "scatter_add",
+    "SwiGluQuant": "swi_glu_quant",
+    "aclnnSwiGluQuant": "swi_glu_quant",
+    "swigluquant": "swi_glu_quant",
+    "aclnnswigluquant": "swi_glu_quant",
+    "aclnn_swi_glu_quant": "swi_glu_quant",
+    "SwiGluQuantV2": "swi_glu_quant_v2",
+    "aclnnSwiGluQuantV2": "swi_glu_quant_v2",
+    "swigluquantv2": "swi_glu_quant_v2",
+    "aclnnswigluquantv2": "swi_glu_quant_v2",
+    "aclnn_swi_glu_quant_v2": "swi_glu_quant_v2",
+    "Unique2": "unique2",
+    "aclnnUnique2": "unique2",
+    "unique2": "unique2",
+    "aclnnunique2": "unique2",
+    "aclnn_unique2": "unique2",
+    "WeightQuantBatchMatmul": "weight_quant_batch_matmul",
+    "WeightQuantBatchMamul": "weight_quant_batch_matmul",
+    "WeightQuantBatchMatMul": "weight_quant_batch_matmul",
+    "aclnnWeightQuantBatchMatmul": "weight_quant_batch_matmul",
+    "aclnnWeightQuantBatchMamul": "weight_quant_batch_matmul",
+    "aclnnWeightQuantBatchMatMul": "weight_quant_batch_matmul",
+    "weightquantbatchmatmul": "weight_quant_batch_matmul",
+    "weightquantbatchmamul": "weight_quant_batch_matmul",
+    "aclnnweightquantbatchmatmul": "weight_quant_batch_matmul",
+    "aclnnweightquantbatchmamul": "weight_quant_batch_matmul",
+    "weight_quant_batch_matmul": "weight_quant_batch_matmul",
+    "weight_quant_batch_mamul": "weight_quant_batch_matmul",
+    "aclnn_weight_quant_batch_matmul": "weight_quant_batch_matmul",
+    "aclnn_weight_quant_batch_mamul": "weight_quant_batch_matmul",
 }
 
 # ── Direct Op Mapping ──
@@ -121,7 +195,6 @@ DIRECT_MAP = {
     "bmm": TileOpCode.GEMM,
     "linear": TileOpCode.GEMM,
     "addmm": TileOpCode.GEMM,
-    "convolution_backward": TileOpCode.GEMM,  # coarse model: input/weight gradients are convolution/GEMM-like
 
     # Binary elementwise
     "add": TileOpCode.ADD,
@@ -167,20 +240,14 @@ DIRECT_MAP = {
     "reflection_pad2d": TileOpCode.PAD,  # latency approximation
     "replication_pad1d": TileOpCode.PAD,  # latency approximation
     "replication_pad2d": TileOpCode.PAD,  # latency approximation
-    "replication_pad3d": TileOpCode.PAD,  # latency approximation
-    "replication_pad3d_backward": TileOpCode.PAD,  # latency approximation: backward indexed accumulation
     "gather": TileOpCode.GATHER,
-    "index": TileOpCode.GATHER,
-    "index_select": TileOpCode.GATHER,
-    "index_add": TileOpCode.INDEX_PUT,
-    "index_add_": TileOpCode.INDEX_PUT,
+    "index": TileOpCode.INDEX_GATHER,
+    "index_select": TileOpCode.INDEX_GATHER,
     "index_copy": TileOpCode.INDEX_PUT,
     "index_copy_": TileOpCode.INDEX_PUT,
     "slice_scatter": TileOpCode.INDEX_PUT,
-    "scatter_add": TileOpCode.GATHER,  # latency approximation: indexed update
-    "adaptive_max_pool3d_backward": TileOpCode.INDEX_PUT,  # latency approximation: scatter grad_output by max indices
-    "avg_pool3d_backward": TileOpCode.EXPAND,  # latency approximation: distribute grad_output over pooling windows
     "argsort": TileOpCode.SORT_INDICES,
+    "sort": TileOpCode.SORT_INDICES,  # coarse model: values + indices sort
     "roll": TileOpCode.GATHER,  # latency approximation: indexed movement
     "cat": TileOpCode.ASSEMBLE,
     "diag_embed": TileOpCode.ASSEMBLE,
@@ -218,13 +285,11 @@ DIRECT_MAP = {
     "adaptive_avg_pool2d": TileOpCode.REDUCE_SUM,  # latency approximation: windowed average
     "max_pool3d": TileOpCode.REDUCE_MAX,  # latency approximation: windowed max
     "adaptive_max_pool3d": TileOpCode.REDUCE_MAX,
-    "native_layer_norm_backward": TileOpCode.REDUCE_SUM,  # coarse model: reductions + elementwise grad formulas
     "native_group_norm": TileOpCode.REDUCE_SUM,  # coarse model: group reduction + affine
     "glu": TileOpCode.MUL,  # coarse model: split + sigmoid + multiply
     "_pdist_forward": TileOpCode.SUB,  # latency approximation: pairwise distance elementwise core
     "_linalg_slogdet": TileOpCode.LOG,  # latency approximation: determinant/log scalar core
 }
-
 
 # ── Op Mapping Result ──
 
@@ -277,6 +342,32 @@ def normalize_aten_name(aten_name: str) -> str:
     return ATEN_ALIASES.get(name, name)
 
 
+def _replicate_pad3d_padding(node):
+    kwargs = getattr(node, "kwargs", {}) or {}
+    padding = kwargs.get("padding", kwargs.get("pad"))
+    if padding is None:
+        args = kwargs.get("_args") or []
+        padding = args[0] if args else None
+    if isinstance(padding, int):
+        return (padding,) * 6
+    if isinstance(padding, (list, tuple)) and len(padding) == 6:
+        return tuple(padding)
+    return None
+
+
+def _is_replicate_pad3d(pt_op_name: str, node) -> bool:
+    if pt_op_name == "replication_pad3d":
+        return _replicate_pad3d_padding(node) is not None
+    if pt_op_name != "pad":
+        return False
+    kwargs = getattr(node, "kwargs", {}) or {}
+    mode = kwargs.get("mode")
+    if mode is None:
+        args = kwargs.get("_args") or []
+        mode = args[1] if len(args) > 1 else None
+    return mode == "replicate" and _replicate_pad3d_padding(node) is not None
+
+
 def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_name,
            strict: bool = True) -> OpMapping:
     """
@@ -303,6 +394,13 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
         logger.warning(hint)
         return OpMapping(tile_op=None, support_level="frontend_only")
 
+    # 2. Specialize exported ``aten.pad(..., mode="replicate")`` 3D cases and
+    # legacy ``replication_pad3d`` nodes into the semantic expansion. Generic
+    # pad modes keep the direct PAD approximation below.
+    if _is_replicate_pad3d(pt_op_name, node):
+        sub_ops = EXPANSIONS["replication_pad3d"](node, input_names, output_name, dtype_expr, shape_expr)
+        return OpMapping(is_expanded=True, sub_ops=sub_ops)
+
     # 2. Direct mapping
     tile_op = DIRECT_MAP.get(pt_op_name)
     if tile_op is not None:
@@ -316,6 +414,228 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
     # 3. Composite expansion
     if pt_op_name in EXPANSIONS:
         sub_ops = EXPANSIONS[pt_op_name](node, input_names, output_name, dtype_expr, shape_expr)
+        if pt_op_name in {"convolution", "conv1d", "conv2d"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: im2col/view plus cube GEMM proxy; does not model exact "
+                    "padding/dilation/groups/transposed/depthwise/layout/tiling branches"
+                ),
+            )
+        if pt_op_name == "avg_pool3d":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: 3D pooling window reduce_sum plus divisor scaling; "
+                    "does not model exact boundary divisor, layout transpose, or CANN tiling branches"
+                ),
+            )
+        if pt_op_name == "avg_pool3d_backward":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason="approximation: clear + scale + distribute + scatter write",
+            )
+        if pt_op_name == "adaptive_max_pool3d_backward":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: zero grad_input, decode indices, select grad_output, "
+                    "scatter/atomic-add by max indices"
+                ),
+            )
+        if pt_op_name == "convolution_backward":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: outputMask-aware dx/dw cube GEMM proxies plus "
+                    "gradBias reduce_sum; does not model exact im2col/index/layout branches"
+                ),
+            )
+        if pt_op_name == "quant_convolution":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnQuantConvolution as convolution GEMM proxy plus bias, "
+                    "per-channel scale, optional round, and cast; does not model exact "
+                    "ExtendConv2D/QuantConv3D/Conv3dV2 L0 branch selection, offsetx padding materialization, "
+                    "float8/hifloat8 decode, layout transforms, or CANN tiling/fixpipe details"
+                ),
+            )
+        if pt_op_name == "repeat_interleave":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: repeat_interleave as generated source indices plus gather; "
+                    "scalar repeats uses floor-div index generation, tensor repeats records "
+                    "cumsum/searchsorted semantics but does not exactly model searchsorted, "
+                    "RepeatInterleaveV2 branch selection, bool cast, empty fast paths, or viewcopy shortcuts"
+                ),
+            )
+        if pt_op_name in {"scatter", "scatter_"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnScatter as copy plus INDEX_PUT; models replace/add as indexed "
+                    "writes/accumulate flag but does not exactly model duplicate-index ordering, mul/max/min/mean "
+                    "reductions, ScatterElementsNoTranspose/ScatterAddWithSorted/ScatterUpdate branch selection, "
+                    "LinearIndex conversion, transpose routes, empty-index fast paths, or dtype cast branches"
+                ),
+            )
+        if pt_op_name in {"scatter_add", "scatter_add_"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnScatterAdd as copy plus INDEX_PUT(accumulate=True); "
+                    "models torch.scatter_add/aclnnScatterAdd includeSelf=true add semantics, but does not "
+                    "exactly model duplicate-index ordering/determinism, ScatterAddWithSorted/ScatterElements "
+                    "branch selection, LinearIndex conversion, transpose routes, empty-index fast paths, "
+                    "or dtype cast branches"
+                ),
+            )
+        if pt_op_name in {"swi_glu_quant", "swi_glu_quant_v2"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnSwiGluQuantV2 as split A/B, Swish(A)*B, smooth scale, "
+                    "dynamic row_max quant or static offset quant; records activateLeft/groupListType/dstType, "
+                    "but does not exactly model MoE row-to-group conversion, count-vs-cumsum prefix handling, "
+                    "per-tensor/per-channel kernel templates, int4 packing, workspace tiling, or exact cast "
+                    "rounding pipeline"
+                ),
+            )
+        if pt_op_name == "unique2":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnUnique2 as flatten, sort, adjacent boundary, prefix unique id, "
+                    "compact values, optional inverse scatter, and optional segment count; does not exactly "
+                    "model dynamic unique output length, AICPU UniqueWithCountsAndSorting, AICore "
+                    "UniqueConsecutive/AdjacentDifference details, zero/+0/-0 behavior, sorted=false "
+                    "ordering differences, or shape-dependent output meaningfulness"
+                ),
+            )
+        if pt_op_name == "weight_quant_batch_matmul":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: aclnnWeightQuantBatchMatmul as cast/dequantize x2, optional addOffset/mulScale, "
+                    "GEMM or batch GEMM, optional bias, and final cast; does not exactly model deprecated API "
+                    "fixpipe branch for M<=64, packed uint64 deqScale/diagonalMatrix details, MatMulNd vs "
+                    "BatchMatmul branch selection, non-contiguous transpose-only handling, empty tensor fill path, "
+                    "or exact output quantization/fixpipe rounding"
+                ),
+            )
+        if pt_op_name == "im2col":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: sliding-window im2col materialization as one indexed gather; "
+                    "does not model exact AIV branch selection, index generation, or padding copy micro-ops"
+                ),
+            )
+        if pt_op_name == "col2im":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: im2col backward/col2im as zero-init plus indexed scatter-add; "
+                    "does not model exact overlap index generation, atomic/add scheduling, or kernel tiling branches"
+                ),
+            )
+        if pt_op_name == "cross_entropy_loss":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: 2D logits/index-target cross entropy loss main output; "
+                    "ignore_index masking, zloss/logProbOut multi-output ACLNN contract, and all CANN tiling branches "
+                    "are not modeled exactly"
+                ),
+            )
+        if pt_op_name == "cross_entropy_loss_grad":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: fused CrossEntropyLossGrad explicit route only; models "
+                    "exp(log_prob) * nll_grad minus target one-hot nll_grad, but does not "
+                    "alias PyTorch's decomposed nll_loss_backward/_log_softmax_backward_data path or "
+                    "exact ignore_index/zloss/label_smoothing branches"
+                ),
+            )
+        if pt_op_name in {"index_add", "index_add_"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: copy self, optional source*alpha, and indexed accumulate; "
+                    "does not model exact duplicate-index ordering, deterministic/sort/SIMD/SIMT branches, "
+                    "AICPU fallback, or in-place aliasing side effects"
+                ),
+            )
+        if pt_op_name == "moe_token_permute_grad":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: indexSelect + reshape + top-k reduce_sum for aclnnMoeTokenPermuteGrad; "
+                    "does not model padded/out-of-range index filtering, hidden-dimension split scheduling, "
+                    "dtype cast micro-ops, or CANN tiling branches"
+                ),
+            )
+        if pt_op_name == "moe_token_unpermute":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: gather + optional probs multiply + top-k reduce_sum for aclnnMoeTokenUnpermute; "
+                    "does not model paddedMode/restoreShape, out-of-range index filtering, hidden-dimension split "
+                    "scheduling, dtype cast micro-ops, or CANN product-specific fallback branches"
+                ),
+            )
+        if pt_op_name == "moe_token_unpermute_grad":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: scatter permuted token gradients and optional probsGrad hidden reduce for "
+                    "aclnnMoeTokenUnpermuteGrad; does not model paddedMode/restoreShape, out-of-range index "
+                    "filtering, hidden split scheduling, dtype cast micro-ops, or CANN product-specific fallback branches"
+                ),
+            )
         return OpMapping(is_expanded=True, sub_ops=sub_ops)
 
     # 4. Unknown op

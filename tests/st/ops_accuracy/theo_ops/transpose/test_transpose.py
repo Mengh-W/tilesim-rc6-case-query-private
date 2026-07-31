@@ -17,4 +17,4 @@ def test_transpose_zhanlu_910B1_fit():
 def test_transpose_deepseek_v3_quant_910B4_1_fit():
     accelerator = '910B4-1'
     profiling_path = f'transpose_deepseek_v3_quant_910B4-1.csv'
-    theo_operator_check(accelerator, profiling_path, accuracy_required=0.3414, accumulate_accuracy=True, enable_fit=True)
+    theo_operator_check(accelerator, profiling_path, accuracy_required=0.9999, accumulate_accuracy=True, enable_fit=True)

@@ -1,0 +1,5 @@
+kernel_type,inputs_shape,outputs_shape,inputs_dtype,outputs_dtype,block_dim,profiling_time,parameters_input
+QuantBatchMatmulV3,"[[3585, 2304], [224, 144, 16, 32], [7168], [3585]]","[[3585, 7168]]","['torch.int8', 'torch.int8', 'torch.bfloat16', 'torch.float32']","['torch.bfloat16']",20,472.99,
+QuantBatchMatmulV3,"[[3585, 256], [224, 16, 16, 32], [7168], [3585]]","[[3585, 7168]]","['torch.int8', 'torch.int8', 'torch.bfloat16', 'torch.float32']","['torch.bfloat16']",20,180.163,
+QuantBatchMatmulV3,"[[3585, 7168], [144, 448, 16, 32], [4608], [3585]]","[[3585, 4608]]","['torch.int8', 'torch.int8', 'torch.bfloat16', 'torch.float32']","['torch.bfloat16']",20,644.813,
+QuantBatchMatmulV3,"[[3585, 7168], [66, 448, 16, 32], [2112], [2112]]","[[3585, 2112]]","['torch.int8', 'torch.int8', 'torch.float32', 'torch.int32']","['torch.bfloat16']",20,325.966,

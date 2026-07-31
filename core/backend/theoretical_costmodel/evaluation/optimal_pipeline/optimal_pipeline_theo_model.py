@@ -58,6 +58,9 @@ def _get_op_core_type(op: OpEntity) -> CoreType:
     if op.op_code in [TileOpCode.CONV2D, TileOpCode.CONV3D, TileOpCode.GEMM]:
         return CoreType.AIC
 
+    if op.op_code == TileOpCode.SPARSE_CUBE_LOAD:
+        return CoreType.AIC
+
     if op.op_code == TileOpCode.STORE:
         raise NotImplementedError("store op not in any core")
 
@@ -108,15 +111,17 @@ class OptimalPipelineModel(TheoEvaluation):
         outputs = [TileEntity.from_op_entity(tensor) for tensor in op.outputs]
         op_code = op.op_code
 
-        core_num = self.aiv_core
-        if op_code in [TileOpCode.CONV2D, TileOpCode.CONV3D, TileOpCode.GEMM]:
+        op_config = op.config or {}
+        core_num = op_config.get("core_num", self.aiv_core)
+        if op_code in [TileOpCode.CONV2D, TileOpCode.CONV3D, TileOpCode.GEMM, TileOpCode.SPARSE_CUBE_LOAD]:
             core_num = self.aic_core
 
         context = TileOpContext(
             arc_config=self.arc_config,
             core_num=core_num,
-            barrier=False,
-            enable_small_pkt_bw=False
+            barrier=op_config.get("barrier", False),
+            enable_small_pkt_bw=False,
+            include_head=op_config.get("include_head", False),
         )
 
         return TileOpEntity(
@@ -124,21 +129,29 @@ class OptimalPipelineModel(TheoEvaluation):
             i_operand=inputs,
             o_operand=outputs,
             context=context,
-            opcode=op_code
+            opcode=op_code,
+            config=op_config,
         )
 
-    def _calc_copy_time(self, tensor: TileEntity, src_mem: MemLoc, dst_mem: MemLoc) -> float:
+    def _calc_copy_time(self, tensor: TileEntity, src_mem: MemLoc, dst_mem: MemLoc,
+                        core_num: int = None) -> float:
         """获取搬运时间"""
 
         if self.cache_storage.in_cache(tensor, dst_mem):
             return 0
 
+        if core_num is None:
+            core_num = self.aiv_core
+
         if src_mem == MemLoc.GM and dst_mem == MemLoc.UB:
-            bw = self.out_2_ub * self.aiv_core
+            per_core_bw, _ = self.arc_config.lookup_bw(MemLoc.GM, MemLoc.UB, core_num)
+            bw = per_core_bw * core_num
         elif src_mem == MemLoc.L2 and dst_mem == MemLoc.UB:
-            bw = self.l2_2_ub * self.aiv_core
+            per_core_bw, _ = self.arc_config.lookup_bw(MemLoc.L2, MemLoc.UB, core_num)
+            bw = per_core_bw * core_num
         elif src_mem == MemLoc.UB and dst_mem == MemLoc.L2:
-            bw = self.ub_2_out * self.aiv_core
+            per_core_bw, _ = self.arc_config.lookup_bw(MemLoc.UB, MemLoc.L2, core_num)
+            bw = per_core_bw * core_num
         elif src_mem == MemLoc.L0C and dst_mem == MemLoc.L2:
             bw = self.l0c_2_out * self.aic_core
         else:
@@ -153,7 +166,7 @@ class OptimalPipelineModel(TheoEvaluation):
 
         return tm
 
-    def _process_copy_out(self, tensor: TileEntity):
+    def _process_copy_out(self, tensor: TileEntity, core_num: int):
         """处理需要输出结果（搬出到GM）的张量"""
         store_cache = self.cache_storage.get_store_cache(tensor)
         if store_cache == MemLoc.L2:
@@ -161,7 +174,7 @@ class OptimalPipelineModel(TheoEvaluation):
         if store_cache == MemLoc.GM:
             # Tensor already in GM — no intermediate copy needed, STORE handles it
             return
-        copy_out_time = self._calc_copy_time(tensor, store_cache, MemLoc.L2)
+        copy_out_time = self._calc_copy_time(tensor, store_cache, MemLoc.L2, core_num)
         if store_cache == MemLoc.UB:
             core_unit = CoreUnit.AIV_MTE3
         elif store_cache == MemLoc.L0C:
@@ -193,6 +206,81 @@ class OptimalPipelineModel(TheoEvaluation):
     def _process_conv(self, op: TileOpEntity):
         raise NotImplementedError("conv op not implemented")
 
+    def _lookup_total_bw(self, src_mem: MemLoc, dst_mem: MemLoc, core_num: int) -> float:
+        per_core_bw, _ = self.arc_config.lookup_bw(src_mem, dst_mem, core_num)
+        return per_core_bw * core_num
+
+    def _process_sparse_cube_load(self, op: TileOpEntity):
+        """Model sparse K/V cube-side load into L1 on AIC MTE2."""
+        if len(op.i_operand) != 1 or len(op.o_operand) != 1:
+            raise ValueError("sparse_cube_load should have one input and one output")
+
+        src_tensor = op.i_operand[0]
+        dst_tensor = op.o_operand[0]
+
+        src_mem = src_tensor.buffer_type
+        dst_mem = dst_tensor.buffer_type
+        if dst_mem != MemLoc.L1:
+            raise ValueError("sparse_cube_load dst should be in L1")
+
+        op_config = getattr(op, "config", None) or {}
+        access_groups = op_config.get("access_groups", 1)
+        distinct_ratio = op_config.get("distinct_ratio", 1.0)
+
+        data_size = math.prod(dst_tensor.shape) * dst_tensor.data_type_str.size
+        data_size *= access_groups * distinct_ratio
+
+        if data_size <= 0:
+            self.cache_storage.mov_in(dst_tensor, MemLoc.L1)
+            return
+
+        path = MemLoc.path_name(src_mem, dst_mem)
+        if self.arc_config.bandwidth_exist(src_mem, dst_mem, op.context.core_num):
+            bw = self._lookup_total_bw(src_mem, dst_mem, op.context.core_num)
+            copy_time = data_size / bw
+            self.data_transfer[path] = self.data_transfer.get(path, 0) + data_size
+        elif src_mem == MemLoc.GM and dst_mem == MemLoc.L1:
+            gm_l2_bw = self._lookup_total_bw(MemLoc.GM, MemLoc.L2, op.context.core_num)
+            l2_l1_bw = self._lookup_total_bw(MemLoc.L2, MemLoc.L1, op.context.core_num)
+            gm_l2_time = data_size / gm_l2_bw
+            l2_l1_time = data_size / l2_l1_bw
+            copy_time = max(gm_l2_time, l2_l1_time)
+            self.data_transfer[MemLoc.path_name(MemLoc.GM, MemLoc.L2)] = (
+                self.data_transfer.get(MemLoc.path_name(MemLoc.GM, MemLoc.L2), 0) + data_size
+            )
+            self.data_transfer[MemLoc.path_name(MemLoc.L2, MemLoc.L1)] = (
+                self.data_transfer.get(MemLoc.path_name(MemLoc.L2, MemLoc.L1), 0) + data_size
+            )
+        else:
+            raise NotImplementedError(f"{src_mem} -> {dst_mem} sparse cube load not implemented")
+
+        self.core_unit_pipe.update_pipe(CoreUnit.AIC_MTE2, copy_time)
+        self.cache_storage.mov_in(dst_tensor, MemLoc.L1)
+
+    def _process_index_gather(self, op: TileOpEntity):
+        """index 按 index 逐 token 离散搬入(GM->UB/MTE2) + 连续搬出(UB/VCOPY)。
+
+        costmodel 已自行建模 copy-in（仅被选中的 token，而非整个源张量），
+        因此这里不复用 _process_vec_op 的 operand 全量自动拷贝，避免把整个
+        源 KV 连续搬入导致高估/误模。copy-in 归到 AIV_MTE2 流水，copy-out
+        (连续 VCOPY, VEC) 按 aiv_core 并行化，与 _process_vec_op 的 VEC 处理一致。
+        """
+        op_duration = tile_op_dispatch(op, TileOpType.PLAIN)
+
+        copy_in = op_duration.unit_latency.get(CoreUnit.AIV_MTE2, 0.0)
+        copy_out = op_duration.unit_latency.get(CoreUnit.VEC, 0.0)
+        if copy_in > 0:
+            self.core_unit_pipe.update_pipe(CoreUnit.AIV_MTE2, copy_in)
+        if copy_out > 0:
+            self.core_unit_pipe.update_pipe(CoreUnit.VEC, copy_out / self.aiv_core)
+
+        for k, v in op_duration.data_transfer.items():
+            path = MemLoc.path_name(k)
+            self.data_transfer[path] = self.data_transfer.get(path, 0) + v
+
+        # 输出落在 UB，标记缓存供下游(matmul)直接复用，避免重复搬入
+        self.cache_storage.mov_in(op.o_operand, MemLoc.UB)
+
     def _process_vec_op(self, op: TileOpEntity):
         """处理vector类型的指令"""
         # 计算 vec op 的搬入时间
@@ -201,19 +289,28 @@ class OptimalPipelineModel(TheoEvaluation):
 
         for input_tensor in op.i_operand:
             if self.cache_storage.in_cache(input_tensor, MemLoc.UB):
+                input_tensor.buffer_type = MemLoc.UB
                 continue
 
             if self.cache_storage.in_cache(input_tensor, MemLoc.L2):
                 copy_from_l2.append(input_tensor)
             else:
                 copy_from_gm.append(input_tensor)
-        copy_in_time = sum([self._calc_copy_time(tensor, MemLoc.GM, MemLoc.UB) for tensor in copy_from_gm])
-        copy_in_time += sum([self._calc_copy_time(tensor, MemLoc.L2, MemLoc.UB) for tensor in copy_from_l2])
+        copy_in_time = sum([
+            self._calc_copy_time(tensor, MemLoc.GM, MemLoc.UB, op.context.core_num)
+            for tensor in copy_from_gm
+        ])
+        copy_in_time += sum([
+            self._calc_copy_time(tensor, MemLoc.L2, MemLoc.UB, op.context.core_num)
+            for tensor in copy_from_l2
+        ])
+        for input_tensor in copy_from_gm + copy_from_l2:
+            input_tensor.buffer_type = MemLoc.UB
         self.core_unit_pipe.update_pipe(CoreUnit.AIV_MTE2, copy_in_time)
 
         # 计算时间
         op_duration = tile_op_dispatch(op, TileOpType.PLAIN)
-        vec_time = op_duration.latency / self.aiv_core
+        vec_time = op_duration.latency / op.context.core_num
         self.core_unit_pipe.update_pipe(CoreUnit.VEC, vec_time)
 
         # 更新UB上存的张量
@@ -226,6 +323,12 @@ class OptimalPipelineModel(TheoEvaluation):
             self._process_gemm(op)
         elif op.opcode in [TileOpCode.CONV2D, TileOpCode.CONV3D]:
             self._process_conv(op)
+        elif op.opcode == TileOpCode.SPARSE_CUBE_LOAD:
+            self._process_sparse_cube_load(op)
+        elif op.opcode == TileOpCode.INDEX_GATHER:
+            # 按 index 逐 token 离散搬入 + 连续搬出；costmodel 已建模 copy-in，
+            # 不走 _process_vec_op 的全量 operand 自动拷贝（否则会把整个源 KV 连续搬入）。
+            self._process_index_gather(op)
         elif op.opcode in [TileOpCode.STORE, TileOpCode.LOAD]:
             # load可以通过张量位置判断得到，不需要处理
             pass
@@ -234,7 +337,7 @@ class OptimalPipelineModel(TheoEvaluation):
 
         for tensor in op.o_operand:
             if tensor.magic in self.store_tensor:
-                self._process_copy_out(tensor)
+                self._process_copy_out(tensor, op.context.core_num)
 
     def _find_store_tensor(self, op_list: list[OpEntity]):
         output_tensors = {}

@@ -3,7 +3,7 @@ from typing import Any
 
 from core.common import MemLoc, DType, OpType, BackendType
 from core.common import op_registry
-from core.common.backend_config import OptimType, OptimConfig
+from core.common.backend_config import OptimType, OptimConfig, TaskIndexConfig
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
@@ -106,7 +106,7 @@ class EngFusedInferAttention(EngineeringOperator):
 
     def _input_check(self):
         if self.op_input.input_dict:
-            required_keys = {"s1", "s2", "d1", "d2", "input_dtype"}
+            required_keys = {"b", "n1", "s1", "s2", "d1", "d2", "input_dtype"}
             for key in required_keys:
                 if key not in self.op_input.input_dict:
                     raise ValueError(
@@ -117,9 +117,9 @@ class EngFusedInferAttention(EngineeringOperator):
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
-        if len(input_shapes) != 3:
+        if len(input_shapes) != 4:
             raise ValueError(
-                f"[EngOp.{EngFusedInferAttention.op_name}]: inputs len must be 3"
+                f"[EngOp.{EngFusedInferAttention.op_name}]: inputs len must be 4"
             )
         if len(output_shapes) != 1:
             raise ValueError(
@@ -135,9 +135,45 @@ class EngFusedInferAttention(EngineeringOperator):
                 f"[EngOp.{EngFusedInferAttention.op_name}]: S2 must be equal"
             )
 
+    def _set_optim_config(self) -> OptimConfig:
+        default_tuning_candidates = [
+            {
+                "t_s1c": 256,
+                "t_s1v": 128,
+                "t_d1": 128,
+                "t_d2": 128,
+                "t_dv": 128,
+                "t_s2c": 128,
+                "t_s2v": 128,
+                "n_s2": 4,
+            }
+        ]
+        tuning_candidates = (
+            self.op_input.param.tuning_candidates or default_tuning_candidates
+        )
+        task_index_configs = {
+            task_name: [
+                TaskIndexConfig(
+                    index_name="i",
+                    seq_num=0,
+                    split_core_stride=1,
+                    enable_swizzle=False,
+                )
+            ]
+            for task_name in ("qk", "softmax", "pv", "update")
+        }
+
+        return OptimConfig(
+            optim_method=self.optim_type,
+            tuning_candidates=tuning_candidates,
+            task_index_config=task_index_configs,
+        )
+
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
         if input_dict:
+            b = int(input_dict["b"])
+            n1 = int(input_dict["n1"])
             s1 = int(input_dict["s1"])
             s2 = int(input_dict["s2"])
             d1 = int(input_dict["d1"])
@@ -149,16 +185,17 @@ class EngFusedInferAttention(EngineeringOperator):
         else:
             input_shapes = self.op_input.input_shapes
             input_dtypes = self.op_input.input_dtypes
-            b, s1, d1 = input_shapes[0]
-            d1, s2 = input_shapes[1][-2:]
-            d2 = input_shapes[2][1]
+            b, s1, n1, d1 = input_shapes[0]
+            s2 = input_shapes[1][1]
+            d2 = input_shapes[2][-1]
 
             matmul_type = input_dtypes[0]
             vec_type = DType.FP32
 
         return {
-            "S1": s1 * b,
+            "S1": s1 * b * n1,
             "S2": s2,
+            "N": n1,
             "D1": d1,
             "D2": d2,
             "C_TYPE": matmul_type,

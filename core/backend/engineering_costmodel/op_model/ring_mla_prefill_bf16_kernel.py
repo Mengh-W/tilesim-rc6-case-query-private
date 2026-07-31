@@ -30,4 +30,10 @@ class RINGMLAPrefillBF16Kernel(BasicOperatorModel):
             self, shapes: list, tiling_param: list[TilingParam], aicore: AICoreCostModel
     ) -> dict[ResultKey, float]:
         res = self.fa.time_predict(shapes, tiling_param, aicore)
+        # FlashAttentionNoQuantKernelInfer overlaps its AIC and AIV stages.
+        # Use the modeled slower side as the steady-state critical path; event
+        # handoffs are dependencies only and carry no invented fixed latency.
+        res[ResultKey.CORE_TIME] = max(
+            res[ResultKey.AIC_TIME], res[ResultKey.AIV_TIME]
+        )
         return res

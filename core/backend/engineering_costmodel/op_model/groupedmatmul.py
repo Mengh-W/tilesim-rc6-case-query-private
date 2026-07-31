@@ -134,7 +134,7 @@ class GroupedMatmul(BasicOperatorModel):
         # 添加子类特有的属性
         self.section_list = None
         self.groupType = group_type
-        self.groupListType = group_list_type
+        self.groupListType = 1 if group_list_type is None else group_list_type
         self.groupListData = group_list
         self.actType = act_type
         self.use_avg_core = use_avg_core
