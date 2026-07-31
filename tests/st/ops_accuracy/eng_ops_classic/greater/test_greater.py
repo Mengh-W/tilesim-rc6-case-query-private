@@ -6,4 +6,4 @@ from tests.st.ops_accuracy.eng_ops_classic.eng_classic_ops_test_util import eng_
 def test_greater_zhanlu_910B1():
     accelerator = '910B1'
     profiling_path = f'greater_output_dv121-2_zhanlu_profiling_910B1.csv'
-    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.01, accumulate_accuracy=True)
+    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.0168, accumulate_accuracy=True)

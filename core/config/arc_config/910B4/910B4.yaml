@@ -12,6 +12,9 @@ core_config:
   cube_core_num: 20
   vec_core_num: 40
   cv_bind: True
+kernel_launch_overhead:
+  fixed_us: 1.0
+  per_block_us: 0.04
 cube_config:
   cube_throughput: [ 16,32,16 ]
   cube_repeat_cycles:

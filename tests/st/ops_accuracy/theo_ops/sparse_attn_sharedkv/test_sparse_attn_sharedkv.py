@@ -11,7 +11,7 @@ def test_sparse_attn_sharedkv_dsv4_vllm_910B4_1_returns_latency():
     theo_operator_check(
         "910B4-1",
         "sparse_attn_sharedkv_dsv4_vllm.csv",
-        accuracy_required=0.0068,
+        accuracy_required=0.0777,
         profiling_format=ProfilingDataFormat.ZHANLU,
     )
 

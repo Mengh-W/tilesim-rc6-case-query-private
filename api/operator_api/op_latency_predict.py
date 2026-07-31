@@ -13,6 +13,7 @@ from core.common.entity import OpType, BackendType, CoreType
 from core.common.log_format import logging
 from core.common.op_registry import init_registry
 from core.pipeline.basic_operator import OperatorResult
+from core.pipeline.kernel_launch import finalize_kernel_launch_overhead
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ def op_latency_predict(op_input_data: dict | OperatorPredictRequest) -> dict:
         op_input = op_model.op_input_convert(op_input_data)
         op_instance = op_model(op_input)
         predict_result = op_instance.run()
+        predict_result = finalize_kernel_launch_overhead(predict_result, backend_type)
         op_output = _output_format(op_instance.op_name, predict_result)
 
         return op_output
@@ -168,7 +170,9 @@ def _output_format(op_type, predict_result: OperatorResult) -> dict:
         compute_workload=compute_workload,
         gm_volume=0,
         tiling_info=tiling_info,
-        optimization_hints=optimization_hints
+        optimization_hints=optimization_hints,
+        kernel_body_latency=predict_result.kernel_body_latency,
+        kernel_launch_overhead=predict_result.kernel_launch_overhead,
     )
     return asdict(op_output)
 

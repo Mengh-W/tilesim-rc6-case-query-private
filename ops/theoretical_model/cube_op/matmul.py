@@ -4,7 +4,6 @@ from typing import Any
 from core.common import OpType, BackendType, MemLoc, DType
 from core.common import op_registry
 from core.common.backend_config import FitParamKey, BackendConfig
-from core.pipeline.basic_operator import OperatorResult
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
@@ -38,9 +37,6 @@ class TheoMatMul(TheoreticalOperator):
 
         if FitParamKey.COMP_COEFF not in fit_param:
             fit_param[FitParamKey.COMP_COEFF] = 0.8
-
-        if FitParamKey.SCALAR_TIME not in fit_param:
-            fit_param[FitParamKey.SCALAR_TIME] = 10
 
     def _input_check(self):
         input_dict = getattr(self.op_input, 'input_dict', None)
@@ -105,10 +101,3 @@ class TheoMatMul(TheoreticalOperator):
         }
 
         return dynamic_shape
-
-    def _post_fit(self, backend_config: BackendConfig, op_result: OperatorResult) -> OperatorResult:
-        input_dict = getattr(self.op_input, 'input_dict', None)
-        rows = input_dict['m'] if input_dict else self.op_input.input_shapes[0][0]
-        if rows < 16:
-            op_result.latency += 10
-        return op_result

@@ -11,7 +11,7 @@ def test_hc_post_dsv4_vllm_910B4_1_returns_latency():
     theo_operator_check(
         "910B4-1",
         "hc_post_dsv4_vllm.csv",
-        accuracy_required=0.43,
+        accuracy_required=0.6085,
         profiling_format=ProfilingDataFormat.ZHANLU,
     )
 

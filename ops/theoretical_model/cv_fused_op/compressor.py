@@ -327,6 +327,3 @@ class TheoCompressor(TheoreticalOperator):
             fit_param[FitParamKey.BW_COEFF] = 0.06
         if FitParamKey.COMP_COEFF not in fit_param:
             fit_param[FitParamKey.COMP_COEFF] = 1
-
-        if FitParamKey.SCALAR_TIME not in fit_param:
-            fit_param[FitParamKey.SCALAR_TIME] = 0

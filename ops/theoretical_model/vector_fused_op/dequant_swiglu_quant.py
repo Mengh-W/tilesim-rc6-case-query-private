@@ -99,6 +99,3 @@ class TheoDequantSwigluQuant(TheoreticalOperator):
 
         if FitParamKey.COMP_COEFF not in fit_param:
             fit_param[FitParamKey.COMP_COEFF] = 5.0
-
-        if FitParamKey.SCALAR_TIME not in fit_param:
-            fit_param[FitParamKey.SCALAR_TIME] = 1.0
