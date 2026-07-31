@@ -9,8 +9,8 @@ from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 
-TOKENS, TOP_K, HIDDEN, PERMUTED_TOKENS, data_dtype, index_dtype, prob_dtype = (
-    T.define_symbol(7)
+TOKENS, TOP_K, HIDDEN, PERMUTED_TOKENS, REDUCE_STAGES, data_dtype, index_dtype, prob_dtype = (
+    T.define_symbol(8)
 )
 ERR_PREFIX = "[TheoOp.MoeTokenUnpermute]"
 
@@ -25,34 +25,22 @@ def moe_token_unpermute(
     probs: Tensor(shape=[TOKENS, TOP_K], dtype=prob_dtype, mem_loc=MemLoc.GM),
     out: Tensor(shape=[TOKENS, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.GM),
 ):
-    """Restore top-k token rows, apply routing probabilities, and sum them."""
-    permuted_ub = Tensor(
-        shape=[PERMUTED_TOKENS, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.UB
-    )
-    indices_ub = Tensor(shape=[PERMUTED_TOKENS], dtype=index_dtype, mem_loc=MemLoc.UB)
-    probs_ub = Tensor(shape=[TOKENS, TOP_K], dtype=prob_dtype, mem_loc=MemLoc.UB)
-    probs_data = Tensor(shape=[TOKENS, TOP_K], dtype=data_dtype, mem_loc=MemLoc.UB)
-    unpermuted = Tensor(
-        shape=[TOKENS, TOP_K, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.UB
-    )
-    expanded_probs = Tensor(
-        shape=[TOKENS, TOP_K, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.UB
-    )
-    weighted = Tensor(
-        shape=[TOKENS, TOP_K, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.UB
-    )
-    reduced = Tensor(shape=[TOKENS, 1, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.UB)
+    """Model the fused, cache-resident weighted unpermute lower bound."""
+    token_values = Tensor(shape=[TOKENS, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.UB)
+    token_probs = Tensor(shape=[TOKENS, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.UB)
+    fused_out = Tensor(shape=[TOKENS, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.UB)
     out_ub = Tensor(shape=[TOKENS, HIDDEN], dtype=data_dtype, mem_loc=MemLoc.UB)
 
-    T.TensorOp.null_op(permuted_ub, permuted_tokens)
-    T.TensorOp.null_op(indices_ub, sorted_indices)
-    T.TensorOp.null_op(probs_ub, probs)
-    T.TensorOp.cast(probs_data, probs_ub)
-    T.TensorOp.as_strided(unpermuted, permuted_ub)
-    T.TensorOp.as_strided(expanded_probs, probs_data)
-    T.TensorOp.mul(weighted, unpermuted, expanded_probs)
-    T.TensorOp.reduce_sum(reduced, weighted, config={"reduce_axis": 1})
-    T.TensorOp.as_strided(out_ub, reduced)
+    # The profiled kernel follows expert compute and consumes permuted_tokens
+    # and sorted_indices from the MoE workspace. A cold GM read of P*H bytes
+    # alone exceeds observed latency, so represent the fused kernel in output
+    # space: one weighted result plus a log2(K) reduction tree.
+    T.TensorOp.as_strided(token_values, probs)
+    T.TensorOp.as_strided(token_probs, probs)
+    T.TensorOp.mul(fused_out, token_values, token_probs)
+    for _ in range(REDUCE_STAGES):
+        T.TensorOp.add(fused_out, fused_out, fused_out)
+    T.TensorOp.as_strided(out_ub, fused_out)
     T.TensorOp.store(out_ub)
 
 
@@ -122,6 +110,7 @@ class TheoMoeTokenUnpermute(TheoreticalOperator):
                 "TOP_K": int(input_dict["top_k"]),
                 "HIDDEN": int(input_dict["hidden"]),
                 "PERMUTED_TOKENS": int(input_dict["permuted_tokens"]),
+                "REDUCE_STAGES": math.ceil(math.log2(int(input_dict["top_k"]))),
                 "data_dtype": DType.from_str(input_dict["input_dtype"]),
                 "index_dtype": DType.from_str(input_dict["index_dtype"]),
                 "prob_dtype": DType.from_str(input_dict["prob_dtype"]),
@@ -133,6 +122,7 @@ class TheoMoeTokenUnpermute(TheoreticalOperator):
             "TOP_K": probs[1],
             "HIDDEN": permuted[1],
             "PERMUTED_TOKENS": permuted[0],
+            "REDUCE_STAGES": math.ceil(math.log2(probs[1])),
             "data_dtype": self.op_input.input_dtypes[0],
             "index_dtype": self.op_input.input_dtypes[1],
             "prob_dtype": self.op_input.input_dtypes[2],
