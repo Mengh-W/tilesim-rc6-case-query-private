@@ -798,5 +798,32 @@
       "enable_hf32": false,
       "batch_split_factor": 1
     }
+  },
+  {
+    "op_name": "FusedInferAttentionScore",
+    "input_dict": {
+      "b": 16,
+      "n1": 8,
+      "n2": 1,
+      "q_seq_lengths": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      "kv_seq_lengths": [1764, 1764, 1764, 1764, 1764, 1764, 1764, 1764, 1764, 1764, 1764, 1764, 1764, 1764, 1764, 1764],
+      "d1": 128,
+      "rope_dim": 0,
+      "d2": 128,
+      "input_dtype": "BF16",
+      "output_dtype": "BF16"
+    },
+    "core_num": 20,
+    "backend_type": "theo",
+    "accelerator": "../../../../core/config/arc_config/910B4-1/910B4-1.yaml",
+    "extra_param": {
+      "scale": 0.08838834764831845,
+      "sparse_mode": 3,
+      "has_atten_mask": true,
+      "has_block_table": true,
+      "block_size": 128,
+      "num_heads": 8,
+      "num_key_value_heads": 1
+    }
   }
 ]
