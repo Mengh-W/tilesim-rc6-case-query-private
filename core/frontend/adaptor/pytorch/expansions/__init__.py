@@ -21,3 +21,5 @@ from . import soft_margin_loss  # noqa: F401
 from . import neg  # noqa: F401
 from . import clone  # noqa: F401
 from . import layer_norm  # noqa: F401
+from . import grouped_mm  # noqa: F401
+from . import fused_infer_attention  # noqa: F401

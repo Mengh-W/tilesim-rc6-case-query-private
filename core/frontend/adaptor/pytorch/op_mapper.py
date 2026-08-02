@@ -34,7 +34,7 @@ class OpKind(Enum):
 # Ops that only change shape/layout, no actual compute.
 METADATA_OPS = frozenset({
     "view", "view_as", "reshape", "flatten", "faltten", "contiguous",
-    "identity", "dropout", "alias", "lift_fresh_copy",
+    "identity", "dropout", "alias", "lift_fresh_copy", "lift_fresh",
     # shape / layout / allocation without fill
     "chunk", "select", "split", "split_with_sizes", "squeeze", "unsqueeze",
     "empty", "empty_like", "new_empty", "getitem",
@@ -161,6 +161,9 @@ DIRECT_MAP = {
     "permute": TileOpCode.PERMUTE,
     "expand": TileOpCode.EXPAND,
     "repeat": TileOpCode.BROADCAST,
+    # 零代价: repeat_interleave(GQA 扩KV头) 是纯数据复制, fused kernel 不物化; masked_fill 是 ~1/d GEMM 的逐元素, 可忽略. 都映射 VIEW(costmodel plain_empty=0), shape 正确传递给下游.
+    "repeat_interleave": TileOpCode.VIEW,
+    "masked_fill": TileOpCode.VIEW,
     "pad": TileOpCode.PAD,
     "constant_pad_nd": TileOpCode.PAD,
     "reflection_pad1d": TileOpCode.PAD,  # latency approximation

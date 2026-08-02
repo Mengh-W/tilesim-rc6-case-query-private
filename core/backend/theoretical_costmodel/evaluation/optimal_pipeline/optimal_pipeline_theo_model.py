@@ -191,7 +191,19 @@ class OptimalPipelineModel(TheoEvaluation):
         self.cache_storage.mov_in(op.o_operand, MemLoc.L0C)
 
     def _process_conv(self, op: TileOpEntity):
-        raise NotImplementedError("conv op not implemented")
+        """卷积(cube): 走 gemm 同款流水(CUBE 计算 + AIC_MTE2 访存 + L2/L0C 缓存).
+        costmodel 在 conv_op.py (CONV2D/CONV3D/CONV_TRANSPOSE2D). version=None 取注册的 conv handler."""
+        l2_tensors = [t for t in op.i_operand if self.cache_storage.in_cache(t, MemLoc.L2)]
+        for t in l2_tensors:
+            t.buffer_type = MemLoc.L2
+        op_duration = tile_op_dispatch(op, TileOpType.PLAIN)
+        self.core_unit_pipe.update_pipe(CoreUnit.CUBE, op_duration.unit_latency[CoreUnit.CUBE])
+        self.core_unit_pipe.update_pipe(CoreUnit.AIC_MTE2, op_duration.unit_latency[CoreUnit.AIC_MTE2])
+        for k, v in op_duration.data_transfer.items():
+            path = MemLoc.path_name(k)
+            self.data_transfer[path] = self.data_transfer.get(path, 0) + v
+        self.cache_storage.mov_in(op.i_operand, MemLoc.L2)
+        self.cache_storage.mov_in(op.o_operand, MemLoc.L0C)
 
     def _process_index_gather(self, op: TileOpEntity):
         """index 按 index 逐 token 离散搬入(GM->UB/MTE2) + 连续搬出(UB/VCOPY)。
@@ -248,7 +260,8 @@ class OptimalPipelineModel(TheoEvaluation):
 
         if op.opcode == TileOpCode.GEMM:
             self._process_gemm(op)
-        elif op.opcode in [TileOpCode.CONV2D, TileOpCode.CONV3D]:
+        elif op.opcode in [TileOpCode.CONV2D, TileOpCode.CONV3D, TileOpCode.CONV_TRANSPOSE2D]:
+            # 卷积(cube, im2col+GEMM): 走 gemm 同款流水, 实际 costmodel 在 conv_op.py
             self._process_conv(op)
         elif op.opcode == TileOpCode.INDEX_GATHER:
             # 按 index 逐 token 离散搬入 + 连续搬出；costmodel 已建模 copy-in，

@@ -218,22 +218,23 @@ def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
         logger.warning("cast instruction with same size, skip this instruction")
         return TileOpLatency(latency=0, unit_latency={}, cycles=0)
 
-    vec_inst = None
-    if src_tensor.data_type_str == DType.FP32:
-        if dst_tensor.data_type_str == DType.FP16:
-            vec_inst = VecOpType.CONV_F322F16
-        elif dst_tensor.data_type_str == DType.BF16:
-            vec_inst = VecOpType.CONV_F322BF16
-    elif src_tensor.data_type_str == DType.FP16:
-        if dst_tensor.data_type_str == DType.FP32:
-            vec_inst = VecOpType.CONV_F162F32
-    elif src_tensor.data_type_str == DType.BF16:
-        if dst_tensor.data_type_str == DType.FP32:
-            vec_inst = VecOpType.CONV_BF162F32
+    # Ascend vconv 转换指令 (src_dtype -> dst_dtype). 对应 vec_cycle_*.csv / 微基准 vconv_*.
+    # 无直接单指令的对用最接近的近似(注释标注), 不再静默降级成 CONV_F322F16.
+    vec_inst = {
+        (DType.FP32, DType.FP16):  VecOpType.CONV_F322F16,
+        (DType.FP32, DType.BF16):  VecOpType.CONV_F322BF16,
+        (DType.FP32, DType.INT32): VecOpType.CONV_F322S32R,
+        (DType.FP32, DType.INT8):  VecOpType.CONV_F322S32R,   # 近似: 无 f322s8, 实为 fp32->fp16->int8 两步
+        (DType.FP16, DType.FP32):  VecOpType.CONV_F162F32,
+        (DType.FP16, DType.INT8):  VecOpType.CONV_F162S8R,
+        (DType.BF16, DType.FP32):  VecOpType.CONV_BF162F32,
+        (DType.INT32, DType.FP32): VecOpType.CONV_S322F32,
+        (DType.INT8, DType.FP32):  VecOpType.CONV_S322F32,    # 近似: 无 s82f32
+    }.get((src_tensor.data_type_str, dst_tensor.data_type_str))
 
     if vec_inst is None:
-        logger.warning(f"not support cast from {src_tensor.data_type_str} to {dst_tensor.data_type_str}")
-        vec_inst = VecOpType.CONV_F322F16  # NEXT -- 测试更多的指令
+        logger.warning(f"not support cast from {src_tensor.data_type_str} to {dst_tensor.data_type_str}, skip")
+        return TileOpLatency(latency=0, unit_latency={}, cycles=0)
 
     arc_config = tile_op.context.arc_config
     repeats = math.ceil(

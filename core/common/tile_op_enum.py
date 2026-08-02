@@ -81,6 +81,8 @@ class TileOpCode(Enum):
     MMAD = ("mmad", [CoreUnit.CUBE])
     CONV2D = ("conv2d", [CoreUnit.AIC_MTE1, CoreUnit.CUBE])
     CONV3D = ("conv3d", [CoreUnit.AIC_MTE1, CoreUnit.CUBE])
+    CONV_TRANSPOSE2D = ("conv_transpose2d", [CoreUnit.AIC_MTE1, CoreUnit.CUBE])  # 转置卷积: cube, 角色互换
+    CONV_DEPTHWISE = ("conv_depthwise", [CoreUnit.AIV_MTE2, CoreUnit.VEC])  # 深度可分离: vec(MUL+ADD), cube 不高效
     RSUBS = ("rsubs", [CoreUnit.VEC])
     SORT_INDICES = ("sort_indices", [CoreUnit.VEC])
     RANDOM_UNIFORM = ("random_uniform", [CoreUnit.VEC])
