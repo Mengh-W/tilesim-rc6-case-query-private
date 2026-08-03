@@ -1,5 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 
+import math
+
 from core.common.entity import DType, CoreType, TensorData, MemLoc, VecOpType, Tile, Section, ResultKey
 from core.backend.engineering_costmodel.core.aicore_costmodel import AICoreCostModel
 from core.backend.engineering_costmodel.core.pipeline.inter_core_pipeline import InterCorePipeline
@@ -10,27 +12,79 @@ from core.backend.engineering_costmodel.op_model.basic_operator import BasicOper
 
 
 class LightningIndexer(BasicOperatorModel):
+    TOPK_BUCKET_SIZE = 256
+    TOPK_BUCKET_SCALAR_HEAD_CYCLES = 176
+    ONE_TOKEN_DECODE_SYNC_CYCLES = 1024
 
     def __init__(self, input_precision: DType, output_precision: DType, output_shape, layout=None, index_topk=None,
                  kv_len=None, layout_format=None, q_len=None, **kwargs):
         super().__init__('LightningIndexer', CoreType.MIX, input_precision, output_precision)
         self.k = index_topk if index_topk is not None else output_shape[0][-1]
-        self.kv_len = self._normalize_seq_len(kv_len, "kv_len")
-        self.q_len = self._normalize_seq_len(q_len, "q_len")
+        self.layout_query = kwargs.get("layout_query")
+        self.layout_key = kwargs.get("layout_key")
+        self.block_table = kwargs.get("block_table")
+        actual_seq_lengths_query = kwargs.get("actual_seq_lengths_query")
+        actual_seq_lengths_key = kwargs.get("actual_seq_lengths_key")
+        query_seq = q_len if q_len is not None else actual_seq_lengths_query
+        key_seq = kv_len if kv_len is not None else actual_seq_lengths_key
+        self.q_lens = self._normalize_query_lengths(query_seq, self.layout_query, "q_len")
+        self.kv_lens = self._normalize_key_lengths(key_seq, self.layout_key, "kv_len")
+        self.q_len = self.q_lens[0] if self.q_lens is not None and len(self.q_lens) == 1 else None
+        self.kv_len = self.kv_lens[0] if self.kv_lens is not None and len(self.kv_lens) == 1 else None
         self.section_list = []
         self.cnt = 0
         self.layout = layout
 
     @staticmethod
-    def _normalize_seq_len(seq_len, name):
-        """Normalize the single-sequence length emitted by profiling adapters."""
-        if isinstance(seq_len, (list, tuple)):
-            if len(seq_len) != 1:
-                raise ValueError(f"LightningIndexer {name} must be a scalar or a single-element list")
-            seq_len = seq_len[0]
-        if seq_len is not None and (not isinstance(seq_len, int) or isinstance(seq_len, bool) or seq_len <= 0):
-            raise ValueError(f"LightningIndexer {name} must be a positive integer")
-        return seq_len
+    def _normalize_seq_values(seq_len, name):
+        """Normalize scalar or per-batch actual sequence lengths from profiling adapters."""
+        if seq_len is None:
+            return None
+        if isinstance(seq_len, int) and not isinstance(seq_len, bool):
+            seq_values = [seq_len]
+        elif isinstance(seq_len, (list, tuple)):
+            seq_values = list(seq_len)
+        else:
+            raise ValueError(f"LightningIndexer {name} must be a positive integer or a non-empty integer list")
+        if len(seq_values) == 0:
+            raise ValueError(f"LightningIndexer {name} must be a positive integer or a non-empty integer list")
+        if any(not isinstance(v, int) or isinstance(v, bool) or v <= 0 for v in seq_values):
+            raise ValueError(f"LightningIndexer {name} must contain positive integers")
+        return seq_values
+
+    @classmethod
+    def _normalize_query_lengths(cls, seq_len, layout_query, name):
+        seq_values = cls._normalize_seq_values(seq_len, name)
+        if seq_values is None:
+            return None
+        # The AscendC TND kernel treats actual_seq_lengths_query as prefix sums.
+        if layout_query == "TND" or len(seq_values) > 1:
+            prev = 0
+            seq_lens = []
+            for value in seq_values:
+                if value <= prev:
+                    raise ValueError(f"LightningIndexer {name} prefix sums must be strictly increasing")
+                seq_lens.append(value - prev)
+                prev = value
+            return seq_lens
+        return seq_values
+
+    @classmethod
+    def _normalize_key_lengths(cls, seq_len, layout_key, name):
+        seq_values = cls._normalize_seq_values(seq_len, name)
+        if seq_values is None:
+            return None
+        # TND key lengths are cumulative in CANN; PA_BSND lengths are per batch.
+        if layout_key == "TND":
+            prev = 0
+            seq_lens = []
+            for value in seq_values:
+                if value <= prev:
+                    raise ValueError(f"LightningIndexer {name} prefix sums must be strictly increasing")
+                seq_lens.append(value - prev)
+                prev = value
+            return seq_lens
+        return seq_values
 
     @staticmethod
     def __generate_combo_weight_mm(base_g, base_n):
@@ -149,6 +203,55 @@ class LightningIndexer(BasicOperatorModel):
 
         self.section_list = [sec_qk, sec_vec]
 
+    def _get_effective_shape(self, shapes):
+        if len(shapes) != 6:
+            raise ValueError("LightningIndexer input size must be 6")
+        B = shapes[3][0]
+        S1 = shapes[0][0] // B
+        S2 = shapes[1][0]
+        T = S1 * B
+        if self.q_lens is not None:
+            B = len(self.q_lens)
+            S1 = max(self.q_lens)
+            T = sum(self.q_lens)
+        if self.kv_lens is not None and self.layout_key != "PA_BSND":
+            S2 = max(self.kv_lens)
+        elif self.block_table is not None:
+            # This classic section model was authored against the PA cache
+            # storage axis. Feeding actual_seq_lengths_key directly into its N
+            # axis over-scales the legacy vector/cube pipeline; keep the source
+            # actual lengths for batch/query semantics and short-task handling.
+            S2 = shapes[1][0]
+        N1 = shapes[0][1]
+        N2 = shapes[1][2]
+        D = shapes[0][2]
+        return B, S1, S2, T, N1, N2, D
+
+    def _count_topk_scalar_rows(self, top_k, S2, N2, active_vec_core):
+        if self.q_lens is None:
+            return 0
+        if self.kv_lens is not None and len(self.kv_lens) == len(self.q_lens):
+            topk_rows = sum(q_len for q_len, kv_len in zip(self.q_lens, self.kv_lens) if kv_len >= top_k) * N2
+            return min(topk_rows, max(1, active_vec_core // 2))
+        effective_s2 = max(self.kv_lens) if self.kv_lens is not None else S2
+        if effective_s2 < top_k:
+            return 0
+        return min(sum(self.q_lens) * N2, max(1, active_vec_core // 2))
+
+    def _one_token_decode_scalar_time(self, B, S2, N2, top_k, tiling_param, clock_freq):
+        if self.q_lens is None or max(self.q_lens) != 1:
+            return 0
+        active_vec_core = min(tiling_param[1].parallel_core_num, B * N2 * 2)
+        scalar_cycles = active_vec_core * self.ONE_TOKEN_DECODE_SYNC_CYCLES
+
+        # Source ProcessTopK has a separate topK library path only when
+        # validS2Len >= topK. Its histogram/index setup is scalar-like head
+        # work per output row and is not captured by the throughput combo.
+        topk_rows = self._count_topk_scalar_rows(top_k, S2, N2, active_vec_core)
+        topk_buckets = math.ceil(top_k / self.TOPK_BUCKET_SIZE)
+        scalar_cycles += topk_rows * topk_buckets * self.TOPK_BUCKET_SCALAR_HEAD_CYCLES
+        return scalar_cycles / clock_freq
+
     def __generate_tiles(self):
         """
         分section生成tile
@@ -177,32 +280,26 @@ class LightningIndexer(BasicOperatorModel):
             B = shapes[2][index_kv_layout.index('b')]
             S1 = shapes[0][q_layout.index('t')] // B
             S2 = self.kv_len
+            T = S1 * B
             N1 = shapes[0][q_layout.index('n')]
             N2 = 1
             D = shapes[0][q_layout.index('d')]
         else:
-            if len(shapes) != 6:
-                raise ValueError("LightningIndexer input size must be 6")
-            B = shapes[3][0]
-            S1 = self.q_len if self.q_len is not None else shapes[0][0] // B
-            S2 = self.kv_len if self.kv_len is not None else shapes[1][0]
-            N1 = shapes[0][1]
-            N2 = shapes[1][2]
-            D = shapes[0][2]
+            B, S1, S2, T, N1, N2, D = self._get_effective_shape(shapes)
         top_k = self.k
         G = N1 // N2
 
         base_n = tiling_param[1].n1
 
         # 实际使用AIC核数为B*N2，AIV核数=AIC核数*2
-        self.__generate_sections(tiling_param, S1 * B, S2, G, N2, D)
+        self.__generate_sections(tiling_param, T, S2, G, N2, D)
         self.__generate_tiles()
 
         vec_tiles = self.section_list[1].input_tiles
 
         max_row_start = max([t.row_start for t in vec_tiles])
         max_col_start = max([t.col_start for t in vec_tiles])
-        vec_each_core_process_num = N2 * S1 // 2
+        vec_each_core_process_num = max(1, math.ceil(N2 * S1 / 2))
 
         # 设定calc combo
         for tile in vec_tiles:
@@ -212,5 +309,7 @@ class LightningIndexer(BasicOperatorModel):
         # 计算CV并行时间
         inter_core_pipe = InterCorePipeline(self.section_list, aicore)
         res = inter_core_pipe.calculate_sections_time()
+        scalar_time = self._one_token_decode_scalar_time(B, S2, N2, top_k, tiling_param, aicore.arc_config.clock_freq)
+        res[ResultKey.CORE_TIME] += scalar_time
 
         return res
