@@ -24,6 +24,12 @@ ALIAS_METADATA_OPS = frozenset({
     "view", "reshape", "contiguous", "identity", "detach",
 })
 
+# 卷积算子: 走专门的 _handle_conv (需要按 op名+weight形状判标准/转置/深度可分离, DIRECT_MAP 带不了这些信息)
+CONV_OPS = frozenset({
+    "conv1d", "conv2d", "conv3d",
+    "conv_transpose1d", "conv_transpose2d", "conv_transpose3d",
+})
+
 INPUTLESS_TILE_OPS = frozenset({
     TileOpCode.RANGE,
     TileOpCode.RANDOM_UNIFORM,
@@ -134,6 +140,8 @@ def _process_node(node, ops, registry, dim_map, strict=True, skipped_ops=None, m
         _handle_input(node, ops, registry, dim_map)
     elif node.op == "to":
         _handle_to(node, ops, registry, dim_map)
+    elif node.op in CONV_OPS:
+        _handle_conv(node, ops, registry, dim_map)
     elif node.op in METADATA_OPS:
         _handle_metadata(node, registry, dim_map)
     else:
@@ -212,6 +220,40 @@ def _handle_to(node, ops, registry, dim_map):
     if dst_dtype != src_tir.dtype:
         ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.CAST,
                         inputs=[src_tir], outputs=[dst], config=_torch_compute_config()))
+
+
+def _handle_conv(node, ops, registry, dim_map):
+    """卷积: 按 op名(转置) + weight形状(depthwise: weight[1]==1) 选 TileOpCode, 发一个 conv OpIR.
+    形状/计算/访存全在 costmodel 里从 operand shape 推 (TileOpEntity 无 config 字段)."""
+    if not node.inputs or len(node.input_shapes) < 2:
+        return
+    inp_tir = registry.get(node.inputs[0])
+    wt_tir = registry.get(node.inputs[1])
+    if inp_tir is None or wt_tir is None:
+        return
+    wt_shape = node.input_shapes[1]
+    transposed = "transpose" in node.op
+    depthwise = (not transposed) and len(wt_shape) >= 2 and int(wt_shape[1]) == 1
+    if transposed:
+        opcode = TileOpCode.CONV_TRANSPOSE2D
+    elif depthwise:
+        opcode = TileOpCode.CONV_DEPTHWISE
+    elif len(node.output_shapes[0]) >= 5:
+        opcode = TileOpCode.CONV3D
+    else:
+        opcode = TileOpCode.CONV2D
+    in_tirs = [inp_tir, wt_tir]
+    if len(node.inputs) > 2 and node.inputs[2] in registry:
+        in_tirs.append(registry[node.inputs[2]])  # bias
+    out_tir = TensorIR(
+        name=node.outputs[0],
+        shape=_shape_to_expr(node.output_shapes[0], dim_map),
+        dtype=node.output_dtypes[0],
+        mem_loc=_op_default_memloc(opcode),
+    )
+    registry[node.outputs[0]] = out_tir
+    ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=opcode,
+                    inputs=in_tirs, outputs=[out_tir], config={}))
 
 
 def _handle_compute(node, ops, registry, dim_map, strict=True, skipped_ops=None, mapping_records=None):

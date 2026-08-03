@@ -42,3 +42,5 @@ from . import scatter  # noqa: F401
 from . import swi_glu_quant  # noqa: F401
 from . import unique2  # noqa: F401
 from . import weight_quant_batch_matmul  # noqa: F401
+from . import grouped_mm  # noqa: F401
+from . import fused_infer_attention  # noqa: F401
