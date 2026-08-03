@@ -234,8 +234,8 @@ DIRECT_MAP = {
     "permute": TileOpCode.PERMUTE,
     "expand": TileOpCode.EXPAND,
     "repeat": TileOpCode.BROADCAST,
-    # 零代价: repeat_interleave(GQA 扩KV头) 是纯数据复制, fused kernel 不物化; masked_fill 是 ~1/d GEMM 的逐元素, 可忽略. 都映射 VIEW(costmodel plain_empty=0), shape 正确传递给下游.
-    "repeat_interleave": TileOpCode.VIEW,
+    # masked_fill 是 ~1/d GEMM 的逐元素, 可忽略 -> VIEW(零代价).
+    # repeat_interleave 走 master 的 gather expansion(更准, 建模真实数据物化), 不在此映射.
     "masked_fill": TileOpCode.VIEW,
     "pad": TileOpCode.PAD,
     "constant_pad_nd": TileOpCode.PAD,
