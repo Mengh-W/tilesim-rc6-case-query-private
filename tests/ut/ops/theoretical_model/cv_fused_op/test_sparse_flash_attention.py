@@ -7,7 +7,11 @@ from api.operator_api.op_latency_predict import op_latency_predict
 
 def _assert_regression_result(result):
     assert "error" not in result
-    assert result["latency"] == pytest.approx(2611.151008170573)
+    assert result["kernel_body_latency"] == pytest.approx(2611.151008170573)
+    assert result["kernel_launch_overhead"] == pytest.approx(2.6)
+    assert result["latency"] == pytest.approx(
+        result["kernel_body_latency"] + result["kernel_launch_overhead"]
+    )
     assert result["component_latency"]["MTE2"] == pytest.approx(2611.151008170573)
     assert result["component_latency"]["CUBE"] == pytest.approx(540.1755151515151)
     assert result["mem_volume"]["GM_2_L1"] == 9_126_805_504

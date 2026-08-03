@@ -72,4 +72,5 @@ class TheoIndex(TheoreticalOperator):
             fit_param[FitParamKey.COMP_COEFF] = 1
 
         if FitParamKey.SCALAR_TIME not in fit_param:
-            fit_param[FitParamKey.SCALAR_TIME] = 8.0
+            accelerator = str(backend_config.accelerator)
+            fit_param[FitParamKey.SCALAR_TIME] = 5.47 if "910B1" in accelerator else 0

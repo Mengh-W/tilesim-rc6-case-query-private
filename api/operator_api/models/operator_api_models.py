@@ -49,3 +49,7 @@ class OperatorPredictResponse:
 
     # 性能优化提示
     optimization_hints: list[str] = None
+
+    # 核启动开销拆分
+    kernel_body_latency: float = 0.0
+    kernel_launch_overhead: float = 0.0

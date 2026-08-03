@@ -6,7 +6,6 @@ from core.common import OpType, BackendType, MemLoc
 from core.common import op_registry
 from core.common.backend_config import FitParamKey, BackendConfig
 from core.common.entity import DType
-from core.pipeline.basic_operator import OperatorResult
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
@@ -71,15 +70,6 @@ class TheoAdd(TheoreticalOperator):
         return dynamic_shape
 
     def _adjust_coeff(self, backend_config: BackendConfig):
-        input_dict = self.op_input.input_dict
-        if input_dict:
-            total_size_per_core = (
-                int(input_dict["total_elements"]) / self.op_input.aiv_core_num
-            )
-        else:
-            total_size_per_core = (
-                math.prod(self.op_input.input_shapes[0]) / self.op_input.aiv_core_num
-            )
         fit_param = backend_config.eval_config.fit_param
 
         if FitParamKey.BW_COEFF not in fit_param:
@@ -87,23 +77,3 @@ class TheoAdd(TheoreticalOperator):
 
         if FitParamKey.COMP_COEFF not in fit_param:
             fit_param[FitParamKey.COMP_COEFF] = 0.8
-
-        if FitParamKey.SCALAR_TIME not in fit_param:
-            fit_param[FitParamKey.SCALAR_TIME] = 0.8 * math.ceil(
-                total_size_per_core / 512
-            )
-
-    def _post_fit(
-        self, backend_config: BackendConfig, op_result: OperatorResult
-    ) -> OperatorResult:
-        input_dict = self.op_input.input_dict
-        if input_dict:
-            elements_cnt = int(input_dict["total_elements"])
-        else:
-            elements_cnt = math.prod(self.op_input.input_shapes[0])
-        cnt_per_core = elements_cnt / self.op_input.aiv_core_num
-        if cnt_per_core < 8192:
-            op_result.latency += backend_config.eval_config.fit_param.get(
-                FitParamKey.SCALAR_TIME, 0.0
-            )
-        return op_result

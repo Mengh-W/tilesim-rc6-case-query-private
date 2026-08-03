@@ -90,4 +90,4 @@ class TheoFloorDiv(TheoreticalOperator):
             fit_param[FitParamKey.COMP_COEFF] = 1.0
 
         if FitParamKey.SCALAR_TIME not in fit_param:
-            fit_param[FitParamKey.SCALAR_TIME] = 45.51
+            fit_param[FitParamKey.SCALAR_TIME] = 42.59

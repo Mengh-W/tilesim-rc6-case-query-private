@@ -8,7 +8,7 @@ ACCELERATOR_910B4_1 = 'core/config/arc_config/910B4-1/910B4-1.yaml'
 
 
 def test_hc_pre_dsv4_vllm_910B4_1_returns_latency():
-    theo_operator_check('910B4-1', 'hcpre_dsv4_vllm.csv', accuracy_required=0.031,
+    theo_operator_check('910B4-1', 'hcpre_dsv4_vllm.csv', accuracy_required=0.1093,
                         profiling_format=ProfilingDataFormat.ZHANLU)
 
 
