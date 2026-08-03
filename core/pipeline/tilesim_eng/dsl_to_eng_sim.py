@@ -5,9 +5,11 @@ import inspect
 
 from core.backend.backend_entity.ir_to_entity import backend_entity_build
 from core.common.backend_config import BackendConfig
+from core.common import BackendType
 from core.backend.engineering_costmodel.optim.optim_dispatch import optim_dispatch
 from core.common.tile_op_enum import TileOpCode
 from core.pipeline.basic_operator import OperatorResult
+from core.pipeline.kernel_launch import record_kernel_launch_overhead
 from core.frontend.dsl.parse.ir_builder_by_dsl import IrBuilder
 from core.frontend.ir.core.ir_logistic import LogisticIR
 
@@ -33,4 +35,4 @@ def dsl_to_eng_sim(operator, backend_config: BackendConfig, dynamic_shape: dict[
     backend_entity = backend_entity_build(ir, dynamic_shape)
 
     output = optim_dispatch(backend_config, backend_entity)
-    return output
+    return record_kernel_launch_overhead(output, backend_config, BackendType.ENG)

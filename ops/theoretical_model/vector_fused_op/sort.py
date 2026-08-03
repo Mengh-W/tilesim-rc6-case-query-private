@@ -33,12 +33,21 @@ class TheoSort(TheoreticalOperator):
         return sort
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"row", "col", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.sort]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes
 
-        if len(input_shapes) != 1:
+        if len(input_shapes) > 1:
             raise ValueError("[TheoOp.sort]: inputs len must be 1")
         if len(input_shapes[0]) != 2:
             raise ValueError("[TheoOp.sort]: input must be 2D")
@@ -54,6 +63,14 @@ class TheoSort(TheoreticalOperator):
             raise ValueError("[TheoOp.sort]: indices dtype must be INT32")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "rows": int(input_dict["row"]),
+                "cols": int(input_dict["col"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         return {
             "rows": self.op_input.input_shapes[0][0],
             "cols": self.op_input.input_shapes[0][1],

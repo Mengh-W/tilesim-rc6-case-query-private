@@ -15,11 +15,22 @@ class LightningIndexer(BasicOperatorModel):
                  kv_len=None, layout_format=None, q_len=None, **kwargs):
         super().__init__('LightningIndexer', CoreType.MIX, input_precision, output_precision)
         self.k = index_topk if index_topk is not None else output_shape[0][-1]
-        self.kv_len = kv_len
-        self.q_len = q_len
+        self.kv_len = self._normalize_seq_len(kv_len, "kv_len")
+        self.q_len = self._normalize_seq_len(q_len, "q_len")
         self.section_list = []
         self.cnt = 0
         self.layout = layout
+
+    @staticmethod
+    def _normalize_seq_len(seq_len, name):
+        """Normalize the single-sequence length emitted by profiling adapters."""
+        if isinstance(seq_len, (list, tuple)):
+            if len(seq_len) != 1:
+                raise ValueError(f"LightningIndexer {name} must be a scalar or a single-element list")
+            seq_len = seq_len[0]
+        if seq_len is not None and (not isinstance(seq_len, int) or isinstance(seq_len, bool) or seq_len <= 0):
+            raise ValueError(f"LightningIndexer {name} must be a positive integer")
+        return seq_len
 
     @staticmethod
     def __generate_combo_weight_mm(base_g, base_n):

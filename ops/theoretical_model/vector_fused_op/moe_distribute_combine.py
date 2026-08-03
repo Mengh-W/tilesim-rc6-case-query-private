@@ -33,18 +33,42 @@ class TheoMoeDistributeCombine(TheoreticalOperator):
     operator_dsl = moe_distribute_combine
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"row", "col", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.{TheoMoeDistributeCombine.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 3:
-            raise ValueError(f"[TheoOp.{TheoMoeDistributeCombine.op_name}]: inputs len must be 3")
+            raise ValueError(
+                f"[TheoOp.{TheoMoeDistributeCombine.op_name}]: inputs len must be 3"
+            )
         if len(output_shapes) != 1:
-            raise ValueError(f"[TheoOp.{TheoMoeDistributeCombine.op_name}]: outputs len must be 1")
+            raise ValueError(
+                f"[TheoOp.{TheoMoeDistributeCombine.op_name}]: outputs len must be 1"
+            )
         if input_shapes[0] != output_shapes[0]:
             raise ValueError(
                 f"[TheoOp.{TheoMoeDistributeCombine.op_name}]: input and output shape must be equal"
             )
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "ROW": int(input_dict["row"]),
+                "COL": int(input_dict["col"]),
+                "dtype_x": DType.from_str(input_dict["input_dtype"]),
+                "dtype_y": DType.from_str(
+                    input_dict.get("output_dtype", input_dict["input_dtype"])
+                ),
+            }
+
         input_shapes = self.op_input.input_shapes
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes

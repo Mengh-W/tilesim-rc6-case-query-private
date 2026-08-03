@@ -4,6 +4,7 @@ from typing import Any
 
 from core.common import OpType, BackendType, MemLoc
 from core.common import op_registry
+from core.common.entity import DType
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
@@ -34,28 +35,45 @@ class TheoReduceMean(TheoreticalOperator):
         return reduce_mean
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"reduce_elements", "non_reduce_elements", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.reduce_mean]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes
 
-        if len(input_shapes) != 1:
-            raise ValueError("[TheoOp.reduce_mean]: inputs len must be 1")
+        if len(input_shapes) > 2:
+            raise ValueError("[TheoOp.reduce_mean]: inputs len must be <= 2")
 
         if len(output_shapes) != 1:
             raise ValueError("[TheoOp.reduce_mean]: outputs len must be 1")
         if not input_shapes[0] or not output_shapes[0]:
             raise ValueError("[TheoOp.reduce_mean]: input and output must not be empty")
-        if len(input_dtypes) != 1 or len(output_dtypes) != 1:
-            raise ValueError("[TheoOp.reduce_mean]: dtype count mismatch")
         if input_dtypes[0] != output_dtypes[0]:
             raise ValueError("[TheoOp.reduce_mean]: input and output dtypes must match")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "OUTER": int(input_dict["non_reduce_elements"]),
+                "REDUCE": int(input_dict["reduce_elements"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         input_shape = self.op_input.input_shapes[0]
         param: ReduceExtraParam = self.op_input.param
         reduce_axes = param.reduce_axis if param.reduce_axis else [-1]
-        if any(axis < -len(input_shape) or axis >= len(input_shape) for axis in reduce_axes):
+        if any(
+            axis < -len(input_shape) or axis >= len(input_shape) for axis in reduce_axes
+        ):
             raise ValueError("[TheoOp.reduce_mean]: reduce axis out of range")
         normalized_axes = {axis % len(input_shape) for axis in reduce_axes}
         if len(normalized_axes) != len(reduce_axes):
@@ -64,7 +82,9 @@ class TheoReduceMean(TheoreticalOperator):
         reduce_size = math.prod(input_shape[axis] for axis in normalized_axes)
         outer_size = math.prod(input_shape) // reduce_size
         if math.prod(self.op_input.output_shapes[0]) != outer_size:
-            raise ValueError("[TheoOp.reduce_mean]: output size does not match reduction axes")
+            raise ValueError(
+                "[TheoOp.reduce_mean]: output size does not match reduction axes"
+            )
 
         return {
             "OUTER": outer_size,

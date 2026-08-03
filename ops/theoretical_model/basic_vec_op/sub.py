@@ -27,13 +27,14 @@ class TheoSub(TheoreticalOperator):
         return tile_sub
 
     def _input_check(self):
-        input_dict = getattr(self.op_input, 'input_dict', None)
+        input_dict = getattr(self.op_input, "input_dict", None)
         if input_dict:
-            required_keys = ['input_dtype', 'row', 'col', 'total_elements']
+            required_keys = ["input_dtype", "row", "col"]
             missing = [key for key in required_keys if key not in input_dict]
             if missing:
                 raise ValueError(f"[TheoOp.sub]: inputs dict missing keys: {missing}")
             return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) == 1:
@@ -46,15 +47,15 @@ class TheoSub(TheoreticalOperator):
             raise ValueError("[TheoOp.sub]: inputs must be 2D")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
-        input_dict = getattr(self.op_input, 'input_dict', None)
+        input_dict = getattr(self.op_input, "input_dict", None)
         if input_dict:
             return {
-                'ROW': input_dict['row'],
-                'COL': input_dict['col'],
-                'dtype': DType.from_str(input_dict['input_dtype']),
+                "ROW": input_dict["row"],
+                "COL": input_dict["col"],
+                "dtype": DType.from_str(input_dict["input_dtype"]),
             }
         return {
-            'ROW': self.op_input.input_shapes[0][0],
-            'COL': self.op_input.input_shapes[0][1],
-            'dtype': self.op_input.input_dtypes[0],
+            "ROW": self.op_input.input_shapes[0][0],
+            "COL": self.op_input.input_shapes[0][1],
+            "dtype": self.op_input.input_dtypes[0],
         }

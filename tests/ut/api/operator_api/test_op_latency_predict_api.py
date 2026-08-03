@@ -19,6 +19,8 @@ def test_op_latency_predict_success(monkeypatch):
         def run(self):
             return OperatorResult(
                 latency=10.0,
+                kernel_body_latency=8.0,
+                kernel_launch_overhead=2.0,
                 aic_cube_time=4.0,
                 aic_mte1_time=1.0,
                 aic_mte2_time=2.0,
@@ -53,6 +55,8 @@ def test_op_latency_predict_success(monkeypatch):
 
     assert out["op_name"] == "FakeOp"
     assert out["latency"] == 10.0
+    assert out["kernel_body_latency"] == 8.0
+    assert out["kernel_launch_overhead"] == 2.0
     assert out["component_latency"]["CUBE"] == 4.0
     assert out["cube_utilization_rate"] == 0.4
     assert out["vec_utilization_rate"] == 0.3

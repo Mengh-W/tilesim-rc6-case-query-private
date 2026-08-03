@@ -12,9 +12,10 @@ from core.frontend.dsl.grammar.tensor import Tensor
 i_shape, dtype = T.define_symbol(2)
 
 
-def sigmoid(x: Tensor(shape=[i_shape], dtype=dtype, mem_loc=MemLoc.GM),
-            out: Tensor(shape=[i_shape], dtype=dtype, mem_loc=MemLoc.GM)
-            ):
+def sigmoid(
+    x: Tensor(shape=[i_shape], dtype=dtype, mem_loc=MemLoc.GM),
+    out: Tensor(shape=[i_shape], dtype=dtype, mem_loc=MemLoc.GM),
+):
     """
     sigmoid算子DSL实现
     """
@@ -35,12 +36,14 @@ class TheoSigmoid(TheoreticalOperator):
     operator_dsl = sigmoid
 
     def _input_check(self):
-        input_dict = getattr(self.op_input, 'input_dict', None)
+        input_dict = getattr(self.op_input, "input_dict", None)
         if input_dict:
-            required_keys = ['input_dtype', 'row', 'col', 'total_elements']
+            required_keys = ["input_dtype", "row", "col", "total_elements"]
             missing = [key for key in required_keys if key not in input_dict]
             if missing:
-                raise ValueError(f"[TheoOp.{TheoSigmoid.op_name}]: inputs dict missing keys: {missing}")
+                raise ValueError(
+                    f"[TheoOp.{TheoSigmoid.op_name}]: inputs dict missing keys: {missing}"
+                )
             return
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
@@ -52,25 +55,22 @@ class TheoSigmoid(TheoreticalOperator):
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         """
-            InputShapes:
-            1. x
+        InputShapes:
+        1. x
 
-            OutputShapes:
-            1. out
+        OutputShapes:
+        1. out
         """
-        input_dict = getattr(self.op_input, 'input_dict', None)
+        input_dict = getattr(self.op_input, "input_dict", None)
         if input_dict:
-            i_shape = input_dict['total_elements']
-            dtype = DType.from_str(input_dict['input_dtype'])
+            i_shape = int(input_dict["total_elements"])
+            dtype = DType.from_str(input_dict["input_dtype"])
         else:
             input_shapes = self.op_input.input_shapes
             input_dtypes = self.op_input.input_dtypes
             i_shape = math.prod(input_shapes[0])
             dtype = input_dtypes[0]
-        dynamic_shape = {
-            'i_shape': i_shape,
-            'dtype': dtype
-        }
+        dynamic_shape = {"i_shape": i_shape, "dtype": dtype}
         return dynamic_shape
 
     def _adjust_coeff(self, backend_config: BackendConfig):
@@ -81,6 +81,3 @@ class TheoSigmoid(TheoreticalOperator):
 
         if FitParamKey.COMP_COEFF not in fit_param:
             fit_param[FitParamKey.COMP_COEFF] = 3.0
-
-        if FitParamKey.SCALAR_TIME not in fit_param:
-            fit_param[FitParamKey.SCALAR_TIME] = 1.5
