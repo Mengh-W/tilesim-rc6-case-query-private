@@ -9,7 +9,18 @@ from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 
-ROWS, COLS, TOP_K, EXPANDED_ROWS, EXPERTS, x_dtype, index_dtype = T.define_symbol(7)
+(
+    ROWS,
+    COLS,
+    TOP_K,
+    EXPANDED_ROWS,
+    EXPERTS,
+    x_dtype,
+    index_dtype,
+    row_index_dtype,
+    count_dtype,
+    expanded_expert_dtype,
+) = T.define_symbol(10)
 ERR_PREFIX = "[TheoOp.MoeInitRouting]"
 
 
@@ -20,55 +31,55 @@ def moe_init_routing(
         shape=[EXPANDED_ROWS, COLS], dtype=x_dtype, mem_loc=MemLoc.GM
     ),
     expanded_row_idx_out: Tensor(
-        shape=[EXPANDED_ROWS], dtype=index_dtype, mem_loc=MemLoc.GM
+        shape=[EXPANDED_ROWS], dtype=row_index_dtype, mem_loc=MemLoc.GM
     ),
     expert_tokens_count_or_cumsum_out: Tensor(
-        shape=[EXPERTS], dtype=index_dtype, mem_loc=MemLoc.GM
+        shape=[EXPERTS], dtype=count_dtype, mem_loc=MemLoc.GM
     ),
     expanded_expert_idx_out: Tensor(
-        shape=[EXPANDED_ROWS], dtype=index_dtype, mem_loc=MemLoc.GM
+        shape=[EXPANDED_ROWS], dtype=expanded_expert_dtype, mem_loc=MemLoc.GM
     ),
 ):
-    """Expand tokens by top-k and materialize routing metadata.
+    """Prepare top-k routing metadata for the downstream MoE workspace.
 
-    The expanded tensors are logical views of ``x`` and ``expert_idx``.  The
-    materialized UB tensors account for the data movement and vector work of
-    producing V3's four outputs.
+    ``expanded_x_out`` is a logical repeated view used by the following MoE
+    stages, rather than a cold GM tensor materialized by this kernel.  Charging
+    a full ``[expanded_rows, cols]`` store here double-counts that workspace
+    traffic and dominates the theoretical result.
     """
-    expanded_x_view = Tensor(
-        shape=[EXPANDED_ROWS, COLS], dtype=x_dtype, mem_loc=MemLoc.GM
-    )
-    expanded_expert_view = Tensor(
-        shape=[EXPANDED_ROWS], dtype=index_dtype, mem_loc=MemLoc.GM
-    )
-    expanded_x_ub = Tensor(
-        shape=[EXPANDED_ROWS, COLS], dtype=x_dtype, mem_loc=MemLoc.UB
-    )
-    expanded_expert_ub = Tensor(
+    x_ub = Tensor(shape=[ROWS, COLS], dtype=x_dtype, mem_loc=MemLoc.UB)
+    expert_idx_ub = Tensor(shape=[ROWS, TOP_K], dtype=index_dtype, mem_loc=MemLoc.UB)
+    expanded_expert_idx_view = Tensor(
         shape=[EXPANDED_ROWS], dtype=index_dtype, mem_loc=MemLoc.UB
     )
     expanded_row_idx_ub = Tensor(
-        shape=[EXPANDED_ROWS], dtype=index_dtype, mem_loc=MemLoc.UB
+        shape=[EXPANDED_ROWS], dtype=row_index_dtype, mem_loc=MemLoc.UB
     )
-    expert_counts_ub = Tensor(shape=[EXPERTS], dtype=index_dtype, mem_loc=MemLoc.UB)
-    row_start = Tensor(shape=[1], dtype=index_dtype, mem_loc=MemLoc.UB)
-    row_end = Tensor(shape=[1], dtype=index_dtype, mem_loc=MemLoc.UB)
+    expert_counts_index_ub = Tensor(
+        shape=[EXPERTS], dtype=index_dtype, mem_loc=MemLoc.UB
+    )
+    expert_counts_ub = Tensor(shape=[EXPERTS], dtype=count_dtype, mem_loc=MemLoc.UB)
+    expanded_expert_idx_ub = Tensor(
+        shape=[EXPANDED_ROWS], dtype=expanded_expert_dtype, mem_loc=MemLoc.UB
+    )
+    row_start = Tensor(shape=[1], dtype=row_index_dtype, mem_loc=MemLoc.UB)
+    row_end = Tensor(shape=[1], dtype=row_index_dtype, mem_loc=MemLoc.UB)
 
-    T.TensorOp.as_strided(expanded_x_view, x)
-    T.TensorOp.as_strided(expanded_expert_view, expert_idx)
-    T.TensorOp.null_op(expanded_x_ub, expanded_x_view)
-    T.TensorOp.null_op(expanded_expert_ub, expanded_expert_view)
+    T.TensorOp.null_op(x_ub, x)
+    T.TensorOp.null_op(expert_idx_ub, expert_idx)
+    T.TensorOp.as_strided(expanded_x_out, x_ub)
+    T.TensorOp.as_strided(expanded_expert_idx_view, expert_idx_ub)
     T.TensorOp.range(expanded_row_idx_ub, row_start, row_end)
-    T.TensorOp.as_strided(expert_counts_ub, expanded_expert_ub)
+    T.TensorOp.as_strided(expert_counts_index_ub, expanded_expert_idx_view)
+    T.TensorOp.cast(expert_counts_ub, expert_counts_index_ub)
+    T.TensorOp.cast(expanded_expert_idx_ub, expanded_expert_idx_view)
 
-    T.TensorOp.tensor_move(expanded_x_out, expanded_x_ub)
     T.TensorOp.tensor_move(expanded_row_idx_out, expanded_row_idx_ub)
     T.TensorOp.tensor_move(expert_tokens_count_or_cumsum_out, expert_counts_ub)
-    T.TensorOp.tensor_move(expanded_expert_idx_out, expanded_expert_ub)
-    T.TensorOp.store(expanded_x_ub)
+    T.TensorOp.tensor_move(expanded_expert_idx_out, expanded_expert_idx_ub)
     T.TensorOp.store(expanded_row_idx_ub)
     T.TensorOp.store(expert_counts_ub)
-    T.TensorOp.store(expanded_expert_ub)
+    T.TensorOp.store(expanded_expert_idx_ub)
 
 
 @op_registry.register(OpType.MoeInitRouting, BackendType.THEO)
@@ -147,6 +158,15 @@ class TheoMoeInitRouting(TheoreticalOperator):
                 "EXPERTS": int(input_dict["experts"]),
                 "x_dtype": DType.from_str(input_dict["input_dtype"]),
                 "index_dtype": DType.from_str(input_dict["index_dtype"]),
+                "row_index_dtype": DType.from_str(
+                    input_dict.get("row_index_dtype", input_dict["index_dtype"])
+                ),
+                "count_dtype": DType.from_str(
+                    input_dict.get("count_dtype", input_dict["index_dtype"])
+                ),
+                "expanded_expert_dtype": DType.from_str(
+                    input_dict.get("expanded_expert_dtype", input_dict["index_dtype"])
+                ),
             }
 
         x, expert_idx = self.op_input.input_shapes
@@ -158,4 +178,7 @@ class TheoMoeInitRouting(TheoreticalOperator):
             "EXPERTS": self.op_input.output_shapes[2][0],
             "x_dtype": self.op_input.input_dtypes[0],
             "index_dtype": self.op_input.input_dtypes[1],
+            "row_index_dtype": self.op_input.output_dtypes[1],
+            "count_dtype": self.op_input.output_dtypes[2],
+            "expanded_expert_dtype": self.op_input.output_dtypes[3],
         }
