@@ -39,6 +39,8 @@ from core.backend.engineering_costmodel.op_model.matmul import Matmul
 from core.backend.engineering_costmodel.op_model.moe_distribute_combine import MoeDistributeCombine
 from core.backend.engineering_costmodel.op_model.moe_distribute_dispatch import MoeDispatchDispatch
 from core.backend.engineering_costmodel.op_model.moe_gating_topk import MoeGatingTopK
+from core.backend.engineering_costmodel.op_model.moe_init_routing import MoeInitRouting
+from core.backend.engineering_costmodel.op_model.moe_token_unpermute import MoeTokenUnpermute
 from core.backend.engineering_costmodel.op_model.mul import MulModel
 from core.backend.engineering_costmodel.op_model.multi_latent_attention import MultiLatentAttention
 from core.backend.engineering_costmodel.op_model.paged_attention import PagedAttention
@@ -153,6 +155,8 @@ function_mapping = {
     OpType.UnpadFlashAttentionMlaBF16NdKernel: FlashAttentionInner,
     OpType.MoeDistributeDispatchV2: MoeDispatchDispatch,
     OpType.MoeDistributeCombineV2: MoeDistributeCombine,
+    OpType.MoeInitRouting: MoeInitRouting,
+    OpType.MoeTokenUnpermute: MoeTokenUnpermute,
     OpType.TopKV2: TopKV2Model,
     OpType.MultiHeadLatentAttention: MultiLatentAttention,
     OpType.RINGMLAPrefillBF16Kernel: RINGMLAPrefillBF16Kernel,
@@ -339,6 +343,8 @@ def op_latency_predict(op_input: dict | OperatorPredictRequest):
             # The source dispatch distinguishes optional bias/hash inputs.
             # Pass their shapes as execution structure, not as fitted features.
             op_input.extra_param |= {'input_shape': op_input.input_shapes}
+        if op_type in [OpType.MoeInitRouting, OpType.MoeTokenUnpermute]:
+            op_input.extra_param |= {'input_dtypes': input_precision, 'output_shape': op_input.output_shapes}
         op_state = OpState.from_str(op_input.op_state)
         # 构建算子建模实体
         op_model = _build_op(op_function, input_precision, output_precision, op_state, op_input.extra_param)
