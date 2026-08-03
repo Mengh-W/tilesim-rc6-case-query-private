@@ -146,14 +146,6 @@ class TheoMoeInitRouting(TheoreticalOperator):
 
         if input_dtypes[1] not in (DType.INT32, DType.INT64):
             raise ValueError(f"{ERR_PREFIX}: expertIdx dtype must be INT32 or INT64")
-        if output_dtypes[0] != input_dtypes[0]:
-            raise ValueError(f"{ERR_PREFIX}: expandedXOut dtype must match x dtype")
-        if output_dtypes[1] not in (DType.INT32, DType.INT64):
-            raise ValueError(f"{ERR_PREFIX}: expandedRowIdxOut dtype must be INT32 or INT64")
-        if output_dtypes[2] not in (DType.INT32, DType.INT64):
-            raise ValueError(
-                f"{ERR_PREFIX}: expertTokensCountOrCumsumOut dtype must be INT32 or INT64"
-            )
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
