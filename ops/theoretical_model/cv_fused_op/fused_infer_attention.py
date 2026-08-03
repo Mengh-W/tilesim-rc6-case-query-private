@@ -457,7 +457,12 @@ class TheoFusedInferAttention(TheoreticalOperator):
                 kv_lengths = _batch_lengths(
                     attrs["actual_kv"], batch, "actual_seq_lengths_kv", kv_seq
                 )
-            expected_out = [batch, n1, q_seq, d2]
+            if layout == "BNSD_NBSD":
+                expected_out = [n1, batch, q_seq, d2]
+            elif layout == "BNSD_BSND":
+                expected_out = [batch, q_seq, n1, d2]
+            else:
+                expected_out = [batch, n1, q_seq, d2]
 
         elif layout == "BSND":
             if not all(len(shape) == 4 for shape in (q_shape, k_shape, v_shape)):
