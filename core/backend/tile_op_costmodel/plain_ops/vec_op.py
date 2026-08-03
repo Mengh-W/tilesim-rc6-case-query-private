@@ -244,8 +244,11 @@ def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
     }.get((src_tensor.data_type_str, dst_tensor.data_type_str))
 
     if vec_inst is None:
-        logger.warning(f"not support cast from {src_tensor.data_type_str} to {dst_tensor.data_type_str}, skip")
-        return TileOpLatency(latency=0, unit_latency={}, cycles=0)
+        # 未覆盖的转换对: 用 CONV_F322F16 作近似 fallback (与 master 行为一致, 保 ST 精度),
+        # 不再返回 0 (会低估累计精度). 上面 dict 已覆盖常见 FP16/BF16/FP32/INT8/INT32 对.
+        logger.warning(f"not support cast from {src_tensor.data_type_str} to {dst_tensor.data_type_str}, "
+                       f"fallback to CONV_F322F16")
+        vec_inst = VecOpType.CONV_F322F16
 
     arc_config = tile_op.context.arc_config
     repeats = math.ceil(
