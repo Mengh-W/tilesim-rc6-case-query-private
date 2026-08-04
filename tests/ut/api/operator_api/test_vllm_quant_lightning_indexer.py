@@ -35,8 +35,10 @@ def test_deepseek_dsa_main_path():
     assert result["component_latency"]["VEC"] > 0
     # return_value=False: only [T, 1, sparse_count] INT32 is written.
     assert result["mem_volume"]["UB_2_L2"] == 8 * 512 * 4
-    # fixpipe 写出: S (FP16, 等效 dequant+ReLU 随路) + score (FP32, head 归约后)。
-    assert result["mem_volume"]["L0C_2_L2"] == 8 * 64 * 4096 * 2 + 8 * 4096 * 4
+    # fixpipe 写出: S (FP16, 等效 dequant+ReLU 随路); score 改为 GM 读回, 不再计 fixpipe 写出。
+    assert result["mem_volume"]["L0C_2_L2"] == 8 * 64 * 4096 * 2
+    # GM->UB 自动计价: weights + query_scale + key_scale + score 读回 (GM workspace 路径)。
+    assert result["mem_volume"]["GM_2_UB"] == 8 * 64 * 2 * 2 + 8 * 4096 * 2 + 8 * 4096 * 4
 
 
 def test_existing_lightning_indexer_alias_also_resolves():

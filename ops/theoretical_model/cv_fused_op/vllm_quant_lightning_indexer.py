@@ -44,27 +44,37 @@ TQ, SK, NQ, D, TOP_K, BATCH, BLOCK_TABLE_SIZE = T.define_symbol(7)
 # 注意: 不是 "Cube 把 INT32 QK [TQ*NQ,SK] 写 GM 由 AIV 读回做归约";
 # 那样会把 workspace 读写流量和 AIV 逐元素工作量虚高 NQ=64 倍。
 #
-# 当前 DSL/Core 层限制（暂不修改公共实现）:
-#   1. Ws 归约小 matmul (TQ*SK*NQ 个 FP16 MAC, 约主 GEMM 的 1/D) 未单独
+# DSL 写法约定 (理论极限): 计算逻辑 (gemm/mul/cast/bitsort/copy) + store
+# 标记最终输出; 张量一律按 GM 声明, 首个消费者自动计 GM->UB 搬入,
+# vec 产出由框架记为 UB 驻留、下游自动命中, 无需 null_op 占位。
+# 仅有的例外 (受 DSL/Core 表达能力限制, 暂不修改公共实现):
+#   1. s_deq 声明为 L0C 并由 gemm 直接产出 + store: S 的 fixpipe 过程
+#      (dequant+ReLU 随路, L0C->L1, 不出片) 无法由框架自动推导, 用 store
+#      等效计价 FIXPIPE pipe 占用; data_transfer 中显示为 L0C_2_L2, 与
+#      真实的 L0C->L1 路径不同, 仅 pipe 时间等效。字节数按输出侧 FP16
+#      (2B/elem) 计; 若真实 fixpipe 带宽受 L0C 读侧 (INT32 4B/elem)
+#      限制, 该步最多再低估 2x。该项是算子的主要耗时项, 不可省略。
+#   2. cast 的目的张量声明 UB: plain_cast 要求 src/dst 同 buffer_type,
+#      vec 产出实际驻留 UB。copy 目的张量同理 (UB->UB 走 VCOPY 计价)。
+# 其余建模取舍:
+#   3. Ws 归约小 matmul (TQ*SK*NQ 个 FP16 MAC, 约主 GEMM 的 1/D) 未单独
 #      建模: DSL 的 gemm 计价按输入 shape 计 GM->L2 流量, 若显式声明会把
 #      本不出 L1 的 S 误计为 GM 流量, 引入的误差大于其本身 (cube 占比
-#      <1%)。score 的产生只用 store 表达其 fixpipe 写出。
-#   2. S 的 fixpipe 过程 (dequant+ReLU 随路, L0C->L1) 用一份同形状 FP16
-#      L0C tensor 的 store 等效计价 FIXPIPE pipe 占用; data_transfer 中
-#      显示为 L0C_2_L2, 与真实的 L0C->L1 路径不同, 仅 pipe 时间等效。
-#      字节数按输出侧 FP16 (2B/elem) 计; 若真实 fixpipe 带宽受 L0C 读侧
-#      (INT32 4B/elem) 限制, 该步最多再低估 2x。
-#   3. score 读回按 L2->UB 计价 (store 后驻留 L2), 真实 kernel 从 GM
-#      workspace 读回; L2 带宽更高, 结果轻微偏乐观。
-#   4. PageAttention block_table 间接寻址、1AIC:2AIV 流水、AICPU metadata
+#      <1%)。weights' 因此没有消费者, 仅保留其 VEC 计价。
+#   4. score 以 GM phantom 表达 (无生产者), mul 消费时自动按 GM->UB 计
+#      读回, 与真实 kernel 从 GM workspace 读回同路径; FixpResToGm 的
+#      一次写出 ([TQ,SK] FP32, 约占 fixpipe 项 3%) 不再显式计价。
+#   5. PageAttention block_table 间接寻址、1AIC:2AIV 流水、AICPU metadata
 #      前置算子、稀疏 mode=3 的 causal 三角削减与 cmp_ratio 压缩不可
 #      表达: SK 应喂 "压缩后且考虑 causal 的实际 key token 数"。
-#   5. TensorOp.bitsort 按 bitonic sort + merge 估算完整 SK 排序; 真实
+#      metadata/block_table/actual_seq 等辅助输入 (合计约 4KB) 无消费者,
+#      不再显式计价, 对 MTE2 影响可忽略。
+#   6. TensorOp.bitsort 按 bitonic sort + merge 估算完整 SK 排序; 真实
 #      kernel 是分块 Sort32 和多级 merge 且只在有效 key 范围内排序,
 #      sparse_count > SK 时模型仍按完整 SK 计价, 通常偏保守。
-#   6. 索引物化 (ExtractIndex 为轻量 gather) 用同宽 cast (FP32->INT32)
-#      代理, 当前 core 的 plain_cast 对同字节宽转换免费, 该步开销为 0,
-#      轻微偏乐观; 待 core 按 dtype 而非字节宽判断后可恢复真实开销。
+#   7. 索引物化 (ExtractIndex 为轻量 gather) 用 cast (FP32->INT32) 代理;
+#      当前 core 的 plain_cast 对该映射按 CONV_F322S32R 计真实 vconv
+#      开销, 相对轻量 gather 可能略偏保守。
 # ============================================================================
 
 
@@ -96,56 +106,37 @@ def vllm_quant_lightning_indexer(
       AIV Vec1: 读回 score, kScale cast(FP16->FP32) + mul,
                 分块 Sort32+MrgSort + topk 归并, ExtractIndex 输出 INT32 indices
     """
-    weights_ub = Tensor(shape=[TQ, NQ], dtype=DType.FP16, mem_loc=MemLoc.UB)
-    query_scale_ub = Tensor(shape=[TQ, NQ], dtype=DType.FP16, mem_loc=MemLoc.UB)
-    key_scale_ub = Tensor(shape=[TQ, 1, SK], dtype=DType.FP16, mem_loc=MemLoc.UB)
+    # vec 中间张量全部按 GM 声明: 首个消费者自动计 GM->UB 搬入,
+    # vec 产出由框架记为 UB 驻留, 下游自动命中。
+    weights_scaled = Tensor(shape=[TQ, NQ], dtype=DType.FP16, mem_loc=MemLoc.GM)
+    score_fp32 = Tensor(shape=[TQ, 1, SK], dtype=DType.FP32, mem_loc=MemLoc.GM)
+    sorted_score = Tensor(shape=[TQ, 1, SK], dtype=DType.FP32, mem_loc=MemLoc.GM)
+    # cube 侧 Ws 归约结果 score 的读回载体 (无生产者, 真实经 GM workspace 读回)
+    score = Tensor(shape=[TQ, 1, SK], dtype=DType.FP32, mem_loc=MemLoc.GM)
+    # cast/copy 的目的张量声明 UB: plain_cast 要求 src/dst 同 buffer_type,
+    # vec 产出实际驻留 UB; copy dst 为 UB 时按 VCOPY 计价。
     key_scale_fp32 = Tensor(shape=[TQ, 1, SK], dtype=DType.FP32, mem_loc=MemLoc.UB)
-    actual_seq_q_ub = Tensor(shape=[BATCH], dtype=DType.INT32, mem_loc=MemLoc.UB)
-    actual_seq_k_ub = Tensor(shape=[BATCH], dtype=DType.INT32, mem_loc=MemLoc.UB)
-    block_table_ub = Tensor(shape=[BLOCK_TABLE_SIZE], dtype=DType.INT32, mem_loc=MemLoc.UB)
-    metadata_ub = Tensor(shape=[1024], dtype=DType.INT32, mem_loc=MemLoc.UB)
-
-    qk_i32 = Tensor(shape=[TQ * NQ, SK], dtype=DType.INT32, mem_loc=MemLoc.L0C)
-    # fixpipe dequant+ReLU 后的 S 的等效计价载体 (真实落 L1, 不出片)
-    s_deq_fp16 = Tensor(shape=[TQ * NQ, SK], dtype=DType.FP16, mem_loc=MemLoc.L0C)
-    # head 归约后的 score (真实经 FixpResToGm 写 GM workspace, AIV 读回)
-    score_l0c = Tensor(shape=[TQ, 1, SK], dtype=DType.FP32, mem_loc=MemLoc.L0C)
-    score_fp32 = Tensor(shape=[TQ, 1, SK], dtype=DType.FP32, mem_loc=MemLoc.UB)
-    sorted_score = Tensor(shape=[TQ, 1, SK], dtype=DType.FP32, mem_loc=MemLoc.UB)
     sorted_indices = Tensor(shape=[TQ, 1, SK], dtype=DType.INT32, mem_loc=MemLoc.UB)
     topk_indices = Tensor(shape=[TQ, 1, TOP_K], dtype=DType.INT32, mem_loc=MemLoc.UB)
+    # 唯一的非 GM 例外: S 的 fixpipe 计价载体 (真实为 QK^T 累加 L0C 后
+    # fixpipe 随路 dequant+ReLU 写 L1, 不出片), 由 gemm 直接产出,
+    # store 等效计价 FIXPIPE pipe 占用。
+    s_deq = Tensor(shape=[TQ * NQ, SK], dtype=DType.FP16, mem_loc=MemLoc.L0C)
 
-    # 保留辅助输入的逻辑 GM 访问量。
-    T.TensorOp.null_op(weights_ub, weights)
-    T.TensorOp.null_op(query_scale_ub, query_scale)
-    T.TensorOp.null_op(key_scale_ub, key_scale_access)
-    T.TensorOp.null_op(actual_seq_q_ub, actual_seq_q)
-    T.TensorOp.null_op(actual_seq_k_ub, actual_seq_k)
-    T.TensorOp.null_op(block_table_ub, block_table)
-    T.TensorOp.null_op(metadata_ub, metadata)
+    # AIC: INT8 Q@K^T (累加在 L0C, fixpipe 随路 dequant+ReLU -> S)。
+    T.TensorOp.gemm(s_deq, query, key_access, config={})
+    T.TensorOp.store(s_deq)
 
     # AIV Vec0: weights' = weights * qScale (真实 kernel ProcessVec0)。
-    T.TensorOp.mul(weights_ub, weights_ub, query_scale_ub)
+    T.TensorOp.mul(weights_scaled, weights, query_scale)
 
-    # AIC: [TQ*NQ,D] @ [D,SK] -> INT32, 累加结果留 L0C。
-    T.TensorOp.gemm(qk_i32, query, key_access, config={})
-
-    # AIC fixpipe: dequant(INT32->FP16)+ReLU 随路 (FixpSToL1), S 落 L1。
-    # 用一份 FP16 规模的 store 等效计价 FIXPIPE pipe 占用。
-    T.TensorOp.store(s_deq_fp16)
-
-    # AIC: 64 heads 带权归约 (ComputeWs 小 matmul, cube 计算约为主 GEMM 的
-    # 1/D, 省略, 见头部注释), 结果 score [TQ,SK] FP32 经 fixpipe 写出
-    # (FixpResToGm), AIV 随后从 L2 读回。
-    T.TensorOp.store(score_l0c)
-
-    # AIV Vec1: kScale cast(FP16->FP32) + broadcast 乘 (真实 kernel 的
-    # 逐元素部分, [TQ,SK] 规模)。
-    T.TensorOp.cast(key_scale_fp32, key_scale_ub)
-    T.TensorOp.mul(score_fp32, score_l0c, key_scale_fp32)
+    # AIV Vec1: kScale cast(FP16->FP32) + 乘 score ([TQ,SK] 规模);
+    # score 读回按 GM->UB 自动计价。
+    T.TensorOp.cast(key_scale_fp32, key_scale_access)
+    T.TensorOp.mul(score_fp32, score, key_scale_fp32)
 
     # 分块 TopK: 单遍全量 bitsort 代理 Sort32 + 多级 MrgSort (同量级);
-    # 索引物化 (ExtractIndex) 用同宽 cast 代理。
+    # 索引物化 (ExtractIndex) 用 cast 代理; copy 截取 top-k。
     T.TensorOp.bitsort(sorted_score, score_fp32)
     T.TensorOp.cast(sorted_indices, sorted_score)
     T.TensorOp.copy(topk_indices, sorted_indices)
