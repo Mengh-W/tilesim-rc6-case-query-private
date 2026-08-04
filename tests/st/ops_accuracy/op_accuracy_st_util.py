@@ -100,9 +100,13 @@ def operator_check(accelerator: str,
             case_cache[key] = op_output
         latency = op_output.get('latency')
         assert latency is not None
-        # 如果没有开启系数拟合，则表示一定是理论极限
+        # 启动开销属于真实端到端时延，不属于 kernel body 的理论下界。
         if not enable_fit and backend_type == BackendType.THEO:
-            assert latency < profiling_time, f'latency不满足理论极限，predict = {latency}, real = {profiling_time}'
+            kernel_body_latency = op_output.get('kernel_body_latency', latency)
+            assert kernel_body_latency < profiling_time, (
+                f'kernel body latency不满足理论极限，'
+                f'predict = {kernel_body_latency}, real = {profiling_time}'
+            )
 
         # 计算相对精度和绝对精度
         accuracy = 1 - abs(latency - profiling_time) / profiling_time

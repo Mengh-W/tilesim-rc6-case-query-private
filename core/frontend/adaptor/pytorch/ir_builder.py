@@ -24,11 +24,28 @@ ALIAS_METADATA_OPS = frozenset({
     "view", "reshape", "contiguous", "identity", "detach",
 })
 
+# 卷积算子: 走专门的 _handle_conv (需要按 op名+weight形状判标准/转置/深度可分离, DIRECT_MAP 带不了这些信息)
+CONV_OPS = frozenset({
+    "conv1d", "conv2d", "conv3d",
+    "conv_transpose1d", "conv_transpose2d", "conv_transpose3d",
+})
+
 INPUTLESS_TILE_OPS = frozenset({
     TileOpCode.RANGE,
     TileOpCode.RANDOM_UNIFORM,
     TileOpCode.VEC_DUP,
 })
+
+TORCH_COMPUTE_DEFAULT_CONFIG = {
+    "barrier": True,
+    "include_head": True,
+}
+
+
+def _torch_compute_config(config=None):
+    """Apply Torch-pipeline compute defaults while preserving explicit overrides."""
+    return {**TORCH_COMPUTE_DEFAULT_CONFIG, **(config or {})}
+
 
 def _op_default_memloc(tile_op: TileOpCode) -> MemLoc:
     """Return the default output mem_loc for a TileOpCode.
@@ -123,6 +140,8 @@ def _process_node(node, ops, registry, dim_map, strict=True, skipped_ops=None, m
         _handle_input(node, ops, registry, dim_map)
     elif node.op == "to":
         _handle_to(node, ops, registry, dim_map)
+    elif node.op in CONV_OPS:
+        _handle_conv(node, ops, registry, dim_map)
     elif node.op in METADATA_OPS:
         _handle_metadata(node, registry, dim_map)
     else:
@@ -200,7 +219,41 @@ def _handle_to(node, ops, registry, dim_map):
     registry[node.outputs[0]] = dst
     if dst_dtype != src_tir.dtype:
         ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.CAST,
-                        inputs=[src_tir], outputs=[dst], config={}))
+                        inputs=[src_tir], outputs=[dst], config=_torch_compute_config()))
+
+
+def _handle_conv(node, ops, registry, dim_map):
+    """卷积: 按 op名(转置) + weight形状(depthwise: weight[1]==1) 选 TileOpCode, 发一个 conv OpIR.
+    形状/计算/访存全在 costmodel 里从 operand shape 推 (TileOpEntity 无 config 字段)."""
+    if not node.inputs or len(node.input_shapes) < 2:
+        return
+    inp_tir = registry.get(node.inputs[0])
+    wt_tir = registry.get(node.inputs[1])
+    if inp_tir is None or wt_tir is None:
+        return
+    wt_shape = node.input_shapes[1]
+    transposed = "transpose" in node.op
+    depthwise = (not transposed) and len(wt_shape) >= 2 and int(wt_shape[1]) == 1
+    if transposed:
+        opcode = TileOpCode.CONV_TRANSPOSE2D
+    elif depthwise:
+        opcode = TileOpCode.CONV_DEPTHWISE
+    elif len(node.output_shapes[0]) >= 5:
+        opcode = TileOpCode.CONV3D
+    else:
+        opcode = TileOpCode.CONV2D
+    in_tirs = [inp_tir, wt_tir]
+    if len(node.inputs) > 2 and node.inputs[2] in registry:
+        in_tirs.append(registry[node.inputs[2]])  # bias
+    out_tir = TensorIR(
+        name=node.outputs[0],
+        shape=_shape_to_expr(node.output_shapes[0], dim_map),
+        dtype=node.output_dtypes[0],
+        mem_loc=_op_default_memloc(opcode),
+    )
+    registry[node.outputs[0]] = out_tir
+    ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=opcode,
+                    inputs=in_tirs, outputs=[out_tir], config={}))
 
 
 def _handle_compute(node, ops, registry, dim_map, strict=True, skipped_ops=None, mapping_records=None):
@@ -272,7 +325,8 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
             registry[node.outputs[0]] = out
             if mapping.tile_op in INPUTLESS_TILE_OPS:
                 ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=mapping.tile_op,
-                                inputs=[], outputs=[out], config=mapping.config))
+                                inputs=[], outputs=[out],
+                                config=_torch_compute_config(mapping.config)))
         return
 
     out_shape = _shape_to_expr(node.output_shapes[0], dim_map) if node.output_shapes else input_tirs[0].shape
@@ -292,7 +346,8 @@ def _emit_direct_op(mapping, node, ops, registry, dim_map):
         registry[out_name] = tir
         output_tirs.append(tir)
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=mapping.tile_op,
-                    inputs=input_tirs, outputs=output_tirs, config=mapping.config))
+                    inputs=input_tirs, outputs=output_tirs,
+                    config=_torch_compute_config(mapping.config)))
 
 
 # ── Composite expansion ──
@@ -331,7 +386,8 @@ def _emit_sub_copy(sub_op, ops, registry, dim_map):
     tir = TensorIR(name=dst_name, shape=shape, dtype=dst_dtype, mem_loc=dst_mem)
     registry[dst_name] = tir
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=TileOpCode.COPY,
-                    inputs=[src_tir], outputs=[tir]))
+                    inputs=[src_tir], outputs=[tir],
+                    config=_torch_compute_config(config)))
 
 
 def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, dim_map):
@@ -343,8 +399,25 @@ def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, d
     mem_loc = _sub_op_output_memloc(op_code, requested_mem_loc)
 
     src_tirs = _resolve_sub_srcs(src_names, registry)
+    if not src_tirs and op_code in INPUTLESS_TILE_OPS:
+        dst_shape = config.get("_output_shape")
+        if dst_shape is None:
+            dst_shape = output_shape
+        tir = TensorIR(
+            name=dst_name,
+            shape=_shape_spec_to_expr(dst_shape, dim_map),
+            dtype=config.get("_output_dtype", dtype),
+            mem_loc=mem_loc,
+        )
+        registry[dst_name] = tir
+        ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=op_code,
+                        inputs=[], outputs=[tir],
+                        config=_torch_compute_config(config)))
+        return
     if not src_tirs:
         return
+    if op_code == TileOpCode.CAST:
+        mem_loc = src_tirs[0].mem_loc
 
     dst_shape = src_tirs[0].shape
     if output_name and dst_name == output_name:
@@ -357,7 +430,8 @@ def _emit_sub_compute(sub_op, ops, registry, dtype, output_shape, output_name, d
     registry[dst_name] = tir
 
     ops.append(OpIR(level=OpLevel.TENSOR_OP, op_code=op_code,
-                    inputs=src_tirs, outputs=[tir], config=config))
+                    inputs=src_tirs, outputs=[tir],
+                    config=_torch_compute_config(config)))
 
 
 def _resolve_sub_srcs(src_names, registry):

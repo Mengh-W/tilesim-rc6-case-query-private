@@ -4,6 +4,7 @@ from typing import Any
 
 from core.common import OpType, BackendType, MemLoc
 from core.common import op_registry
+from core.common.entity import DType
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
@@ -30,6 +31,15 @@ class TheoAsStrided(TheoreticalOperator):
         return as_strided
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"output_elements", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.as_strided]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
@@ -48,6 +58,13 @@ class TheoAsStrided(TheoreticalOperator):
             raise ValueError("[TheoOp.as_strided]: input and output dtypes must match")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "m": int(input_dict["output_elements"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         return {
             "m": math.prod(self.op_input.output_shapes[0]),
             "dtype": self.op_input.output_dtypes[0],

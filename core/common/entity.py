@@ -176,8 +176,20 @@ class OpType(Enum):
     AddRmsNorm = ({"AddRmsNorm"}, CoreType.AIV)
     AddRmsNormBias = ({"AddRmsNormBias"}, CoreType.AIV)
     KvRmsNormRopeCache = ({"KvRmsNormRopeCache"}, CoreType.AIV)
+    ReshapeAndCacheNdKernel = (
+        {"ReshapeAndCacheNdKernel", "Reshapeandcachendkernel"},
+        CoreType.AIV,
+    )
     RmsNormGated = ({"RmsNormGated"}, CoreType.AIV)
-    MoeInitRouting = ({"MoeInitRouting"}, CoreType.AIV)
+    MoeInitRouting = (
+        {
+            "MoeInitRouting",
+            "MoeInitRoutingV3",
+            "AclnnmoeinitroutingvMoeinitroutingvMoeinitroutingv",
+        },
+        CoreType.AIV,
+    )
+    MoeTokenUnpermute = ({"MoeTokenUnpermute"}, CoreType.AIV)
     LayerNorm = ({"LayerNorm", "LayerNormV2", "LayerNormV3", "LayerNormV4"}, CoreType.AIV)
     GroupedMatmul = (
         {
@@ -188,6 +200,15 @@ class OpType(Enum):
         CoreType.AIC,
     )
     GroupedMatmulSwigluGMM = ({"GroupedMatmulSwigluGMM"}, CoreType.MIX)
+    GroupedMatmulSwigluQuant = (
+        {
+            "GroupedMatmulSwigluQuant",
+            "aclnnGroupedMatmulSwigluQuant",
+            "npu_grouped_matmul_swiglu_quant",
+            "AclnngroupedmatmulswigluquantweightnzGroupedmatmulswigluquantGroupedmatmulswigluquant",
+        },
+        CoreType.MIX,
+    )
     Gelu = ({"Gelu"}, CoreType.AIV)
     ClipByValueV2 = ({"ClipByValueV2"}, CoreType.AIV)
     Add = ({"Add", "AddInplace"}, CoreType.AIV)
@@ -205,14 +226,18 @@ class OpType(Enum):
     Less = ({"Less", "AclnnltscalarLessaicoreLess"}, CoreType.AIV)
     Concat = ({"Concat"}, CoreType.AIV)
     NotEqual = ({"NotEqual", "AclnnnescalarNotequalaicoreNotequal"}, CoreType.AIV)
+    IsFinite = ({"IsFinite", "AclnnisfiniteIsfiniteaicoreIsfinite"}, CoreType.AIV)
     LogicalAnd = ({"LogicalAnd", "AclnnbitwiseandtensorLogicalandaicoreLogicaland"}, CoreType.AIV)
     LogicalNot = ({"LogicalNot", "AclnnbitwisenotLogicalnotaicoreLogicalnot"}, CoreType.AIV)
-    MakedFill = ({"MaskedFill"}, CoreType.AIV)
+    MaskedSelectV3 = ({"MaskedSelectV3", "AclnnmaskedselectMaskedselectaicoreMaskedselectv"}, CoreType.AIV)
     NonZero = ({"NonZero", "AclnnnonzerovNonzeroaicoreNonzero"}, CoreType.AIV)
     OnesLike = ({"OnesLike", "AclnninplaceoneOneslikeaicoreOneslike"}, CoreType.AIV)
     ZerosLike = ({"ZerosLike", "AclnninplacezeroZeroslikeaicoreZeroslike"}, CoreType.AIV)
     AddMM = ({"AddMM"}, CoreType.MIX)
-    QuantBatchMatmulV3 = ({"QuantBatchMatmulV3"}, CoreType.MIX)
+    QuantBatchMatmulV3 = (
+        {"QuantBatchMatmulV3", "AclnnquantmatmulweightnzQuantbatchmatmulvQuantbatchmatmulv"},
+        CoreType.MIX,
+    )
     HstuDenseForwardFuxi = ({"HstuDenseForwardFuxi", "Hstu", "HstuDenseForward"}, CoreType.MIX)
     AscendQuantV2 = ({"AscendQuantV2"}, CoreType.AIV)
     DynamicQuant = ({"DynamicQuant"}, CoreType.AIV)
@@ -232,15 +257,33 @@ class OpType(Enum):
     TopKV2 = ({"TopKV2", "TopK"}, CoreType.AIV)
     MoeGatingTopK = ({"MoeGatingTopK", "FusedCastAddTopkDivKernel"}, CoreType.AIV)
     MultiHeadLatentAttention = ({"MultiHeadLatentAttention", "MLAKernel"}, CoreType.MIX)
-    RINGMLAPrefillBF16Kernel = ({"RINGMLAPrefillBF16Kernel"}, CoreType.MIX)
+    RINGMLAPrefillBF16Kernel = ({"RINGMLAPrefillBF16Kernel", "Ringmlaprefillbfkernel"}, CoreType.MIX)
     ReduceSum = ({"ReduceSum"}, CoreType.AIV)
     GreaterEqual = ({"GreaterEqual", "Greater"}, CoreType.AIV)
-    Slice = ({"Slice", "SliceV2", "SliceAiCore"}, CoreType.AIV)
+    Slice = (
+        {
+            "Slice",
+            "SliceV2",
+            "SliceAiCore",
+            "AclnncontiguousSliceaicoreSlice",
+            "AclnninplacecopySliceaicoreSlice",
+        },
+        CoreType.AIV,
+    )
     ReduceMax = ({"ReduceMax"}, CoreType.AIV)
     ReduceMin = ({"ReduceMin"}, CoreType.AIV)
     ReduceMean = ({"ReduceMean", "AclnnmeanReducemeanaicoreReducemean"}, CoreType.AIV)
     Softmax = ({"Softmax", "SoftmaxV2"}, CoreType.AIV)
-    Gather = ({"Gather", "GatherV2", "GatherV3"}, CoreType.AIV)
+    Gather = (
+        {
+            "Gather",
+            "GatherV2",
+            "GatherV3",
+            "AclnnindexselectGathervaicoreGatherv",
+            "AclnnembeddingGathervaicoreGatherv",
+        },
+        CoreType.AIV,
+    )
     PageAttention = ({"PagedAttentionMaskNdKernel"}, CoreType.MIX)
     SelectV2 = ({"SelectV2", "AclnnswhereSelectvaicoreSelectv"}, CoreType.AIV)
     Triu = ({"Triu"}, CoreType.AIV)
@@ -248,7 +291,13 @@ class OpType(Enum):
     LightningIndexer = ({"LightningIndexer", "VllmQuantLightningIndexer"}, CoreType.MIX)
     SparseFlashAttention = ({"SparseFlashAttention"}, CoreType.MIX)
     SparseAttnSharedkv = ({"SparseAttnSharedkv"}, CoreType.MIX)
-    TransposeBatchMatMul = ({"TransposeBatchMatMul"}, CoreType.AIC)
+    TransposeBatchMatMul = (
+        {
+            "TransposeBatchMatMul",
+            "AclnntransposebatchmatmulTransposebatchmatmulTransposebatchmatmul",
+        },
+        CoreType.AIC,
+    )
     Index = ({"Index"}, CoreType.AIV)
     Transpose = ({"Transpose"}, CoreType.AIV)
     Cast = ({"Cast", "DtypeCast"}, CoreType.AIV)
@@ -263,8 +312,8 @@ class OpType(Enum):
     MatMulMrope = ({"MatMulMrope"}, CoreType.MIX)
     ViewCopy = ({"ViewCopy", "Copy", "CopyInplace"}, CoreType.AIV)
     ScatterNdUpdate = ({"ScatterNdUpdate"}, CoreType.AIV)
-    FloorDiv = ({"FloorDiv"}, CoreType.CPU)
-    PadV3 = ({"PadV3"}, CoreType.CPU)
+    FloorDiv = ({"FloorDiv", "AclnnfloordividesFloordivaicpuFloordiv"}, CoreType.CPU)
+    PadV3 = ({"PadV3", "AclnnconstantpadndPadvaicorePadv"}, CoreType.AIV)
     ScatterElements = ({"ScatterElements"}, CoreType.CPU)
     SparseAttnSharedkvMetadata = ({"SparseAttnSharedkvMetadata"}, CoreType.CPU)
     DequantSwigluQuant = ({"DequantSwigluQuant"}, CoreType.AIV)

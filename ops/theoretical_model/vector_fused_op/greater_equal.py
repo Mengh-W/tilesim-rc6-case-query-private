@@ -12,8 +12,10 @@ a = 128 * 128
 b = 128 * 128
 
 
-def theo_greater_equal(src1: Tensor(shape=[a], dtype=DType.FP32, mem_loc=MemLoc.GM),
-                       output: Tensor(shape=[b], dtype=DType.FP32, mem_loc=MemLoc.GM)):
+def theo_greater_equal(
+    src1: Tensor(shape=[a], dtype=DType.FP32, mem_loc=MemLoc.GM),
+    output: Tensor(shape=[b], dtype=DType.FP32, mem_loc=MemLoc.GM),
+):
     """
     Greater Equal 算子DSL实现
     Args:
@@ -50,23 +52,41 @@ class TheoGreaterEqual(TheoreticalOperator):
     operator_dsl = theo_greater_equal
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = ["total_elements", "output_elements"]
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.greaterequal]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
-        if len(input_shapes) != 1:
-            raise ValueError("[TheoOp.greaterequal]: inputs len must be 1")
+        if len(input_shapes) > 2:
+            raise ValueError("[TheoOp.greaterequal]: inputs len must be <= 2")
 
         if len(output_shapes) != 1:
             raise ValueError("[TheoOp.greaterequal]: outputs len must be 1")
 
         for i, shape in enumerate(input_shapes[0]):
             if shape != output_shapes[0][i]:
-                raise ValueError(f"[TheoOp.greaterequal]: input dim{i} not match output")
+                raise ValueError(
+                    f"[TheoOp.greaterequal]: input dim{i} not match output"
+                )
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "a": input_dict["total_elements"],
+                "b": input_dict["output_elements"],
+            }
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         dynamic_shape = {
-            'a': math.prod(input_shapes[0]),
-            'b': math.prod(output_shapes[0])
+            "a": math.prod(input_shapes[0]),
+            "b": math.prod(output_shapes[0]),
         }
         return dynamic_shape

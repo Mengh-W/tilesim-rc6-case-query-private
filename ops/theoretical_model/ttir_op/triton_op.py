@@ -6,6 +6,7 @@ from typing import Any, final
 from core.backend.theoretical_costmodel.basic_stage_roofline.basic_cost_api import get_ttir_op_time, ModelLevel
 from core.config.arc_spec import load_arc_config
 from core.pipeline.basic_operator import BasicOperator, OperatorResult, OperatorInput
+from core.pipeline.kernel_launch import record_kernel_launch_overhead
 from ops.theoretical_model.ttir_op.ttir_adapter import analyze_mlir_code
 from ops.theoretical_model.ttir_op.loop_analyzer import create_mlir_loop_calculator, expand_all_loops
 from core.common import op_registry
@@ -45,8 +46,14 @@ class TheoTriton(BasicOperator, ABC):
         e2e_time, mte2_time, mte3_time, compute_time = get_ttir_op_time(inst_event_list, tile_num, arc_config,
                                                                         ModelLevel(param.model_level))
 
-        return OperatorResult(latency=e2e_time, aiv_time=e2e_time, aiv_vec_time=compute_time, aiv_mte2_time=mte2_time,
-                              aiv_mte3_time=mte3_time)
+        result = OperatorResult(latency=e2e_time, aiv_time=e2e_time, aiv_vec_time=compute_time,
+                                aiv_mte2_time=mte2_time, aiv_mte3_time=mte3_time)
+        backend_config = BackendConfig(
+            accelerator=op_input.accelerator,
+            aic_core_num=op_input.aic_core_num,
+            aiv_core_num=op_input.aiv_core_num,
+        )
+        return record_kernel_launch_overhead(result, backend_config, BackendType.THEO)
 
     def run(self) -> OperatorResult:
         param: TTIRExtraParam = self.op_input.param

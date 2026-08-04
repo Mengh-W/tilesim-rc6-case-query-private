@@ -11,7 +11,7 @@ from api.operator_api.op_latency_predict_engineering import op_latency_predict
 def test_gatherv2_zhanlu_910B1():
     accelerator = '910B1'
     profiling_path = f'gather_profiling_910B1.csv'
-    eng_operator_accuracy_check_gather(accelerator, profiling_path, accuracy_required=0.63, accumulate_accuracy=True)
+    eng_operator_accuracy_check_gather(accelerator, profiling_path, accuracy_required=0.6301, accumulate_accuracy=True)
 
 
 def eng_operator_accuracy_check_gather(accelerator: str, profiling_file_path: str, accuracy_required: float,

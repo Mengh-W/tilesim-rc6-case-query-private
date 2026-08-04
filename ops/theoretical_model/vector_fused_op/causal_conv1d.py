@@ -1,6 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 from typing import Any
 
+from core.common.entity import DType
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 from core.common import op_registry
 from core.common import OpType, BackendType, MemLoc
@@ -33,6 +34,15 @@ class TheoCausalConv1d(TheoreticalOperator):
     operator_dsl = causal_conv1d
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = {"b", "d_in", "d_out", "l", "k", "input_dtype"}
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.{TheoCausalConv1d.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         if len(input_shapes) != 2:
@@ -45,6 +55,17 @@ class TheoCausalConv1d(TheoreticalOperator):
             )
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "B": int(input_dict["b"]),
+                "D_IN": int(input_dict["d_in"]),
+                "D_OUT": int(input_dict["d_out"]),
+                "L": int(input_dict["l"]),
+                "K": int(input_dict["k"]),
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+            }
+
         input_shapes = self.op_input.input_shapes
         input_dtypes = self.op_input.input_dtypes
         b, d_in, l = input_shapes[0]

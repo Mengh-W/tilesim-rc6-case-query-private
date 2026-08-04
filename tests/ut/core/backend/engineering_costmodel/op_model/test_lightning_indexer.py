@@ -1,0 +1,62 @@
+# Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+
+import pytest
+
+from core.backend.engineering_costmodel.op_model.lightning_indexer import LightningIndexer
+from core.common.entity import DType
+
+
+def test_single_element_sequence_lengths_are_normalized():
+    model = LightningIndexer(
+        DType.BF16,
+        DType.INT32,
+        [[2048, 1, 2048]],
+        q_len=[2048],
+        kv_len=(1453,),
+    )
+
+    assert model.q_len == 2048
+    assert model.kv_len == 1453
+    assert model.q_lens == [2048]
+    assert model.kv_lens == [1453]
+
+
+def test_tnd_actual_query_lengths_are_converted_from_prefix_sums():
+    model = LightningIndexer(
+        DType.BF16,
+        DType.INT32,
+        [[4096, 1, 2048]],
+        actual_seq_lengths_query=[2048, 4096],
+        actual_seq_lengths_key=[2048, 2048],
+        layout_query="TND",
+        layout_key="PA_BSND",
+    )
+
+    assert model.q_lens == [2048, 2048]
+    assert model.kv_lens == [2048, 2048]
+    assert model.q_len is None
+    assert model.kv_len is None
+
+
+@pytest.mark.parametrize("name,value", [
+    ("q_len", []),
+    ("kv_len", 0),
+])
+def test_invalid_sequence_lengths_are_rejected(name, value):
+    kwargs = {name: value}
+
+    with pytest.raises(ValueError, match=rf"LightningIndexer {name} must"):
+        LightningIndexer(DType.BF16, DType.INT32, [[2048, 1, 2048]], **kwargs)
+
+
+@pytest.mark.parametrize("name,value,layout_key", [
+    ("q_len", [1024, 1024], None),
+    ("kv_len", [1024, 1024], "TND"),
+])
+def test_invalid_prefix_sequence_lengths_are_rejected(name, value, layout_key):
+    kwargs = {name: value}
+    if layout_key is not None:
+        kwargs["layout_key"] = layout_key
+
+    with pytest.raises(ValueError, match=rf"LightningIndexer {name} prefix sums must be"):
+        LightningIndexer(DType.BF16, DType.INT32, [[2048, 1, 2048]], **kwargs)

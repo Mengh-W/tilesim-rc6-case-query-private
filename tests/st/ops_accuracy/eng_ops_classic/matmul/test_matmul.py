@@ -9,16 +9,16 @@ def test_matmul_general():
     """matmul的算子精度测试"""
     accelerator = '910B1'
     profiling_path = f'op_summary_910B1.csv'
-    eng_classic_operator_check(accelerator=accelerator, profiling_file_path=profiling_path, accuracy_required=0.9, profiling_format=ProfilingDataFormat.MSPROF)
+    eng_classic_operator_check(accelerator=accelerator, profiling_file_path=profiling_path, accuracy_required=0.9015, profiling_format=ProfilingDataFormat.MSPROF)
 
 
 def test_matmul2_zhanlu_910B4_1():
     accelerator = '910B4-1'
     profiling_path = f'matmulv2_zhanlu_profiling_910B4_1.csv'
-    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.71, accumulate_accuracy=True)
+    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.7899, accumulate_accuracy=True)
 
 
 def test_matmul3_zhanlu_910B4_1():
     accelerator = '910B4-1'
     profiling_path = f'matmulv3_zhanlu_profiling_910B4_1.csv'
-    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.93, accumulate_accuracy=True)
+    eng_classic_operator_check(accelerator, profiling_path, accuracy_required=0.9535, accumulate_accuracy=True)

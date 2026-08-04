@@ -46,6 +46,8 @@ class OperatorInput:
 @dataclass
 class OperatorResult:
     latency: float = 0.0
+    kernel_body_latency: float = 0.0
+    kernel_launch_overhead: float = 0.0
     aic_time: float = 0.0
     aic_cube_time: float = 0.0
     aic_mte2_time: float = 0.0
@@ -66,6 +68,8 @@ class OperatorResult:
 
     def append_result(self, op_result: 'OperatorResult'):
         self.latency += op_result.latency
+        self.kernel_body_latency += op_result.kernel_body_latency
+        self.kernel_launch_overhead += op_result.kernel_launch_overhead
         self.aic_time += op_result.aic_time
         self.aic_cube_time += op_result.aic_cube_time
         self.aic_mte2_time += op_result.aic_mte2_time

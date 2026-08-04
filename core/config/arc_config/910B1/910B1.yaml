@@ -20,6 +20,9 @@ core_config:
   vec_core_num: 48
   # 矩阵运算-向量运算是否绑定，如果绑定，则表示二者的计算任务应当是一起分配的，不可以打乱分配
   cv_bind: True
+kernel_launch_overhead:
+  fixed_us: 1.0
+  per_block_us: 0.04
 # 矩阵运算配置
 cube_config:
   # 单repeat计算的数据量，单位元素个数， 可以按照不同的数据格式配置，格式用dict[DType, [int]]，如果像下面这样，仅仅配置一个，那么表达的含义是[16, 32/DType.size, 16]

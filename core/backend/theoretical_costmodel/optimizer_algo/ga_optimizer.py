@@ -1,15 +1,21 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import math
 
-import matplotlib.pyplot as plt
 import numpy as np
-from pygad import pygad
 
 from core.backend.theoretical_costmodel.optimizer_algo.optimizer_algo import OptimizerAlgo
 
-# 设置中文字体支持
-plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'DejaVu Sans']
-plt.rcParams['axes.unicode_minus'] = False
+# matplotlib/pygad 仅 snowcat(GA) 路径与可视化需要; 缺失时置 None, l1_pipe 等不依赖.
+try:
+    import matplotlib.pyplot as plt
+    plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'DejaVu Sans']
+    plt.rcParams['axes.unicode_minus'] = False
+except ImportError:
+    plt = None
+try:
+    from pygad import pygad
+except ImportError:
+    pygad = None
 
 
 class Optimizer(OptimizerAlgo):

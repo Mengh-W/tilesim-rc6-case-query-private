@@ -203,8 +203,8 @@ def main():
     parser.add_argument("--script", required=True, help="Path to PyTorch model script")
     parser.add_argument(
         "--accelerator",
-        default="core/config/arc_config/910B4/910B4.yaml",
-        help="Accelerator config path (default: 910B4)",
+        default="core/config/arc_config/910B1/910B1.yaml",
+        help="Accelerator config path (default: 910B1)",
     )
     parser.add_argument(
         "--entry",
@@ -230,6 +230,12 @@ def main():
         default=None,
         help="Cap effective parallel programs for small-grid fused kernels. "
              "On Ascend, AIV is capped to this value and AIC is set to keep AIV/AIC=2.",
+    )
+    parser.add_argument(
+        "--enhanced-avg-pool3d-backward",
+        action="store_true",
+        help="Deprecated compatibility flag. avg_pool3d_backward now uses the composite "
+             "approximation (clear + scale + distribute + scatter) by default.",
     )
     parser.add_argument(
         "--frontend",

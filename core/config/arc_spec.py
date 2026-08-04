@@ -46,6 +46,20 @@ class CoreConfig:
 
 
 @dataclass
+class KernelLaunchOverheadConfig:
+    # Kernel 固定启动开销，单位 us
+    fixed_us: float
+    # 并行下发阶段的单 block 开销，单位 us
+    per_block_us: float
+
+    def __post_init__(self):
+        self.fixed_us = float(self.fixed_us)
+        self.per_block_us = float(self.per_block_us)
+        if self.fixed_us < 0 or self.per_block_us < 0:
+            raise ValueError("kernel launch overhead must be non-negative")
+
+
+@dataclass
 class CubeConfig:
     cube_throughput: dict[DType, tuple[int, int, int]]
     cube_repeat_cycles: dict[DType, float]
@@ -146,6 +160,7 @@ class ArcConfig:
     local_mem: dict[MemLoc, float] = None
     share_mem: dict[MemLoc, float] = None
     pkt_param: dict[str, tuple[int, int]] = None
+    kernel_launch_overhead: KernelLaunchOverheadConfig = None
 
     bandwidth_dict: dict[tuple[MemLoc, MemLoc, int, int, BandwidthMode], BandwidthConfig] = None
     vec_intrinsics_dict: dict[tuple[VecOpType, DType], VecIntrinsics] = None
@@ -174,6 +189,8 @@ class ArcConfig:
         self.core_config = CoreConfig(**self.core_config)
         self.cube_config = CubeConfig(**self.cube_config)
         self.vec_config = VecConfig(**self.vec_config)
+        if isinstance(self.kernel_launch_overhead, dict):
+            self.kernel_launch_overhead = KernelLaunchOverheadConfig(**self.kernel_launch_overhead)
 
         with open(self.bandwidth, mode='r', encoding='utf-8') as file:
             csv_dict_reader = csv.DictReader(file)

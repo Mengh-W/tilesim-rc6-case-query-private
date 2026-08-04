@@ -35,7 +35,7 @@ def kv_rms_norm_rope_cache(
     x_mul_sin = Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
 
     T.TensorOp.mul(x_sq, x, x)
-    T.TensorOp.reduce_sum(sum_sq, x_sq, config={'reduce_axis': 1})
+    T.TensorOp.reduce_sum(sum_sq, x_sq, config={"reduce_axis": 1})
     T.TensorOp.mul(mean_sq, sum_sq, d_inv)
     T.TensorOp.sqrt(sqrt_mean_sq, mean_sq)
     T.TensorOp.div(norm, x, sqrt_mean_sq)
@@ -54,18 +54,43 @@ class TheoKvRmsNormRopeCache(TheoreticalOperator):
     operator_dsl = kv_rms_norm_rope_cache
 
     def _input_check(self):
+        if self.op_input.input_dict:
+            required_keys = ["row", "col", "max_pos", "input_dtype"]
+            for key in required_keys:
+                if key not in self.op_input.input_dict:
+                    raise ValueError(
+                        f"[TheoOp.{TheoKvRmsNormRopeCache.op_name}]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
-        if len(input_shapes) != 5:
-            raise ValueError(f"[TheoOp.{TheoKvRmsNormRopeCache.op_name}]: inputs len must be 5")
-        if len(output_shapes) != 1:
-            raise ValueError(f"[TheoOp.{TheoKvRmsNormRopeCache.op_name}]: outputs len must be 1")
-        if input_shapes[0] != output_shapes[0]:
-            raise ValueError(f"[TheoOp.{TheoKvRmsNormRopeCache.op_name}]: input and output shape must be equal")
-        if input_shapes[2][0] != input_shapes[0][1]:
-            raise ValueError(f"[TheoOp.{TheoKvRmsNormRopeCache.op_name}]: gamma shape mismatch")
+        if len(input_shapes) > 11:
+            raise ValueError(
+                f"[TheoOp.{TheoKvRmsNormRopeCache.op_name}]: inputs len must be <= 11"
+            )
+        if len(output_shapes) != 4:
+            raise ValueError(
+                f"[TheoOp.{TheoKvRmsNormRopeCache.op_name}]: outputs len must be 4"
+            )
+        if input_shapes[2] != output_shapes[2]:
+            raise ValueError(
+                f"[TheoOp.{TheoKvRmsNormRopeCache.op_name}]: input and output shape must be equal"
+            )
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            return {
+                "ROW": int(input_dict["row"]),
+                "COL": int(input_dict["col"]),
+                "MAX_POS": int(input_dict["max_pos"]),
+                "dtype_x": DType.from_str(input_dict["input_dtype"]),
+                "dtype_y": DType.from_str(
+                    input_dict.get("output_dtype", input_dict["input_dtype"])
+                ),
+            }
+
         input_shapes = self.op_input.input_shapes
         input_dtypes = self.op_input.input_dtypes
         output_dtypes = self.op_input.output_dtypes
