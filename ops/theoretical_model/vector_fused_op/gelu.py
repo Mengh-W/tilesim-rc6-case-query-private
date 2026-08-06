@@ -7,8 +7,7 @@ from core.common import OpType, BackendType, DType, MemLoc
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
 
-m1, n1, m2, n2 = 128, 128, 128, 128
-d_type = DType.FP32
+m1, n1, m2, n2, d_type = T.define_symbol(5)
 
 
 def theo_gelu(
@@ -24,34 +23,31 @@ def theo_gelu(
     Returns:
 
     """
-    input_x1 = Tensor([m1, n1], d_type, MemLoc.GM)
-    input_x2 = Tensor([m2, n2], d_type, MemLoc.UB)
-    x_square = Tensor([m1, n1], d_type, MemLoc.UB)
-    x_cube = Tensor([m1, n1], d_type, MemLoc.UB)
-    s_mul_x_cube = Tensor([m1, n1], d_type, MemLoc.UB)
-    add_result = Tensor([m1, n1], d_type, MemLoc.UB)
-    y = Tensor([m1, n1], d_type, MemLoc.UB)
-    exp_y = Tensor([m1, n1], d_type, MemLoc.UB)
-    s_add_exp_y = Tensor([m1, n1], d_type, MemLoc.UB)
-    out = Tensor([m1, n1], d_type, MemLoc.UB)
+    x_square = Tensor(shape=[m1, n1], dtype=d_type, mem_loc=MemLoc.GM)
+    x_cube = Tensor(shape=[m1, n1], dtype=d_type, mem_loc=MemLoc.GM)
+    s_mul_x_cube = Tensor(shape=[m1, n1], dtype=d_type, mem_loc=MemLoc.GM)
+    add_result = Tensor(shape=[m1, n1], dtype=d_type, mem_loc=MemLoc.GM)
+    y = Tensor(shape=[m1, n1], dtype=d_type, mem_loc=MemLoc.GM)
+    exp_y = Tensor(shape=[m1, n1], dtype=d_type, mem_loc=MemLoc.GM)
+    s_add_exp_y = Tensor(shape=[m1, n1], dtype=d_type, mem_loc=MemLoc.GM)
 
-    T.TensorOp.mul(x_square, input_x1, input_x1)  # 公式 input_x^2, x_square = input_x^2
+    T.TensorOp.mul(x_square, src1, src1)  # 公式 input_x^2, x_square = input_x^2
     T.TensorOp.mul(
-        x_cube, x_square, input_x2
+        x_cube, x_square, src1
     )  # 公式 input_x^3, x_cube = x_square * input_x
     T.TensorOp.mul(
         s_mul_x_cube, x_cube, x_cube
     )  # 公式 0.044715 * input_x^3, s_mul_x_cube= scalar * x_cube
     T.TensorOp.add(
-        add_result, input_x2, s_mul_x_cube
+        add_result, src1, s_mul_x_cube
     )  # 公式 input_x + 0.044715 * input_x^3,
     T.TensorOp.mul(
-        y, input_x2, add_result
+        y, src1, add_result
     )  # 公式 y = (input_x + 0.044715 * input_x^3) * (-2) * (np.sqrt(2/np.pi)
     T.TensorOp.mul(exp_y, y)  # e(y)
     T.TensorOp.add(s_add_exp_y, exp_y, exp_y)  # 公式 1 + e(y)
-    T.TensorOp.div(out, input_x2, s_add_exp_y)  # 公式 input_x / (1 + e(y))
-    T.TensorOp.store(out)
+    T.TensorOp.div(output, src1, s_add_exp_y)  # 公式 input_x / (1 + e(y))
+    T.TensorOp.store(output)
 
 
 @op_registry.register(OpType.Gelu, BackendType.THEO)
@@ -87,6 +83,8 @@ class TheoGelu(TheoreticalOperator):
                 "n1": input_dict["col"],
                 "m2": input_dict["row"],
                 "n2": input_dict["col"],
+                # input_dict 不携带精度信息, 与原实现的 FP32 常量保持一致
+                "d_type": DType.FP32,
             }
 
         input_shapes = self.op_input.input_shapes
@@ -96,6 +94,7 @@ class TheoGelu(TheoreticalOperator):
             "n1": input_shapes[0][1],
             "m2": output_shapes[0][0],
             "n2": output_shapes[0][1],
+            "d_type": self.op_input.input_dtypes[0],
         }
 
         return dynamic_shape
