@@ -41,11 +41,28 @@ def test_deepseek_dsa_main_path():
     assert result["mem_volume"]["GM_2_UB"] == 8 * 64 * 2 * 2 + 8 * 4096 * 2 + 8 * 4096 * 4
 
 
-def test_existing_lightning_indexer_alias_also_resolves():
-    request = _dict_request()
-    request["op_name"] = "LightningIndexer"
+def test_lightning_indexer_and_vllm_quant_use_distinct_theoretical_models():
+    request = {
+        "op_name": "LightningIndexer",
+        "input_shapes": [
+            [4096, 64, 128],
+            [1065, 128, 1, 128],
+            [4096, 64],
+            [2],
+            [2],
+            [2, 32],
+        ],
+        "output_shapes": [[4096, 1, 2048]],
+        "input_precision": ["BF16", "BF16", "BF16", "INT32", "INT32", "INT32"],
+        "output_precision": ["INT32"],
+        "backend_type": "theo",
+        "core_num": 20,
+        "accelerator": ACCELERATOR,
+    }
     result = op_latency_predict(request)
+
     assert "error" not in result
+    assert result["op_name"] == "TheoLightningIndexer"
 
 
 @pytest.mark.parametrize(
