@@ -110,6 +110,16 @@ class TheoMuls(TheoreticalOperator):
     operator_dsl = theo_muls
 
     def _input_check(self):
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            required_keys = {"total_elements", "input_dtype"}
+            for key in required_keys:
+                if key not in input_dict:
+                    raise ValueError(
+                        f"[TheoOp.muls]: missing required input_dict key '{key}'"
+                    )
+            return
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         input_dtypes = self.op_input.input_dtypes
@@ -131,11 +141,21 @@ class TheoMuls(TheoreticalOperator):
             raise ValueError("[TheoOp.muls]: input and output dtypes must be equal")
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
+        input_dict = self.op_input.input_dict
+        if input_dict:
+            total_elements = int(input_dict["total_elements"])
+            return {
+                "a": total_elements,
+                "c": total_elements,
+                "dtype": DType.from_str(input_dict["input_dtype"]),
+                "mem_loc": MemLoc.GM,
+            }
+
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
         return {
-            'a': math.prod(input_shapes[0]),
-            'c': math.prod(output_shapes[0]),
-            'dtype': self.op_input.input_dtypes[0],
-            'mem_loc': MemLoc.GM,
+            "a": math.prod(input_shapes[0]),
+            "c": math.prod(output_shapes[0]),
+            "dtype": self.op_input.input_dtypes[0],
+            "mem_loc": MemLoc.GM,
         }

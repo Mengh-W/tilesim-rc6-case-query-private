@@ -440,24 +440,10 @@
   },
   {
     "op_name": "Muls",
-    "input_shapes": [
-      [
-        8,
-        7168
-      ]
-    ],
-    "output_shapes": [
-      [
-        8,
-        7168
-      ]
-    ],
-    "input_precision": [
-      "BF16"
-    ],
-    "output_precision": [
-      "BF16"
-    ],
+    "input_dict": {
+      "total_elements": 57344,
+      "input_dtype": "BF16"
+    },
     "backend_type": "theo",
     "core_num": 38,
     "accelerator": "../../../../core/config/arc_config/910B1/910B1.yaml"
