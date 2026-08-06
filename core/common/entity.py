@@ -172,6 +172,7 @@ class OpType(Enum):
     MatmulEinsum = ({"MatmulEinsum"}, CoreType.AIC)
     Conv2D = ({"Conv2d", "Conv2D"}, CoreType.AIC)
     RmsNorm = ({"RmsNorm"}, CoreType.AIV)
+    TritonRmsKernel = ({"TritonRmsKernel", "triton_rms_kernel", "TritonQRms"}, CoreType.AIV)
     AddRmsNorm = ({"AddRmsNorm"}, CoreType.AIV)
     AddRmsNormBias = ({"AddRmsNormBias"}, CoreType.AIV)
     KvRmsNormRopeCache = ({"KvRmsNormRopeCache"}, CoreType.AIV)
@@ -287,7 +288,7 @@ class OpType(Enum):
     SelectV2 = ({"SelectV2", "AclnnswhereSelectvaicoreSelectv"}, CoreType.AIV)
     Triu = ({"Triu"}, CoreType.AIV)
     PTO_FA = ({"PTO_FA"}, CoreType.MIX)
-    LightningIndexer = ({"LightningIndexer"}, CoreType.MIX)
+    LightningIndexer = ({"LightningIndexer", "VllmQuantLightningIndexer"}, CoreType.MIX)
     SparseFlashAttention = ({"SparseFlashAttention"}, CoreType.MIX)
     SparseAttnSharedkv = ({"SparseAttnSharedkv"}, CoreType.MIX)
     TransposeBatchMatMul = (
@@ -363,6 +364,8 @@ class OpType(Enum):
     MemSet = ({"MemSet", "AclnnconstantpadndPadvaicoreMemset"}, CoreType.AIV)
     AtbRopeKernel = ({"AtbRopeKernel"}, CoreType.AIV)
     InterleaveRope = ({"InterleaveRope", "Interleaverope"}, CoreType.AIV)
+    InplacePartialRotaryMul = ({"InplacePartialRotaryMul", "Inplacepartialrotarymul"}, CoreType.AIV)
+    MoeGatingTopKHash = ({"MoeGatingTopKHash", "Moegatingtopkhash"}, CoreType.AIV)
 
     def __init__(self, desc, core_type):
         self.desc = desc
