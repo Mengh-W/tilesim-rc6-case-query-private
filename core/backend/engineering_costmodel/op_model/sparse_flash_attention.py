@@ -15,6 +15,14 @@ logger = logging.getLogger(__name__)
 # CANN source: op_kernel/sparse_flash_attention.cpp declares
 # KERNEL_TYPE_MIX_AIC_1_2, so one AIC is paired with two AIVs.
 CUBE_TO_VECTOR_CORE_RATIO = 2
+# CANN sources:
+# - sparse_flash_attention_def.cpp: sparse_block_size defaults to 1.
+# - sparse_flash_attention_tiling.cpp CalcInnerSize(): s2BaseSize defaults to 512.
+DEFAULT_SPARSE_BLOCK_SIZE = 1
+S2_INNER_SIZE = 512
+# CANN arch22 ProcessBalance sets extraLoop=2 only for the final base task to
+# flush PreloadPipeline's three cached stages.
+PRELOAD_DRAIN_LOOP_COUNT = 2
 
 
 class SparseFlashAttention(BasicOperatorModel):
@@ -130,6 +138,35 @@ class SparseFlashAttention(BasicOperatorModel):
         for sec in self.section_list:
             sec.tile_round = tile_round
 
+    @staticmethod
+    def _critical_core_task_count(total_base_num: int, core_num: int) -> int:
+        """Return the maximum base-task count assigned to one AIC."""
+        if core_num <= 0:
+            raise ValueError("SparseFlashAttention core_num must be positive")
+        return max(1, math.ceil(total_base_num / core_num))
+
+    @staticmethod
+    def _critical_core_pipeline_time(
+            single_latency: float, task_count: int, s2_loop_count: int) -> float:
+        """Compose CANN's continuously preloaded base-task pipeline."""
+        if task_count <= 0:
+            raise ValueError("SparseFlashAttention task_count must be positive")
+        if s2_loop_count <= 0:
+            raise ValueError("SparseFlashAttention s2_loop_count must be positive")
+        isolated_loop_count = s2_loop_count + PRELOAD_DRAIN_LOOP_COUNT
+        continuous_loop_count = task_count * s2_loop_count + PRELOAD_DRAIN_LOOP_COUNT
+        return single_latency * continuous_loop_count / isolated_loop_count
+
+    @staticmethod
+    def _shape_s2_upper_bound(shapes: list) -> int:
+        """Return CANN's shape-only upper bound for valid sparse S2 tokens."""
+        sparse_block_count = shapes[3][-1]
+        kv_cache_block_size = shapes[1][1]
+        max_block_num_per_batch = shapes[4][-1]
+        sparse_upper_bound = sparse_block_count * DEFAULT_SPARSE_BLOCK_SIZE
+        page_attention_upper_bound = max_block_num_per_batch * kv_cache_block_size
+        return min(sparse_upper_bound, page_attention_upper_bound)
+
     def __generate_sections(self, tiling_param: list[TilingParam]):
         # 一次搬运 v_block*d
         sec_transfer_kv = Section(bias=0, core_type=CoreType.AIV,
@@ -140,8 +177,10 @@ class SparseFlashAttention(BasicOperatorModel):
                                   input_precision=self.input_precision_aiv, output_precision=self.output_precision_aiv)
 
         # 一次计算 block_m * block_n ===> 需要 block_n / v_block 次搬运 ==》 大概率block_m = 1
+        # CANN arch22 matmul service handles the complete gSize on the AIC;
+        # only the paired AIV work is divided by KERNEL_TYPE_MIX_AIC_1_2.
         sec_qk = Section(bias=1, core_type=CoreType.AIC,
-                         m=self.heads // CUBE_TO_VECTOR_CORE_RATIO,
+                         m=self.heads,
                          k=self.dim,
                          n=self.top_k,
                          tiling_param=tiling_param[1],
@@ -151,7 +190,7 @@ class SparseFlashAttention(BasicOperatorModel):
 
         # 一次计算 block_m * block_n ===> 需要 block_n / v_block 次搬运 ==》 大概率block_m = 1
         sec_qk_tail = Section(bias=2, core_type=CoreType.AIC,
-                              m=self.heads // CUBE_TO_VECTOR_CORE_RATIO,
+                              m=self.heads,
                               k=self.tail_dim,
                               n=self.top_k,
                               tiling_param=tiling_param[2],
@@ -168,7 +207,7 @@ class SparseFlashAttention(BasicOperatorModel):
         sec_softmax_1.input_dependency = {0: '2_-1'}
 
         sec_pv = Section(bias=4, core_type=CoreType.AIC,
-                         m=self.heads // CUBE_TO_VECTOR_CORE_RATIO,
+                         m=self.heads,
                          k=self.top_k,
                          n=self.dim,
                          tiling_param=tiling_param[4],
@@ -182,7 +221,9 @@ class SparseFlashAttention(BasicOperatorModel):
                                 n=self.dim,
                                 tiling_param=tiling_param[5],
                                 input_precision=self.input_precision_aiv, output_precision=self.output_precision_aiv)
-        sec_softmax_1.input_dependency = {0: '4_-1'}
+        # CANN arch22 PreloadPipeline executes MM1 -> Vec1 -> MM2 -> Vec2.
+        # Keep Vec1 dependent on the MM1 result and make Vec2 consume MM2.
+        sec_softmax_2.input_dependency = {0: '4_-1'}
 
         self.section_list = [sec_transfer_kv, sec_qk, sec_qk_tail, sec_softmax_1, sec_pv, sec_softmax_2]
 
@@ -214,29 +255,36 @@ class SparseFlashAttention(BasicOperatorModel):
 
         h_per_block = 64
         v_block = 32
-        bi = 256
-        block_num = 20
+        bi = S2_INNER_SIZE // CUBE_TO_VECTOR_CORE_RATIO
+        # A single CANN base task stays on one AIC and its two paired AIVs.
+        # Physical-core load balancing is applied after this per-task pipeline
+        # is evaluated, in InitCalcParamsEach order.
+        task_aic_num = 1
+        merge_aiv_num = CUBE_TO_VECTOR_CORE_RATIO
+        # Vec1/Vec2 section.m is already the half-gSize handled by one AIV.
+        # Unlike MergeKv's S2 split, it must not be split across the pair again.
+        vector_task_owner_num = 1
 
         vec_parallel_config = [False]
         cube_parallel_config = [False, False, False]
         tiling_param = [
             # 搬运kv
-            TilingParam(0, 0, 0, bi // 2, d + tail_d, 0, 0, block_num * 2, 1, swizzle_offset=1, swizzle_direction=0,
+            TilingParam(0, 0, 0, bi // 2, d + tail_d, 0, 0, merge_aiv_num, 1, swizzle_offset=1, swizzle_direction=0,
                         parallel_config=vec_parallel_config),
             # qk乘
-            TilingParam(h_per_block, bi, d, h_per_block, bi, d, d, block_num, 1, swizzle_offset=1, swizzle_direction=0,
+            TilingParam(h_per_block, bi, d, h_per_block, bi, d, d, task_aic_num, 1, swizzle_offset=1, swizzle_direction=0,
                         parallel_config=cube_parallel_config),
             # qk tail
-            TilingParam(h_per_block, bi, tail_d, h_per_block, bi, tail_d, tail_d, block_num, 1, swizzle_offset=1,
+            TilingParam(h_per_block, bi, tail_d, h_per_block, bi, tail_d, tail_d, task_aic_num, 1, swizzle_offset=1,
                         swizzle_direction=0, parallel_config=cube_parallel_config),
             # softmax
-            TilingParam(0, 0, 0, v_block, bi, 0, 0, block_num * 2, 1, swizzle_offset=1, swizzle_direction=0,
+            TilingParam(0, 0, 0, v_block, bi, 0, 0, vector_task_owner_num, 1, swizzle_offset=1, swizzle_direction=0,
                         parallel_config=vec_parallel_config),
             # pv乘
-            TilingParam(h_per_block, d, bi, h_per_block, d, bi, bi, block_num, 1, swizzle_offset=1,
+            TilingParam(h_per_block, d, bi, h_per_block, d, bi, bi, task_aic_num, 1, swizzle_offset=1,
                         swizzle_direction=0, parallel_config=cube_parallel_config),
             # update
-            TilingParam(0, 0, 0, v_block, d, 0, 0, block_num * 2, 1, swizzle_offset=1, swizzle_direction=0,
+            TilingParam(0, 0, 0, v_block, d, 0, 0, vector_task_owner_num, 1, swizzle_offset=1, swizzle_direction=0,
                         parallel_config=vec_parallel_config),
         ]
         return tiling_param
@@ -258,7 +306,7 @@ class SparseFlashAttention(BasicOperatorModel):
         self.kv_group = self.heads // self.heads_kv
         self.dim = shapes[0][2]
         self.tail_dim = shapes[7][-1]
-        self.top_k = shapes[3][-1]
+        self.top_k = self._shape_s2_upper_bound(shapes)
 
     def time_predict(self, shapes: list, tiling_param: list[TilingParam], aicore: AICoreCostModel, sfa_shape=True) -> \
     dict[ResultKey, float]:
@@ -267,18 +315,23 @@ class SparseFlashAttention(BasicOperatorModel):
             self.__parse_shapes(shapes)
         self.v_block = tiling_param[3].m1
 
-        block_num = tiling_param[1].w * tiling_param[1].h
+        # The API resets tiling core_num to the physical launch width. CANN's
+        # ProcessBalance, however, keeps every base task on one AIC and its two
+        # AIV sub-blocks. Restore only the tile owner count here; retain
+        # parallel_core_num so shared-memory bandwidth still reflects all
+        # concurrently launched physical cores.
+        for tiling in tiling_param:
+            tiling.core_num = tiling.w * tiling.h * tiling.d
+
+        block_num = aicore.arc_config.core_config.cube_core_num
         # CANN source: arch22/sparse_flash_attention_kernel_mla.h,
         # InitCalcParamsEach(). For TND, the sum of per-batch actual S1 lengths
-        # equals the query tensor's T axis. When totalBaseNum <= coreNum, CANN
-        # assigns one complete basic task to each active AIC. Keep the legacy
-        # high-occupancy approximation unchanged; this correction is limited
-        # to the source-defined underfilled-core branch.
+        # equals the query tensor's T axis. CANN distributes those base tasks
+        # across AICs with ceil(totalBaseNum / coreNum). The two AIVs paired
+        # with each AIC cooperate on the same base task; they do not double
+        # the number of sequential tasks on the AIC critical path.
         total_base_num = shapes[0][0]
-        if total_base_num <= block_num:
-            task = 1
-        else:
-            task = math.ceil(total_base_num * CUBE_TO_VECTOR_CORE_RATIO / block_num)
+        task = self._critical_core_task_count(total_base_num, block_num)
 
         self.__generate_sections(tiling_param)
         self.__set_tile_round(tile_round=1)
@@ -322,11 +375,17 @@ class SparseFlashAttention(BasicOperatorModel):
         # 计算CV并行时间
         inter_core_pipe = InterCorePipeline(self.section_list, aicore)
         res = inter_core_pipe.calculate_sections_time()
-        if self.seq_len == 1:
-            res[ResultKey.CORE_TIME] += 60
+
+        # CANN keeps gloop continuous across all base tasks assigned to this
+        # AIC. PreloadPipeline pays the full fill/drain latency once; later
+        # base tasks advance at the slower of the AIC and paired-AIV streams.
+        critical_core_time = self._critical_core_pipeline_time(
+            res[ResultKey.CORE_TIME], task, math.ceil(self.top_k / S2_INNER_SIZE))
 
         for k, v in res.items():
-            if k in ResultKey.time_keys():
+            if k == ResultKey.CORE_TIME:
+                res[k] = critical_core_time
+            elif k in ResultKey.time_keys():
                 res[k] *= task
             logger.info(f'{k}:{res[k]:.2f}(total_time); {v:.2f}(single_task_time)')
         return res
