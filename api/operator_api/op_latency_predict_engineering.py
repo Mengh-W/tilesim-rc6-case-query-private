@@ -31,6 +31,7 @@ from core.backend.engineering_costmodel.op_model.gather_v2 import GatherV2Model
 from core.backend.engineering_costmodel.op_model.gelu import GeluModel
 from core.backend.engineering_costmodel.op_model.greater_equal import GreaterEqualModel
 from core.backend.engineering_costmodel.op_model.groupedmatmul import GroupedMatmul
+from core.backend.engineering_costmodel.op_model.grouped_matmul_swiglu_quant import GroupedMatmulSwigluQuant
 from core.backend.engineering_costmodel.op_model.hstu import HstuDenseForward
 from core.backend.engineering_costmodel.op_model.layer_norm_v3 import LayerNormV3Model
 from core.backend.engineering_costmodel.op_model.lightning_indexer import LightningIndexer
@@ -39,6 +40,8 @@ from core.backend.engineering_costmodel.op_model.matmul import Matmul
 from core.backend.engineering_costmodel.op_model.moe_distribute_combine import MoeDistributeCombine
 from core.backend.engineering_costmodel.op_model.moe_distribute_dispatch import MoeDispatchDispatch
 from core.backend.engineering_costmodel.op_model.moe_gating_topk import MoeGatingTopK
+from core.backend.engineering_costmodel.op_model.moe_init_routing import MoeInitRouting
+from core.backend.engineering_costmodel.op_model.moe_token_unpermute import MoeTokenUnpermute
 from core.backend.engineering_costmodel.op_model.mul import MulModel
 from core.backend.engineering_costmodel.op_model.multi_latent_attention import MultiLatentAttention
 from core.backend.engineering_costmodel.op_model.paged_attention import PagedAttention
@@ -153,11 +156,14 @@ function_mapping = {
     OpType.UnpadFlashAttentionMlaBF16NdKernel: FlashAttentionInner,
     OpType.MoeDistributeDispatchV2: MoeDispatchDispatch,
     OpType.MoeDistributeCombineV2: MoeDistributeCombine,
+    OpType.MoeInitRouting: MoeInitRouting,
+    OpType.MoeTokenUnpermute: MoeTokenUnpermute,
     OpType.TopKV2: TopKV2Model,
     OpType.MultiHeadLatentAttention: MultiLatentAttention,
     OpType.RINGMLAPrefillBF16Kernel: RINGMLAPrefillBF16Kernel,
     OpType.ConcatD: ConcatDModel,
     OpType.GroupedMatmul: GroupedMatmul,
+    OpType.GroupedMatmulSwigluQuant: GroupedMatmulSwigluQuant,
     OpType.Slice: SliceV2,
     OpType.Gather: GatherV2Model,
     OpType.PageAttention: PagedAttention,
@@ -339,6 +345,10 @@ def op_latency_predict(op_input: dict | OperatorPredictRequest):
             # The source dispatch distinguishes optional bias/hash inputs.
             # Pass their shapes as execution structure, not as fitted features.
             op_input.extra_param |= {'input_shape': op_input.input_shapes}
+        if op_type in [OpType.MoeInitRouting, OpType.MoeTokenUnpermute]:
+            op_input.extra_param |= {'input_dtypes': input_precision, 'output_shape': op_input.output_shapes}
+        if op_type == OpType.GroupedMatmulSwigluQuant:
+            op_input.extra_param |= {'input_dtypes': input_precision, 'output_shape': op_input.output_shapes}
         op_state = OpState.from_str(op_input.op_state)
         # 构建算子建模实体
         op_model = _build_op(op_function, input_precision, output_precision, op_state, op_input.extra_param)

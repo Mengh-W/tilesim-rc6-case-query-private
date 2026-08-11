@@ -18,3 +18,8 @@ def test_sparseflashattention_command_optimized_deepseekv3_bf16_001_910B4_1():
 def test_sparseflashattention_calibration_910B4_1():
     eng_classic_operator_check(
         '910B4-1', 'sparseflashattention_calibration_910B4-1.csv', accuracy_required=0.90)
+
+
+def test_sparseflashattention_gap_32_48_token_910B4_1():
+    eng_classic_operator_check(
+        '910B4-1', 'sparseflashattention_gap_32_48_token_910B4-1.csv', accuracy_required=0.90)
