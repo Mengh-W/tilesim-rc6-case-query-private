@@ -128,7 +128,7 @@ class EngMatmulL0(EngineeringOperator):
 
         if not self.op_input.param.tuning_candidates:
             predictor = MatMulTilingPredictor(chip=self.op_input.accelerator)
-            _, candidate = predictor.predict_tiling(m, n, k, input_dtype)
+            _, candidate = predictor.predict_tiling(m, n, k, input_dtype, aic_core_num=self.op_input.aic_core_num)
             dynamic_shape.update(candidate)
 
         return dynamic_shape

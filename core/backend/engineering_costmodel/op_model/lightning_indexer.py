@@ -12,6 +12,7 @@ from core.backend.engineering_costmodel.op_model.basic_operator import BasicOper
 
 
 class LightningIndexer(BasicOperatorModel):
+    VECTOR_GROUP_INNER = 16
     TOPK_BUCKET_SIZE = 256
     TOPK_BUCKET_SCALAR_HEAD_CYCLES = 176
     ONE_TOKEN_DECODE_SYNC_CYCLES = 1024
@@ -87,27 +88,45 @@ class LightningIndexer(BasicOperatorModel):
         return seq_values
 
     @staticmethod
-    def __generate_combo_weight_mm(base_g, base_n):
+    def __generate_combo_weight_mm(group_size, base_n):
         """
         计算QK_result 和 weight的向量乘
         """
         mm_res_gm_single_row = TensorData("mm_res_gm_single_row", DType.FP32, [1, base_n], MemLoc.GM)
         weight_gm_single_row = TensorData("weight_gm_single_row", DType.FP32, [1, base_n], MemLoc.GM)
         mm2_res_ub_single_row = TensorData("mm2_res_ub_single_row", DType.FP32, [1, base_n], MemLoc.UB)
-        mm2_res_ub = TensorData("mm2_res_ub", DType.FP32, [base_g, base_n], MemLoc.UB)
-
         combo_list = []
 
-        for i in range(base_g):
+        for _ in range(group_size):
             # 一个base_g,base_n大小，需要进行base_g次乘法，次次都要pipe, NEXT: 确认是否需要pipe_barrier
             combo_list.append(
                 VectorBasicOp(VecOpType.VMULS, [mm_res_gm_single_row, weight_gm_single_row], [mm2_res_ub_single_row]),
             )
 
         # 更新base_g的reduce sum
-        combo_list.append(
-            VectorBasicOp(VecOpType.VADD, [mm2_res_ub, mm2_res_ub], [mm2_res_ub]),
-        )
+        return combo_list
+
+    @staticmethod
+    def __generate_group_reduce_combo(group_size, base_n):
+        """Model the arch22 DoReduce tree for the final score group."""
+        combo_list = []
+        nearest_power2 = 1 << (group_size.bit_length() - 1)
+        remaining_rows = group_size
+
+        if group_size != nearest_power2:
+            tail_rows = group_size - nearest_power2
+            tail = TensorData("mm2_res_ub_tail", DType.FP32, [tail_rows, base_n], MemLoc.UB)
+            combo_list.append(VectorBasicOp(VecOpType.VADD, [tail, tail], [tail]))
+            remaining_rows = nearest_power2
+
+        while remaining_rows > 2:
+            remaining_rows //= 2
+            reduce = TensorData("mm2_res_ub_reduce", DType.FP32, [remaining_rows, base_n], MemLoc.UB)
+            combo_list.append(VectorBasicOp(VecOpType.VADD, [reduce, reduce], [reduce]))
+
+        if group_size > 1:
+            final_row = TensorData("mm2_reduce_res_ub", DType.FP32, [1, base_n], MemLoc.UB)
+            combo_list.append(VectorBasicOp(VecOpType.VADD, [final_row, final_row], [final_row]))
         return combo_list
 
     def __generate_combo(self, max_row_start, max_col_start, tile: Tile, tiling_base_n, top_k, g_param,
@@ -119,11 +138,6 @@ class LightningIndexer(BasicOperatorModel):
         base_n = tile.cols
         s2_index = tile.col_start // tiling_base_n
 
-        mm2_res_ub_div_2 = TensorData("mm2_res_ub", DType.FP32, [base_g // 2, base_n], MemLoc.UB)
-        mm2_res_ub_div_4 = TensorData("mm2_res_ub", DType.FP32, [base_g // 4, base_n], MemLoc.UB)
-        mm2_res_ub_div_8 = TensorData("mm2_res_ub", DType.FP32, [base_g // 8, base_n], MemLoc.UB)
-        mm2_res_ub_div_16 = TensorData("mm2_res_ub", DType.FP32, [base_g // 16, base_n], MemLoc.UB)
-        mm2_res_ub_div_32 = TensorData("mm2_res_ub", DType.FP32, [base_g // 32, base_n], MemLoc.UB)
         mm2_reduce_res_ub = TensorData("mm2_reduce_res_ub", DType.FP32, [1, base_n], MemLoc.UB)
         merge_sort_tensor = TensorData("merge_sort_tensor", DType.FP32, [top_k], MemLoc.UB)
         combo_list = []
@@ -131,22 +145,19 @@ class LightningIndexer(BasicOperatorModel):
         if tile.row_start == max_row_start:
             self.cnt += 1
             for _ in range(each_core_process_num):
-                for _ in range(g_param // base_g):
+                group_num = math.ceil(g_param / self.VECTOR_GROUP_INNER)
+                for group_idx in range(group_num):
+                    group_start = group_idx * self.VECTOR_GROUP_INNER
+                    group_size = min(self.VECTOR_GROUP_INNER, g_param - group_start)
                     # QK_result * weight
-                    combo_list.extend(self.__generate_combo_weight_mm(base_g, base_n))
+                    combo_list.extend(self.__generate_combo_weight_mm(group_size, base_n))
+                    if group_idx > 0:
+                        group_cache = TensorData("mm2_res_ub", DType.FP32, [group_size, base_n], MemLoc.UB)
+                        combo_list.append(VectorBasicOp(VecOpType.VADD, [group_cache, group_cache], [group_cache]))
                     # ReduceSum
-                    combo_list.extend(
-                        [
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_2, mm2_res_ub_div_2], [mm2_res_ub_div_2]),
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_4, mm2_res_ub_div_4], [mm2_res_ub_div_4]),
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_8, mm2_res_ub_div_8], [mm2_res_ub_div_8]),
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_16, mm2_res_ub_div_16], [mm2_res_ub_div_16]),
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_32, mm2_res_ub_div_32], [mm2_res_ub_div_32]),
-                            VectorBasicOp(VecOpType.VADDS, [mm2_res_ub_div_32], [mm2_res_ub_div_32]),
-                        ]
-                    )
-                    combo_list.append(
-                        VectorBasicOp(VecOpType.VADDS, [mm2_reduce_res_ub], [mm2_reduce_res_ub]))
+                combo_list.extend(self.__generate_group_reduce_combo(
+                    min(self.VECTOR_GROUP_INNER, g_param), base_n))
+                combo_list.append(VectorBasicOp(VecOpType.VADDS, [mm2_reduce_res_ub], [mm2_reduce_res_ub]))
 
                 combo_list.extend(self.__generate_combo_merge_sort(base_n, s2_index, top_k))
 

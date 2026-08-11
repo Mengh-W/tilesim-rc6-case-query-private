@@ -6,6 +6,14 @@ from core.backend.engineering_costmodel.op_model.lightning_indexer import Lightn
 from core.common.entity import DType
 
 
+def test_arch22_vector_group_uses_16_head_reduce_tree():
+    weight_ops = LightningIndexer._LightningIndexer__generate_combo_weight_mm(16, 512)
+    reduce_ops = LightningIndexer._LightningIndexer__generate_group_reduce_combo(16, 512)
+
+    assert len(weight_ops) == 16
+    assert len(reduce_ops) == 4
+
+
 def test_single_element_sequence_lengths_are_normalized():
     model = LightningIndexer(
         DType.BF16,

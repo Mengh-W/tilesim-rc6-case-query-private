@@ -293,8 +293,30 @@ class MatMulTilingPredictor:
 
         return True
 
+    def _rebalance_for_core_utilization(self, m: int, n: int, tiling: Dict[str, Any],
+                                        aic_core_num: int) -> Dict[str, Any]:
+        if aic_core_num is None or aic_core_num <= 0:
+            return tiling
+
+        tm = tiling["tm"]
+        tn = tiling["tn"]
+        m_tiles = -(-m // tm)  # 向上取整
+        n_tiles = -(-n // tn)  # 向上取整
+        total = m_tiles * n_tiles
+        if total >= aic_core_num:
+            return tiling
+        
+        rebalanced = tiling.copy()
+        # 先缩tn，再缩tm，直到满足核心数要求
+        while rebalanced["tn"] > 16 and (-(-m // rebalanced["tm"]) * (-(-n // rebalanced["tn"])) < aic_core_num):
+            rebalanced["tn"] = max(self._align_down(rebalanced["tn"] - 16, 16), 16)
+        while rebalanced["tm"] > 16 and (-(-m // rebalanced["tm"]) * (-(-n // rebalanced["tn"])) < aic_core_num):
+            rebalanced["tm"] = max(self._align_down(rebalanced["tm"] - 16, 16), 16)
+        return rebalanced
+
     def predict_tiling(self, m: int, n: int, k: int, dtype: DType,
-                       a_trans: bool = False, b_trans: bool = False) -> Tuple[str, Dict[str, Any]]:
+                       a_trans: bool = False, b_trans: bool = False,
+                       aic_core_num: int = None) -> Tuple[str, Dict[str, Any]]:
         """
         预测MatMul的tiling策略和配置
 
@@ -305,10 +327,14 @@ class MatMulTilingPredictor:
             dtype: 数据类型
             a_trans: A矩阵是否转置
             b_trans: B矩阵是否转置
+            aic_core_num: AIC核心数，若为None则使用默认芯片核心数
 
         Returns:
             (策略名称, tiling配置字典)
         """
+        if aic_core_num is None:
+            aic_core_num = self.aic_core_num
+
         # 按优先级检查各策略
         if self._check_bl1_fullload_fixpipe(m, n, k, dtype):
             tiling = self.DEFAULT_TILINGS["bl1_fullload_fixpipe"].copy()
@@ -331,6 +357,7 @@ class MatMulTilingPredictor:
         if self._check_l2_cache(m, n, k, dtype):
             tiling = self.DEFAULT_TILINGS["l2_cache"].copy()
             # L2CacheTiling可能需要根据核数调整
+            tiling = self._rebalance_for_core_utilization(m, n, tiling, aic_core_num)
             return "L2CacheTiling", tiling
 
         if self._check_single_core_split_k(m, n, k, dtype):
@@ -347,4 +374,5 @@ class MatMulTilingPredictor:
 
         # 默认策略
         tiling = self.DEFAULT_TILINGS["l2_cache"].copy()
+        tiling = self._rebalance_for_core_utilization(m, n, tiling, aic_core_num)
         return "DefaultTiling", tiling
