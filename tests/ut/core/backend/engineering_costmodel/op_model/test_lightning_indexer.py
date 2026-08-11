@@ -14,6 +14,15 @@ def test_arch22_vector_group_uses_16_head_reduce_tree():
     assert len(reduce_ops) == 4
 
 
+def test_arch22_merge_sort_uses_internal_topk_for_small_output():
+    model = LightningIndexer(DType.BF16, DType.INT32, [[1, 1, 128]])
+    first_block_ops = model._LightningIndexer__generate_combo_merge_sort(512, 0, 128)
+    fourth_block_ops = model._LightningIndexer__generate_combo_merge_sort(512, 3, 128)
+
+    assert len(first_block_ops) == 3
+    assert len(fourth_block_ops) == 5
+
+
 def test_single_element_sequence_lengths_are_normalized():
     model = LightningIndexer(
         DType.BF16,

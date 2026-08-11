@@ -13,6 +13,7 @@ from core.backend.engineering_costmodel.op_model.basic_operator import BasicOper
 
 class LightningIndexer(BasicOperatorModel):
     VECTOR_GROUP_INNER = 16
+    INTERNAL_TOPK = 2048
     TOPK_BUCKET_SIZE = 256
     TOPK_BUCKET_SCALAR_HEAD_CYCLES = 176
     ONE_TOKEN_DECODE_SYNC_CYCLES = 1024
@@ -170,8 +171,13 @@ class LightningIndexer(BasicOperatorModel):
 
     def __generate_combo_merge_sort(self, base_n, s2_index, top_k):
         """生成merge sort相关的运算逻辑"""
+        # arch22 keeps a BASE_TOPK-sized candidate list in UB when the requested
+        # sparse count is smaller.  The internal merge cadence therefore cannot
+        # be derived from the final output width alone.
+        merge_top_k = max(top_k, self.INTERNAL_TOPK)
         sort_input = TensorData("sort_input", DType.FP32, [1, base_n * 2], MemLoc.UB)
-        merge_sort_input = TensorData("merge_sort_input", DType.FP32, [top_k // base_n, base_n * 2], MemLoc.UB)
+        merge_sort_input = TensorData(
+            "merge_sort_input", DType.FP32, [math.ceil(merge_top_k / base_n), base_n * 2], MemLoc.UB)
 
         combo_list = []
         # T.sort包含一个sort和两个merge_sort
@@ -182,7 +188,7 @@ class LightningIndexer(BasicOperatorModel):
             VectorBasicOp(VecOpType.VMS4V2, [sort_input], [sort_input])])
 
         # 每top_k_merge_times merge sort一次
-        top_k_merge_times = top_k // base_n
+        top_k_merge_times = math.ceil(merge_top_k / base_n)
         if s2_index % top_k_merge_times == top_k_merge_times - 1:
             combo_list.append(VectorBasicOp(VecOpType.VMS4V2, [merge_sort_input], [merge_sort_input]))
             if s2_index == top_k_merge_times - 1:
