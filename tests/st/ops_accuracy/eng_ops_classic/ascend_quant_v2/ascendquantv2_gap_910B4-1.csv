@@ -1,0 +1,13 @@
+kernel_type,inputs_shape,outputs_shape,inputs_dtype,outputs_dtype,block_dim,profiling_time,parameters_input
+AscendQuantV2,"[[32, 1536], [1536], [1536]]","[[32, 1536]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,6.865377049180327,[]
+AscendQuantV2,"[[64, 1536], [1536], [1536]]","[[64, 1536]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,8.171393442622954,[]
+AscendQuantV2,"[[96, 1536], [1536], [1536]]","[[96, 1536]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,8.657672131147544,[]
+AscendQuantV2,"[[128, 1536], [1536], [1536]]","[[128, 1536]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,8.933016393442621,[]
+AscendQuantV2,"[[32, 2048], [2048], [2048]]","[[32, 2048]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,9.784229508196718,[]
+AscendQuantV2,"[[64, 2048], [2048], [2048]]","[[64, 2048]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,10.79893442622951,[]
+AscendQuantV2,"[[96, 2048], [2048], [2048]]","[[96, 2048]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,11.214311475409836,[]
+AscendQuantV2,"[[128, 2048], [2048], [2048]]","[[128, 2048]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,11.355590163934425,[]
+AscendQuantV2,"[[32, 7168], [7168], [7168]]","[[32, 7168]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,11.072672131147543,[]
+AscendQuantV2,"[[64, 7168], [7168], [7168]]","[[64, 7168]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,12.10811475409836,[]
+AscendQuantV2,"[[96, 7168], [7168], [7168]]","[[96, 7168]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,13.145540983606558,[]
+AscendQuantV2,"[[128, 7168], [7168], [7168]]","[[128, 7168]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']","['torch.int8']",40,14.47465573770492,[]
