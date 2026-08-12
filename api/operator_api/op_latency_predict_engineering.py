@@ -53,6 +53,7 @@ from core.backend.engineering_costmodel.op_model.softmax import SoftmaxFlashV2Mo
 from core.backend.engineering_costmodel.op_model.sparse_attn_sharedkv import SparseAttnSharedkv
 from core.backend.engineering_costmodel.op_model.sparse_flash_attention import SparseFlashAttention
 from core.backend.engineering_costmodel.op_model.swish import SwishModel
+from core.backend.engineering_costmodel.op_model.swi_glu import SwiGluModel
 from core.backend.engineering_costmodel.op_model.topk import TopKV2Model
 from core.backend.engineering_costmodel.op_model.transpose_batchmatmul import TransposeBatchMatMul
 from core.common.entity import DType, OpType, ResultKey, CoreType, OpState, MemLoc
@@ -143,6 +144,7 @@ function_mapping = {
     OpType.Log: LogModel,
     OpType.Mul: MulModel,
     OpType.Swish: SwishModel,
+    OpType.Swiglu: SwiGluModel,
     OpType.Abs: ABSModel,
     OpType.QuantBatchMatmulV3: QuantBatchMatmulV3,
     OpType.HstuDenseForwardFuxi: HstuDenseForward,
