@@ -235,14 +235,19 @@ class LightningIndexer(BasicOperatorModel):
             B = len(self.q_lens)
             S1 = max(self.q_lens)
             T = sum(self.q_lens)
-        if self.kv_lens is not None and self.layout_key != "PA_BSND":
-            S2 = max(self.kv_lens)
-        elif self.block_table is not None:
-            # This classic section model was authored against the PA cache
-            # storage axis. Feeding actual_seq_lengths_key directly into its N
-            # axis over-scales the legacy vector/cube pipeline; keep the source
-            # actual lengths for batch/query semantics and short-task handling.
+        if self.block_table is not None:
+            # Paged-attention (PA) cache: the cube N axis is the number of KV
+            # blocks (index_kv[0]), not the total KV token sequence length.
+            # Feeding actual_seq_lengths_key (KV token count) into the N axis
+            # over-scales the vector/cube pipeline by the block size. The
+            # block_table presence identifies the PA layout regardless of
+            # whether layout_key was explicitly forwarded (precision flow
+            # through LightningIndexerShapeHandler omits layout_key).
             S2 = shapes[1][0]
+        elif self.kv_lens is not None and self.layout_key != "PA_BSND":
+            # Non-paged (contiguous) KV cache: score each KV position, so the
+            # N axis is the KV sequence length.
+            S2 = max(self.kv_lens)
         N1 = shapes[0][1]
         N2 = shapes[1][2]
         D = shapes[0][2]
