@@ -2,9 +2,10 @@
 
 import math
 
-from core.common.entity import DType, CoreType, TensorData, MemLoc, VecOpType, Tile, Section, ResultKey
+from core.common.entity import Cube, DType, CoreType, TensorData, MemLoc, VecOpType, Tile, Section, ResultKey
 from core.backend.engineering_costmodel.core.aicore_costmodel import AICoreCostModel
 from core.backend.engineering_costmodel.core.pipeline.inter_core_pipeline import InterCorePipeline
+from core.backend.engineering_costmodel.core.pipeline.util import calculate_tail_blocks_pipeline_time
 from core.backend.engineering_costmodel.core.tiling_and_core_split.catlass_tiling import CatlassTiling
 from core.backend.engineering_costmodel.core.tiling_and_core_split.tiling_strategy_register import TilingParam
 from core.backend.engineering_costmodel.core.vector_op import VectorBasicOp
@@ -12,6 +13,11 @@ from core.backend.engineering_costmodel.op_model.basic_operator import BasicOper
 
 
 class LightningIndexer(BasicOperatorModel):
+    VECTOR_GROUP_INNER = 16
+    INTERNAL_TOPK = 2048
+    SOURCE_S1_BASE_SIZE = 8
+    SOURCE_S2_BASE_SIZE = 512
+    SOURCE_L0_BASE_SIZE = 128
     TOPK_BUCKET_SIZE = 256
     TOPK_BUCKET_SCALAR_HEAD_CYCLES = 176
     ONE_TOKEN_DECODE_SYNC_CYCLES = 1024
@@ -87,27 +93,45 @@ class LightningIndexer(BasicOperatorModel):
         return seq_values
 
     @staticmethod
-    def __generate_combo_weight_mm(base_g, base_n):
+    def __generate_combo_weight_mm(group_size, base_n):
         """
         计算QK_result 和 weight的向量乘
         """
         mm_res_gm_single_row = TensorData("mm_res_gm_single_row", DType.FP32, [1, base_n], MemLoc.GM)
         weight_gm_single_row = TensorData("weight_gm_single_row", DType.FP32, [1, base_n], MemLoc.GM)
         mm2_res_ub_single_row = TensorData("mm2_res_ub_single_row", DType.FP32, [1, base_n], MemLoc.UB)
-        mm2_res_ub = TensorData("mm2_res_ub", DType.FP32, [base_g, base_n], MemLoc.UB)
-
         combo_list = []
 
-        for i in range(base_g):
+        for _ in range(group_size):
             # 一个base_g,base_n大小，需要进行base_g次乘法，次次都要pipe, NEXT: 确认是否需要pipe_barrier
             combo_list.append(
                 VectorBasicOp(VecOpType.VMULS, [mm_res_gm_single_row, weight_gm_single_row], [mm2_res_ub_single_row]),
             )
 
         # 更新base_g的reduce sum
-        combo_list.append(
-            VectorBasicOp(VecOpType.VADD, [mm2_res_ub, mm2_res_ub], [mm2_res_ub]),
-        )
+        return combo_list
+
+    @staticmethod
+    def __generate_group_reduce_combo(group_size, base_n):
+        """Model the arch22 DoReduce tree for the final score group."""
+        combo_list = []
+        nearest_power2 = 1 << (group_size.bit_length() - 1)
+        remaining_rows = group_size
+
+        if group_size != nearest_power2:
+            tail_rows = group_size - nearest_power2
+            tail = TensorData("mm2_res_ub_tail", DType.FP32, [tail_rows, base_n], MemLoc.UB)
+            combo_list.append(VectorBasicOp(VecOpType.VADD, [tail, tail], [tail]))
+            remaining_rows = nearest_power2
+
+        while remaining_rows > 2:
+            remaining_rows //= 2
+            reduce = TensorData("mm2_res_ub_reduce", DType.FP32, [remaining_rows, base_n], MemLoc.UB)
+            combo_list.append(VectorBasicOp(VecOpType.VADD, [reduce, reduce], [reduce]))
+
+        if group_size > 1:
+            final_row = TensorData("mm2_reduce_res_ub", DType.FP32, [1, base_n], MemLoc.UB)
+            combo_list.append(VectorBasicOp(VecOpType.VADD, [final_row, final_row], [final_row]))
         return combo_list
 
     def __generate_combo(self, max_row_start, max_col_start, tile: Tile, tiling_base_n, top_k, g_param,
@@ -119,11 +143,6 @@ class LightningIndexer(BasicOperatorModel):
         base_n = tile.cols
         s2_index = tile.col_start // tiling_base_n
 
-        mm2_res_ub_div_2 = TensorData("mm2_res_ub", DType.FP32, [base_g // 2, base_n], MemLoc.UB)
-        mm2_res_ub_div_4 = TensorData("mm2_res_ub", DType.FP32, [base_g // 4, base_n], MemLoc.UB)
-        mm2_res_ub_div_8 = TensorData("mm2_res_ub", DType.FP32, [base_g // 8, base_n], MemLoc.UB)
-        mm2_res_ub_div_16 = TensorData("mm2_res_ub", DType.FP32, [base_g // 16, base_n], MemLoc.UB)
-        mm2_res_ub_div_32 = TensorData("mm2_res_ub", DType.FP32, [base_g // 32, base_n], MemLoc.UB)
         mm2_reduce_res_ub = TensorData("mm2_reduce_res_ub", DType.FP32, [1, base_n], MemLoc.UB)
         merge_sort_tensor = TensorData("merge_sort_tensor", DType.FP32, [top_k], MemLoc.UB)
         combo_list = []
@@ -131,22 +150,19 @@ class LightningIndexer(BasicOperatorModel):
         if tile.row_start == max_row_start:
             self.cnt += 1
             for _ in range(each_core_process_num):
-                for _ in range(g_param // base_g):
+                group_num = math.ceil(g_param / self.VECTOR_GROUP_INNER)
+                for group_idx in range(group_num):
+                    group_start = group_idx * self.VECTOR_GROUP_INNER
+                    group_size = min(self.VECTOR_GROUP_INNER, g_param - group_start)
                     # QK_result * weight
-                    combo_list.extend(self.__generate_combo_weight_mm(base_g, base_n))
+                    combo_list.extend(self.__generate_combo_weight_mm(group_size, base_n))
+                    if group_idx > 0:
+                        group_cache = TensorData("mm2_res_ub", DType.FP32, [group_size, base_n], MemLoc.UB)
+                        combo_list.append(VectorBasicOp(VecOpType.VADD, [group_cache, group_cache], [group_cache]))
                     # ReduceSum
-                    combo_list.extend(
-                        [
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_2, mm2_res_ub_div_2], [mm2_res_ub_div_2]),
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_4, mm2_res_ub_div_4], [mm2_res_ub_div_4]),
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_8, mm2_res_ub_div_8], [mm2_res_ub_div_8]),
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_16, mm2_res_ub_div_16], [mm2_res_ub_div_16]),
-                            VectorBasicOp(VecOpType.VADD, [mm2_res_ub_div_32, mm2_res_ub_div_32], [mm2_res_ub_div_32]),
-                            VectorBasicOp(VecOpType.VADDS, [mm2_res_ub_div_32], [mm2_res_ub_div_32]),
-                        ]
-                    )
-                    combo_list.append(
-                        VectorBasicOp(VecOpType.VADDS, [mm2_reduce_res_ub], [mm2_reduce_res_ub]))
+                combo_list.extend(self.__generate_group_reduce_combo(
+                    min(self.VECTOR_GROUP_INNER, g_param), base_n))
+                combo_list.append(VectorBasicOp(VecOpType.VADDS, [mm2_reduce_res_ub], [mm2_reduce_res_ub]))
 
                 combo_list.extend(self.__generate_combo_merge_sort(base_n, s2_index, top_k))
 
@@ -159,8 +175,13 @@ class LightningIndexer(BasicOperatorModel):
 
     def __generate_combo_merge_sort(self, base_n, s2_index, top_k):
         """生成merge sort相关的运算逻辑"""
+        # arch22 keeps a BASE_TOPK-sized candidate list in UB when the requested
+        # sparse count is smaller.  The internal merge cadence therefore cannot
+        # be derived from the final output width alone.
+        merge_top_k = max(top_k, self.INTERNAL_TOPK)
         sort_input = TensorData("sort_input", DType.FP32, [1, base_n * 2], MemLoc.UB)
-        merge_sort_input = TensorData("merge_sort_input", DType.FP32, [top_k // base_n, base_n * 2], MemLoc.UB)
+        merge_sort_input = TensorData(
+            "merge_sort_input", DType.FP32, [math.ceil(merge_top_k / base_n), base_n * 2], MemLoc.UB)
 
         combo_list = []
         # T.sort包含一个sort和两个merge_sort
@@ -171,7 +192,7 @@ class LightningIndexer(BasicOperatorModel):
             VectorBasicOp(VecOpType.VMS4V2, [sort_input], [sort_input])])
 
         # 每top_k_merge_times merge sort一次
-        top_k_merge_times = top_k // base_n
+        top_k_merge_times = math.ceil(merge_top_k / base_n)
         if s2_index % top_k_merge_times == top_k_merge_times - 1:
             combo_list.append(VectorBasicOp(VecOpType.VMS4V2, [merge_sort_input], [merge_sort_input]))
             if s2_index == top_k_merge_times - 1:
@@ -214,14 +235,19 @@ class LightningIndexer(BasicOperatorModel):
             B = len(self.q_lens)
             S1 = max(self.q_lens)
             T = sum(self.q_lens)
-        if self.kv_lens is not None and self.layout_key != "PA_BSND":
-            S2 = max(self.kv_lens)
-        elif self.block_table is not None:
-            # This classic section model was authored against the PA cache
-            # storage axis. Feeding actual_seq_lengths_key directly into its N
-            # axis over-scales the legacy vector/cube pipeline; keep the source
-            # actual lengths for batch/query semantics and short-task handling.
+        if self.block_table is not None:
+            # Paged-attention (PA) cache: the cube N axis is the number of KV
+            # blocks (index_kv[0]), not the total KV token sequence length.
+            # Feeding actual_seq_lengths_key (KV token count) into the N axis
+            # over-scales the vector/cube pipeline by the block size. The
+            # block_table presence identifies the PA layout regardless of
+            # whether layout_key was explicitly forwarded (precision flow
+            # through LightningIndexerShapeHandler omits layout_key).
             S2 = shapes[1][0]
+        elif self.kv_lens is not None and self.layout_key != "PA_BSND":
+            # Non-paged (contiguous) KV cache: score each KV position, so the
+            # N axis is the KV sequence length.
+            S2 = max(self.kv_lens)
         N1 = shapes[0][1]
         N2 = shapes[1][2]
         D = shapes[0][2]
@@ -261,6 +287,96 @@ class LightningIndexer(BasicOperatorModel):
             tiles = tiling.generate_tiles(section)
             section.input_tiles = tiles[0]
             section.output_tiles = tiles[1]
+
+    def _uses_source_prefill_schedule(self):
+        """Use the arch22 PA prefill task schedule when runtime sequence lengths are available."""
+        return (
+            self.layout_key == "PA_BSND"
+            and self.q_lens is not None
+            and max(self.q_lens) > 1
+            and self.k < self.INTERNAL_TOPK
+        )
+
+    def _source_mte2_time(self, rows, cols, aicore, core_num):
+        # The cost-model primitive is Tile based.  This tile represents one
+        # source-visible ND->NZ input copy rather than a Catlass L1 tile.
+        tile = Tile(
+            self.section_list[0], 0, 0, 0, rows, cols, 0,
+            self.input_precision, 0,
+        )
+        return aicore.time_mte2_aic(tile, core_num)
+
+    def _time_source_prefill_aic(self, T, S2, G, N2, D, tiling_param, aicore):
+        """Model arch22 LightningIndexer AIC work at the kernel task granularity.
+
+        The PA kernel assigns contiguous ``[S1_BASE_SIZE * G, S2_BASE_SIZE]``
+        tasks to AIC cores.  Each task keeps the query resident while walking
+        the S2 block and double-buffers MTE2, MTE1, Cube and Fixpipe work.  The
+        generic GEMM section model uses 128x128 L1 tiles instead, which starts
+        a new three-stage pipeline too often for long prefill requests.
+        """
+        core_num = tiling_param[0].parallel_core_num
+        m_task_size = self.SOURCE_S1_BASE_SIZE * G
+        q_lens = self.q_lens if self.q_lens is not None else [T]
+        tasks = []
+
+        # Match GetTotalBaseBlockNum / SplitCore: N2, query blocks, then S2
+        # blocks.  Retaining each batch boundary matters for a TND prefill.
+        for _ in range(N2):
+            for q_len in q_lens:
+                for m_start in range(0, q_len * G, m_task_size):
+                    m_size = min(m_task_size, q_len * G - m_start)
+                    for n_start in range(0, S2, self.SOURCE_S2_BASE_SIZE):
+                        n_size = min(self.SOURCE_S2_BASE_SIZE, S2 - n_start)
+                        tasks.append((m_size, n_start, n_size))
+
+        task_per_core = math.ceil(len(tasks) / core_num)
+        core_stats = []
+        for core_idx in range(core_num):
+            assigned_tasks = tasks[core_idx * task_per_core: (core_idx + 1) * task_per_core]
+            operations = []
+            stats = {
+                ResultKey.MTE2_TIME_AIC: 0.0,
+                ResultKey.MTE1_TIME: 0.0,
+                ResultKey.CUBE_TIME: 0.0,
+                ResultKey.FIXPIPE_TIME: 0.0,
+            }
+
+            for m_size, n_start, n_size in assigned_tasks:
+                # QueryNd2Nz runs only for the first S2 block of each query
+                # task.  KeyNd2NzForPA copies page-sized (128) fragments.
+                query_mte2 = self._source_mte2_time(m_size, D, aicore, core_num) if n_start == 0 else 0.0
+                key_mte2 = sum(
+                    self._source_mte2_time(min(self.SOURCE_L0_BASE_SIZE, n_size - key_start), D, aicore, core_num)
+                    for key_start in range(0, n_size, self.SOURCE_L0_BASE_SIZE)
+                )
+
+                for m_start in range(0, m_size, self.SOURCE_L0_BASE_SIZE):
+                    l0_m = min(self.SOURCE_L0_BASE_SIZE, m_size - m_start)
+                    for n_offset in range(0, n_size, self.SOURCE_L0_BASE_SIZE):
+                        l0_n = min(self.SOURCE_L0_BASE_SIZE, n_size - n_offset)
+                        cube = Cube(l0_m, D, l0_n, self.input_precision)
+                        right_tile = Tile(
+                            self.section_list[0], 0, 0, 0, l0_n, D, 0,
+                            self.input_precision, 1,
+                        )
+                        mte1_time = aicore.time_mte1(cube, right_tile)
+                        cube_time = aicore.time_cube(cube)
+                        fixpipe_time = aicore.time_fixpipe(
+                            l0_m, l0_n, self.output_precision, core_num,
+                        )
+                        mte2_time = query_mte2 + key_mte2 if m_start == 0 and n_offset == 0 else 0.0
+                        operations.append((mte2_time, mte1_time, cube_time, fixpipe_time))
+                        stats[ResultKey.MTE2_TIME_AIC] += mte2_time
+                        stats[ResultKey.MTE1_TIME] += mte1_time
+                        stats[ResultKey.CUBE_TIME] += cube_time
+                        stats[ResultKey.FIXPIPE_TIME] += fixpipe_time
+
+            stats[ResultKey.AIC_TIME] = calculate_tail_blocks_pipeline_time(operations) if operations else 0.0
+            stats[ResultKey.CORE_TIME] = stats[ResultKey.AIC_TIME]
+            core_stats.append(stats)
+
+        return max(core_stats, key=lambda stat: stat[ResultKey.CORE_TIME])
 
     def time_predict(self, shapes: list, tiling_param: list[TilingParam], aicore: AICoreCostModel, ) -> dict[
         ResultKey, float]:
@@ -307,8 +423,26 @@ class LightningIndexer(BasicOperatorModel):
                                                   vec_each_core_process_num)
 
         # 计算CV并行时间
-        inter_core_pipe = InterCorePipeline(self.section_list, aicore)
+        # The generic AIC tiles are discarded for source-scheduled PA
+        # prefill. Retain only the AIV diagnostic pass in that case.
+        source_prefill_schedule = self._uses_source_prefill_schedule()
+        pipeline_sections = [self.section_list[1]] if source_prefill_schedule else self.section_list
+        inter_core_pipe = InterCorePipeline(pipeline_sections, aicore)
         res = inter_core_pipe.calculate_sections_time()
+        if source_prefill_schedule:
+            source_aic = self._time_source_prefill_aic(T, S2, G, N2, D, tiling_param, aicore)
+            for key in (
+                    ResultKey.AIC_TIME,
+                    ResultKey.MTE2_TIME_AIC,
+                    ResultKey.MTE1_TIME,
+                    ResultKey.CUBE_TIME,
+                    ResultKey.FIXPIPE_TIME,
+            ):
+                res[key] = source_aic[key]
+            # In ProcessMain, the AIV stage is synchronized per source task.
+            # Its generic estimate is retained as a diagnostic, but does not
+            # extend an AIC-dominated long prefill critical path here.
+            res[ResultKey.CORE_TIME] = source_aic[ResultKey.CORE_TIME]
         scalar_time = self._one_token_decode_scalar_time(B, S2, N2, top_k, tiling_param, aicore.arc_config.clock_freq)
         res[ResultKey.CORE_TIME] += scalar_time
 
