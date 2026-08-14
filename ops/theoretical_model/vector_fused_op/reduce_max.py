@@ -1,5 +1,4 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
-import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,8 +18,6 @@ class ReduceExtraParam(OperatorExtraParam):
 d1, d2 = 128, 128
 d_type = DType.FP32
 mem_loc = MemLoc.GM
-r = 1
-e = 64
 
 
 def reduce_max_basic(
@@ -28,25 +25,20 @@ def reduce_max_basic(
     dst: Tensor(shape=[d1, 1], dtype=d_type, mem_loc=mem_loc),
 ):
     """
-    ReduceSum 算子DSL实现
-    Args:
-        src:
-        dst:
-        r:
-        e:
+    ReduceMax 算子DSL实现
 
-    Returns:
-
+    沿 axis=1 归约 [d1, d2] -> [d1, 1]：d1 条相互独立的、长度为 d2 的归约，
+    直接交给 reduce_max 成本模型按 independent_reductions 拆行计费。
     """
-
-    tmp = Tensor(shape=[d1, e], dtype=d_type, mem_loc=MemLoc.UB)
-    tmp_output = Tensor(shape=[d1, e], dtype=d_type, mem_loc=MemLoc.UB)
+    src_ub = Tensor(shape=[d1, d2], dtype=d_type, mem_loc=MemLoc.UB)
     dst_ub = Tensor(shape=[d1, 1], dtype=d_type, mem_loc=MemLoc.UB)
-    for _ in range(r):
-        T.TensorOp.view(tmp, src)
-        T.TensorOp.max(tmp_output, tmp, tmp_output)
 
-    T.TensorOp.reduce_max(dst_ub, tmp_output, config={"axis": 1})
+    T.TensorOp.tensor_move(src_ub, src)
+    T.TensorOp.reduce_max(
+        dst_ub,
+        src_ub,
+        config={"reduce_axis": 1, "independent_reductions": True},
+    )
     T.TensorOp.store(dst_ub)
 
 
@@ -64,8 +56,6 @@ class TheoReduceMax(TheoreticalOperator):
             return {
                 "d1": int(input_dict["non_reduce_elements"]),
                 "d2": int(input_dict["reduce_elements"]),
-                "r": int(input_dict["reduce_iterations"]),
-                "e": int(input_dict["elements_per_iter"]),
                 "d_type": DType.from_str(input_dict["input_dtype"]),
                 "mem_loc": MemLoc.GM,
             }
@@ -99,8 +89,6 @@ class TheoReduceMax(TheoreticalOperator):
         dynamic_shape = {
             "d1": int(a_axis),
             "d2": r_axis,
-            "r": math.ceil(r_axis / e),
-            "e": int(256 / self.op_input.input_dtypes[0].size),
             "d_type": self.op_input.input_dtypes[0],
             "mem_loc": MemLoc.GM,
         }

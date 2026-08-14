@@ -1,4 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+import math
 from typing import Any
 
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
@@ -7,54 +8,153 @@ from core.common import OpType, BackendType, DType, MemLoc
 from core.frontend.dsl.grammar.kernel import T
 from core.frontend.dsl.grammar.tensor import Tensor
 
-M1 = M2 = M3 = M4 = 128
-N1 = N2 = N3 = N4 = 64
-dtype = DType.FP32
-mem_loc = MemLoc.GM
+
+(
+    ROW,
+    COL,
+    dtype_x,
+    dtype_gamma,
+    dtype_beta,
+    dtype_y,
+    dtype_mean,
+    dtype_rstd,
+) = T.define_symbol(8)
 
 
 def layer_norm(
-    src1: Tensor(shape=[M1, N1], dtype=dtype, mem_loc=mem_loc),
-    src2: Tensor(shape=[M2, N2], dtype=dtype, mem_loc=mem_loc),
-    src3: Tensor(shape=[M3, N3], dtype=dtype, mem_loc=mem_loc),
-    output: Tensor(shape=[M4, N4], dtype=dtype, mem_loc=mem_loc),
+    x: Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.GM),
+    gamma: Tensor(shape=[1, COL], dtype=dtype_gamma, mem_loc=MemLoc.GM),
+    beta: Tensor(shape=[1, COL], dtype=dtype_beta, mem_loc=MemLoc.GM),
+    y_out: Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.GM),
+    mean_out: Tensor(shape=[ROW, 1], dtype=dtype_mean, mem_loc=MemLoc.GM),
+    rstd_out: Tensor(shape=[ROW, 1], dtype=dtype_rstd, mem_loc=MemLoc.GM),
 ):
-    """
-    LayerNorm 算子DSL实现
-    Args:
-        src1:
-        src2:
-        src3:
-        output:
+    """LayerNorm mathematical semantics with fused UB intermediates."""
+    x_ub = Tensor(shape=[ROW, COL], dtype=dtype_x, mem_loc=MemLoc.UB)
+    gamma_ub = Tensor(shape=[1, COL], dtype=dtype_gamma, mem_loc=MemLoc.UB)
+    beta_ub = Tensor(shape=[1, COL], dtype=dtype_beta, mem_loc=MemLoc.UB)
 
-    Returns:
+    # LayerNorm accumulates in FP32 even when its external tensors are BF16/FP16.
+    x_fp32 = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    gamma_fp32 = Tensor(shape=[1, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    beta_fp32 = Tensor(shape=[1, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
 
-    """
-    _middle = Tensor(shape=[M1, N1], dtype=dtype, mem_loc=MemLoc.UB)
-    _mean = Tensor(shape=[M1, 1], dtype=dtype, mem_loc=MemLoc.UB)
-    _x_mean = Tensor(shape=[M1, N1], dtype=dtype, mem_loc=MemLoc.UB)
-    _out = Tensor(shape=[M4, N4], dtype=dtype, mem_loc=MemLoc.UB)
+    sum_x = Tensor(shape=[ROW, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    mean = Tensor(shape=[ROW, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    mean_bc = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    centered = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    square = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
 
-    T.TensorOp.mul(_middle, src1, src1)  # x*(1/n)
-    T.TensorOp.reduce_sum(_mean, _middle, config={"reduce_axis": 1})  # E[X]
-    T.TensorOp.broadcast(_middle, _mean)
-    T.TensorOp.sub(_x_mean, _middle, src1)  # x-E[x]
-    T.TensorOp.mul(_x_mean, _x_mean, _x_mean)  # ^2
-    T.TensorOp.mul(_x_mean, _x_mean, _x_mean)  # *1/n
-    T.TensorOp.reduce_sum(_mean, _x_mean, config={"reduce_axis": 1})
-    T.TensorOp.broadcast(_x_mean, _mean)
-    T.TensorOp.add(_x_mean, _x_mean, _x_mean)  # +epsilon
-    T.TensorOp.sqrt(_x_mean, _x_mean, _x_mean)  # sqrt
-    T.TensorOp.div(_middle, _middle, _x_mean)  # rstd
-    T.TensorOp.mul(_middle, _middle, _middle)  # *rstd
-    T.TensorOp.mul(_middle, _middle, src2)  # *gamma
-    T.TensorOp.add(_out, _middle, src3)  # + beta
-    T.TensorOp.store(_out)
+    var_sum = Tensor(shape=[ROW, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    variance = Tensor(shape=[ROW, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    rstd = Tensor(shape=[ROW, 1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    rstd_bc = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+
+    normalized = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    gamma_bc = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    weighted = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    beta_bc = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    y_fp32 = Tensor(shape=[ROW, COL], dtype=DType.FP32, mem_loc=MemLoc.UB)
+
+    y = Tensor(shape=[ROW, COL], dtype=dtype_y, mem_loc=MemLoc.UB)
+    mean_result = Tensor(shape=[ROW, 1], dtype=dtype_mean, mem_loc=MemLoc.UB)
+    rstd_result = Tensor(shape=[ROW, 1], dtype=dtype_rstd, mem_loc=MemLoc.UB)
+
+    reduce_factor = Tensor(shape=[1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    variance_factor = Tensor(shape=[1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+    epsilon = Tensor(shape=[1], dtype=DType.FP32, mem_loc=MemLoc.UB)
+
+    # Read each GM input once; all following intermediates stay in UB.
+    T.TensorOp.tensor_move(x_ub, x)
+    T.TensorOp.tensor_move(gamma_ub, gamma)
+    T.TensorOp.tensor_move(beta_ub, beta)
+    T.TensorOp.cast(x_fp32, x_ub, config={"barrier": True, "include_head": True})
+    T.TensorOp.cast(gamma_fp32, gamma_ub, config={"barrier": True, "include_head": True})
+    T.TensorOp.cast(beta_fp32, beta_ub, config={"barrier": True, "include_head": True})
+
+    # mean = reduce_sum(x) / COL
+    T.TensorOp.reduce_sum(
+        sum_x,
+        x_fp32,
+        config={
+            "reduce_axis": 1,
+            "independent_reductions": True,
+            "barrier": True,
+            "include_head": True,
+        },
+    )
+    T.TensorOp.divs(mean, sum_x, reduce_factor, config={"barrier": True})
+    T.TensorOp.broadcast(mean_bc, mean, config={"barrier": True})
+
+    # variance = reduce_sum((x - mean) ** 2) / COL
+    T.TensorOp.sub(centered, x_fp32, mean_bc, config={"barrier": True})
+    T.TensorOp.mul(square, centered, centered, config={"barrier": True})
+    T.TensorOp.reduce_sum(
+        var_sum,
+        square,
+        config={
+            "reduce_axis": 1,
+            "independent_reductions": True,
+            "barrier": True,
+            "include_head": True,
+        },
+    )
+    T.TensorOp.divs(variance, var_sum, variance_factor, config={"barrier": True})
+    T.TensorOp.adds(variance, variance, epsilon, config={"barrier": True})
+
+    # normalized = (x - mean) * rsqrt(variance + eps)
+    T.TensorOp.rsqrt(rstd, variance, config={"barrier": True})
+    T.TensorOp.broadcast(rstd_bc, rstd, config={"barrier": True})
+    T.TensorOp.mul(normalized, centered, rstd_bc, config={"barrier": True})
+
+    # y = normalized * gamma + beta
+    T.TensorOp.broadcast(gamma_bc, gamma_fp32, config={"barrier": True})
+    T.TensorOp.mul(weighted, normalized, gamma_bc, config={"barrier": True})
+    T.TensorOp.broadcast(beta_bc, beta_fp32, config={"barrier": True})
+    T.TensorOp.add(y_fp32, weighted, beta_bc, config={"barrier": True})
+
+    # Cast the FP32 results back to the API output dtypes before storing them.
+    T.TensorOp.cast(y, y_fp32, config={"barrier": True, "include_head": True})
+    T.TensorOp.cast(mean_result, mean, config={"barrier": True, "include_head": True})
+    T.TensorOp.cast(rstd_result, rstd, config={"barrier": True, "include_head": True})
+
+    T.TensorOp.store(y)
+    T.TensorOp.store(mean_result)
+    T.TensorOp.store(rstd_result)
 
 
 @op_registry.register(OpType.LayerNorm, BackendType.THEO)
 class TheoLayerNorm(TheoreticalOperator):
     operator_dsl = layer_norm
+
+    @classmethod
+    def op_input_convert(cls, op_input: dict[str, Any]):
+        """Prefer the legacy dict only when its complete schema is present."""
+        input_dict = op_input.get("input_dict")
+        legacy_keys = {
+            "m1",
+            "n1",
+            "m2",
+            "n2",
+            "m3",
+            "n3",
+            "m4",
+            "n4",
+            "input_dtype",
+        }
+        dict_keys = {key.lower() for key in input_dict} if input_dict else set()
+        if input_dict is None or legacy_keys.issubset(dict_keys):
+            return super().op_input_convert(op_input)
+
+        # Some callers attach an unrelated/partial input_dict alongside the
+        # ordinary shape interface.  Do not let it hide the usable shapes.
+        shape_input = dict(op_input)
+        shape_input.pop("input_dict", None)
+        if "input_dtypes" not in shape_input and "input_precision" in shape_input:
+            shape_input["input_dtypes"] = shape_input["input_precision"]
+        if "output_dtypes" not in shape_input and "output_precision" in shape_input:
+            shape_input["output_dtypes"] = shape_input["output_precision"]
+        return super().op_input_convert(shape_input)
 
     def _input_check(self):
         if self.op_input.input_dict:
@@ -95,32 +195,30 @@ class TheoLayerNorm(TheoreticalOperator):
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
         if input_dict:
+            input_dtype = DType.from_str(input_dict["input_dtype"])
             return {
-                "M1": int(input_dict["m1"]),
-                "N1": int(input_dict["n1"]),
-                "M2": int(input_dict["m2"]),
-                "N2": int(input_dict["n2"]),
-                "M3": int(input_dict["m3"]),
-                "N3": int(input_dict["n3"]),
-                "M4": int(input_dict["m4"]),
-                "N4": int(input_dict["n4"]),
-                "dtype": DType.from_str(input_dict["input_dtype"]),
-                "mem_loc": MemLoc.GM,
+                "ROW": int(input_dict["m1"]),
+                "COL": int(input_dict["n1"]),
+                "dtype_x": input_dtype,
+                "dtype_gamma": input_dtype,
+                "dtype_beta": input_dtype,
+                "dtype_y": input_dtype,
+                "dtype_mean": input_dtype,
+                "dtype_rstd": input_dtype,
             }
 
-        input_shapes = self.op_input.input_shapes
-        output_shapes = self.op_input.output_shapes
-        dynamic_shape = {
-            "M1": input_shapes[0][0],
-            "N1": input_shapes[0][1],
-            "M2": input_shapes[1][0],
-            "N2": input_shapes[1][0],
-            "M3": input_shapes[2][0],
-            "N3": input_shapes[2][0],
-            "M4": output_shapes[0][0],
-            "N4": output_shapes[0][1],
-            "dtype": self.op_input.input_dtypes[0],
-            "mem_loc": MemLoc.GM,
-        }
+        x_shape, gamma_shape, _ = self.op_input.input_shapes
+        norm_rank = len(gamma_shape)
+        row = math.prod(x_shape[:-norm_rank]) if norm_rank < len(x_shape) else 1
+        col = math.prod(gamma_shape)
 
-        return dynamic_shape
+        return {
+            "ROW": row,
+            "COL": col,
+            "dtype_x": self.op_input.input_dtypes[0],
+            "dtype_gamma": self.op_input.input_dtypes[1],
+            "dtype_beta": self.op_input.input_dtypes[2],
+            "dtype_y": self.op_input.output_dtypes[0],
+            "dtype_mean": self.op_input.output_dtypes[1],
+            "dtype_rstd": self.op_input.output_dtypes[2],
+        }

@@ -101,13 +101,23 @@ def plain_reduce_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
 
     # 一次repeat执行多少元素
     elements_single_repeat = arc_config.vec_config.vec_size_single_repeat[input_d_type] / input_d_type.size
-    repeats = math.ceil(math.prod(input_tile.shape) / elements_single_repeat)
+    independent_reductions = 1
+    reduce_length = math.prod(input_tile.shape)
+    if tile_op.config and tile_op.config.get("independent_reductions", False):
+        reduce_axis = tile_op.config.get("reduce_axis")
+        if not isinstance(reduce_axis, int):
+            raise ValueError("independent reductions require an integer reduce_axis")
+        reduce_axis %= len(input_tile.shape)
+        reduce_length = input_tile.shape[reduce_axis]
+        independent_reductions = math.prod(input_tile.shape) // reduce_length
+
+    repeats = math.ceil(reduce_length / elements_single_repeat)
 
     cycles = 0
     compute_cycle_reduce = arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.COMPUTING_CYCLES)
     # 不需要基础操作
     if repeats == 1:
-        cycles += compute_cycle_reduce
+        cycles += compute_cycle_reduce * independent_reductions
         if tile_op.context.barrier:
             cycles += (
                 arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.INTERVAL_CYCLES)
@@ -119,20 +129,22 @@ def plain_reduce_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
         loop = 0
         if tile_op.context.barrier:
             loop = _estimate_tiles_per_core(tile_op) * max(1, tile_op.context.core_num)
+        reduce_levels = 0
         while repeats > 1:
-            loop += 1
+            reduce_levels += 1
             basic_repeat += repeats - 1
             repeats = math.ceil(repeats / elements_single_repeat)
+        loop += reduce_levels * independent_reductions
         compute_cycle_basic = arc_config.lookup_vec_cycle(basic_op, input_d_type, CycleType.COMPUTING_CYCLES)
         interval_basic_cycle = arc_config.lookup_vec_cycle(basic_op, input_d_type, CycleType.INTERVAL_CYCLES)
         interval_cycle_reduce = arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.INTERVAL_CYCLES)
 
         # 基础操作的计算时间
-        cycles += basic_repeat * compute_cycle_basic
+        cycles += basic_repeat * compute_cycle_basic * independent_reductions
         # 每轮内部可以进行并行，但是两轮之间需要同步
         cycles += loop * interval_basic_cycle
         # 最后一轮的reduce操作
-        cycles += compute_cycle_reduce + interval_cycle_reduce
+        cycles += (compute_cycle_reduce + interval_cycle_reduce) * independent_reductions
     if tile_op.context.include_head:
         cycles += (
             arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.HEAD_CYCLES)
