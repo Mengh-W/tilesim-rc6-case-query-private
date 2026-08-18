@@ -74,29 +74,27 @@ class MoeInitRouting(BasicOperatorModel):
             output_shape=None,
             active_num: int = -1,
             expert_capacity: int = -1,
-            expert_num: int = 1,
+            expert_num: int = ASSIST_NUM,
             drop_pad_mode: int = DROP_LESS,
             expert_tokens_num_type: int = COUNT,
             expert_tokens_num_flag: bool = False,
             quant_mode: int = UN_QUANT,
-            active_expert_range=None,
             row_idx_type: int = GATHER,
             **kwargs,
     ):
         super().__init__("MoeInitRoutingV3", CoreType.AIV, input_precision, output_precision)
         self.input_dtypes = input_dtypes or [input_precision, DType.INT32]
         self.output_shape = output_shape
-        self.active_num = int(kwargs.get("activeNum", active_num))
-        self.expert_capacity = int(kwargs.get("expertCapacity", expert_capacity))
-        self.expert_num = int(kwargs.get("expertNum", expert_num))
-        self.drop_pad_mode = int(kwargs.get("dropPadMode", drop_pad_mode))
-        self.expert_tokens_num_type = int(kwargs.get("expertTokensNumType", expert_tokens_num_type))
-        self.expert_tokens_num_flag = bool(kwargs.get("expertTokensNumFlag", expert_tokens_num_flag))
-        self.quant_mode = int(kwargs.get("quantMode", quant_mode))
-        self.row_idx_type = int(kwargs.get("rowIdxType", row_idx_type))
-        expert_range = kwargs.get("activeExpertRange", active_expert_range) or []
-        self.expert_start = int(expert_range[0]) if len(expert_range) == 2 else 0
-        self.expert_end = int(expert_range[1]) if len(expert_range) == 2 else self.expert_num
+        self.active_num = int(kwargs.get("expanded_rows", active_num))
+        self.expert_capacity = int(kwargs.get("expert_capacity", expert_capacity))
+        self.expert_num = int(kwargs.get("expert_num", expert_num))
+        self.drop_pad_mode = int(kwargs.get("drop_pad_mode", drop_pad_mode))
+        self.expert_tokens_num_type = int(kwargs.get("expert_tokens_num_type", expert_tokens_num_type))
+        self.expert_tokens_num_flag = bool(kwargs.get("expert_tokens_num_flag", expert_tokens_num_flag))
+        self.quant_mode = int(kwargs.get("quant_mode", quant_mode))
+        self.row_idx_type = int(kwargs.get("row_idx_type", row_idx_type))
+        self.expert_start = 0
+        self.expert_end = int(kwargs.get("experts", self.expert_num))
 
     @property
     def actual_expert_num(self) -> int:
