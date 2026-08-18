@@ -18,12 +18,19 @@ class SparseAttnSharedkv(SparseFlashAttention):
         self.layout = layout
         self.layout_format = layout_format
         self.tail_dim = tail_dim
-        self.seqused_kv_cmp_window = seqused_kv_cmp_window
+        self.seqused_kv_cmp_window = self._scalar(seqused_kv_cmp_window)
         self.seqused_kv = seqused_kv
         self.ori_win_left = ori_win_left
         self.cmp_ratio = cmp_ratio
+        self._unified = dict(kwargs)
         if layout is not None and tail_dim is None:
             raise ValueError("SparseAttnSharedkv should have tail_dim param when layout is not None")
+
+    @staticmethod
+    def _scalar(value):
+        if isinstance(value, (list, tuple)) and len(value) == 1:
+            return value[0]
+        return value
 
     def __parse_shapes(self, shapes: list):
         if self.layout is not None:
@@ -50,15 +57,20 @@ class SparseAttnSharedkv(SparseFlashAttention):
             # NEXT -- shape含义目前没有明确资料参考，后续需要确认清楚
             if len(shapes) < 5:
                 raise ValueError("SparseAttnSharedkv input size must larger then 5")
-            self.batch = shapes[-3][0]
-            self.seq_len = shapes[0][0] // self.batch
-            self.seq_len_kv = self.seqused_kv_cmp_window if self.seqused_kv_cmp_window is not None else shapes[1][0]
-            self.heads = shapes[0][1]
-            self.heads_kv = shapes[1][2]
+            u = self._unified
+            self.batch = int(u.get("batch", shapes[-3][0]))
+            self.seq_len = int(u.get("seq_len", shapes[0][0] // max(1, self.batch)))
+            self.seq_len_kv = self._scalar(u.get("seq_len_kv", None)) or (
+                self.seqused_kv_cmp_window
+                if self.self.seqused_kv_cmp_window is not None
+                else shapes[1][0]
+            )
+            self.heads = int(u.get("heads", shapes[0][1]))
+            self.heads_kv = int(u.get("heads_kv", shapes[1][2]))
             self.kv_group = self.heads // self.heads_kv
-            self.dim = shapes[0][2]
-            self.tail_dim = shapes[-2][-1]
-            self.top_k = shapes[-1][-1]
+            self.dim = int(u.get("dim", shapes[0][2]))
+            self.tail_dim = int(u.get("tail_dim", shapes[-2][-1]))
+            self.top_k = int(u.get("top_k", shapes[-1][-1]))
 
     @staticmethod
     def __shape_exists(shapes: list, index: int) -> bool:

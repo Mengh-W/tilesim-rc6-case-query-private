@@ -67,32 +67,12 @@ class TheoSparseFlashAttention(TheoreticalOperator):
 
     def _check_input_dict(self) -> None:
         input_dict = self.op_input.input_dict
-        if "tq" in input_dict:
-            required_keys = {
-                "tq",
-                "q_heads",
-                "kv_blocks",
-                "kv_block_size",
-                "kv_heads",
-                "d",
-                "tail_d",
-                "top_k",
-                "block_table_rows",
-                "block_table_cols",
-                "query_batch",
-                "kv_batch",
-                "input_dtype",
-                "index_dtype",
-            }
-        else:
-            required_keys = {"s1", "d1", "input_dtype"}
+        required_keys = {"seq_len", "dim", "input_dtype"}
 
         missing_keys = sorted(required_keys - input_dict.keys())
         if missing_keys:
             raise ValueError(f"{ERR_PREFIX}: missing required input_dict keys {missing_keys}")
-        if "tq" not in input_dict and not any(
-            key in input_dict for key in ("topk", "top_k", "sparse_size")
-        ):
+        if not any(key in input_dict for key in ("topk", "top_k", "sparse_size")):
             raise ValueError(f"{ERR_PREFIX}: missing required input_dict key 'topk'/'top_k'/'sparse_size'")
 
     def _check_nine_inputs(self) -> None:
@@ -194,45 +174,24 @@ class TheoSparseFlashAttention(TheoreticalOperator):
 
     def _dynamic_shape_from_input_dict(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
-        if "tq" in input_dict:
-            token_num = int(input_dict["tq"])
-            query_heads = int(input_dict["q_heads"])
-            kv_heads = int(input_dict["kv_heads"])
-            batch = int(input_dict["query_batch"])
-            d1 = int(input_dict["d"])
-            tail_dim = int(input_dict["tail_d"])
-            d2 = d1
-            topk = int(input_dict["top_k"])
-            return {
-                "S1": token_num * query_heads,
-                "S2": topk,
-                "D1": d1 + tail_dim,
-                "D2": d2,
-                "ACCESS_ROWS": token_num * kv_heads,
-                "LOAD_GROUPS": self._get_sparse_load_groups(
-                    input_dict, token_num, kv_heads, batch
-                ),
-                "dtype": DType.from_str(input_dict["input_dtype"]),
-            }
-
-        b = int(input_dict.get("b", 1))
-        n1 = int(input_dict.get("n1", input_dict.get("n", 1)))
-        n2 = int(input_dict.get("n2", input_dict.get("heads_kv", 1)))
-        s1 = int(input_dict["s1"])
-        topk = int(input_dict.get("topk", input_dict.get("top_k", input_dict.get("sparse_size"))))
-        d1 = int(input_dict["d1"])
+        seq_len = int(input_dict["seq_len"])
+        batch = int(input_dict.get("batch", 1))
+        dim = int(input_dict["dim"])
+        topk = int(input_dict.get("top_k", input_dict.get("topk", input_dict.get("sparse_size"))))
+        token_num = seq_len * batch
+        query_heads = int(input_dict.get("heads", 1))
+        kv_heads = int(input_dict.get("heads_kv", 1))
         tail_dim = int(input_dict.get("tail_dim", 0))
-        d2 = int(input_dict.get("d2", d1))
-        access_rows = int(input_dict.get("sparse_access_rows", b * s1 * n2))
-        load_groups = self._get_sparse_load_groups(input_dict, b * s1, n2, b)
+        d2 = int(input_dict.get("d2", dim))
+        
 
         return {
-            "S1": b * s1 * n1,
+            "S1": token_num * query_heads,
             "S2": topk,
-            "D1": d1 + tail_dim,
+            "D1": dim + tail_dim,
             "D2": d2,
-            "ACCESS_ROWS": access_rows,
-            "LOAD_GROUPS": load_groups,
+            "ACCESS_ROWS": int(input_dict.get("sparse_access_rows", token_num * kv_heads)),
+            "LOAD_GROUPS": self._get_sparse_load_groups(input_dict, token_num, kv_heads, batch),
             "dtype": DType.from_str(input_dict["input_dtype"]),
         }
 
