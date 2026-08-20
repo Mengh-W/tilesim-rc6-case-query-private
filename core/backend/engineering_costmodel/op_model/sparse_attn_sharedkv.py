@@ -62,7 +62,7 @@ class SparseAttnSharedkv(SparseFlashAttention):
             self.seq_len = int(u.get("seq_len", shapes[0][0] // max(1, self.batch)))
             self.seq_len_kv = self._scalar(u.get("seq_len_kv", None)) or (
                 self.seqused_kv_cmp_window
-                if self.self.seqused_kv_cmp_window is not None
+                if self.seqused_kv_cmp_window is not None
                 else shapes[1][0]
             )
             self.heads = int(u.get("heads", shapes[0][1]))
