@@ -50,7 +50,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_1": {
     "op_name": "RmsNorm",
@@ -103,7 +106,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_2": {
     "op_name": "LayerNormV3",
@@ -156,7 +162,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_3": {
     "op_name": "Gelu",
@@ -209,7 +218,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_4": {
     "op_name": "ClipByValueV2",
@@ -262,7 +274,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_5": {
     "op_name": "Add",
@@ -315,7 +330,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_6": {
     "op_name": "Div",
@@ -368,7 +386,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_7": {
     "op_name": "Log",
@@ -421,7 +442,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_8": {
     "op_name": "Mul",
@@ -474,7 +498,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_9": {
     "op_name": "Swish",
@@ -527,7 +554,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_10": {
     "op_name": "Abs",
@@ -580,25 +610,28 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_11": {
     "op_name": "QuantBatchMatmulV3",
-    "latency": 75.83605812951015,
+    "latency": 75.83605812951018,
     "component_latency": {
-      "CUBE": 42.34378378378381,
-      "MTE1": 24.539057995439375,
+      "CUBE": 42.34378378378379,
+      "MTE1": 24.53905799543939,
       "MTE2": 28.211036265213878,
       "FIXPIPE": 5.6274200047084255,
-      "VEC": 9.387567567567574,
-      "MTE2_AIV": 30.245112637092163,
+      "VEC": 9.387567567567567,
+      "MTE2_AIV": 30.245112637092152,
       "MTE3": 11.909531950872728,
       "AIC_MEM_ACCESS": 28.211036265213878,
-      "AIV_MEM_ACCESS": 42.15464458796489
+      "AIV_MEM_ACCESS": 42.15464458796488
     },
     "l2_hit_rate": 0.7827377948252078,
-    "cube_utilization_rate": 0.5583595037530905,
-    "vec_utilization_rate": 0.12378765193116732,
+    "cube_utilization_rate": 0.5583595037530901,
+    "vec_utilization_rate": 0.12378765193116718,
     "mem_volume": {
       "L1_cache": 162631680,
       "L0A_cache": 162631680,
@@ -608,7 +641,7 @@
       "UB_cache": 79896576
     },
     "compute_workload": {
-      "CUBE": 404560652.81775707,
+      "CUBE": 404560652.81775695,
       "VEC": 17367.0
     },
     "gm_volume": 0,
@@ -649,7 +682,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_12": {
     "op_name": "HstuDenseForwardFuxi",
@@ -718,36 +754,39 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_13": {
     "op_name": "AscendQuantV2",
-    "latency": 4.156447317543716,
+    "latency": 5.165633280039754,
     "component_latency": {
       "CUBE": 0,
       "MTE1": 0,
       "MTE2": 0,
       "FIXPIPE": 0,
-      "VEC": 0.11891891891891893,
-      "MTE2_AIV": 0.0293075663987217,
-      "MTE3": 0.008220832226075392,
+      "VEC": 0.07675675675675675,
+      "MTE2_AIV": 0.2401399739565721,
+      "MTE3": 0.1156984693150666,
       "AIC_MEM_ACCESS": 0,
-      "AIV_MEM_ACCESS": 0.037528398624797094
+      "AIV_MEM_ACCESS": 0.3558384432716387
     },
-    "l2_hit_rate": 0,
+    "l2_hit_rate": 0.0,
     "cube_utilization_rate": 0.0,
-    "vec_utilization_rate": 0.028610712426687262,
+    "vec_utilization_rate": 0.014859118446009014,
     "mem_volume": {
       "L1_cache": 0,
       "L0A_cache": 0,
       "L0B_cache": 0,
       "L0C_cache": 0,
-      "L2_cache": 2048,
-      "UB_cache": 13312
+      "L2_cache": 4992.0,
+      "UB_cache": 1536
     },
     "compute_workload": {
       "CUBE": 0.0,
-      "VEC": 220
+      "VEC": 142.0
     },
     "gm_volume": 0,
     "tiling_info": {
@@ -758,24 +797,27 @@
         "l0_n": 0,
         "l0_k": 0,
         "l1_m": 1,
-        "l1_n": 256,
+        "l1_n": 384,
         "l1_k": 0,
         "ub_m": 1,
-        "ub_n": 256,
+        "ub_n": 384,
         "param": {
           "swizzle_dir": 0,
-          "swizzle_offset": 1
+          "swizzle_offset": -1
         }
       }
     },
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_14": {
     "op_name": "DynamicQuant",
-    "latency": 1.046525309862129,
+    "latency": 5.046525309862129,
     "component_latency": {
       "CUBE": 0,
       "MTE1": 0,
@@ -789,7 +831,7 @@
     },
     "l2_hit_rate": 0,
     "cube_utilization_rate": 0.0,
-    "vec_utilization_rate": 0.7184650813566539,
+    "vec_utilization_rate": 0.14899199859802814,
     "mem_volume": {
       "L1_cache": 0,
       "L0A_cache": 0,
@@ -824,7 +866,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_15": {
     "op_name": "Cumsum",
@@ -877,7 +922,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_16": {
     "op_name": "Equal",
@@ -930,7 +978,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_17": {
     "op_name": "BatchMatMulV2",
@@ -983,7 +1034,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_18": {
     "op_name": "FlashAttentionScore",
@@ -1084,7 +1138,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_19": {
     "op_name": "FusedInferAttentionScore",
@@ -1249,11 +1306,14 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_20": {
     "op_name": "FusedInferAttentionScore",
-    "latency": 1736.9323332563602,
+    "latency": 1711.4364688352853,
     "component_latency": {
       "CUBE": 295.4032432432425,
       "MTE1": 1249.2023515994501,
@@ -1266,8 +1326,8 @@
       "AIV_MEM_ACCESS": 972.8433536266735
     },
     "l2_hit_rate": 0.7928564347689965,
-    "cube_utilization_rate": 0.1700718200630346,
-    "vec_utilization_rate": 0.1966209568204817,
+    "cube_utilization_rate": 0.17260543912814866,
+    "vec_utilization_rate": 0.19955008761132467,
     "mem_volume": {
       "L1_cache": 589333120,
       "L0A_cache": 7787434240,
@@ -1277,7 +1337,7 @@
       "UB_cache": 1727255040
     },
     "compute_workload": {
-      "CUBE": 61464088.81677664,
+      "CUBE": 62379740.72894134,
       "VEC": 631807
     },
     "gm_volume": 0,
@@ -1414,11 +1474,14 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_21": {
     "op_name": "FusedInferAttentionScore",
-    "latency": 1736.9323332563602,
+    "latency": 1711.4364688352853,
     "component_latency": {
       "CUBE": 295.4032432432425,
       "MTE1": 1249.2023515994501,
@@ -1431,8 +1494,8 @@
       "AIV_MEM_ACCESS": 972.8433536266735
     },
     "l2_hit_rate": 0.7928564347689965,
-    "cube_utilization_rate": 0.1700718200630346,
-    "vec_utilization_rate": 0.1966209568204817,
+    "cube_utilization_rate": 0.17260543912814866,
+    "vec_utilization_rate": 0.19955008761132467,
     "mem_volume": {
       "L1_cache": 589333120,
       "L0A_cache": 7787434240,
@@ -1442,7 +1505,7 @@
       "UB_cache": 1727255040
     },
     "compute_workload": {
-      "CUBE": 61464088.81677664,
+      "CUBE": 62379740.72894134,
       "VEC": 631807
     },
     "gm_volume": 0,
@@ -1579,36 +1642,39 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_22": {
     "op_name": "FlashAttentionScore",
-    "latency": 14671.134756883517,
+    "latency": 15304.161556846979,
     "component_latency": {
-      "CUBE": 2894.399999999993,
-      "MTE1": 2109.309073373397,
-      "MTE2": 2960.1205572065196,
-      "FIXPIPE": 3670.132356549943,
-      "VEC": 11463.171351351297,
-      "MTE2_AIV": 7856.120306817482,
-      "MTE3": 6649.754894368489,
-      "AIC_MEM_ACCESS": 3670.132356549943,
-      "AIV_MEM_ACCESS": 14505.87520118597
+      "CUBE": 2941.405405405403,
+      "MTE1": 2141.9278897414465,
+      "MTE2": 3711.643716474279,
+      "FIXPIPE": 3740.3579317801327,
+      "VEC": 11376.932972972936,
+      "MTE2_AIV": 8011.868041551356,
+      "MTE3": 6781.606729292174,
+      "AIC_MEM_ACCESS": 3740.3579317801327,
+      "AIV_MEM_ACCESS": 14793.474770843532
     },
-    "l2_hit_rate": 0.23116082422312645,
-    "cube_utilization_rate": 0.19728535303937383,
-    "vec_utilization_rate": 0.7813418349233632,
+    "l2_hit_rate": 0.13052944022385815,
+    "cube_utilization_rate": 0.19219644241728737,
+    "vec_utilization_rate": 0.7433881908991593,
     "mem_volume": {
-      "L1_cache": 8974841408,
-      "L0A_cache": 21842478336,
-      "L0B_cache": 21842478336,
-      "L0C_cache": 21842478336,
-      "L2_cache": 40097470848,
-      "UB_cache": 26350528512
+      "L1_cache": 10841536,
+      "L0A_cache": 24422912,
+      "L0B_cache": 24422912,
+      "L0C_cache": 24422912,
+      "L2_cache": 48778496,
+      "UB_cache": 29466624
     },
     "compute_workload": {
-      "CUBE": 71443729.54438414,
-      "VEC": 21206867
+      "CUBE": 76587.75396784839,
+      "VEC": 553877
     },
     "gm_volume": 0,
     "tiling_info": {
@@ -1680,7 +1746,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_23": {
     "op_name": "UnpadFlashAttentionMlaBF16NdKernel",
@@ -1781,35 +1850,38 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_24": {
     "op_name": "MatMulV2",
-    "latency": 4.759496608199915,
+    "latency": 11.474751951204212,
     "component_latency": {
-      "CUBE": 0.20756756756756695,
-      "MTE1": 1.2403606106505105,
-      "MTE2": 4.737529568142348,
-      "FIXPIPE": 0.057702989850725445,
+      "CUBE": 0.2075675675675675,
+      "MTE1": 0.884897869499362,
+      "MTE2": 2.049529568142361,
+      "FIXPIPE": 0.015702989850725445,
       "VEC": 0,
       "MTE2_AIV": 0,
       "MTE3": 0,
-      "AIC_MEM_ACCESS": 4.737529568142348,
+      "AIC_MEM_ACCESS": 2.049529568142361,
       "AIV_MEM_ACCESS": 0
     },
-    "l2_hit_rate": 0.05817513778322103,
-    "cube_utilization_rate": 0.04361124393070445,
+    "l2_hit_rate": 0.014734144778987823,
+    "cube_utilization_rate": 0.01808906793368936,
     "vec_utilization_rate": 0.0,
     "mem_volume": {
       "L1_cache": 2397696,
-      "L0A_cache": 5016576,
-      "L0B_cache": 5016576,
-      "L0C_cache": 5016576,
+      "L0A_cache": 4795392,
+      "L0B_cache": 4795392,
+      "L0C_cache": 4795392,
       "L2_cache": 4724736,
       "UB_cache": 0
     },
     "compute_workload": {
-      "CUBE": 991405.686027921,
+      "CUBE": 411215.1635229736,
       "VEC": 0
     },
     "gm_volume": 0,
@@ -1834,7 +1906,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_25": {
     "op_name": "MoeDistributeDispatchV2",
@@ -1887,7 +1962,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_26": {
     "op_name": "MoeDistributeDispatchV2",
@@ -1940,36 +2018,39 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_27": {
     "op_name": "ConcatD",
-    "latency": 1.4183382440293153,
+    "latency": 1.5770432716280385,
     "component_latency": {
       "CUBE": 0,
       "MTE1": 0,
       "MTE2": 0,
       "FIXPIPE": 0,
-      "VEC": 0.11675675675675676,
-      "MTE2_AIV": 0.7033815935693208,
-      "MTE3": 0.5981998937032376,
+      "VEC": 0,
+      "MTE2_AIV": 0.967497691073159,
+      "MTE3": 0.6095455805548794,
       "AIC_MEM_ACCESS": 0,
-      "AIV_MEM_ACCESS": 1.3015814872725584
+      "AIV_MEM_ACCESS": 1.5770432716280385
     },
     "l2_hit_rate": 0,
     "cube_utilization_rate": 0.0,
-    "vec_utilization_rate": 0.0823194024755801,
+    "vec_utilization_rate": 0.0,
     "mem_volume": {
       "L1_cache": 0,
       "L0A_cache": 0,
       "L0B_cache": 0,
       "L0C_cache": 0,
-      "L2_cache": 49152,
-      "UB_cache": 49152
+      "L2_cache": 0,
+      "UB_cache": 0
     },
     "compute_workload": {
       "CUBE": 0.0,
-      "VEC": 216
+      "VEC": 0
     },
     "gm_volume": 0,
     "tiling_info": {
@@ -1993,7 +2074,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_28": {
     "op_name": "TopKV2",
@@ -2046,7 +2130,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_29": {
     "op_name": "MultiHeadLatentAttention",
@@ -2147,35 +2234,38 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_30": {
     "op_name": "GroupedMatmul",
-    "latency": 4618.646422382181,
+    "latency": 24925.534186036974,
     "component_latency": {
-      "CUBE": 4250.983783783778,
-      "MTE1": 1344.0164625850323,
-      "MTE2": 1666.3416949891064,
-      "FIXPIPE": 105.47169642857143,
+      "CUBE": 23061.58702702683,
+      "MTE1": 7318.246438775605,
+      "MTE2": 9280.312210229054,
+      "FIXPIPE": 572.2049531250001,
       "VEC": 0,
       "MTE2_AIV": 0,
       "MTE3": 0,
-      "AIC_MEM_ACCESS": 1666.3416949891064,
+      "AIC_MEM_ACCESS": 9280.312210229054,
       "AIV_MEM_ACCESS": 0
     },
-    "l2_hit_rate": 0.9829974851697448,
-    "cube_utilization_rate": 0.9203960197479736,
+    "l2_hit_rate": 0.9549867700245811,
+    "cube_utilization_rate": 0.9252193696191954,
     "vec_utilization_rate": 0.0,
     "mem_volume": {
-      "L1_cache": 2064018432,
-      "L0A_cache": 8256073728,
-      "L0B_cache": 8256073728,
-      "L0C_cache": 8256073728,
-      "L2_cache": 140374016,
+      "L1_cache": 12361165824,
+      "L0A_cache": 49444663296,
+      "L0B_cache": 49444663296,
+      "L0C_cache": 49444663296,
+      "L2_cache": 2225664000,
       "UB_cache": 0
     },
     "compute_workload": {
-      "CUBE": 68310909.00551574,
+      "CUBE": 82314964.62953906,
       "VEC": 0
     },
     "gm_volume": 0,
@@ -2216,25 +2306,28 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_31": {
     "op_name": "SliceV2",
-    "latency": 18.46835244985727,
+    "latency": 27.33569072184952,
     "component_latency": {
       "CUBE": 0,
       "MTE1": 0,
       "MTE2": 0,
       "FIXPIPE": 0,
-      "VEC": 16.96835244985727,
-      "MTE2_AIV": 11.303934420072114,
-      "MTE3": 5.664418029785156,
+      "VEC": 25.83569072184952,
+      "MTE2_AIV": 13.0395638929452,
+      "MTE3": 12.796126828904324,
       "AIC_MEM_ACCESS": 0,
-      "AIV_MEM_ACCESS": 16.96835244985727
+      "AIV_MEM_ACCESS": 25.835690721849524
     },
     "l2_hit_rate": 0,
     "cube_utilization_rate": 0.0,
-    "vec_utilization_rate": 0.9187799775820505,
+    "vec_utilization_rate": 0.9451266838192223,
     "mem_volume": {
       "L1_cache": 0,
       "L0A_cache": 0,
@@ -2252,7 +2345,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_32": {
     "op_name": "GatherV2",
@@ -2305,7 +2401,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_33": {
     "op_name": "GatherV3",
@@ -2358,35 +2457,38 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_34": {
     "op_name": "GroupedMatmul",
-    "latency": 90.03222248596036,
+    "latency": 150.066222359662,
     "component_latency": {
-      "CUBE": 6.2962162162161555,
-      "MTE1": 43.13439012896632,
-      "MTE2": 86.56836626837904,
-      "FIXPIPE": 0.4525554722377231,
+      "CUBE": 10.65513513513514,
+      "MTE1": 44.49254017857161,
+      "MTE2": 64.7034140035822,
+      "FIXPIPE": 0.2058631068638393,
       "VEC": 0,
       "MTE2_AIV": 0,
       "MTE3": 0,
-      "AIC_MEM_ACCESS": 86.56836626837904,
+      "AIC_MEM_ACCESS": 64.7034140035822,
       "AIV_MEM_ACCESS": 0
     },
-    "l2_hit_rate": 0.6658921933085502,
-    "cube_utilization_rate": 0.06993292004091078,
+    "l2_hit_rate": 0.5214323748668797,
+    "cube_utilization_rate": 0.07100288770912151,
     "vec_utilization_rate": 0.0,
     "mem_volume": {
-      "L1_cache": 59932672,
-      "L0A_cache": 176291840,
-      "L0B_cache": 176291840,
-      "L0C_cache": 176291840,
+      "L1_cache": 61538304,
+      "L0A_cache": 123076608,
+      "L0B_cache": 123076608,
+      "L0C_cache": 123076608,
       "L2_cache": 58900480,
       "UB_cache": 0
     },
     "compute_workload": {
-      "CUBE": 10435420.453454979,
+      "CUBE": 6260729.97125398,
       "VEC": 0
     },
     "gm_volume": 0,
@@ -2394,14 +2496,14 @@
       "name_0": {
         "item_name": "算子GroupedMatmul第1阶段AIC tiling参数",
         "tiling_type": "CATLASS",
-        "l0_m": 8,
-        "l0_n": 16,
-        "l0_k": 32,
-        "l1_m": 8,
-        "l1_n": 16,
-        "l1_k": 32,
-        "ub_m": 8,
-        "ub_n": 16,
+        "l0_m": 16,
+        "l0_n": 176,
+        "l0_k": 64,
+        "l1_m": 16,
+        "l1_n": 176,
+        "l1_k": 64,
+        "ub_m": 16,
+        "ub_n": 176,
         "param": {
           "swizzle_dir": 0,
           "swizzle_offset": 0
@@ -2410,14 +2512,14 @@
       "name_1": {
         "item_name": "算子GroupedMatmul第2阶段AIV tiling参数",
         "tiling_type": "CATLASS",
-        "l0_m": 8,
-        "l0_n": 16,
+        "l0_m": 16,
+        "l0_n": 176,
         "l0_k": 0,
-        "l1_m": 8,
-        "l1_n": 16,
+        "l1_m": 16,
+        "l1_n": 176,
         "l1_k": 0,
-        "ub_m": 8,
-        "ub_n": 16,
+        "ub_m": 16,
+        "ub_n": 176,
         "param": {
           "swizzle_dir": 0,
           "swizzle_offset": -1
@@ -2427,35 +2529,38 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_35": {
     "op_name": "GroupedMatmul",
-    "latency": 44.67270289143056,
+    "latency": 94.57372921608534,
     "component_latency": {
-      "CUBE": 3.1827027027026733,
-      "MTE1": 21.804197208049143,
-      "MTE2": 42.896713395025856,
-      "FIXPIPE": 0.8006750662667412,
+      "CUBE": 8.856216216216216,
+      "MTE1": 35.697240717120174,
+      "MTE2": 48.06266927476116,
+      "FIXPIPE": 0.4639654017857143,
       "VEC": 0,
       "MTE2_AIV": 0,
       "MTE3": 0,
-      "AIC_MEM_ACCESS": 42.896713395025856,
+      "AIC_MEM_ACCESS": 48.06266927476116,
       "AIV_MEM_ACCESS": 0
     },
-    "l2_hit_rate": 0.6658627087198515,
-    "cube_utilization_rate": 0.07124491012862359,
+    "l2_hit_rate": 0.5033094318808604,
+    "cube_utilization_rate": 0.09364351273471755,
     "vec_utilization_rate": 0.0,
     "mem_volume": {
-      "L1_cache": 29802496,
-      "L0A_cache": 88309760,
-      "L0B_cache": 88309760,
-      "L0C_cache": 88309760,
+      "L1_cache": 29704192,
+      "L0A_cache": 59408384,
+      "L0B_cache": 59408384,
+      "L0C_cache": 59408384,
       "L2_cache": 29507584,
       "UB_cache": 0
     },
     "compute_workload": {
-      "CUBE": 10515639.699296394,
+      "CUBE": 4967151.57469017,
       "VEC": 0
     },
     "gm_volume": 0,
@@ -2463,14 +2568,14 @@
       "name_0": {
         "item_name": "算子GroupedMatmul第1阶段AIC tiling参数",
         "tiling_type": "CATLASS",
-        "l0_m": 8,
-        "l0_n": 16,
-        "l0_k": 32,
-        "l1_m": 8,
-        "l1_n": 16,
-        "l1_k": 32,
-        "ub_m": 8,
-        "ub_n": 16,
+        "l0_m": 16,
+        "l0_n": 1024,
+        "l0_k": 64,
+        "l1_m": 16,
+        "l1_n": 1024,
+        "l1_k": 64,
+        "ub_m": 16,
+        "ub_n": 1024,
         "param": {
           "swizzle_dir": 0,
           "swizzle_offset": 0
@@ -2479,14 +2584,14 @@
       "name_1": {
         "item_name": "算子GroupedMatmul第2阶段AIV tiling参数",
         "tiling_type": "CATLASS",
-        "l0_m": 8,
-        "l0_n": 16,
+        "l0_m": 16,
+        "l0_n": 1024,
         "l0_k": 0,
-        "l1_m": 8,
-        "l1_n": 16,
+        "l1_m": 16,
+        "l1_n": 1024,
         "l1_k": 0,
-        "ub_m": 8,
-        "ub_n": 16,
+        "ub_m": 16,
+        "ub_n": 1024,
         "param": {
           "swizzle_dir": 0,
           "swizzle_offset": -1
@@ -2496,7 +2601,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_36": {
     "op_name": "MoeGatingTopK",
@@ -2549,11 +2657,14 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_37": {
     "op_name": "AddRmsNorm",
-    "latency": 3.2835671905849337,
+    "latency": 6.2387776621113735,
     "component_latency": {
       "CUBE": 0,
       "MTE1": 0,
@@ -2567,7 +2678,7 @@
     },
     "l2_hit_rate": 0,
     "cube_utilization_rate": 0.0,
-    "vec_utilization_rate": 0.8561881600633664,
+    "vec_utilization_rate": 0.45062534740177185,
     "mem_volume": {
       "L1_cache": 0,
       "L0A_cache": 0,
@@ -2602,7 +2713,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_38": {
     "op_name": "RmsNorm",
@@ -2655,7 +2769,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_39": {
     "op_name": "RmsNorm",
@@ -2708,7 +2825,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_40": {
     "op_name": "RmsNorm",
@@ -2761,7 +2881,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_41": {
     "op_name": "SliceV2",
@@ -2797,7 +2920,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_42": {
     "op_name": "SliceV2",
@@ -2833,25 +2959,28 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_43": {
     "op_name": "SliceV2",
-    "latency": 1.5982242856706892,
+    "latency": 37.25766803022951,
     "component_latency": {
       "CUBE": 0,
       "MTE1": 0,
       "MTE2": 0,
       "FIXPIPE": 0,
-      "VEC": 0.09822428567068918,
-      "MTE2_AIV": 0.07152557373046875,
-      "MTE3": 0.006386211940220423,
+      "VEC": 35.75766803022951,
+      "MTE2_AIV": 0.22451185156264164,
+      "MTE3": 0.10829131380200592,
       "AIC_MEM_ACCESS": 0,
-      "AIV_MEM_ACCESS": 0.07791178567068917
+      "AIV_MEM_ACCESS": 0.33280316536464755
     },
     "l2_hit_rate": 0,
     "cube_utilization_rate": 0.0,
-    "vec_utilization_rate": 0.06145838638002532,
+    "vec_utilization_rate": 0.9597398313071297,
     "mem_volume": {
       "L1_cache": 0,
       "L0A_cache": 0,
@@ -2869,7 +2998,10 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   },
   "OP_44": {
     "op_name": "HstuDenseForwardFuxi",
@@ -2938,6 +3070,9 @@
     "ideal_time_by_mem": 0,
     "ideal_time_by_cube": 0,
     "ideal_time_by_vec": 0,
-    "ideal_ratio": 0
+    "ideal_ratio": 0,
+    "optimization_hints": null,
+    "kernel_body_latency": 0.0,
+    "kernel_launch_overhead": 0.0
   }
 }
