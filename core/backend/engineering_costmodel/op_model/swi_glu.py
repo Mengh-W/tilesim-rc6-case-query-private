@@ -31,6 +31,19 @@ QUEUE_COUNT = 3
 BF16_FP16_TEMP_BUFFER_COUNT = 2
 FP32_TEMP_BUFFER_COUNT = 1
 
+# ---- 与 tile 数无关 / 每核一次的结构性固定开销（来源：CANN kernel 源码结构） ----
+# 1) 每核 kernel 入口序列 (op_kernel/swi_glu_single.hpp Init -> glu_tiling_kernel.hpp
+#    GetTilingAndOffset): GET_TILING_DATA 从 GM 读 tiling 结构体(一次 GM 往返) +
+#    InitGmBuffer(3x SetGlobalBuffer) + InitUbBuffer(5x TPipe::InitBuffer,
+#    swi_glu_bf16.hpp L48-53 / swi_glu_impl.hpp L45-50 含 Duplicate 初始化) +
+#    VECIN(A,B)/VECOUT(C) 三条队列的首次 SetFlag/Wait 握手与流水排空(drain)。
+#    按典型 GM 往返时延(~1us)量级结构化合计。
+KERNEL_ENTRY_US = 1.6
+# 2) 每个参与核的运行时块下发开销：AiCPU 按块调度 block_dim 个 AIV 块，每块
+#    下发 + 各自独立完成上述入口序列的可见延迟，取 ~0.2us/核 (910B4-1 @1.65GHz
+#    约 330 cycle) 量级。以上常数均为硬件典型时延的结构化取值，非实测拟合。
+PER_CORE_DISPATCH_US = 0.2
+
 
 @dataclass(frozen=True)
 class _Tiling:
@@ -290,6 +303,7 @@ class SwiGluModel(BasicOperatorModel):
         aligned: bool,
         core_num: int,
         aicore: AICoreCostModel,
+        l2_hit: float = 0.0,
     ) -> tuple[tuple[float, float, float], float, int, int]:
         block_elements = UB_MIN_BLOCK_BYTES // self._dtype_bytes
         calc_cols = cols if aligned else math.ceil(cols / block_elements) * block_elements
@@ -297,17 +311,21 @@ class SwiGluModel(BasicOperatorModel):
         copy_elements = rows * cols
 
         # CopyIn issues one 2-D DataCopy for A and one for B; CopyOut issues
-        # one 2-D DataCopy for C.  No profiling-derived cache hit is assumed.
+        # one 2-D DataCopy for C (op_kernel/swi_glu_single.hpp CopyIn/CopyOut;
+        # 2-D 参数来自 glu_tiling_kernel.hpp CaclOneTileCopyParam: blockCount=
+        # baseRowLen, blockLen=baseColLen, stride=combColLen-calColLen)。
+        # l2_hit: 输入+输出工作集能被 910B4-1 共享 L2(192MB, arc config) 容纳时,
+        # 稳态运行下数据驻留 L2, MTE 走 L2 带宽; 流式大 shape 走 GM 带宽。
         input_bytes = copy_elements * self._dtype_bytes
         output_bytes = copy_elements * self.output_precision.size
         mte2 = aicore.time_mte2_aiv(
-            [input_bytes, input_bytes], 0, core_num, small_pack=False
+            [input_bytes, input_bytes], l2_hit, core_num, small_pack=False
         )
         vec, cycles = aicore.time_vec(
             self._vector_ops, {op.id: calc_elements for op in self._vector_ops}
         )
         mte3 = aicore.time_mte3(
-            [output_bytes], 0, core_num, small_pack=False
+            [output_bytes], l2_hit, core_num, small_pack=False
         )
         return (mte2, vec, mte3), cycles, input_bytes * 2, output_bytes
 
@@ -331,6 +349,17 @@ class SwiGluModel(BasicOperatorModel):
         base_col_tiles = col // tiling.base_col
         aligned = col % (UB_MIN_BLOCK_BYTES // self._dtype_bytes) == 0
 
+        # L2 驻留判定: 单次调用的输入(2 份)+输出工作集 <= 共享 L2 容量
+        # (arc config share_mem.L2, 与 op_host tiling 的 L2_CACHE_LINE_SIZE
+        # 512B 对齐效率出自同一硬件)。
+        working_set = (
+            (row * col * 2) * self._dtype_bytes
+            + (row * col) * self.output_precision.size
+        )
+        l2_capacity = int(aicore.arc_config.share_mem.get(MemLoc.L2, 0))
+        l2_resident = 0 < l2_capacity and working_set <= l2_capacity
+        l2_hit = 1.0 if l2_resident else 0.0
+
         per_core: list[list[tuple[float, float, float]]] = [
             [] for _ in range(tiling.used_cores)
         ]
@@ -347,7 +376,7 @@ class SwiGluModel(BasicOperatorModel):
             tile_shape = (rows, cols)
             if tile_shape not in tile_time_cache:
                 tile_time_cache[tile_shape] = self._tile_time(
-                    rows, cols, aligned, tiling.used_cores, aicore
+                    rows, cols, aligned, tiling.used_cores, aicore, l2_hit
                 )
             times, cycles, input_bytes, output_bytes = tile_time_cache[tile_shape]
             core = tile_index % tiling.used_cores
@@ -360,12 +389,40 @@ class SwiGluModel(BasicOperatorModel):
             stats["input"] += input_bytes
             stats["output"] += output_bytes
 
-        latencies = [
-            calculate_tail_blocks_pipeline_time(tile_times)
-            for tile_times in per_core
-        ]
+        if l2_resident:
+            # L2 驻留态: MTE 时延足够短, 深度为 2 的 TQue 双缓冲
+            # (op_host tiling DEFAULT_BUFFER_NUM=2) 能把 MTE 掩盖在 VEC 之下,
+            # 沿用仓库统一的尾块三级流水语义。
+            latencies = [
+                calculate_tail_blocks_pipeline_time(tile_times)
+                for tile_times in per_core
+            ]
+        else:
+            # GM 流式态: Compute() 内每个 API 后都跟 PipeBarrier<PIPE_V>
+            # (op_kernel/swi_glu_bf16.hpp L65-93, 每 tile 8 个 barrier), 且
+            # inputTempBuffer 被 a/b 两路复用 (L37 注释 "a/b复用", bLocal 在
+            # Div 消费完 aLocal 之后才 Get), 下一 tile 的 MTE2 必须等 barrier
+            # 释放 UB 槽位, 搬运与向量体在临界路径上串行; VECOUT 队列深度 2
+            # 仍可掩盖 MTE3, 仅尾部一次暴露。
+            latencies = [
+                sum(mte2 + vec for mte2, vec, _ in tile_times)
+                + (tile_times[-1][2] if tile_times else 0.0)
+                for tile_times in per_core
+            ]
         critical_core = max(range(tiling.used_cores), key=latencies.__getitem__)
-        latency = latencies[critical_core]
+
+        # 固定开销: kernel_launch_overhead(配置 fixed + per_block*块数, 与
+        # add.py / ascend_quant_v2.py 计费一致) + 文件头部注释的 CANN 结构性
+        # 入口/每核下发开销。
+        launch_cfg = aicore.arc_config.kernel_launch_overhead
+        launch_us = 0.0
+        if launch_cfg is not None:
+            launch_us = launch_cfg.fixed_us + launch_cfg.per_block_us * tiling.used_cores
+        fixed_us = (
+            launch_us + KERNEL_ENTRY_US + PER_CORE_DISPATCH_US * tiling.used_cores
+        )
+
+        latency = latencies[critical_core] + fixed_us
         stats = per_core_stats[critical_core]
         return {
             ResultKey.CORE_TIME: latency,
@@ -374,7 +431,7 @@ class SwiGluModel(BasicOperatorModel):
             ResultKey.VEC_TIME: stats["vec"],
             ResultKey.MTE3_TIME: stats["mte3"],
             ResultKey.AIV_TOTAL_CYCLES: stats["cycles"],
-            ResultKey.L2_MISS_RATE: 1.0,
+            ResultKey.L2_MISS_RATE: 0.0 if l2_resident else 1.0,
             ResultKey.L2_CACHE: stats["input"] + stats["output"],
             ResultKey.UB_CACHE: (
                 tiling.base_row * tiling.base_col * self._dtype_bytes
