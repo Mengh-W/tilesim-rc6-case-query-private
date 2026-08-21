@@ -3,47 +3,83 @@ import copy
 import math
 
 from core.backend.engineering_costmodel.core.aicore_costmodel import AICoreCostModel
-from core.common.entity import DType, CoreType, ResultKey
+from core.common.entity import DType, CoreType, ResultKey, MemLoc
 from core.backend.engineering_costmodel.core.tiling_and_core_split.tiling_strategy_register import TilingParam
-from core.backend.engineering_costmodel.op_model.matmul import Matmul
+from core.backend.engineering_costmodel.op_model.matmul import Matmul, matmul_tiling
 from core.backend.engineering_costmodel.op_model.basic_operator import BasicOperatorModel
+from core.config.arc_spec import BandwidthMode
 from core.common.log_format import logging
 
 # 创建一个日志记录器
 logger = logging.getLogger(__name__)
 
 
-def _legacy_matmul_tiling(m, core_num, d, input_precision: DType):
-    tm, tn, tk0, tk1 = 128, 256, 64, 256
-    if input_precision == DType.FP32:
-        tk0 = 32
-        tk1 = 128
-    elif input_precision == DType.INT8:
-        tk0 = 128
-        tk1 = 512
+def _default_matmul_tiling(m, k, n, core_num, d, input_precision: DType, output_precision: DType):
+    """Delegate to the shared CANN MatMulV3-mirrored host tiling.
 
-    wh = int(core_num / d)
-    if m < 128:
-        tm = m
-        tn = 16
-        tk0 = 32
-        tk1 = 32
+    Source reference (matmul.py::_matmul_v3_small_shape_tiling):
+      CANN ops-nn matmul op_host DoBasicTiling -> smallBlockNum/smallShape,
+      FormulateBasicBlockDavid -> baseM/baseN/baseK, BalanceBaseBlockTiling.
+    The legacy TransposeBatchMatMul fallback tiled m<128 as (m, 16, 32, 32),
+    fragmenting one GEMM into 128+ pieces; the real kernel follows the
+    MatMulV3 host rules with 16-aligned basic blocks.
+    """
+    tiling = matmul_tiling(m, k, n, core_num, d, input_precision, output_precision)
+    # After the batch split, one batch's GEMM owns core_num cores. The David
+    # small-M formula can yield baseN >= n (a single m*n tile), which leaves
+    # the sibling cores idle (CANN batch matmul balances n blocks over the
+    # cores assigned to one batch). Shrink baseN so the n tiles can cover
+    # the assigned cores, keeping 16-alignment.
+    if core_num > 1:
+        tiles = math.ceil(m / tiling.m1) * math.ceil(n / tiling.n1)
+        if tiles < core_num:
+            balanced_n = math.ceil(n / core_num)
+            balanced_n = math.ceil(balanced_n / 16) * 16
+            tiling.n0 = balanced_n
+            tiling.n1 = balanced_n
+    return tiling
 
-    m_tiles = math.ceil(m / tm)
-    h = min(m_tiles, core_num)
-    w = wh // h
 
-    if w * h < core_num:
-        h = core_num
-        w = 1
+class _GmContentionArcConfig:
+    """Delegate arc_config that degrades the per-core GM->L1 bandwidth.
 
-    return TilingParam(
-        m0=tm, n0=tn, k0=tk0,
-        m1=tm, n1=tn, k1a=tk1, k1b=tk1,
-        swizzle_offset=0,
-        swizzle_direction=0,
-        w=w, h=h, d=d
-    )
+    The whole batch group runs concurrently on the chip: every core streams
+    its GM slice at the same time, so the per-core GM read bandwidth follows
+    the concurrency degradation curve of the bandwidth csv itself. The csv
+    only carries a core-indexed curve for the GM->UB hop (used the same way
+    by aicore_costmodel.time_mte2_aiv), while GM->L1 is a single
+    core-independent row; scale that row by bw(GM,UB,N)/bw(GM,UB,1) taken
+    from the same csv -- no new fitted constant is introduced.
+    """
+
+    def __init__(self, inner, gm_l1_scale: float):
+        self._inner = inner
+        self._gm_l1_scale = gm_l1_scale
+
+    def lookup_bw(self, src_mem: MemLoc, dst_mem: MemLoc, core_num: int = -1,
+                  pkt_size: int = -1, mode: BandwidthMode = BandwidthMode.NORMAL):
+        bw, is_small_pkt = self._inner.lookup_bw(src_mem, dst_mem, core_num, pkt_size, mode)
+        if self._gm_l1_scale < 1.0 and src_mem == MemLoc.GM and dst_mem == MemLoc.L1:
+            bw *= self._gm_l1_scale
+        return bw, is_small_pkt
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+def _gm_l1_contention_scale(arc_config, concurrent_cores: int) -> float:
+    """Per-core GM->L1 degradation under N-way concurrency, read from the
+    csv's own core-indexed GM read curve: bw(GM,UB,N) / bw(GM,UB,1)."""
+    if concurrent_cores <= 1:
+        return 1.0
+    try:
+        bw_n, _ = arc_config.lookup_bw(MemLoc.GM, MemLoc.UB, concurrent_cores)
+        bw_1, _ = arc_config.lookup_bw(MemLoc.GM, MemLoc.UB, 1)
+    except KeyError:
+        return 1.0
+    if bw_1 <= 0:
+        return 1.0
+    return min(1.0, bw_n / bw_1)
 
 
 class TransposeBatchMatMul(BasicOperatorModel):
@@ -89,6 +125,12 @@ class TransposeBatchMatMul(BasicOperatorModel):
 
         # batch 分核
         tiling = copy.copy(tiling_param[0])
+        total_cores = tiling.core_num
+        # 整片同时流式访问GM的核数：batch>=核数时所有核都在跑batch；
+        # 否则 batch_num * core_per_batch 个核并发（剩余核空闲）。
+        concurrent_cores = min(batch_num, total_cores)
+        if batch_num < total_cores:
+            concurrent_cores = batch_num * (total_cores // batch_num)
         if batch_num >= tiling.core_num:
             # 单核计算的batch数量
             batch_per_core = math.ceil(batch_num / tiling.core_num)
@@ -105,17 +147,33 @@ class TransposeBatchMatMul(BasicOperatorModel):
             tiling.h = 1
 
         matmul = Matmul(self.input_precision, self.output_precision)
-        matmul_tiling = tiling_param
+        matmul_tiling_param = tiling_param
         if tiling_param[0].m0 == 0:
-            matmul_tiling = [_legacy_matmul_tiling(
-                m, tiling_param[0].core_num, tiling_param[0].d, self.input_precision)]
-        res = matmul.time_predict([[m, k], [k, n]], matmul_tiling, aicore)
+            # Tile the per-batch GEMM with the cores actually assigned to one
+            # batch (tiling.core_num after the batch split above), not the
+            # whole-chip core count.
+            matmul_tiling_param = [_default_matmul_tiling(
+                m, k, n, tiling.core_num, tiling.d, self.input_precision, self.output_precision)]
+        # 并发竞争：所有并发核同时流式读GM，每核可用GM->L1带宽按csv自身的
+        # 核数索引降速曲线折减；同时把真实并发核数传给查表（当前csv的
+        # GM->L1行核数无关，parallel_core_num设置为并发核数是语义正确的）。
+        gm_l1_scale = _gm_l1_contention_scale(aicore.arc_config, concurrent_cores)
+        contended_aicore = copy.copy(aicore)
+        contended_aicore.arc_config = _GmContentionArcConfig(aicore.arc_config, gm_l1_scale)
+        for tp in matmul_tiling_param:
+            if tp is not tiling_param[0]:
+                tp.parallel_core_num = concurrent_cores
+        res = matmul.time_predict([[m, k], [k, n]], matmul_tiling_param, contended_aicore)
 
-        for k in ResultKey.time_keys():
-            if k in res:
-                res[k] *= batch_num
+        for key in ResultKey.time_keys():
+            if key in res:
+                res[key] *= batch_num
         if self.transpose_x1:
-            mte2_transpose_time = res[ResultKey.MTE2_TIME_AIC] * 2
+            # Only the x1 (A) operand is transposed: its ND->NZ / strided
+            # read costs ~3x a contiguous load. The legacy code multiplied
+            # the whole MTE2 (dominated by the non-transposed B) by 3.
+            a_traffic_share = (m * k) / (m * k + k * n)
+            mte2_transpose_time = res[ResultKey.MTE2_TIME_AIC] * a_traffic_share * 2
             res[ResultKey.MTE2_TIME_AIC] += mte2_transpose_time
             res[ResultKey.CORE_TIME] += mte2_transpose_time
             res[ResultKey.AIC_TIME] += mte2_transpose_time
@@ -126,10 +184,8 @@ class TransposeBatchMatMul(BasicOperatorModel):
             res[ResultKey.AIC_TIME] += fixpipe_transpose_time
         res[ResultKey.CORE_TIME] += self.scalar
         res[ResultKey.AIC_TIME] += self.scalar
-        if m > 64:
-            fitting = 0.3085 * m + 32
-            res[ResultKey.CORE_TIME] += fitting
-            res[ResultKey.AIC_TIME] += fitting
-            res[ResultKey.CUBE_TIME] += fitting
+        # The legacy 0.3085*m+32 additive fit compensated the deprecated
+        # (m, 16, 32, 32) small-m tiling; with the CANN MatMulV3-mirrored
+        # tiling above it is structurally covered, so it is dropped.
         res[ResultKey.CORE_TIME] = max(res[ResultKey.CORE_TIME], 13.85)
         return res

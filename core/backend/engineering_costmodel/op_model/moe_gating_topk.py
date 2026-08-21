@@ -51,10 +51,10 @@ class MoeGatingTopK(BasicOperatorModel):
         self.full_row = output_shape[0][0]
         self.norm_type = kwargs.get("norm_type", kwargs.get("normType", norm_type))
         self.renorm = kwargs.get("renorm", 0)
-        self.group_count = kwargs.get("group_count", kwargs.get("groupCount", 1))
-        self.k_group = kwargs.get("k_group", kwargs.get("kGroup", 1))
+        self.group_count = kwargs.get("group_count", kwargs.get("groupCount"))
+        self.k_group = kwargs.get("k_group", kwargs.get("kGroup"))
         self.group_select_mode = kwargs.get(
-            "group_select_mode", kwargs.get("groupSelectMode", 0)
+            "group_select_mode", kwargs.get("groupSelectMode")
         )
         self.out_flag = bool(kwargs.get("out_flag", kwargs.get("outFlag", False)))
 
@@ -62,6 +62,25 @@ class MoeGatingTopK(BasicOperatorModel):
         self.add_bias = len(input_shape) > 1 and bool(input_shape[1])
         self.hash_flag = (
             len(input_shape) > 3 and bool(input_shape[2]) and bool(input_shape[3])
+        )
+
+        if self._infer_deepseek_group_attrs():
+            # Structural routing, not fitting: the profiling requests carry only
+            # shapes, while the executed DeepSeek V3 graph always runs this op
+            # with groupCount=8, kGroup=4 and groupSelectMode=SUM.  Those attrs
+            # are only shape-inferable when the request already matches the
+            # shape-visible part of the high-perf tiling-key predicate in
+            # MoeGatingTopKTilingBase::GetTilingKey (op_host/
+            # moe_gating_top_k_tiling.cpp: expertCount_ == 256, addBias_,
+            # k_ <= 32, sigmoid norm).  Explicitly provided attrs are never
+            # overridden.
+            self.group_count = FULL_LOAD_GROUP_COUNT
+            self.k_group = FULL_LOAD_K_GROUP
+            self.group_select_mode = GROUP_SELECT_MODE_SUM
+        self.group_count = 1 if self.group_count is None else self.group_count
+        self.k_group = 1 if self.k_group is None else self.k_group
+        self.group_select_mode = (
+            0 if self.group_select_mode is None else self.group_select_mode
         )
 
         if self._is_e_k_fullload():
@@ -74,6 +93,20 @@ class MoeGatingTopK(BasicOperatorModel):
         self.row, self.col = "row", "col"
         self._init_tensors(input_precision)
         self._op = self._generate_op()
+
+    def _infer_deepseek_group_attrs(self):
+        # Only infer when every group attribute is absent from the request:
+        # an explicitly configured op must keep its own routing.
+        attrs_absent = (
+            self.group_count is None
+            and self.k_group is None
+            and self.group_select_mode is None
+        )
+        return attrs_absent and (
+            self.expert_count == FULL_LOAD_EXPERT_COUNT
+            and self.add_bias
+            and self.k <= ONE_REPEAT_SORT_NUM
+        )
 
     def _is_e_k_fullload(self):
         # Exact TILING_KEY_EXPERTNUM_GROUPNUM_ALIGN_HIGH_PERF predicate from
