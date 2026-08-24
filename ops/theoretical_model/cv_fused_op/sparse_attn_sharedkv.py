@@ -170,9 +170,16 @@ class TheoSparseAttnSharedkv(TheoreticalOperator):
         raise ValueError(f"[TheoOp.{TheoSparseAttnSharedkv.op_name}]: inputs dict missing one of keys: {keys}")
 
     def _parse_input_dict(self, input_dict: dict) -> dict[str, Any]:
-        q_rows = self._dict_int(input_dict, "q_rows", "m", "rows")
-        kv_tokens = self._dict_int(input_dict, "kv_tokens", "s2", "n", "cols")
-        head_dim = self._dict_int(input_dict, "d", "head_dim")
+        if "seq_len" in input_dict:
+            seq_len = int(input_dict["seq_len"])
+            batch = int(input_dict.get("batch", 1))
+            heads = int(input_dict.get("heads", 1))
+            q_rows = batch * seq_len * heads
+            kv_tokens = int(input_dict.get("seq_len_kv", 1))
+        else:
+            q_rows = self._dict_int(input_dict, "q_rows", "m", "rows")
+            kv_tokens = self._dict_int(input_dict, "kv_tokens", "s2", "n", "cols")
+        head_dim = self._dict_int(input_dict, "dim", "d", "head_dim")
         data_dtype = DType.from_str(input_dict.get("input_dtype", input_dict.get("data_dtype", "BFLOAT16")))
         return {
             "Q_ROWS": q_rows,
