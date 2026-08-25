@@ -312,6 +312,33 @@ class GroupedMatmul(BasicOperatorModel):
         # 并行流水时间计算
         inter_core_pipe = InterCorePipeline(self.section_list, aicore)
         ret = inter_core_pipe.calculate_sections_time(plot_cv_block=True, use_avg_core=self.use_avg_core)
+
+        if is_quantized:
+            # CANN gmm assigns WHOLE base blocks per cube core:
+            # taskNumPerCore = CeilDiv(taskNum, usedCoreNum)
+            # (ops-transformer/gmm/grouped_matmul/op_host/op_tiling/
+            #  grouped_matmul_tiling.cpp, GMMTiling::FindBestSingleN).
+            # Each (baseM x baseN) block streams its full B operand
+            # (K x baseN, INT8 for A8W8) from GM into L0B on the owning
+            # core, so the max-loaded core moves
+            # ceil(taskNum / core_num) * K * baseN bytes of B rather than
+            # an even total/core_num share. With few groups and small M the
+            # task count (mDim=1) is dominated by the N split, which makes
+            # the real kernel cost flat in M and B-traffic bound.
+            tp = tiling_param[0]
+            total_tasks = 0
+            for m_i, k_i, n_i in shapes_list:
+                total_tasks += math.ceil(m_i / tp.m1) * math.ceil(n_i / tp.n1)
+            tasks_max_core = math.ceil(total_tasks / tp.core_num)
+            b_bytes = tasks_max_core * k * tp.n1 * self.input_precision.size
+            b_stream_time = aicore.time_mte2_aiv([b_bytes], 0, tp.core_num, False)
+            # Replace the evenly-divided GM->L2 share inside the pipeline with
+            # the block-decimated max-core B stream.
+            delta = b_stream_time - ret[ResultKey.MTE2_TIME_AIC]
+            if delta > 0:
+                ret[ResultKey.CORE_TIME] += delta
+                ret[ResultKey.MTE2_TIME_AIC] = b_stream_time
+
         fix_count = 0  # 用于控制加的scalar开销次数
         for shapes in shapes_list:
             m_i, k_i, n_i = shapes

@@ -124,11 +124,12 @@ class SparseAttnSharedkv(SparseFlashAttention):
             aicore.arc_config.vec_config.vec_size_single_repeat, dtype
         ) / dtype.size)
         repeat_times = self.__ceil_div(element_count, repeat_elements)
+        # INTERVAL_CYCLES 为同步栅栏开销，按 aicore_costmodel.py 中 vec 组件的用法只计一次，
+        # 不随 repeat 次数线性放大。
         cycles = (
             aicore.arc_config.lookup_vec_cycle(op_type, dtype, CycleType.HEAD_CYCLES) +
             aicore.arc_config.lookup_vec_cycle(op_type, dtype, CycleType.COMPUTING_CYCLES) * repeat_times +
-            aicore.arc_config.lookup_vec_cycle(op_type, dtype, CycleType.INTERVAL_CYCLES) *
-            max(0, repeat_times - 1)
+            aicore.arc_config.lookup_vec_cycle(op_type, dtype, CycleType.INTERVAL_CYCLES)
         )
         return cycles / aicore.arc_config.clock_freq
 
@@ -167,6 +168,29 @@ class SparseAttnSharedkv(SparseFlashAttention):
         rows_per_gs1 = max(1, m_base_size // group_size)
         sparse_block_count = shapes[4][-1] if mode == "SCFA" else 0
 
+        # CANN sparse_attn_sharedkv_tiling.cpp GetS2SizeForPageAttention (L600-605):
+        #   s2Size_ = oriMaxBlockNumPerBatch_ * oriBlockSize_ —— PA_ND layout下每个batch的
+        #   ori_kv有效token数由 ori_block_table 第二维长度 * ori_kv 的 block_size(dim1) 得到，
+        #   而非 ori_kv tensor 的 block 总数（共享KV池大小，如47159）。
+        seq_used_kv = list(seq_used_kv)
+        if self.layout is None and self.__shape_exists(shapes, 1) and self.__shape_exists(shapes, 5):
+            ori_block_size = shapes[1][1]
+            ori_max_block_num = shapes[5][1]
+            s2_from_block_table = ori_block_size * ori_max_block_num
+            seq_used_kv = [min(s, s2_from_block_table) for s in seq_used_kv]
+
+        # CANN sparse_attn_sharedkv_tiling.cpp L1180: "cmp_ratio should be 128 or 4"；
+        # 属性未随API下发时按 block table 推得的实际压缩率就近取值，否则取默认4。
+        cmp_ratio = self.cmp_ratio if self.cmp_ratio is not None else None
+        if cmp_ratio is None and self.__shape_exists(shapes, 2) and self.__shape_exists(shapes, 6):
+            cmp_tokens = shapes[2][1] * shapes[6][1]
+            ori_tokens = shapes[1][1] * shapes[5][1]
+            if cmp_tokens > 0:
+                ratio = max(1, round(ori_tokens / cmp_tokens))
+                cmp_ratio = 128 if ratio >= 64 else 4
+        if cmp_ratio is None:
+            cmp_ratio = 4
+
         g_s1_blocks = 0
         s2_loops = 0
         ori_tokens = 0
@@ -199,6 +223,8 @@ class SparseAttnSharedkv(SparseFlashAttention):
 
                 cmp_size = 0
                 if mode in ("CFA", "SCFA"):
+                    # cmp_mask_mode=3（因果mask）：query i 可见的压缩token数为 (i+1)/cmp_ratio，
+                    # 上限 K2(=sparse_block_count, scfa_block_vector.h GetRealS2Idx 的越界跳过)。
                     cmp_mask_right = act_ori_s2_size - act_s1_size
                     threshold = max(0, (cmp_mask_right + s1_end_idx + 1) // cmp_ratio)
                     cmp_size = min(sparse_block_count, threshold) if mode == "SCFA" else threshold
@@ -247,7 +273,12 @@ class SparseAttnSharedkv(SparseFlashAttention):
 
         return {
             "mode": mode,
+            "batch": batch,
             "head_dim": head_dim,
+            # 压缩KV池的实际token数（cmp_block_table 第二维 * cmp_kv block_size，
+            # 对应 GetS2SizeForPageAttention 的 cmp 侧口径）
+            "cmp_pool_tokens": (shapes[6][1] * shapes[2][1]
+                                if self.__shape_exists(shapes, 2) and self.__shape_exists(shapes, 6) else 0),
             "g_s1_blocks": g_s1_blocks,
             "s2_loops": s2_loops,
             "ori_tokens": ori_tokens,
@@ -260,21 +291,49 @@ class SparseAttnSharedkv(SparseFlashAttention):
     def __predict_tnd_pa_nd(self, shapes: list, aicore: AICoreCostModel) -> dict[ResultKey, float]:
         summary = self.__source_loop_summary(shapes)
         mode = summary["mode"]
-        m_inner_elems = summary["m_inner_elems"]
-        m_dim_elems = summary["m_dim_elems"]
+        query_tokens = shapes[0][0]
+        head_num = shapes[0][1]
+        head_dim = shapes[0][2]
+        batch = summary["batch"]
+        dtype_size = self.input_precision.size if hasattr(self.input_precision, "size") else 2
 
-        gm_to_ub_bw, _ = aicore.arc_config.lookup_bw(MemLoc.GM, MemLoc.UB, aicore.arc_config.core_config.vec_core_num)
-        ub_to_gm_bw, _ = aicore.arc_config.lookup_bw(MemLoc.UB, MemLoc.GM, aicore.arc_config.core_config.vec_core_num)
+        # ---- 带宽：均为共享infra查表值（bandwidth_910B4-1.csv），聚合口径 ----
+        # blockDim 由 CANN tiling CalcTschBlockDim(aivNum, aicNum, aivNum) 得到，本算子场景取
+        # AIC 核数（910B4-1: 20）作为并发访存核数，而不是全部 AIV(40)。
+        core_num = aicore.arc_config.core_config.cube_core_num
+        gm_to_ub_bw, _ = aicore.arc_config.lookup_bw(MemLoc.GM, MemLoc.UB, core_num)
+        ub_to_gm_bw, _ = aicore.arc_config.lookup_bw(MemLoc.UB, MemLoc.GM, core_num)
+        l2_to_ub_bw, _ = aicore.arc_config.lookup_bw(MemLoc.L2, MemLoc.UB, core_num)
+        gm_to_l2_bw, _ = aicore.arc_config.lookup_bw(MemLoc.GM, MemLoc.L2, core_num)
 
-        mm1_workspace_bytes = m_inner_elems * DType.FP32.size
-        vec1_workspace_bytes = m_inner_elems * DType.FP16.size
-        mm2_workspace_bytes = m_dim_elems * DType.FP32.size
-        vec2_workspace_bytes = m_dim_elems * DType.FP32.size
+        # ---- GM 流量（结构化）：q 读 + ori 窗口跨度读 + 输出写 ----
+        # CANN sparse_attn_sharedkv_tiling.cpp CalcUbBmm: mm1/mm2 结果驻留 UB（mmResUbSize_/bmm2ResUbSize_
+        # 为 UB buffer），中间结果不做 GM 往返，因此不再按 workspace 往返建模 MTE。
+        q_bytes = query_tokens * head_num * head_dim * dtype_size
+        out_bytes = q_bytes
+        ori_read_bytes = summary["ori_tokens"] * head_dim * dtype_size
+        # cmp 读流量：CFA 的压缩前缀在各 g_s1 block 间高度重叠，且压缩池 S3*D*2 字节量级很小
+        # （如 2304*512*2 = 2.25MB）常驻 L2，GM 侧只需读一次池子；L2 侧流量为 cmp_tokens 跨度累加。
+        cmp_pool_tokens = summary["cmp_pool_tokens"]
+        cmp_read_bytes = min(cmp_pool_tokens, summary["cmp_tokens"]) * head_dim * dtype_size if mode == "CFA" else 0
+        # SCFA：cmp_sparse_indices 形状 [Q_T, KV_N, K2]（README/def.cpp），K2=512 为每个 query token
+        # 离散选取的 cmp token 数。gather 的 KV 并不直达 cube：scfa_block_vector.h:658 先
+        # DataCopyPad 写入 GM 合并缓存 kvMergeGm_（tiling.cpp:1576 为其分配
+        # MERGE_CACHE_GM_BUF_NUM*512*512*2*aicNum 的 GM workspace），cube 侧再从该 GM 缓存读回。
+        # 因此每个被选中的 cmp token 发生 3 次 GM 侧流量：离散读(cmp池) + 写合并缓存 + 读回；
+        # 索引本身（int32, GetRealS2Idx 逐块 GetValue）另计 4B/token。
+        gather_bytes = 0
+        if mode == "SCFA" and self.__shape_exists(shapes, 4):
+            gather_kv_bytes = query_tokens * shapes[4][2] * head_dim * dtype_size
+            gather_idx_bytes = query_tokens * shapes[4][2] * 4
+            gather_bytes = 3 * gather_kv_bytes + gather_idx_bytes
 
-        mte2_aiv = (mm1_workspace_bytes + vec1_workspace_bytes + mm2_workspace_bytes) / gm_to_ub_bw
-        mte3 = (mm1_workspace_bytes + vec1_workspace_bytes + mm2_workspace_bytes + vec2_workspace_bytes) / ub_to_gm_bw
-        memory_time = max(mte2_aiv, mte3)
+        gm_read_time = (q_bytes + ori_read_bytes + cmp_read_bytes) / gm_to_ub_bw
+        gm_write_time = out_bytes / ub_to_gm_bw
+        l2_cmp_time = (summary["cmp_tokens"] * head_dim * dtype_size / l2_to_ub_bw) if mode == "CFA" else 0
+        gather_time = gather_bytes / gm_to_l2_bw
 
+        # ---- cube/vec（沿用现有 chip 口径 repeat 模型） ----
         cube_repeat = aicore.arc_config.cube_config.cube_repeat_cycles.get(self.input_precision)
         if cube_repeat is None:
             cube_repeat = aicore.arc_config.cube_config.cube_repeat_cycles.get(DType.BF16)
@@ -284,45 +343,65 @@ class SparseAttnSharedkv(SparseFlashAttention):
         for actual_m, inner_size in summary["cube_work_items"]:
             cube_repeats_mm1 += (
                 self.__ceil_div(actual_m, basic_m) *
-                self.__ceil_div(summary["head_dim"], basic_k) *
+                self.__ceil_div(head_dim, basic_k) *
                 self.__ceil_div(inner_size, basic_n)
             )
             cube_repeats_mm2 += (
                 self.__ceil_div(actual_m, basic_m) *
                 self.__ceil_div(inner_size, basic_k) *
-                self.__ceil_div(summary["head_dim"], basic_n)
+                self.__ceil_div(head_dim, basic_n)
             )
         mm1_time = cube_repeats_mm1 * cube_repeat / aicore.arc_config.clock_freq
         mm2_time = cube_repeats_mm2 * cube_repeat / aicore.arc_config.clock_freq
         cube_time = max(mm1_time, mm2_time)
+        vec_time = max(self.__vec2_lightweight_time(summary, aicore),
+                       self.__softmax_flash_v2_vec_time(summary, aicore))
 
-        vec_size_single_repeat = self.__dtype_config_value(
-            aicore.arc_config.vec_config.vec_size_single_repeat, DType.FP32
-        )
-        vec2_lightweight_time = summary["s2_loops"] * summary["head_dim"] / (
-            vec_size_single_repeat / DType.FP32.size
-        ) / aicore.arc_config.clock_freq
-        vec_time = max(vec2_lightweight_time, self.__softmax_flash_v2_vec_time(summary, aicore))
-
-        if mode == "CFA":
-            core_time = mte2_aiv + mte3 + max(cube_time, vec_time)
-        elif mode == "SCFA":
-            core_time = max(cube_time, vec_time)
+        # ---- 组合 ----
+        # 固定发射开销：该算子必须先跑配套 aicpu 分核算子 npu_sparse_attn_sharedkv_metadata
+        # （README："metadata为算子实际需要使用的分核结果，目前该参数必传"），AIC/AIV 混合调度，
+        # 解码（多batch小算子）场景构成约 20us 的固定下限。
+        launch_time = 20.0
+        if batch <= 1:
+            # prefill：单一长流，GM 聚合带宽整卡可用
+            if mode == "SWA":
+                # flash 主循环：流式 K/V 与 cube 流水重叠
+                core_time = launch_time + max(cube_time, vec_time, gm_read_time, gm_write_time)
+            elif mode == "CFA":
+                # 两遍结构：SWA 窗口遍 + 压缩前缀遍，遍间 q/中间态串行
+                core_time = launch_time + max(cube_time, vec_time) + gm_read_time
+            else:
+                # SCFA：cube 主导；逐 token gather 的 cmp 流量与 cube 串行（先取数后 mm）
+                core_time = launch_time + max(cube_time, vec_time) + gather_time
         else:
-            core_time = max(cube_time, memory_time, vec_time)
+            # decode：batch 间独立，按核分摊流式读带宽；cube/L2/gather 为 chip 口径串行项
+            core_time = (
+                launch_time +
+                gm_read_time / core_num +
+                max(cube_time, vec_time) +
+                l2_cmp_time +
+                gather_time
+            )
 
         res = {key: 0 for key in ResultKey.time_keys()}
         res[ResultKey.L2_MISS_RATE] = 0
         res[ResultKey.CORE_TIME] = core_time
-        res[ResultKey.AIC_TIME] = max(cube_time, memory_time)
-        res[ResultKey.AIV_TIME] = max(vec_time, memory_time)
+        res[ResultKey.AIC_TIME] = max(cube_time, gm_read_time / core_num if batch > 1 else gm_read_time)
+        res[ResultKey.AIV_TIME] = max(vec_time, gm_write_time)
         res[ResultKey.CUBE_TIME] = cube_time
         res[ResultKey.VEC_TIME] = vec_time
-        res[ResultKey.MTE2_TIME_AIV] = mte2_aiv
-        res[ResultKey.MTE3_TIME] = mte3
-        res[ResultKey.AIC_TOTAL_MKN] = (summary["ori_tokens"] + summary["cmp_tokens"]) * summary["head_dim"]
+        res[ResultKey.MTE2_TIME_AIV] = gm_read_time / core_num if batch > 1 else gm_read_time
+        res[ResultKey.MTE3_TIME] = gm_write_time
+        res[ResultKey.AIC_TOTAL_MKN] = (summary["ori_tokens"] + summary["cmp_tokens"]) * head_dim
         res[ResultKey.AIV_TOTAL_CYCLES] = math.ceil(vec_time * aicore.arc_config.clock_freq)
         return res
+
+    def __vec2_lightweight_time(self, summary: dict[str, float], aicore: AICoreCostModel) -> float:
+        vec_size_single_repeat = self.__dtype_config_value(
+            aicore.arc_config.vec_config.vec_size_single_repeat, DType.FP32
+        )
+        vec_fp32_elems = vec_size_single_repeat / DType.FP32.size
+        return summary["s2_loops"] * summary["head_dim"] / vec_fp32_elems / aicore.arc_config.clock_freq
 
     def time_predict(self, shapes: list, tiling_param: list[TilingParam], aicore: AICoreCostModel, sfa_shape=True) -> \
             dict[ResultKey, float]:

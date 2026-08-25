@@ -17,6 +17,10 @@ from core.backend.engineering_costmodel.core.tiling_and_core_split.catlass_tilin
 from core.backend.engineering_costmodel.core.tiling_and_core_split.tiling_strategy_register import TilingParam
 from core.backend.engineering_costmodel.core.vector_op import VectorBasicOp
 from core.backend.engineering_costmodel.op_model.basic_operator import BasicOperatorModel
+from core.backend.engineering_costmodel.op_model.swi_glu import (
+    KERNEL_ENTRY_US,
+    PER_CORE_DISPATCH_US,
+)
 
 
 # CANN host tiling thresholds for the per-token Basic MIX_AIC_1_2 branch.
@@ -625,29 +629,51 @@ class QuantBatchMatmulV3(BasicOperatorModel):
             ret[ResultKey.CORE_TIME] = max(ret[ResultKey.CORE_TIME], time_aic_scalar) * 2
             ret[ResultKey.AIC_TIME] = max(ret[ResultKey.AIC_TIME], time_aic_scalar)
         else:
-            time_aic_scalar = 15
+            # 结构化 kernel launch 开销（替换原拟合 time_aic_scalar=15）:
+            # QuantBatchMatmulV3 为 MIX 算子，block_dim = cube 块 + vector 块
+            # (MIX_AIC_1_2 路径下 AIV 块数 = 2×AIC 块数，见 tiling_param[1])。
+            # 1) arc_config.kernel_launch_overhead (910B4-1.yaml: fixed_us=1.0,
+            #    per_block_us=0.04) 按全部下发块计费，与 add.py 同源；
+            # 2) 每核 kernel 入口序列 KERNEL_ENTRY_US (swi_glu.py)；
+            # 3) AiCPU 逐块下发 PER_CORE_DISPATCH_US (swi_glu.py)，按承担
+            #    dequant epilogue 入口序列 (InitBuffer/队列握手) 的 AIV 块数
+            #    计费 (quant_batch_matmul_v3_pertoken_basic.h BasicMMCVFusionCompute)。
+            arc = aicore.arc_config
+            cube_cores = max(int(tiling_param[0].core_num), 1)
+            vec_cores = max(int(tiling_param[1].core_num), 1)
+            blocks = cube_cores + vec_cores
+            time_aic_scalar = KERNEL_ENTRY_US
+            launch_cfg = arc.kernel_launch_overhead
+            if launch_cfg is not None:
+                time_aic_scalar += (
+                    launch_cfg.fixed_us + launch_cfg.per_block_us * blocks
+                )
+            time_aic_scalar += PER_CORE_DISPATCH_US * vec_cores
             ret[ResultKey.CORE_TIME] += time_aic_scalar
             ret[ResultKey.AIC_TIME] += time_aic_scalar
 
         if is_bf16_basic and not is_non_pertoken_basic:
-            if is_aic_aiv_1_2:
-                # MIX_AIC_1_2 uses both AIV sub-blocks. The final FIXPIPE
-                # producer drains before the last AIV consumer completes.
-                ret[ResultKey.CORE_TIME] = (
-                    ret[ResultKey.AIC_TIME]
-                    + ret[ResultKey.AIV_TIME]
-                    + ret[ResultKey.FIXPIPE_TIME]
-                )
-            else:
-                workspace_ratio = DType.INT32.size // DType.INT8.size
-                # The recurrent chain drains the ping and pong epilogues in
-                # End(). BF16 Basic runs dequant only on sub-block 0, so both
-                # outstanding AIV rounds are serialized on that active AIV.
-                aiv_drain_rounds = 1 if has_pertoken else 2
-                ret[ResultKey.CORE_TIME] = (
-                    ret[ResultKey.AIC_TIME]
-                    + aiv_drain_rounds * ret[ResultKey.AIV_TIME]
-                )
-                ret[ResultKey.CORE_TIME] += workspace_ratio * ret[ResultKey.FIXPIPE_TIME]
+            workspace_ratio = DType.INT32.size // DType.INT8.size
+            # CANN quant_batch_matmul_v3_pertoken_basic.h, BasicMMCVFusionCompute:
+            # the AIC only WaitEvents on V2C after the first ping and pong
+            # (`if (++loop_ > 2)`), so cube block i overlaps the AIV epilogue
+            # of block i-1 (BUFFER_NUM workspace slots). The recurrent C and V
+            # stages therefore run pipelined, at the pace of the slower stage,
+            # and only the outstanding epilogues drain serially in End().
+            aiv_drain_rounds = 1 if has_pertoken else 2
+            ret[ResultKey.CORE_TIME] = max(
+                ret[ResultKey.AIC_TIME],
+                aiv_drain_rounds * ret[ResultKey.AIV_TIME],
+            )
+            # FIXPIPE still emits the INT32 cube result to the GM workspace on
+            # the cube core's fix pipe (BasicMMCompute -> mm_.GetTensorC into
+            # mmOutGm_), which stays serialized behind the cube iterations.
+            ret[ResultKey.CORE_TIME] += workspace_ratio * ret[ResultKey.FIXPIPE_TIME]
+            # End() makes the AIC WaitEvent on the outstanding ping and pong
+            # epilogues after its last block, so one epilogue round drains
+            # past the overlapped steady state.
+            used_core_num = max(tiling_param[1].parallel_core_num or 1, 1)
+            rounds = self._ceil_div(base_blocks, used_core_num)
+            ret[ResultKey.CORE_TIME] += ret[ResultKey.AIV_TIME] / rounds
 
         return ret
