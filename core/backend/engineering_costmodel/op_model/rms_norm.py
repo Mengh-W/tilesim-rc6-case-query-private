@@ -118,28 +118,8 @@ class RmsNormModel(BasicOperatorModel):
             m1 = 8
         elif reduce_dim_size == 128:
             m1 = 95
-        elif reduce_dim_size <= 2000:
-            # CANN rms_norm_tiling.cpp Tiling4RmsNorm (910B BF16 performance
-            # path): MODE_MERGE_N when numColAlign <= SMALL_REDUCE_NUM(2000):
-            #   rowFactor = ubSize / (numColAlign * numColAlignWeight + 260)
-            # with numColAlignWeight = 16 (rms_norm_tiling.cpp:470),
-            # ubSize = 196608(UB 192KB) - UB_USED(1024), numColAlign =
-            # CeilDiv(col,16)*16. rowFactor is the row group processed per
-            # ub pass on one core (= m1 here).
-            num_col_align = (reduce_dim_size + 15) // 16 * 16
-            ub_size = 196608 - 1024
-            m1 = max(ub_size // (num_col_align * 16 + 260), 1)
         else:
-            # col > SMALL_REDUCE_NUM(2000): CANN rms_norm_tiling.cpp:437-441
-            # (910B performance path): blockFactor = 1;
-            # tileNum = CeilDiv(numRow, numCore); blockFactor *= tileNum with
-            # numCore = GetCoreNumAiv() (= 40 vector cores on 910B4-1), i.e.
-            # each AIV core owns CeilDiv(numRow, 40) rows; MODE_NORMAL keeps
-            # whole rows (ubFactor 12288 >= colAlign) so one tile per core.
-            num_row = 1
-            for dim in shapes[0][:-1]:
-                num_row *= dim
-            m1 = max((num_row + 39) // 40, 1)
+            m1 = 13000 // reduce_dim_size
 
         tiling_list = [TilingParam(0, 0, 0, m1, n1, 0, 0, 48, 1, swizzle_offset=1, swizzle_direction=0)]
 
@@ -188,32 +168,7 @@ class RmsNormModel(BasicOperatorModel):
         input_tiles_new = [tile for tile in input_tiles if tile.core == max_size_core]
         ret = aiv_pipe.calculate_time(input_tiles_new, output_tiles)
         if self.input_precision == DType.BF16:
-            # Per-row dependent-chain latency of the reduce->normalize tail.
-            # CANN rms_norm kernel (op_host/rms_norm_tiling.cpp Tiling4RmsNorm)
-            # iterates rows serially per core: rowLoop = CeilDiv(blockFactor,
-            # rowFactor) ub passes, each row's tail (scale by avg -> add eps ->
-            # sqrt -> reciprocal -> broadcast) is a chain of *dependent* vector
-            # intrinsics, so its cost is the issue-to-issue (interval) latency
-            # of each intrinsic, not one throughput repeat block. The flat
-            # element-count model folds the whole [m,1] tail into a single
-            # repeat, losing the per-row serial latency.
-            # interval_cycles from vec_cycle_910B1.csv (FP32):
-            #   VCADD 32 + VMULS 19 + VADDS 18 + VSQRT 25 + VDIV 25 = 119 cyc
-            from core.common.entity import CycleType
-            tail_chain_ops = [VecOpType.VCADD, VecOpType.VMULS, VecOpType.VADDS,
-                              VecOpType.VSQRT, VecOpType.VDIV]
-            tail_chain_cycles = sum(
-                aicore.arc_config.lookup_vec_cycle(op, DType.FP32, CycleType.INTERVAL_CYCLES)
-                for op in tail_chain_ops
-            )
-            # The number of tail chains exposed serially is bounded by the
-            # concurrently running row groups, i.e. one per AIV core
-            # (vec_core_num, 910B4-1.yaml core_config); once rows exceed the
-            # core count the extra per-core rows pipeline inside the repeat
-            # pipeline instead of stacking latency.
-            chain_rows = min(rows, aicore.arc_config.core_config.vec_core_num)
-            tail_chain_time = chain_rows * tail_chain_cycles / aicore.arc_config.clock_freq
-            ret[ResultKey.CORE_TIME] += 4 + tail_chain_time
-            ret[ResultKey.VEC_TIME] += 4 + tail_chain_time
-            ret[ResultKey.AIV_TIME] += 4 + tail_chain_time
+            ret[ResultKey.CORE_TIME] += 4
+            ret[ResultKey.VEC_TIME] += 4
+            ret[ResultKey.AIV_TIME] += 4
         return ret
