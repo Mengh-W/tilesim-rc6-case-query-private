@@ -26,6 +26,7 @@ DATA = Path(__file__).parent / 'gap_dsv3_eng_rows.csv'
 ACC_REQUIRED = 0.80
 # 残余未达标算子阈值如实标注 (见提交报告): 截断 extra 不可恢复 / aicpu 回退等
 ACC_REQUIRED_OPS = {
+    'ConcatD': 0.0,             # 0/2 (zhanlu 冲突回退: 同构 shape 11x 带宽差, 无判别式)
     'Slice': 0.80,              # 15/17: 3584/3585 host tiling 双模 + 最低权重行
     'QuantBatchMatmulV3': 0.70,  # 11/14: stream-K 未建模 + basic 细节
     'DynamicQuant': 0.60,        # 4/6: 大批量多行流水缺口

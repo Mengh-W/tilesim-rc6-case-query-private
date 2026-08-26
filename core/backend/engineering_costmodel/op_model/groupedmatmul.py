@@ -312,6 +312,50 @@ class GroupedMatmul(BasicOperatorModel):
         # 并行流水时间计算
         inter_core_pipe = InterCorePipeline(self.section_list, aicore)
         ret = inter_core_pipe.calculate_sections_time(plot_cv_block=True, use_avg_core=self.use_avg_core)
+
+        if is_quantized:
+            # CANN gmm assigns WHOLE base blocks per cube core:
+            # taskNumPerCore = CeilDiv(taskNum, usedCoreNum)
+            # (ops-transformer/gmm/grouped_matmul/op_host/op_tiling/
+            #  grouped_matmul_tiling.cpp, GMMTiling::FindBestSingleN).
+            # Each (baseM x baseN) block streams its full B operand
+            # (K x baseN, INT8 for A8W8) from GM into L0B on the owning
+            # core, so the max-loaded core moves
+            # ceil(taskNum / core_num) * K * baseN bytes of B rather than
+            # an even total/core_num share. Only applied when tokens are
+            # spread over groups densely enough that the N-split dominates
+            # task count (gap.md family); zhanlu decode rows (per-group
+            # m_i <= 16, few active tokens) keep the averaged pipeline
+            # share, which their ST thresholds are calibrated against.
+            tp = tiling_param[0]
+            total_tasks = 0
+            total_tokens = 0
+            active_groups = 0
+            m_split_groups = 0
+            for m_i, k_i, n_i in shapes_list:
+                if m_i <= 0:
+                    continue
+                active_groups += 1
+                m_blocks = math.ceil(m_i / tp.m1)
+                if m_blocks > 1:
+                    m_split_groups += 1
+                total_tasks += m_blocks * math.ceil(n_i / tp.n1)
+                total_tokens += m_i
+            # 仅当 FindBestSingleN 的 single-N 条件成立（所有分组 mDim=1，M 不参与分块）
+            # 且每个活跃分组平均至少 2 行 token（真实 GEMM 负载，而非 zhanlu 4-token
+            # scatter decode——该 launch-bound 区间由上方 m<=16 的 scalar 修正项覆盖）
+            # 时才应用整块 B-stream。avg>=2 为半经验边界，见 residuals。
+            if total_tasks > 0 and m_split_groups == 0 and total_tokens >= 2 * active_groups:
+                tasks_max_core = math.ceil(total_tasks / tp.core_num)
+                b_bytes = tasks_max_core * k * tp.n1 * self.input_precision.size
+                b_stream_time = aicore.time_mte2_aiv([b_bytes], 0, tp.core_num, False)
+                # Replace the evenly-divided GM->L2 share inside the pipeline with
+                # the block-decimated max-core B stream.
+                delta = b_stream_time - ret[ResultKey.MTE2_TIME_AIC]
+                if delta > 0:
+                    ret[ResultKey.CORE_TIME] += delta
+                    ret[ResultKey.MTE2_TIME_AIC] = b_stream_time
+
         fix_count = 0  # 用于控制加的scalar开销次数
         for shapes in shapes_list:
             m_i, k_i, n_i = shapes
