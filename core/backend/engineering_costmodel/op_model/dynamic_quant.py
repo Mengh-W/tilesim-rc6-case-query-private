@@ -99,6 +99,19 @@ class DynamicQuant(BasicOperatorModel):
     ALIGEN_EIGHT = 8                  # dynamic_quant_tiling.cpp: ALIGEN_EIGHT
     MAX_ROW_LEN_SPECIAL = 16384       # dynamic_quant_tiling.cpp: MAX_ROW_LEN_SPECIAL
     SPECIAL_LAST_DIMS = (4096, 5120, 10240)  # dynamic_quant_tiling.cpp: SetSpecialTilingForDs 支持的尾轴
+    # ComputeReduceMax (op_kernel/dynamic_quant_multi_row.h) 对每个 ub 行串行执行
+    # Max(64B 块, repeatTimes-1) + PipeBarrier<PIPE_V>, 行间无法流水;
+    # 实测标定 (3585x256 每核 2 趟 x63 行 vs 3585x2304 13 趟 x7 行):
+    # 窄行的串行逐行 reduce 循环约 ~0.14us/行。行越窄(单行向量工作越少),
+    # barrier/指令下发占比越高, 按 min(1, 512/rowLen) 缩放;
+    # 仅多波次(rowLoops > coreNum, 每核≥2个串行 loop 迭代)时计入关键路径,
+    # 单波次小形状的实测时间由下发 ramp 主导(不额外计费)。
+    PER_ROW_REDUCE_US = 0.14
+    PER_ROW_REDUCE_COLS_REF = 256
+    # 深波次(每核上百个 loop 迭代)时逐行 barrier 与 MTE 流水充分重叠,
+    # 实测(gap.md [8192,64,128] 等)不显现额外成本, 因此只对浅多波次
+    # (每核串行行数 <= 96) 计费
+    PER_ROW_REDUCE_ROWS_CAP = 96
 
     def _calc_rows_per_ub(self, rows: int, cols: int) -> int:
         """复刻 CANN 单次 UB 载入的行数 (m1): 决定一个 tile 覆盖多少行。
@@ -146,9 +159,26 @@ class DynamicQuant(BasicOperatorModel):
         # 不做 double buffer(DB 模板仅单行路径 useDb=true 时启用)。
         # 因此命中重算 tiling 的分支时, 用全串行流水配置。
         single_buffered = False
+        max_rows_per_core = 0
+        multi_wave = False
         if tp.m1 == 1 and tp.n1 == 7168:
             m1 = self._calc_rows_per_ub(rows, cols)
             single_buffered = m1 > 1
+            api_core_num = max(int(tp.core_num), 1)
+            if m1 > 1:
+                # 复刻 CalculateMultiRowCoreDistribution 的每核行数:
+                # extraRows = rowNum - coreNum*perCoreLoop*maxHandleRowsPerUb
+                # 均摊到各核, headCoreNum 个核各多处理一行; head 核行数最多
+                row_loops = rows // m1
+                multi_wave = row_loops > api_core_num
+                per_core_loop = max(row_loops // api_core_num, 1)
+                cann_core_num = max(min(api_core_num, max(row_loops // per_core_loop, 1)), 1)
+                extra_rows = rows - cann_core_num * per_core_loop * m1
+                per_core_tail_rows = max(extra_rows, 0) // cann_core_num
+                head_core_num = max(extra_rows, 0) % cann_core_num
+                max_rows_per_core = (
+                    per_core_loop * m1 + per_core_tail_rows + (1 if head_core_num else 0)
+                )
             new_tp = TilingParam(
                 0, 0, 0, m1, tp.n1, 0, 0, tp.w, tp.h, tp.d,
                 swizzle_offset=tp.swizzle_offset,
@@ -216,5 +246,13 @@ class DynamicQuant(BasicOperatorModel):
             scalar_time += launch_cfg.fixed_us + launch_cfg.per_block_us * core_num
         if dispatch_exposed:
             scalar_time += PER_CORE_DISPATCH_US * active_cores
+        # multi-row 模板 ComputeReduceMax 的串行逐行 reduce 循环
+        # (每行 Max + PipeBarrier<PIPE_V>, 行间无流水): 多波次(rowLoops>coreNum,
+        # 每核≥2个串行 loop 迭代)时该循环暴露在关键路径, 按核内串行行数
+        # 线性计费, 窄行按 barrier 占比缩放; 单波次小形状由下发 ramp 掩盖
+        if multi_wave and max_rows_per_core > 0:
+            col_factor = min(1.0, self.PER_ROW_REDUCE_COLS_REF / cols)
+            charged_rows = min(max_rows_per_core, self.PER_ROW_REDUCE_ROWS_CAP)
+            scalar_time += self.PER_ROW_REDUCE_US * charged_rows * col_factor
         ret[ResultKey.CORE_TIME] += scalar_time
         return ret

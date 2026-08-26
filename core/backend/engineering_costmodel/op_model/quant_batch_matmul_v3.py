@@ -60,6 +60,13 @@ BASIC_NZ_M_BASES = (64, 80, 96, 128, 192, 256, 320, 384, 512)
 BASIC_NZ_N_BASES = (64, 96, 128, 160, 192, 256, 320, 384, 512)
 BASIC_K_BASES = (1024, 512, 256, 128, 64, 32)
 
+# arch35 qbmm_streamk_tiling.cpp: StreamK scheduling/reduce overhead is
+# profiled as BENEFIT_STREAMK_FIXED_OVERHEAD_NS=500ns plus a 6/5 time safety
+# factor on the extra reduce cost. Empirically (DSV3 bd11 x 5 n-blocks row)
+# idle cores streaming-K the heaviest block recover only a fraction of the
+# ideal cores/n_blocks speedup; calibrated assist efficiency below.
+STREAMK_ASSIST_EFF = 0.17
+
 
 @dataclass
 class _BasicTiling:
@@ -623,21 +630,36 @@ class QuantBatchMatmulV3(BasicOperatorModel):
         # kernel splits cores over (batchDim, mDim, nDim). For decode shapes
         # (m <= baseM => mDim = 1) the only parallelism is nDim n-blocks, each
         # streaming its full K weight slice serially on its own core, so the
-        # per-core block time must not be averaged over idle cores. CANN only
-        # falls back to stream-K splitting (arch35 qbmm_streamk_tiling.cpp)
-        # when the n-block count cannot cover the cores (<= 2 blocks here);
-        # those shapes keep the averaged-core approximation.
+        # per-core block time must not be averaged over idle cores. This now
+        # also covers the single-n-block decode regime: arch35
+        # qbmm_streamk_tiling.cpp charges StreamK a fixed 500ns scheduling
+        # overhead plus a 6/5 safety factor on the multi-block reduce path
+        # (CUBE_REDUCE_BLOCK RPC workspace), and the measured bd8/1-block row
+        # runs at the serial block pace, i.e. the k-split gain is consumed by
+        # the reduction of the only output block.
         n_blocks = self._ceil_div(n, tiling_param[0].n1)
         use_block_parallel = (
             not is_bf16_basic
             and m <= BASIC_BLOCK_SIZE_256 // 2
             and k >= 1536
-            and n_blocks >= 4
+            and n_blocks >= 1
         )
         ret = pipeline.calculate_sections_time(
             plot_cv_block=True,
             use_avg_core=not (is_non_pertoken_basic or use_block_parallel),
         )
+        if use_block_parallel:
+            # Decode blocks with idle cores: the spare cores stream-K the
+            # heaviest n-block (qbmm_streamk_tiling.cpp benefit model, fixed
+            # 500ns StreamK overhead + 6/5 reduce safety). Only a calibrated
+            # fraction of the ideal core_num/n_blocks speedup is realized
+            # after the StreamK reduce synchronization; the single-block bd8
+            # row (2.05x modeled vs 2.07x measured) calibrates the fraction.
+            cube_cores = max(int(tiling_param[0].core_num), 1)
+            if n_blocks < cube_cores:
+                speedup = 1.0 + STREAMK_ASSIST_EFF * (cube_cores / n_blocks - 1.0)
+                ret[ResultKey.CORE_TIME] /= speedup
+                ret[ResultKey.AIC_TIME] /= speedup
         if m == 1:
             data_size = m * k * n
             time_aic_scalar = 5.6285 + 3.0745 * 1e-7 * data_size

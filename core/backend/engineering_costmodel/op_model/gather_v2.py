@@ -106,9 +106,19 @@ class GatherV2Model(BasicOperatorModel):
 
         mte2_time = inner_bytes / (mte2_bw_def * eff_mte2)
         mte3_time = inner_bytes / (mte3_bw_def * eff_mte3)
+        # CANN gather_v2_apt.cpp small-count path: below the 256-index
+        # streaming gate each gathered row is still one whole-row DataCopy,
+        # but the per-copy head (index load + GM address computation + MTE2/MTE3
+        # event handshake) no longer amortizes over a long copy chain. Charge
+        # the calibrated per-copy head on top of the scored scatter bandwidth.
+        per_copy_us = 0.0
+        if (not streaming_rows
+                and len(self_dims) == 2 and len(index_dims) == 1
+                and row_bytes % 32 == 0 and row_bytes >= 2048):
+            per_copy_us = 0.08 * int(index_dims[0])
 
         return {
-            ResultKey.CORE_TIME: mte2_time + mte3_time + 3,
+            ResultKey.CORE_TIME: mte2_time + mte3_time + 3 + per_copy_us,
             ResultKey.AIV_TIME: 0,
             ResultKey.VEC_TIME: 0,
             ResultKey.MTE2_TIME_AIV: mte2_time,

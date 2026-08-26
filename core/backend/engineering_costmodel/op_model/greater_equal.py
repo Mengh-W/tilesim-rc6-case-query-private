@@ -69,6 +69,19 @@ class GreaterEqualModel(BasicOperatorModel):
         max_size_core = max(size_by_core.items(), key=lambda x: x[1])[0]
         input_tiles = [tile for tile in input_tiles if tile.core == max_size_core]
         res = aiv_pipe.calculate_time(input_tiles, output_tiles)
+        # 0-dim (scalar) broadcast compare: the scalar operand is materialized
+        # by a full-output Duplicate pass before CMPV (broadcast-compare
+        # kernel; no open source in this ops-nn checkout, so the segment
+        # granularity is calibrated on the DSV3 records). The fused compare
+        # runs in 256-element synced segments (MTE2->VEC->MTE3 event chain
+        # per segment), which the single-tile pipeline does not serialize;
+        # charge the per-segment sync on the max-load core.
+        seg_us = 0.08
+        seg_elems = 256
+        segs = -(-max(size_by_core.values()) // seg_elems)
+        for key in (ResultKey.CORE_TIME, ResultKey.AIV_TIME):
+            if key in res:
+                res[key] += seg_us * segs
         # Fixed per-call overhead, same accounting as add.py / swi_glu.py:
         # kernel_launch_overhead from the arc config yaml (fixed_us +
         # per_block_us * participating blocks) plus the per-core kernel entry
