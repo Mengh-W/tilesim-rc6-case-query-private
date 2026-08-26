@@ -27,7 +27,7 @@ DATA = Path(__file__).parent / 'gap_md_eng_rows.csv'
 # 实测非单调行与 net-decode host 路径成本(详见提交信息报告), 阈值如实反映现状
 ACC_REQUIRED = {
     'TransposeBatchMatMul': 0.50,  # 2/4 (zhanlu 冲突回退)
-    'RmsNorm': 0.70,          # 6/8 (chain 项 gate 后)
+    'RmsNorm': 0.95,          # 8/8 (chain + entry/dispatch 项, MERGE_N 分支)
     'MatMulV2': 0.25,          # 7/24 (zhanlu 冲突回退, AGG_STREAM_SAT 带宽问题暂停)
     'QuantBatchMatmulV3': 0.35,  # 19/48 (zhanlu 冲突回退, ping-pong/launch 与 zhanlu 校准互斥)
 }

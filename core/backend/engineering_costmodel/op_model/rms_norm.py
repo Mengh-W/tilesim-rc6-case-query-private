@@ -229,7 +229,21 @@ class RmsNormModel(BasicOperatorModel):
                     chain_rows = rows_max_core - 1
                 chain_rows = max(chain_rows, 0)
                 tail_time = chain_rows * tail_chain_cycles / aicore.arc_config.clock_freq
-            ret[ResultKey.CORE_TIME] += 4 + tail_time
-            ret[ResultKey.VEC_TIME] += 4 + tail_time
-            ret[ResultKey.AIV_TIME] += 4 + tail_time
+            # AiCPU 逐核块下发: mix-dtype 路径按 useCoreNum=CeilDiv(rows,
+            # blockFactor) 启核 (rms_norm_tiling.cpp isMixDtype 分支
+            # SetBlockDim); 每个参与核独立完成入口序列的可见延迟
+            # (swi_glu.py PER_CORE_DISPATCH_US 口径)。
+            dispatch_time = 0.0
+            if cols not in (128, 1536) and cols <= 2000 and rows > 1:
+                from core.backend.engineering_costmodel.op_model.swi_glu import (
+                    PER_CORE_DISPATCH_US, KERNEL_ENTRY_US)
+                used_cores = len(core_set)
+                # 入口序列: rms_norm mix-dtype 入口含 GET_TILING_DATA GM 往返
+                # + SetGlobalBuffer(x/gamma/y/rstd 4 次, rms_norm_mix.h Init) +
+                # 队列握手; 体量与 swi_glu 同级 (3 buffer/4 buffer 之差), 取
+                # 1x KERNEL_ENTRY_US。
+                dispatch_time = KERNEL_ENTRY_US + PER_CORE_DISPATCH_US * used_cores
+            ret[ResultKey.CORE_TIME] += 4 + tail_time + dispatch_time
+            ret[ResultKey.VEC_TIME] += 4 + tail_time + dispatch_time
+            ret[ResultKey.AIV_TIME] += 4 + tail_time + dispatch_time
         return ret
