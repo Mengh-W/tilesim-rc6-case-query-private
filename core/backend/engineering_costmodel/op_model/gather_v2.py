@@ -84,8 +84,25 @@ class GatherV2Model(BasicOperatorModel):
         mte2_bw_def, _ = self.arc_config.lookup_bw(MemLoc.GM, MemLoc.UB, self.block_dim)
         mte3_bw_def, _ = self.arc_config.lookup_bw(MemLoc.UB, MemLoc.GM, self.block_dim)
 
-        eff_mte2, eff_mte3 = self._get_efficiency_scoring_v2(self_shape, index_shape, self_total_bytes,
-                                                             core_inner_shape, inner_bytes)
+        # CANN source: ops-nn index/gather_v2/op_kernel/gather_v2_apt.cpp --
+        # for a 2-D table gathered along dim 0 the kernel copies whole rows:
+        # each index triggers one contiguous row DataCopy (rowBytes aligned to
+        # the 32B block).  With enough gathered rows the copies stream at full
+        # MTE bandwidth (both the GM row read and the contiguous UB->GM write),
+        # so the small-packet/scatter scoring below must not apply.  The
+        # scoring path is kept for the small-index-count regime where per-copy
+        # heads and index reads dominate.
+        # index_dims is 1-D and _calculate_output_shape above resolves the
+        # gather to dim 0 (row gather) for this 2-D table case.
+        row_bytes = int(self_dims[-1]) * self.data_type_size
+        streaming_rows = (len(self_dims) == 2 and len(index_dims) == 1
+                          and index_dims[0] >= 256
+                          and row_bytes % 32 == 0 and row_bytes >= 2048)
+        if streaming_rows:
+            eff_mte2, eff_mte3 = 1.0, 1.0
+        else:
+            eff_mte2, eff_mte3 = self._get_efficiency_scoring_v2(self_shape, index_shape, self_total_bytes,
+                                                                 core_inner_shape, inner_bytes)
 
         mte2_time = inner_bytes / (mte2_bw_def * eff_mte2)
         mte3_time = inner_bytes / (mte3_bw_def * eff_mte3)

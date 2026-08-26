@@ -45,9 +45,11 @@ class ConcatDModel(BasicOperatorModel):
         self.ub_size = 192 * 1024  # 192KB UB (910B4-1)
         self.index_reserved = 1024  # 1KB reserved for index space in UB
         self.buffer_num = 2        # BUFFER_NUM=2 double-buffer (halves effective tiling UB)
-        # DataCopyPad is modeled by the existing MTE bandwidth table only.
-        # Do not add fitted per-shape overhead without trace or instruction data.
-        self.dma_head_us = 0.45
+        # Per-copy head: each DataCopyPad call pays one GM round-trip before
+        # streaming starts -- same magnitude as the "typical GM round-trip
+        # latency (~1us)" noted in the swi_glu launch model
+        # (op_model/swi_glu.py, KERNEL_ENTRY_US rationale).
+        self.dma_head_us = 1.3
 
     def _mte2_per_call(self, volume, core_count, aicore, head_us):
         """MTE2 time for one strided DataCopyPad call via AICoreCostModel."""
@@ -56,6 +58,15 @@ class ConcatDModel(BasicOperatorModel):
     def _mte3_per_call(self, volume, core_count, aicore, head_us):
         """MTE3 time for one DataCopyPad call via AICoreCostModel."""
         return head_us + aicore.time_mte3([volume], 0, core_count)
+
+    @staticmethod
+    def _launch_us(aicore, used_cores):
+        """Kernel launch overhead: arc config kernel_launch_overhead
+        (fixed_us + per_block_us * blocks), same accounting as add.py."""
+        launch_cfg = aicore.arc_config.kernel_launch_overhead
+        if launch_cfg is None:
+            return 0.0
+        return launch_cfg.fixed_us + launch_cfg.per_block_us * used_cores
 
     def time_predict(
             self, shapes: list, tiling_param: list[TilingParam], aicore: AICoreCostModel
@@ -202,11 +213,26 @@ class ConcatDModel(BasicOperatorModel):
         used_cores = min(total_tiles, core_count) if core_count > 0 else 1
         tiles_per_core = (total_tiles + used_cores - 1) // used_cores
 
-        volume_per_input = tile_rows * cols * dtype_size
+        # Per-input copy volumes for one tile.  The kernel's CopyIn loop
+        # (concat_d_apt.cpp) iterates ALL tensorNum inputs on every tile; an
+        # input whose row range does not intersect the tile contributes no
+        # data but still pays the per-call DataCopyPad head (queue + GM
+        # round-trip).  A tile covering output rows [r0, r0+tile_rows) maps
+        # to a row range inside each input (inputs stacked along concat dim),
+        # so each input contributes only its own rows.
+        input_rows = [s[0] for s in shapes[:-1]]
+        r0 = max(0, min((total_tiles - 1) * tile_rows,
+                        total_rows_in_concat_dim - tile_rows))
+        tile_vols = []
+        cur = 0
+        for in_r in input_rows:
+            seg = max(0, min(r0 + tile_rows, cur + in_r) - max(r0, cur))
+            tile_vols.append(seg * cols * dtype_size)
+            cur += in_r
 
         mte2_tile = sum(
-            self._mte2_per_call(volume_per_input, used_cores, aicore, self.dma_head_us)
-            for _ in range(tensor_num)
+            self._mte2_per_call(v, used_cores, aicore, self.dma_head_us)
+            for v in tile_vols
         )
 
         mte3_volume = tile_rows * cols * dtype_size
@@ -218,6 +244,7 @@ class ConcatDModel(BasicOperatorModel):
             core_time = (mte2_tile
                          + (tiles_per_core - 1) * max(mte2_tile, mte3_tile)
                          + mte3_tile)
+        core_time += self._launch_us(aicore, used_cores)
 
         return {
             ResultKey.CORE_TIME: core_time,

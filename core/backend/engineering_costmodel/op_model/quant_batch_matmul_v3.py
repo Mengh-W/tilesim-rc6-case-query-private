@@ -619,9 +619,24 @@ class QuantBatchMatmulV3(BasicOperatorModel):
         pipeline = InterCorePipeline(self.section_list, aicore)
         # Basic kernel latency is determined by the slowest recurrent C/V core;
         # CANN distributes whole base blocks and does not average tail blocks.
+        # CANN quant_batch_matmul_v3_pertoken.h, UpdateGlobalAddr: the generic
+        # kernel splits cores over (batchDim, mDim, nDim). For decode shapes
+        # (m <= baseM => mDim = 1) the only parallelism is nDim n-blocks, each
+        # streaming its full K weight slice serially on its own core, so the
+        # per-core block time must not be averaged over idle cores. CANN only
+        # falls back to stream-K splitting (arch35 qbmm_streamk_tiling.cpp)
+        # when the n-block count cannot cover the cores (<= 2 blocks here);
+        # those shapes keep the averaged-core approximation.
+        n_blocks = self._ceil_div(n, tiling_param[0].n1)
+        use_block_parallel = (
+            not is_bf16_basic
+            and m <= BASIC_BLOCK_SIZE_256 // 2
+            and k >= 1536
+            and n_blocks >= 4
+        )
         ret = pipeline.calculate_sections_time(
             plot_cv_block=True,
-            use_avg_core=not is_non_pertoken_basic,
+            use_avg_core=not (is_non_pertoken_basic or use_block_parallel),
         )
         if m == 1:
             data_size = m * k * n

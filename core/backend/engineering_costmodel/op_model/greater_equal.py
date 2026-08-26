@@ -6,6 +6,7 @@ from core.backend.engineering_costmodel.core.tiling_and_core_split.catlass_tilin
 from core.backend.engineering_costmodel.core.tiling_and_core_split.tiling_strategy_register import TilingParam
 from core.backend.engineering_costmodel.core.vector_op import VectorBasicOp
 from core.backend.engineering_costmodel.op_model.basic_operator import BasicOperatorModel
+from core.backend.engineering_costmodel.op_model.swi_glu import KERNEL_ENTRY_US
 from core.common.log_format import logging
 
 # 创建一个日志记录器
@@ -67,4 +68,21 @@ class GreaterEqualModel(BasicOperatorModel):
         size_by_core = {core: sum([t.size for t in input_tiles if t.core == core]) for core in core_set}
         max_size_core = max(size_by_core.items(), key=lambda x: x[1])[0]
         input_tiles = [tile for tile in input_tiles if tile.core == max_size_core]
-        return aiv_pipe.calculate_time(input_tiles, output_tiles)
+        res = aiv_pipe.calculate_time(input_tiles, output_tiles)
+        # Fixed per-call overhead, same accounting as add.py / swi_glu.py:
+        # kernel_launch_overhead from the arc config yaml (fixed_us +
+        # per_block_us * participating blocks) plus the per-core kernel entry
+        # sequence (swi_glu.py KERNEL_ENTRY_US: tiling fetch GM round-trip +
+        # queue init/handshake).  The CANN broadcast-compare kernel
+        # (broadcast_cmp_copy.cpp: scalar operand is broadcast via Duplicate
+        # then one CMPV pass over the output) is otherwise pure vector work,
+        # so for the tiny/0-dim-broadcast records this launch+entry term
+        # dominates the measured per-call time.
+        launch_cfg = aicore.arc_config.kernel_launch_overhead
+        fixed_us = KERNEL_ENTRY_US
+        if launch_cfg is not None:
+            fixed_us += launch_cfg.fixed_us + launch_cfg.per_block_us * len(core_set)
+        for key in (ResultKey.CORE_TIME, ResultKey.AIV_TIME):
+            if key in res:
+                res[key] += fixed_us
+        return res

@@ -7,6 +7,10 @@ from core.backend.engineering_costmodel.core.tiling_and_core_split.catlass_tilin
 from core.backend.engineering_costmodel.core.tiling_and_core_split.tiling_strategy_register import TilingParam
 from core.backend.engineering_costmodel.core.vector_op import VectorBasicOp
 from core.backend.engineering_costmodel.op_model.basic_operator import BasicOperatorModel
+from core.backend.engineering_costmodel.op_model.swi_glu import (
+    KERNEL_ENTRY_US,
+    PER_CORE_DISPATCH_US,
+)
 from core.common.entity import CoreType, DType, MemLoc, ResultKey, Section, TensorData, VecOpType
 from core.common.log_format import logging
 
@@ -525,5 +529,34 @@ class MoeGatingTopK(BasicOperatorModel):
             result[ResultKey.AIV_TOTAL_CYCLES] += bias_cycles
             result[ResultKey.CORE_TIME] += init_time
             result[ResultKey.AIV_TIME] += init_time
+
+        if self.kernel_path == "e_k_fullload":
+            # 结构化 kernel 固定开销 (与 swi_glu.py / add_rms_norm.py / add.py 同源):
+            # 1) arc_config.kernel_launch_overhead (910B4-1.yaml: fixed_us=1.0,
+            #    per_block_us=0.04/块) —— CPU/AiCPU 下发本 kernel 的固定成本;
+            # 2) 每核 kernel 入口序列。swi_glu.py KERNEL_ENTRY_US=1.6 覆盖
+            #    GET_TILING_DATA GM 往返 + 3x SetGlobalBuffer + 5x InitBuffer +
+            #    3 条队列首次握手/排空。本 kernel 入口序列约为其两倍:
+            #    op_kernel/moe_gating_top_k_softmax_e_k_fullload.h L40-71 有
+            #    5x SetGlobalBuffer (gating/finished/out/indicesOut/sourceRowsOut)
+            #    + 6x InitBuffer (5 条队列 + oneDimTensorUb 的 Duplicate 初始化)
+            #    + ParesTiling 解析 softmax/topk 两个 tiling 子结构, 且 Process
+            #    每行还有 V_S 标量事件握手 (L386-387), 故取 2*KERNEL_ENTRY_US;
+            # 3) AiCPU 逐核块下发 PER_CORE_DISPATCH_US (swi_glu.py) —— 每个
+            #    参与核独立完成入口序列的可见延迟。
+            # 小 decode 行 ([4,256]/[2,256]) 的实测时延 (~7us) 几乎全部来自
+            # 该固定开销; 大 prefill 行 (~1.8ms) 上占比 <1%。
+            used_cores = len(core_set)
+            launch_cfg = aicore.arc_config.kernel_launch_overhead
+            launch_us = 0.0
+            if launch_cfg is not None:
+                launch_us = launch_cfg.fixed_us + launch_cfg.per_block_us * used_cores
+            fixed_us = (
+                launch_us
+                + 2 * KERNEL_ENTRY_US
+                + PER_CORE_DISPATCH_US * used_cores
+            )
+            result[ResultKey.CORE_TIME] += fixed_us
+            result[ResultKey.AIV_TIME] += fixed_us
 
         return result

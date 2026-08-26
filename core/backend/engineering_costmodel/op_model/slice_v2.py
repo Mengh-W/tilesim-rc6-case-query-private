@@ -32,6 +32,11 @@ class SliceV2:
     LAST_DIM_MIN_DATA_SIZE = 1024
     TWO_DIM_MIN_OUTPUT_SIZE = 4096
     SHORT_COPY_ISSUE_CYCLES = 128
+    # L2 cache line / GM fetch granularity on 910B: see op_model/swi_glu.py
+    # (CANN op_host/swi_glu_tiling.cpp, L2_CACHE_LINE_BYTES = 512). A strided
+    # GM read segment that is not 512B-aligned in length amplifies the DRAM
+    # traffic up to the next 512B window.
+    L2_CACHE_LINE_BYTES = 512
 
     # 8.3.RC1.alpha001, SliceV2
     def __init__(self, input_precision: DType, output_precision: DType, output_shape, arch="910B",
@@ -125,6 +130,12 @@ class SliceV2:
             self, burst=0, burst_size=0, src_stride=0, dst_stride=0, src_offset=0, dst_offset=0
     ):
         head = 1e-7
+        # Strided multi-burst DataCopy: each burst pulls ceil-to-L2-line bytes
+        # from GM even though only burst_size are useful (512B fetch
+        # granularity, swi_glu.py L2_CACHE_LINE_BYTES). Contiguous bursts
+        # (no gap to the next burst) need no amplification.
+        if src_stride > burst_size > 0:
+            burst_size = self._ceil_align(burst_size, self.L2_CACHE_LINE_BYTES)
         size = burst * burst_size
         if size > 8192:
             self.mte2_bw = self._get_mte2_bw(39)
@@ -257,7 +268,10 @@ class SliceV2:
                     and self.single_size > 32
             )
         elif keep_ratio >= 0.5:
-            read_size = (self.output_size + self.input_size) / 2
+            # MTE2 only moves the sliced bytes of each segment: the GM read is a
+            # strided burst of single_size per row, not the averaged in+out
+            # payload the old heuristic assumed.
+            read_size = self.output_size
         elif keep_ratio >= 0.25:
             read_size = self.output_size * 1.5
 
@@ -273,7 +287,10 @@ class SliceV2:
         # 一次VNCHWCONV处理16组
         # step只影响VNCHWCONV
         vec_size = 16 * single_size  # B
-        outer_loop_per_core = max(read_size, single_size) / self.core_num / vec_size
+        # VNCHWCONV only rearranges the kept elements, so the vector work
+        # scales with the output payload, not with the (possibly amplified)
+        # GM read size.
+        outer_loop_per_core = self.output_size / self.core_num / vec_size
         vnchwconv_per_loop = 1.0e-6
         if use_original_cut_bw:
             vnchwconv_per_loop = 1.625e-6
@@ -283,6 +300,14 @@ class SliceV2:
         if self.single_size <= 32:
             self.vnchwconv += 5e-6
 
+        # MTE2/MTE3 and the vector pipeline (VNCHWCONV + per-core copy issue,
+        # SHORT_COPY_ISSUE_CYCLES per direction) run on independent engines in
+        # the SliceAiCore tile loop, so the kernel time is the engine that
+        # finishes last, not the serial sum.
+        copy_issue_us = self._cycles_to_us(2 * self.core_num * self.SHORT_COPY_ISSUE_CYCLES)
+        vec_time = self.vnchwconv + copy_issue_us * 1e-6
+        t = max(mte2 + mte3, vec_time)
+
         self.information["SingleSize(B)"] = single_size
         self.information["EffectiveReadSize(B)"] = read_size
         self.information["UseOriginalCutBw"] = use_original_cut_bw
@@ -291,7 +316,8 @@ class SliceV2:
         self.information["aiv_mte3_time(us)"] = mte3 * 1e6
         self.information["mte3_BW(GB/s)"] = self.mte3_bw / 1024 ** 3
         self.information["VNCHWCONV(us)"] = self.vnchwconv * 1e6
-        t = mte2 + mte3 + self.vnchwconv
+        self.information["CopyIssue(us)"] = copy_issue_us
+        self.information["VecPipelineTime(us)"] = vec_time * 1e6
         self.information["aiv_time(us)"] = t * 1e6
         return t
 
@@ -322,7 +348,14 @@ class SliceV2:
         # SrcStride是否对齐512B似乎不影响带宽？
         # 这样计算流水是对的，但不好使，不知道为什么带宽会随着Rounds上升而下降，Cache的命中率似乎在降低
         # A single large aligned BF16/FP16 tail copy reaches the contiguous DataCopy path.
-        if rounds == 0 and tail_size >= 64 * 1024 and self.data_size <= 2:
+        # It is only truly contiguous when the source stride equals the segment
+        # size (no inter-segment gap in GM).
+        if (
+                rounds == 0
+                and tail_size >= 64 * 1024
+                and self.data_size <= 2
+                and src_stride_size == self.single_size
+        ):
             self.mte2_bw = 120 * 1024 ** 3
             self.mte3_bw = 100 * 1024 ** 3
             mte2_time = 1e-7 + tail_size / self.mte2_bw
@@ -337,7 +370,14 @@ class SliceV2:
                 burst=1, burst_size=single_size
             ) + self.mov_ub_to_out(burst=1, burst_size=tail_size)
 
-        t = mte2_time + mte3_time
+        # MTE issue / queue-setup cost per active core (one in + one out,
+        # SHORT_COPY_ISSUE_CYCLES each, same constant the TwoDimSmallShape
+        # branch uses). In the pipelined tile loop this overhead overlaps with
+        # the DMA of neighbouring tiles, so it only shows up as a floor when
+        # the payload itself is tiny.
+        copy_issue_us = self._cycles_to_us(2 * self.core_num * self.SHORT_COPY_ISSUE_CYCLES)
+        t = max(mte2_time + mte3_time, copy_issue_us * 1e-6)
+        self.information["CopyIssue(us)"] = copy_issue_us
         self.information["branch"] = "Composition"
         self.information["OuterLoopPerCore"] = outer_loop_per_core
         self.information["TailSize"] = tail_size
