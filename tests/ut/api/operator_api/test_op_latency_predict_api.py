@@ -31,6 +31,7 @@ def test_op_latency_predict_success(monkeypatch):
                 data_transfer={"GM_2_UB": 100.0},
                 small_pkt_transfer={"GM_2_UB": 20.0},
                 aic_cycles=111,
+                aic_total_mkn=333,
                 aiv_cycles=222,
                 l2_access_rate=0.7,
                 tuning_result={"best": {"m": 128}},
@@ -60,8 +61,26 @@ def test_op_latency_predict_success(monkeypatch):
     assert out["component_latency"]["CUBE"] == 4.0
     assert out["cube_utilization_rate"] == 0.4
     assert out["vec_utilization_rate"] == 0.3
-    assert out["compute_workload"] == {"CUBE": 111, "VEC": 222}
+    assert out["compute_workload"] == {"CUBE": 111, "CUBE_FlOPs": 666, "VEC": 222}
     assert out["optimization_hints"][0]["根因"] == "小包搬运"
+
+
+def test_theoretical_matmul_reports_cube_flops():
+    result = api.op_latency_predict(
+        {
+            "op_name": "MatMul",
+            "backend_type": "theo",
+            "accelerator": "core/config/arc_config/910B1/910B1.yaml",
+            "core_num": 20,
+            "input_shapes": [[16, 32], [32, 64]],
+            "output_shapes": [[16, 64]],
+            "input_precision": ["BF16", "BF16"],
+            "output_precision": ["BF16"],
+        }
+    )
+
+    assert "error" not in result
+    assert result["compute_workload"]["CUBE_FlOPs"] == 16 * 32 * 64 * 2
 
 
 def test_op_latency_predict_exception_returns_error(monkeypatch):

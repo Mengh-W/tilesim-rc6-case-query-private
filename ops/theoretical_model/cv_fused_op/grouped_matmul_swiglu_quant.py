@@ -390,6 +390,7 @@ class TheoGroupedMatmulSwigluQuant(TheoreticalOperator):
             "aiv_mte2_time",
             "aiv_mte3_time",
             "aic_cycles",
+            "aic_total_mkn",
             "aiv_cycles",
         )
         for name in additive_fields:

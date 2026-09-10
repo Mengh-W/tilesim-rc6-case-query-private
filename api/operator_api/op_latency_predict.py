@@ -153,6 +153,7 @@ def _output_format(op_type, predict_result: OperatorResult) -> dict:
     mem_volume = predict_result.data_transfer
     compute_workload = {
         "CUBE": predict_result.aic_cycles,
+        "CUBE_FlOPs": predict_result.aic_total_mkn * 2,
         "VEC": predict_result.aiv_cycles
     }
 

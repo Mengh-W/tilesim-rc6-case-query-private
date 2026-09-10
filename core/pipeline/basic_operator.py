@@ -62,6 +62,7 @@ class OperatorResult:
     trace: list = None
     tuning_result: dict = field(default_factory=dict)
     aic_cycles: int = 0
+    aic_total_mkn: int = 0
     aiv_cycles: int = 0
     l2_access_rate: float = 0.0
     skipped_ops: list[str] = field(default_factory=list)
@@ -75,6 +76,7 @@ class OperatorResult:
         self.aic_mte2_time += op_result.aic_mte2_time
         self.aic_mte1_time += op_result.aic_mte1_time
         self.aic_fixpipe_time += op_result.aic_fixpipe_time
+        self.aic_total_mkn += op_result.aic_total_mkn
         self.aiv_time += op_result.aiv_time
         self.aiv_vec_time += op_result.aiv_vec_time
         self.aiv_mte2_time += op_result.aiv_mte2_time
