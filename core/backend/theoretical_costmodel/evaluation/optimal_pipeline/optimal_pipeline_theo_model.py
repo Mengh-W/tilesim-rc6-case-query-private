@@ -78,6 +78,7 @@ class OptimalPipelineModel(TheoEvaluation):
         self.data_transfer = {}
         self.core_unit_pipe = CoreUnitPipe()
         self.cache_storage = CacheStorage()
+        self.aic_total_mkn = 0
 
         self.aiv_core = self.arc_config.core_config.vec_core_num
         self.aic_core = self.arc_config.core_config.cube_core_num
@@ -194,6 +195,7 @@ class OptimalPipelineModel(TheoEvaluation):
 
         self.core_unit_pipe.update_pipe(CoreUnit.CUBE, op_duration.unit_latency[CoreUnit.CUBE])
         self.core_unit_pipe.update_pipe(CoreUnit.AIC_MTE2, op_duration.unit_latency[CoreUnit.AIC_MTE2])
+        self.aic_total_mkn += math.prod(op.o_operand[0].shape) * op.i_operand[0].shape[-1]
 
         for k, v in op_duration.data_transfer.items():
             path = MemLoc.path_name(k)
@@ -212,6 +214,12 @@ class OptimalPipelineModel(TheoEvaluation):
         op_duration = tile_op_dispatch(op, TileOpType.PLAIN)
         self.core_unit_pipe.update_pipe(CoreUnit.CUBE, op_duration.unit_latency[CoreUnit.CUBE])
         self.core_unit_pipe.update_pipe(CoreUnit.AIC_MTE2, op_duration.unit_latency[CoreUnit.AIC_MTE2])
+        input_tensor, weight_tensor = op.i_operand[:2]
+        kernel_size = math.prod(weight_tensor.shape[2:])
+        if op.opcode == TileOpCode.CONV_TRANSPOSE2D:
+            self.aic_total_mkn += math.prod(input_tensor.shape) * weight_tensor.shape[1] * kernel_size
+        else:
+            self.aic_total_mkn += math.prod(op.o_operand[0].shape) * weight_tensor.shape[1] * kernel_size
         for k, v in op_duration.data_transfer.items():
             path = MemLoc.path_name(k)
             self.data_transfer[path] = self.data_transfer.get(path, 0) + v
@@ -419,6 +427,7 @@ class OptimalPipelineModel(TheoEvaluation):
             aiv_vec_time=self.core_unit_pipe.get_pipe(CoreUnit.VEC),
             aiv_mte2_time=self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE2),
             aiv_mte3_time=self.core_unit_pipe.get_pipe(CoreUnit.AIV_MTE3),
+            aic_total_mkn=self.aic_total_mkn,
             data_transfer=self.data_transfer
         )
 
