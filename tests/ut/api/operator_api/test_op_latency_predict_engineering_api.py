@@ -109,6 +109,7 @@ def test_to_output_aiv_mem_access_910b_branch_uses_sum():
     assert out["l2_hit_rate"] == 0.8
     assert out["component_latency"]["AIC_MEM_ACCESS"] == 3.0
     assert out["component_latency"]["AIV_MEM_ACCESS"] == 18.0  # 910B path uses sum
+    assert out["compute_workload"]["CUBE_FlOPs"] == 200.0
 
 
 def test_to_output_non_910b_branch_uses_max_for_aiv_mem_access():

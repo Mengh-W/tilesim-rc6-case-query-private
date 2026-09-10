@@ -449,6 +449,7 @@ def to_output(
     }
     compute_workload = {
         "CUBE": predict_result.get(ResultKey.AIC_TOTAL_MKN, 0) * 2 / predict_result[ResultKey.CORE_TIME],
+        "CUBE_FlOPs": predict_result.get(ResultKey.AIC_TOTAL_MKN, 0) * 2,
         "VEC": predict_result.get(ResultKey.AIV_TOTAL_CYCLES, 0)
     }
 
