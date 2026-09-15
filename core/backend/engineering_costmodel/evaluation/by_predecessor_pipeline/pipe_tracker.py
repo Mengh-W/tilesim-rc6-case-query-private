@@ -1,5 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from core.common.backend_config import MutexComponents
 from core.common.entity import CoreUnit
@@ -24,9 +24,9 @@ class CoreUnitPipeKey:
 class PipeTracker:
     """Track the last op on each CoreUnit pipe.
 
-    Mutex handling is done internally — ``get_predecessors`` returns the latest
-    op in the mutex group as a single predecessor per pipe, so the external
-    predecessor model never sees mutex details.
+    Each queried pipe waits for the last op on itself and every directly
+    declared mutex partner on the same core. Phase 1 has no timing values;
+    retaining these frontiers also handles non-transitive mutex relations.
     """
 
     def __init__(self, mutex_config: MutexComponents):
@@ -36,12 +36,15 @@ class PipeTracker:
 
     def get_predecessors(self, units: list[CoreUnit],
                          core_idx: int) -> list[ScheduledOp]:
-        """Get pipe predecessors with mutex merge (at most one per pipe)."""
+        """Return identity-deduplicated frontiers, independent of timing."""
         preds: list[ScheduledOp] = []
+        seen: set[int] = set()
         for unit in units:
-            pred = self._get_last_op_in_mutex_group(unit, core_idx)
-            if pred is not None:
-                preds.append(pred)
+            for partner in [unit, *self._mutex_config.get_mutex(unit)]:
+                pred = self._last_op.get(CoreUnitPipeKey(partner, core_idx))
+                if pred is not None and id(pred) not in seen:
+                    seen.add(id(pred))
+                    preds.append(pred)
         return preds
 
     def update(self, units: list[CoreUnit | str],
@@ -51,23 +54,3 @@ class PipeTracker:
             if isinstance(unit, CoreUnit):
                 key = CoreUnitPipeKey(unit, core_idx)
                 self._last_op[key] = sop
-
-    # ------------------------------------------------------------------
-    # Internals
-    # ------------------------------------------------------------------
-
-    def _get_last_op_in_mutex_group(self, unit: CoreUnit,
-                                     core_idx: int) -> ScheduledOp | None:
-        """Return the latest-finishing op among the unit and its mutex partners."""
-        key = CoreUnitPipeKey(unit, core_idx)
-        best = self._last_op.get(key)
-        best_time = best.end_time if best else -1.0
-
-        for mutex_unit in self._mutex_config.get_mutex(unit):
-            mutex_key = CoreUnitPipeKey(mutex_unit, core_idx)
-            mutex_op = self._last_op.get(mutex_key)
-            if mutex_op is not None and mutex_op.end_time > best_time:
-                best = mutex_op
-                best_time = mutex_op.end_time
-
-        return best

@@ -2,12 +2,11 @@
 """
 Unit tests for PipeTracker and CoreUnitPipeKey.
 
-Tests pipe predecessor tracking, mutex group merging, and cross-core isolation.
-All tests use lightweight mock ScheduledOps — no real operators or config files.
+Tests pipe predecessor tracking, direct mutex frontiers, and cross-core isolation.
+Uses lightweight ScheduledOps — no real operators or config files.
 """
 
 import pytest
-from dataclasses import dataclass, field
 from unittest.mock import MagicMock
 
 from core.common.entity import CoreUnit
@@ -146,24 +145,23 @@ class TestPipeTrackerBasic:
 
 
 # ---------------------------------------------------------------------------
-# PipeTracker — mutex merging
+# PipeTracker — direct mutex frontiers
 # ---------------------------------------------------------------------------
 
 class TestPipeTrackerMutex:
-    def test_mutex_returns_latest(self):
-        """When two units are mutex, get_predecessors returns the later-finishing one."""
+    def test_mutex_returns_both_frontiers(self):
+        """Phase 1 must retain both frontiers regardless of end_time."""
         pt = PipeTracker(_with_mutex([(CoreUnit.AIC_MTE1, CoreUnit.AIC_MTE2)]))
         s_mte1 = _make_sop(3.0)
         s_mte2 = _make_sop(5.0)
         pt.update([CoreUnit.AIC_MTE1], core_idx=0, sop=s_mte1)
         pt.update([CoreUnit.AIC_MTE2], core_idx=0, sop=s_mte2)
 
-        # Querying AIC_MTE1 should return the MTE2 op (later end_time via mutex)
+        # Both directly conflicting pipe frontiers are required.
         preds = pt.get_predecessors([CoreUnit.AIC_MTE1], core_idx=0)
-        assert len(preds) == 1
-        assert preds[0].end_time == 5.0
+        assert preds == [s_mte1, s_mte2]
 
-    def test_mutex_returns_self_if_later(self):
+    def test_mutex_keeps_partner_even_if_self_finishes_later(self):
         pt = PipeTracker(_with_mutex([(CoreUnit.AIC_MTE1, CoreUnit.AIC_MTE2)]))
         s_mte1 = _make_sop(7.0)
         s_mte2 = _make_sop(5.0)
@@ -171,10 +169,10 @@ class TestPipeTrackerMutex:
         pt.update([CoreUnit.AIC_MTE2], core_idx=0, sop=s_mte2)
 
         preds = pt.get_predecessors([CoreUnit.AIC_MTE1], core_idx=0)
-        assert preds[0].end_time == 7.0
+        assert preds == [s_mte1, s_mte2]
 
     def test_mutex_does_not_cross_cores(self):
-        """Mutex merge must not pull ops from a different core_idx."""
+        """Mutex frontiers must not pull ops from a different core_idx."""
         pt = PipeTracker(_with_mutex([(CoreUnit.AIC_MTE1, CoreUnit.AIC_MTE2)]))
         s0 = _make_sop(1.0)
         s1 = _make_sop(99.0)
@@ -184,3 +182,40 @@ class TestPipeTrackerMutex:
         preds = pt.get_predecessors([CoreUnit.AIC_MTE1], core_idx=0)
         assert len(preds) == 1
         assert preds[0].end_time == 1.0  # s1 on core 1 must not influence core 0
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("count", [3, 8])
+def test_zero_time_alternation_keeps_previous_mutex_op(reverse, count):
+    units = [CoreUnit.AIV_MTE2, CoreUnit.AIV_MTE3]
+    if reverse:
+        units.reverse()
+    pt = PipeTracker(_with_mutex([tuple(units)]))
+    previous = None
+    for i in range(count):
+        sop = ScheduledOp(op=None, sub_task=None)
+        sop.predecessors = pt.get_predecessors([units[i % 2]], 0)
+        if previous is not None:
+            assert any(p is previous for p in sop.predecessors)
+        pt.update([units[i % 2]], 0, sop)
+        previous = sop
+
+
+def test_duplicate_resources_and_updates_deduplicate_by_identity():
+    a, b = CoreUnit.AIV_MTE2, CoreUnit.AIV_MTE3
+    pt = PipeTracker(_with_mutex([(a, b), (a, b)]))
+    sop = ScheduledOp(op=None, sub_task=None)
+    pt.update([a, b, a], 0, sop)
+    pt.update([a, b], 0, sop)
+    assert pt.get_predecessors([a, b, a], 0) == [sop]
+
+
+@pytest.mark.parametrize("times", [(0, 0), (100, -2), (-5, 900)])
+def test_nontransitive_mutex_waits_for_both_independent_frontiers(times):
+    a, b, c = CoreUnit.AIV_MTE2, CoreUnit.VEC, CoreUnit.AIV_MTE3
+    pt = PipeTracker(_with_mutex([(a, b), (b, c)]))
+    left, right = (_make_sop(t) for t in times)
+    pt.update([a], 0, left)
+    assert pt.get_predecessors([c], 0) == []
+    pt.update([c], 0, right)
+    assert pt.get_predecessors([b], 0) == [left, right]

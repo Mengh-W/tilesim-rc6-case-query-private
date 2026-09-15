@@ -100,7 +100,9 @@ def _build_preds_for_barrier(op: OpEntity, sop: ScheduledOp, core_idx: int,
 
     for barrier_unit in barrier_units:
         sync_tracker.process_barrier(barrier_unit, core_idx, sop, pipe_tracker)
-        pipe_tracker.update([barrier_unit], core_idx, sop)
+    # Query every resource before publishing this multi-resource barrier;
+    # otherwise a later mutex query can read the barrier itself.
+    pipe_tracker.update(barrier_units, core_idx, sop)
     # process_barrier writes predecessors onto sop directly.
     predecessors.extend(sop.predecessors)
     return predecessors
