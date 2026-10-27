@@ -57,6 +57,15 @@ class CumSumModel(BasicOperatorModel):
         cols = shapes[0][-1]
         logger.info("rows = %s", rows)
         logger.info("cols = %s", cols)
+        # Offline records may carry block_dim/core_num == 0 (unset).  The cumsum
+        # kernel always runs on at least one AIV block, and the bandwidth table
+        # (bandwidth_910B4-1.csv) has no core_num=0 entry, so clamp the tiling
+        # core count to >= 1 before it reaches any lookup.
+        for t in tiling_param:
+            if getattr(t, "core_num", 1) is not None and t.core_num < 1:
+                t.core_num = 1
+            if getattr(t, "parallel_core_num", 1) is not None and t.parallel_core_num < 1:
+                t.parallel_core_num = 1
         # tiling&分核
         section = Section(
             0,

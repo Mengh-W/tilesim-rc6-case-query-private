@@ -220,11 +220,33 @@ class MoeInitRouting(BasicOperatorModel):
         v, c = self._vec(aicore, VecOpType.VADDS, _ceil_div(per_core, ASSIST_NUM) * ASSIST_NUM, DType.INT32)
         return mte2, v, mte3, c
 
+    def _filter_pairs_time(self, total_length: int, core_num: int, aicore: AICoreCostModel):
+        """Phase A of the counting-sort (cut-origin) kernel.
+
+        CANN ops-transformer/moe/moe_init_routing_v3/op_kernel/moe_v3_cut_origin_t.h,
+        MoeV3CutOriginT::FilterAndCountChunked (ep_==0 branch): each core reads
+        its chunk of expertIdx (int32), builds the flat-index vector
+        (vector Adds over the chunk) and writes (originIdx, expertIdx) int32
+        pairs to the pairs workspace before GatherAndWriteChunked.
+        """
+        per_core = _ceil_div(total_length, core_num)
+        mte2 = aicore.time_mte2_aiv([per_core * DType.INT32.size], 0, core_num, False)
+        mte3 = aicore.time_mte3([per_core * 2 * DType.INT32.size], 0, core_num, False)
+        vec = cycles = 0.0
+        for op_type in (VecOpType.VADDS, VecOpType.VCOPY):
+            v, c = self._vec(aicore, op_type, per_core, DType.INT32)
+            vec += v
+            cycles += c
+        return mte2, vec, mte3, cycles
+
     def _gather_out_time(self, n: int, k: int, cols: int, core_num: int, aicore: AICoreCostModel):
         total = n * k if self.active_num <= 0 else min(n * k, self.active_num)
-        if self.actual_expert_num < self.expert_num:
+        if self.expert_start > 0:
             # In EP mode CANN writes expertTotalCount in ExpertTokensCount and
             # MoeGatherOut uses that count instead of n*k for the active range.
+            # Non-EP (expertStart==0) keeps every entry: moe_v3_cut_origin_t.h
+            # FilterAndCountChunked "ep_ == 0: No filtering: all entries valid
+            # (expertStart_==0, expertEnd_==expertNum)".
             total = _ceil_div(total * self.actual_expert_num, self.expert_num)
         per_core = _ceil_div(total, core_num)
         dtype_size = DType.INT16.size if self.input_precision == DType.INT8 else self.input_precision.size
@@ -243,15 +265,37 @@ class MoeInitRouting(BasicOperatorModel):
         index_loops = _ceil_div(per_core, index_loop)
         mte2 = aicore.time_mte2_aiv([index_loop * DType.INT32.size] * index_loops, 1, core_num, False)
         x_bytes = per_loop_cols * self.input_precision.size
-        if self.row_idx_type == GATHER:
-            x_copies = per_core * col_loops
-        else:
-            x_copies = per_core * col_loops
+        # GatherAndWriteChunked re-reads the origin row of X for every expanded
+        # row (LoadAndCastToFloat); the K gather copies of one origin row hit L2.
+        x_copies = per_core * col_loops
         x_mte2 = aicore.time_mte2_aiv([x_bytes] * x_copies, 1, core_num, False)
-        x_mte3 = aicore.time_mte3([x_bytes] * per_core * col_loops, 0, core_num, False)
+        # expandedX is written with the output dtype (int8 under static quant):
+        # moe_v3_cut_origin_t.h GatherAndWriteChunked DataCopy(expandedXInt8Gm_).
+        out_bytes = per_loop_cols * self.output_precision.size
+        x_mte3 = aicore.time_mte3([out_bytes] * per_core * col_loops, 0, core_num, False)
+        # expandedRowIdx (int32) and expandedScale (float) per expanded row.
+        x_mte3 += aicore.time_mte3([per_core * (DType.INT32.size + DType.FP32.size)], 0, core_num, False)
         mte2 += x_mte2
         mte3 = x_mte3
-        return mte2, 0.0, mte3, 0.0
+        vec = cycles = 0.0
+        if self.output_precision == DType.INT8 and self.input_precision in (DType.BF16, DType.FP16, DType.FP32):
+            # StaticQuantCompute (moe_v3_cut_origin_t.h:741-758) per expanded
+            # element: Cast->float (LoadAndCastToFloat), Muls, Adds,
+            # Cast(F32->S32, RINT), Cast(S32->F16, ROUND), Cast(F16->S8, TRUNC).
+            per_core_elements = per_core * col_loops * per_loop_cols
+            in_prec = DType.FP16 if self.input_precision == DType.BF16 else self.input_precision
+            for op_type in (
+                    VecOpType.CONV_BF162F32,
+                    VecOpType.VMULS,
+                    VecOpType.VADDS,
+                    VecOpType.CONV_F322S32R,
+                    VecOpType.CONV_S322F32,
+                    VecOpType.CONV_F162S8R,
+            ):
+                v, c = self._vec(aicore, op_type, per_core_elements, in_prec if op_type == VecOpType.CONV_BF162F32 else DType.FP32)
+                vec += v
+                cycles += c
+        return mte2, vec, mte3, cycles
 
     def time_predict(
             self, shapes: list, tiling_param: list[TilingParam], aicore: AICoreCostModel
@@ -271,19 +315,29 @@ class MoeInitRouting(BasicOperatorModel):
             vec += v
             cycles += c
         else:
-            s_mte2, s_vec, s_mte3, s_cycles = self._sort_time(total_length, core_num, aicore)
-            mte2 += s_mte2
-            vec += s_vec
-            mte3 += s_mte3
-            cycles += s_cycles
-
             if self._should_counting_sort(n, k, cols):
+                # Counting-sort (cut-origin) tiling replaces the Sort32/
+                # mrgsort pipeline entirely: moe_init_routing_v3_tiling.cpp
+                # GetTilingKey() selects sortMode 3 (MoeV3CutOriginT) when
+                # countingSortFullLoad_ == 0, whose stages are
+                # FilterAndCountChunked -> GatherAndWriteChunked.
+                f_mte2, f_vec, f_mte3, f_cycles = self._filter_pairs_time(total_length, core_num, aicore)
+                mte2 += f_mte2
+                vec += f_vec
+                mte3 += f_mte3
+                cycles += f_cycles
                 h_mte2, h_vec, h_mte3, h_cycles = self._histogram_time(total_length, core_num, aicore)
                 mte2 += h_mte2
                 vec += h_vec
                 mte3 += h_mte3
                 cycles += h_cycles
             else:
+                s_mte2, s_vec, s_mte3, s_cycles = self._sort_time(total_length, core_num, aicore)
+                mte2 += s_mte2
+                vec += s_vec
+                mte3 += s_mte3
+                cycles += s_cycles
+
                 r_mte2, r_vec, r_mte3, r_cycles = self._row_idx_time(total_length, core_num, aicore)
                 mte2 += r_mte2
                 vec += r_vec
@@ -305,7 +359,11 @@ class MoeInitRouting(BasicOperatorModel):
             mte3 += g_mte3
             cycles += g_cycles
             result = _result(mte2, vec, mte3, cycles)
-            result[ResultKey.CORE_TIME] = prefix + max(g_mte2, g_vec, g_mte3)
+            # The StaticQuantCompute VEC chain runs on the vector pipe between
+            # the CopyIn/CopyOut queue stages; as in the MoeTokenUnpermute
+            # model the queued MTE2/MTE3 path is the observed critical stage,
+            # so VEC stays in the component report only.
+            result[ResultKey.CORE_TIME] = prefix + max(g_mte2, g_mte3)
             result[ResultKey.AIV_TIME] = result[ResultKey.CORE_TIME]
             return result
 

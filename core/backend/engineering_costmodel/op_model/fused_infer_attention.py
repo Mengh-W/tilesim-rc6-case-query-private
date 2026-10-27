@@ -102,19 +102,61 @@ def parser_shapes(shapes, layout, param=None):
     return [b, n1, n2, s1, s2, d1 + q_rope_dim, d2 + kv_rope_dim]
 
 
+def infer_paged_mla_decode_layout(shapes):
+    """Structurally derive the paged MLA decode (BNSD_NBSD) parameters from raw
+    input shapes when extra_param (input_layout/block_size/actual_seq_lengths_kv)
+    is unavailable.
+
+    CANN source: attention/common/op_host/arch22/fia_tiling_nonquant_mla.cpp
+    (FiaTilingNonQuantMla) and ops-transformer fused_infer_attention v4 host
+    code: for the paged MLA layout the kernel receives
+      query  [batch, qHeads, 1, headDim]              (decode, single token)
+      key/v  [numBlocks, kvHeads, blockSize, headDim] (paged KV cache)
+      blockTable [batch, maxBlockNumPerBatch] (int32)
+    with kvHeads == 1 for the absorbed MLA latent head and qHeads > kvHeads
+    (GQA).  The per-batch KV length is bounded by maxBlockNumPerBatch *
+    blockSize (fia_tiling_nonquant_mla.cpp splits S2 in whole page blocks).
+    Returns (block_size, kv_len) or None when shapes do not match this
+    structure.
+    """
+    if len(shapes) < 3:
+        return None
+    q, k = shapes[0], shapes[1]
+    if not (isinstance(q, list) and isinstance(k, list) and len(q) == 4 and len(k) == 4):
+        return None
+    if q[2] != 1 or k[1] != 1 or k[2] <= 1:
+        # decode single token / single latent KV head / positive block size
+        return None
+    if q[3] != k[3] or q[1] <= k[1]:
+        # matching head dim, GQA head count > kv head count
+        return None
+    block_table = None
+    for s in shapes[2:]:
+        if isinstance(s, list) and len(s) == 2 and s[0] == q[0] and s[1] >= 1:
+            block_table = s
+            break
+    if block_table is None:
+        return None
+    block_size = k[2]
+    kv_len = block_table[1] * block_size
+    return block_size, kv_len
+
+
 class FusedInferAttentionV4(BasicOperatorModel):
 
     def __init__(self,
                  input_precision: DType,
                  output_precision: DType,
                  fa_type: str = "DEFAULT",
-                 input_layout: str = "BSND",
+                 input_layout: str = None,
                  actual_seq_lengths: list[int] = None,
                  actual_seq_lengths_kv: list[int] = None,
                  block_size: int = None,
                  **kwargs):
 
         super().__init__("FusedInferAttention", CoreType.MIX, input_precision, output_precision)
+        self.layout_explicit = input_layout is not None
+        input_layout = input_layout or "BSND"
         self.fa = FlashAttentionInner(input_precision, output_precision, fa_type, input_layout, actual_seq_lengths,
                                       actual_seq_lengths_kv, block_size=block_size)
         self.layout = Layout(input_layout)
@@ -152,6 +194,20 @@ class FusedInferAttentionV4(BasicOperatorModel):
 
     def time_predict(self, shapes: list, tiling_param: list[TilingParam], aicore: AICoreCostModel) -> dict[
         ResultKey, float]:
+
+        if not self.layout_explicit:
+            # extra_param was not provided (e.g. truncated offline records):
+            # recover the paged MLA decode structure from the raw shapes.
+            inferred = infer_paged_mla_decode_layout(shapes)
+            if inferred is not None:
+                block_size, kv_len = inferred
+                self.layout = Layout.BNSD_NBSD
+                self.fa.layout = Layout.BNSD_NBSD
+                if self.fa.block_size is None:
+                    self.fa.block_size = block_size
+                if not self.fa.actual_seq_lengths_kv:
+                    # upper bound: maxBlockNumPerBatch * blockSize
+                    self.fa.actual_seq_lengths_kv = [kv_len]
 
         s1 = parser_shapes(shapes=shapes, layout=self.layout)[3]
         if self.actual_seq_lengths:
