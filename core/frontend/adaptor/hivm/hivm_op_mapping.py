@@ -16,7 +16,7 @@ HIVM_OP_MAPPING: dict[str, TileOpCode] = {
     # copy: UB到UB或UB到L1的数据拷贝
     'hivm.hir.copy': TileOpCode.COPY,
     # fixpipe: L0C到其他内存层级的数据搬运 (PIPE_FIX)
-    'hivm.hir.fixpipe': TileOpCode.COPY,
+    'hivm.hir.fixpipe': TileOpCode.FIXPIPE,
     # nd2nz: 从GM加载数据到L1 (PIPE_MTE2)
     'hivm.hir.nd2nz': TileOpCode.COPY,
 

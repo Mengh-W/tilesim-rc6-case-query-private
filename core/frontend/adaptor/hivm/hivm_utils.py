@@ -7,8 +7,7 @@ from dataclasses import dataclass
 from typing import Optional, Any
 
 from core.common.entity import DType, MemLoc, CoreType
-from core.frontend.ir.core.ir_entity import TensorIR
-from core.frontend.ir.core.ir_math import ConstExprIR, VarExprIR
+from core.frontend.adaptor.mir_utils import TensorRef
 from core.pipeline.basic_operator import OperatorExtraParam
 
 
@@ -118,16 +117,16 @@ def extract_dtype_from_memref(memref_str: str) -> DType:
     return DType.FP32
 
 
-def create_tensor_ir_from_memref(name: str, memref_str: str) -> TensorIR:
+def create_tensor_ir_from_memref(name: str, memref_str: str) -> TensorRef:
     """
-    从memref字符串创建TensorIR
+    从memref字符串创建TensorRef
 
     Args:
         name: 张量名称
         memref_str: memref类型字符串
 
     Returns:
-        TensorIR对象
+        TensorRef对象
     """
     from core.frontend.adaptor.hivm.hivm_mem_mapping import hivm_mem_to_memloc
 
@@ -137,17 +136,16 @@ def create_tensor_ir_from_memref(name: str, memref_str: str) -> TensorIR:
 
     mem_loc = hivm_mem_to_memloc(addr_space) if addr_space else MemLoc.GM
 
-    # 将形状转换为ConstExprIR或VarExprIR
     shape_ir = []
     for dim in shape:
         if isinstance(dim, int):
-            shape_ir.append(ConstExprIR(dim))
+            shape_ir.append(dim)
         elif dim == '?':
-            shape_ir.append(VarExprIR(f'{name}_dim_{len(shape_ir)}'))
+            shape_ir.append(f'{name}_dim_{len(shape_ir)}')
         else:
-            shape_ir.append(VarExprIR(str(dim)))
+            shape_ir.append(str(dim))
 
-    return TensorIR(name, shape_ir, dtype, mem_loc)
+    return TensorRef(name, shape_ir, dtype, mem_loc)
 
 
 def is_mix_mode(func_attrs: dict) -> bool:

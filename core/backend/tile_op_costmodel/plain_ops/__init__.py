@@ -1,4 +1,4 @@
-# pypto_ops/__init__.py
+# plain_ops costmodel registrations
 # 每新增一个文件，在这里加一行，或者写个脚本自动扫描
 import pkgutil
 import importlib

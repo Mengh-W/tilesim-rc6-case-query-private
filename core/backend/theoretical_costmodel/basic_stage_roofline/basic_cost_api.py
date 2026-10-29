@@ -2,8 +2,16 @@ import math
 from dataclasses import dataclass
 
 from enum import Enum
-from core.config.arc_spec import ArcConfig
-from core.common.entity import VecOpType, DType, CycleType, MemLoc
+from core.arch.performance import BandwidthRequest, VectorRequest
+from core.arch.config import ArcConfig
+from core.common.entity import CoreType, VecOpType, DType, CycleType, MemLoc
+
+
+def _bandwidth_per_core(arc_config, src_mem, dst_mem, size=1024 * 1024):
+    core_type = CoreType.AIV if MemLoc.UB in (src_mem, dst_mem) else CoreType.AIC
+    return arc_config.performance.predict_bandwidth(
+        BandwidthRequest(1, size, src_mem, dst_mem, core_type, 1)
+    ).bandwidth
 
 
 class ModelLevel(Enum):
@@ -96,13 +104,13 @@ def mte2_cost_model(vec_inst: InstEvent, past_events: list[EventCost], arc_confi
 
     if model_level == ModelLevel.MODEL_L3:
         # GM->L2带宽是标称带宽
-        standard_bw, _ = arc_config.lookup_bw(MemLoc.GM, MemLoc.L2)
+        standard_bw = _bandwidth_per_core(arc_config, MemLoc.GM, MemLoc.L2)
         standard_bw = standard_bw / arc_config.core_config.vec_core_num
     elif model_level == ModelLevel.MODEL_L2:
         inner_dim_size = tensor.shape[-1] * datasize
-        standard_bw, _ = arc_config.lookup_bw(MemLoc.GM, MemLoc.L2, -1, inner_dim_size)
+        standard_bw = _bandwidth_per_core(arc_config, MemLoc.GM, MemLoc.L2, inner_dim_size)
         if inner_dim_size >= 256:
-            # davidV100下，小包搬运直接返回单核带宽，而大包搬运返回总带宽，所以要除以核数
+            # 950PR_9599 下，小包搬运直接返回单核带宽，而大包搬运返回总带宽，所以要除以核数
             standard_bw = standard_bw * 0.9 / arc_config.core_config.vec_core_num
 
     mte2_time = data_size_bytes / standard_bw
@@ -127,7 +135,7 @@ def mte3_cost_model(vec_inst: InstEvent, past_events: list[EventCost], arc_confi
         total_elements *= dim
 
     data_size_bytes = total_elements * datasize
-    standard_bw, _ = arc_config.lookup_bw(MemLoc.GM, MemLoc.L2)
+    standard_bw = _bandwidth_per_core(arc_config, MemLoc.GM, MemLoc.L2)
     standard_bw = standard_bw / arc_config.core_config.vec_core_num  # 标称带宽，与mte2相同
     mte3_time = data_size_bytes / standard_bw
     event_start_time = 0
@@ -164,7 +172,9 @@ def vec_instruction_cost_model(vec_inst: InstEvent, past_events: list[EventCost]
 
     basic_vec_throughput = arc_config.vec_config.vec_size_single_repeat[vec_op_dtype]
     repeats = math.ceil(basic_tensor_size / basic_vec_throughput)
-    compute_cycles = arc_config.lookup_vec_cycle(vec_op_type, vec_op_dtype, CycleType.COMPUTING_CYCLES) * repeats
+    compute_cycles = arc_config.performance.predict_vector(
+        VectorRequest(vec_op_type, vec_op_dtype, CycleType.COMPUTING_CYCLES, repeat=repeats)
+    ).cycles
     pipe_cycles = 0
 
     compute_dict[inst_name] = compute_dict.get(inst_name, 0) + compute_cycles

@@ -1,0 +1,310 @@
+{
+  "accuracy_gates": {
+    "ape_pct": 5.0,
+    "mape_pct": 3.0
+  },
+  "architecture": "910B1",
+  "baseline_id": "a2_910b1_cann9_second_batch_ub2ub_pass_v1",
+  "case_count": 6,
+  "cases": [
+    {
+      "api": "DATA_COPY_UB2UB",
+      "case_id": "data_copy_ub2ub_fp16_b1024",
+      "correctness": "PASS",
+      "count": 512,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.030968934297565198,
+        "case_id": "data_copy_ub2ub_fp16_b1024",
+        "difference_pct": 0.16294884368611337,
+        "primary_cycles": 19.005310867513934,
+        "rerun_cycles": 18.97434193321637,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 19.005310867513934,
+      "model": {
+        "attrs": {
+          "block_count": 1,
+          "block_len": 32,
+          "dst_stride": 0,
+          "overload": "params",
+          "src_stride": 0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              512
+            ]
+          }
+        ],
+        "opcode": "DATA_COPY_UB2UB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              512
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DATA_COPY_UB2UB",
+      "case_id": "data_copy_ub2ub_fp16_b256",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 16.00022517783301,
+      "model": {
+        "attrs": {
+          "block_count": 1,
+          "block_len": 8,
+          "dst_stride": 0,
+          "overload": "params",
+          "src_stride": 0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "DATA_COPY_UB2UB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DATA_COPY_UB2UB",
+      "case_id": "data_copy_ub2ub_fp16_b32",
+      "correctness": "PASS",
+      "count": 16,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 15.973825301442828,
+      "model": {
+        "attrs": {
+          "block_count": 1,
+          "block_len": 1,
+          "dst_stride": 0,
+          "overload": "params",
+          "src_stride": 0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              16
+            ]
+          }
+        ],
+        "opcode": "DATA_COPY_UB2UB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DATA_COPY_UB2UB",
+      "case_id": "data_copy_ub2ub_fp32_b1024",
+      "correctness": "PASS",
+      "count": 256,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.004151297467100079,
+        "case_id": "data_copy_ub2ub_fp32_b1024",
+        "difference_pct": 0.021864835771900966,
+        "primary_cycles": 18.986181787082128,
+        "rerun_cycles": 18.990333084549228,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 18.986181787082128,
+      "model": {
+        "attrs": {
+          "block_count": 1,
+          "block_len": 32,
+          "dst_stride": 0,
+          "overload": "params",
+          "src_stride": 0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "DATA_COPY_UB2UB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              256
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DATA_COPY_UB2UB",
+      "case_id": "data_copy_ub2ub_fp32_b256",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 16.00564283132553,
+      "model": {
+        "attrs": {
+          "block_count": 1,
+          "block_len": 8,
+          "dst_stride": 0,
+          "overload": "params",
+          "src_stride": 0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "DATA_COPY_UB2UB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DATA_COPY_UB2UB",
+      "case_id": "data_copy_ub2ub_fp32_b32",
+      "correctness": "PASS",
+      "count": 8,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 15.999273717403419,
+      "model": {
+        "attrs": {
+          "block_count": 1,
+          "block_len": 1,
+          "dst_stride": 0,
+          "overload": "params",
+          "src_stride": 0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              8
+            ]
+          }
+        ],
+        "opcode": "DATA_COPY_UB2UB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    }
+  ],
+  "description": "A2 910B1 CANN 9.0 DataCopyUB2UB completed-transfer measurements",
+  "hardware": {
+    "cann_version": "9.0.0",
+    "clock_mhz": 1850,
+    "device_model": "910B1"
+  },
+  "measurement_contract": "serialized_complete_transfer_delta_v1",
+  "schema_version": 1,
+  "selection": {
+    "excluded_apis": [],
+    "family": "second_batch",
+    "included_apis": [
+      "DATA_COPY_UB2UB"
+    ],
+    "max_ape_pct": null,
+    "statuses": [
+      "PASS"
+    ]
+  },
+  "source": {
+    "cases_file": "cases.json",
+    "cases_sha256": "6be3dfe8c518ce0c43c729bcb279cd6115861a9ea64f4a71c051d01a9b610253",
+    "report_file": "second_batch_accuracy_report.json",
+    "report_sha256": "c7f00bfb835d041101ef5376ed96a3998782f7c04332a7a10f208d594d14e7b6"
+  }
+}

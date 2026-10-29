@@ -1,2 +1,0 @@
-kernel_type,inputs_shape,outputs_shape,inputs_dtype,outputs_dtype,block_dim,profiling_time,parameters_input,ori_inputs
-RINGMLAPrefillBF16Kernel,"[[3585, 16, 128], [3585, 16, 64], [3585, 16, 128], [3585, 16, 64], [3585, 16, 128], [512, 512]]","[[3585, 16, 128]]","['torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16', 'torch.bfloat16']",['torch.bfloat16'],20,604.352,"[False, 'model.layers.0.self_attn']",

@@ -1,0 +1,6227 @@
+{
+  "accuracy_gates": {
+    "ape_pct": 5.0,
+    "mape_pct": 3.0
+  },
+  "architecture": "910B1",
+  "baseline_id": "a2_910b1_cann9_basic_vector_pass_v1",
+  "case_count": 144,
+  "cases": [
+    {
+      "api": "ABS",
+      "case_id": "abs_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.011417840208331143,
+        "case_id": "abs_fp16_n1",
+        "difference_pct": 0.06681498668210911,
+        "primary_cycles": 17.088741276945388,
+        "rerun_cycles": 17.077323436737057,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 17.088741276945388,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 17.07253967012678,
+      "model": {
+        "attrs": {
+          "count": 127
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 10.916081643530305,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 17.999971943242215,
+      "model": {
+        "attrs": {
+          "count": 129
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 19.014828622341152,
+      "model": {
+        "attrs": {
+          "count": 273
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp16_n32640",
+      "correctness": "PASS",
+      "count": 32640,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.014203224863308606,
+        "case_id": "abs_fp16_n32640",
+        "difference_pct": 0.005339246985793732,
+        "primary_cycles": 266.01550557783673,
+        "rerun_cycles": 266.0013023529734,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 266.01550557783673,
+      "model": {
+        "attrs": {
+          "count": 32640
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              32640
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              32640
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 17.038367118154255,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 19.00304201245308,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp32_n16320",
+      "correctness": "PASS",
+      "count": 16320,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 266.00108165826117,
+      "model": {
+        "attrs": {
+          "count": 16320
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              16320
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16320
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.07103951701095568,
+        "case_id": "abs_fp32_n63",
+        "difference_pct": 0.4159037562102949,
+        "primary_cycles": 17.080758697220254,
+        "rerun_cycles": 17.0097191802093,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 17.080758697220254,
+      "model": {
+        "attrs": {
+          "count": 63
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 11.005517427410398,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ABS",
+      "case_id": "abs_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 17.999071678945,
+      "model": {
+        "attrs": {
+          "count": 65
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "ABS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.04733413244996143,
+        "case_id": "add_fp16_n1",
+        "difference_pct": 0.23614635114379826,
+        "primary_cycles": 20.044405607240538,
+        "rerun_cycles": 19.997071474790577,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 20.044405607240538,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.013770026820054682,
+        "case_id": "add_fp16_n127",
+        "difference_pct": 0.06914119765381496,
+        "primary_cycles": 19.915806042296552,
+        "rerun_cycles": 19.902036015476497,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 19.915806042296552,
+      "model": {
+        "attrs": {
+          "count": 127
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 14.074824175664359,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.003938557846201007,
+        "case_id": "add_fp16_n129",
+        "difference_pct": 0.01790478169419631,
+        "primary_cycles": 21.997240253857207,
+        "rerun_cycles": 22.001178811703408,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 21.997240253857207,
+      "model": {
+        "attrs": {
+          "count": 129
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp16_n25088",
+      "correctness": "PASS",
+      "count": 25088,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 404.01332837768973,
+      "model": {
+        "attrs": {
+          "count": 25088
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              25088
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              25088
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              25088
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 24.03054805312838,
+      "model": {
+        "attrs": {
+          "count": 273
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 19.962029533726827,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp32_n12544",
+      "correctness": "PASS",
+      "count": 12544,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 404.0018008989948,
+      "model": {
+        "attrs": {
+          "count": 12544
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              12544
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              12544
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              12544
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 24.08073869347572,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 20.083387602652824,
+      "model": {
+        "attrs": {
+          "count": 63
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 13.994801312685015,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADD",
+      "case_id": "add_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 22.00569549202919,
+      "model": {
+        "attrs": {
+          "count": 65
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "ADD",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 18.999581075140405,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 19.076118032847127,
+      "model": {
+        "attrs": {
+          "count": 127,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 12.997835240193776,
+      "model": {
+        "attrs": {
+          "count": 128,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 20.000667806182587,
+      "model": {
+        "attrs": {
+          "count": 129,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 20.978656338793893,
+      "model": {
+        "attrs": {
+          "count": 273,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp16_n32640",
+      "correctness": "PASS",
+      "count": 32640,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 268.10314507569586,
+      "model": {
+        "attrs": {
+          "count": 32640,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              32640
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              32640
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 19.054101096732275,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 21.03695691909109,
+      "model": {
+        "attrs": {
+          "count": 145,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp32_n16320",
+      "correctness": "PASS",
+      "count": 16320,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 267.9532366565296,
+      "model": {
+        "attrs": {
+          "count": 16320,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              16320
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16320
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 19.094773509672702,
+      "model": {
+        "attrs": {
+          "count": 63,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 12.995879390410016,
+      "model": {
+        "attrs": {
+          "count": 64,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "ADDS",
+      "case_id": "adds_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 20.00811826118401,
+      "model": {
+        "attrs": {
+          "count": 65,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "ADDS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 26.99810729282243,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 32.92281405414853,
+      "model": {
+        "attrs": {
+          "count": 127
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 27.096344794545857,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 34.92290170703616,
+      "model": {
+        "attrs": {
+          "count": 129
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp16_n25088",
+      "correctness": "PASS",
+      "count": 25088,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 1587.0075575943506,
+      "model": {
+        "attrs": {
+          "count": 25088
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              25088
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              25088
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              25088
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.15207023492881433,
+        "case_id": "div_fp16_n273",
+        "difference_pct": 0.3529622707633063,
+        "primary_cycles": 43.083991555230966,
+        "rerun_cycles": 42.93192132030215,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 43.083991555230966,
+      "model": {
+        "attrs": {
+          "count": 273
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 27.006459981203076,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp32_n12544",
+      "correctness": "PASS",
+      "count": 12544,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 802.9998604506255,
+      "model": {
+        "attrs": {
+          "count": 12544
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              12544
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              12544
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              12544
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 34.99494506205832,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 28.999568813613486,
+      "model": {
+        "attrs": {
+          "count": 63
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 22.913333134991788,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DIV",
+      "case_id": "div_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 30.994875141552516,
+      "model": {
+        "attrs": {
+          "count": 65
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "DIV",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 13.995990874511854,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 13.999926911933084,
+      "model": {
+        "attrs": {
+          "count": 127,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 7.871539409671516,
+      "model": {
+        "attrs": {
+          "count": 128,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 14.998953431844713,
+      "model": {
+        "attrs": {
+          "count": 129,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 15.983285716601781,
+      "model": {
+        "attrs": {
+          "count": 273,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp16_n32640",
+      "correctness": "PASS",
+      "count": 32640,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 262.10354837562363,
+      "model": {
+        "attrs": {
+          "count": 32640,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              32640
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 14.020038643053597,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 15.991188036543987,
+      "model": {
+        "attrs": {
+          "count": 145,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp32_n16320",
+      "correctness": "PASS",
+      "count": 16320,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 262.0828713604383,
+      "model": {
+        "attrs": {
+          "count": 16320,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16320
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 14.056299918464253,
+      "model": {
+        "attrs": {
+          "count": 63,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 8.002993828483989,
+      "model": {
+        "attrs": {
+          "count": 64,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "DUPLICATE",
+      "case_id": "duplicate_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 14.984499345932692,
+      "model": {
+        "attrs": {
+          "count": 65,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [],
+        "opcode": "DUPLICATE",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 25.00378440320492,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 28.00688620337418,
+      "model": {
+        "attrs": {
+          "count": 127
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.0027499411787275108,
+        "case_id": "exp_fp16_n128",
+        "difference_pct": 0.012544949772362856,
+        "primary_cycles": 21.92070298109736,
+        "rerun_cycles": 21.923452922276088,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 21.92070298109736,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 29.084038415125438,
+      "model": {
+        "attrs": {
+          "count": 129
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 33.00085523298809,
+      "model": {
+        "attrs": {
+          "count": 273
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp16_n32640",
+      "correctness": "PASS",
+      "count": 32640,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.00679987030389384,
+        "case_id": "exp_fp16_n32640",
+        "difference_pct": 0.0006538343245290011,
+        "primary_cycles": 1039.9989796791756,
+        "rerun_cycles": 1040.0057795494795,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 1039.9989796791756,
+      "model": {
+        "attrs": {
+          "count": 32640
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              32640
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              32640
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 24.922036545617246,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 29.003534072211814,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp32_n16320",
+      "correctness": "PASS",
+      "count": 16320,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 528.172843839441,
+      "model": {
+        "attrs": {
+          "count": 16320
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              16320
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16320
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.11581084983689394,
+        "case_id": "exp_fp32_n63",
+        "difference_pct": 0.4441310163390993,
+        "primary_cycles": 26.075830233948572,
+        "rerun_cycles": 25.96001938411168,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 26.075830233948572,
+      "model": {
+        "attrs": {
+          "count": 63
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.0009513029030365772,
+        "case_id": "exp_fp32_n64",
+        "difference_pct": 0.004755664562294067,
+        "primary_cycles": 20.00357448628971,
+        "rerun_cycles": 20.004525789192748,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 20.00357448628971,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "EXP",
+      "case_id": "exp_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 27.003102617604387,
+      "model": {
+        "attrs": {
+          "count": 65
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "EXP",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 18.0874776329313,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 18.084702802555903,
+      "model": {
+        "attrs": {
+          "count": 127
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 12.076482232127866,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 19.963694747005192,
+      "model": {
+        "attrs": {
+          "count": 129
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp16_n25088",
+      "correctness": "PASS",
+      "count": 25088,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.16012968761589264,
+        "case_id": "max_fp16_n25088",
+        "difference_pct": 0.039844497395166524,
+        "primary_cycles": 401.88657928790366,
+        "rerun_cycles": 402.04670897551955,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 401.88657928790366,
+      "model": {
+        "attrs": {
+          "count": 25088
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              25088
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              25088
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              25088
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 22.082048222422603,
+      "model": {
+        "attrs": {
+          "count": 273
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.12627667827265654,
+        "case_id": "max_fp32_n1",
+        "difference_pct": 0.6966783798516589,
+        "primary_cycles": 18.125534238559858,
+        "rerun_cycles": 17.9992575602872,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 18.125534238559858,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp32_n12544",
+      "correctness": "PASS",
+      "count": 12544,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 402.0101084666593,
+      "model": {
+        "attrs": {
+          "count": 12544
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              12544
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              12544
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              12544
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 22.080647575003766,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 18.07444735084261,
+      "model": {
+        "attrs": {
+          "count": 63
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 12.015061601996422,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAX",
+      "case_id": "max_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 20.00124797650746,
+      "model": {
+        "attrs": {
+          "count": 65
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 17.983004284756525,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 18.023148983716965,
+      "model": {
+        "attrs": {
+          "count": 127
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 12.070560887455942,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 20.00143299145358,
+      "model": {
+        "attrs": {
+          "count": 129
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp16_n25088",
+      "correctness": "PASS",
+      "count": 25088,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 402.3285752683879,
+      "model": {
+        "attrs": {
+          "count": 25088
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              25088
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              25088
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              25088
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 22.009291665894647,
+      "model": {
+        "attrs": {
+          "count": 273
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 18.008111104369167,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp32_n12544",
+      "correctness": "PASS",
+      "count": 12544,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 401.9940858100141,
+      "model": {
+        "attrs": {
+          "count": 12544
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              12544
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              12544
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              12544
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 22.001230244125637,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 17.915638208389286,
+      "model": {
+        "attrs": {
+          "count": 63
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 12.018525217260638,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MIN",
+      "case_id": "min_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.20201985963753089,
+        "case_id": "min_fp32_n65",
+        "difference_pct": 1.0081353159690356,
+        "primary_cycles": 20.03896267073495,
+        "rerun_cycles": 19.83694281109742,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 20.03896267073495,
+      "model": {
+        "attrs": {
+          "count": 65
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.03988399250166452,
+        "case_id": "mul_fp16_n1",
+        "difference_pct": 0.19026562957272106,
+        "primary_cycles": 20.96226869310652,
+        "rerun_cycles": 21.002152685608184,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 20.96226869310652,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 21.00254784098694,
+      "model": {
+        "attrs": {
+          "count": 127
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 15.019383602908679,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 22.99766655479159,
+      "model": {
+        "attrs": {
+          "count": 129
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp16_n25088",
+      "correctness": "PASS",
+      "count": 25088,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 414.09464109369696,
+      "model": {
+        "attrs": {
+          "count": 25088
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              25088
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              25088
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              25088
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 25.083410693066455,
+      "model": {
+        "attrs": {
+          "count": 273
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 20.93457371209349,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp32_n12544",
+      "correctness": "PASS",
+      "count": 12544,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 414.00048904333806,
+      "model": {
+        "attrs": {
+          "count": 12544
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              12544
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              12544
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              12544
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 24.998783171176918,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 21.096182731645452,
+      "model": {
+        "attrs": {
+          "count": 63
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 14.996627945985114,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MUL",
+      "case_id": "mul_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 22.995921318020137,
+      "model": {
+        "attrs": {
+          "count": 65
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "MUL",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.11108024844101294,
+        "case_id": "muls_fp16_n1",
+        "difference_pct": 0.5523319617131618,
+        "primary_cycles": 20.111138978174754,
+        "rerun_cycles": 20.00005872973374,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 20.111138978174754,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 19.95846202969551,
+      "model": {
+        "attrs": {
+          "count": 127,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.06276913625853453,
+        "case_id": "muls_fp16_n128",
+        "difference_pct": 0.4463864616723172,
+        "primary_cycles": 14.06161289555686,
+        "rerun_cycles": 13.998843759298325,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 14.06161289555686,
+      "model": {
+        "attrs": {
+          "count": 128,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 21.002257283244813,
+      "model": {
+        "attrs": {
+          "count": 129,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.0033805987664621284,
+        "case_id": "muls_fp16_n273",
+        "difference_pct": 0.015363081414694757,
+        "primary_cycles": 22.00469212659768,
+        "rerun_cycles": 22.001311527831216,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 22.00469212659768,
+      "model": {
+        "attrs": {
+          "count": 273,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp16_n32640",
+      "correctness": "PASS",
+      "count": 32640,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 268.99182920157915,
+      "model": {
+        "attrs": {
+          "count": 32640,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              32640
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              32640
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 19.943792841264184,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 21.99919641869409,
+      "model": {
+        "attrs": {
+          "count": 145,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp32_n16320",
+      "correctness": "PASS",
+      "count": 16320,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 269.0003394952842,
+      "model": {
+        "attrs": {
+          "count": 16320,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              16320
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16320
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 19.863266050815586,
+      "model": {
+        "attrs": {
+          "count": 63,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 13.981957384518221,
+      "model": {
+        "attrs": {
+          "count": 64,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MULS",
+      "case_id": "muls_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 21.018510086195814,
+      "model": {
+        "attrs": {
+          "count": 65,
+          "scalar": 1.25
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "MULS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 26.00032539027078,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 29.0022372347968,
+      "model": {
+        "attrs": {
+          "count": 127
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 23.00316596456936,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 29.99708977341652,
+      "model": {
+        "attrs": {
+          "count": 129
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 34.00418742639678,
+      "model": {
+        "attrs": {
+          "count": 273
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp16_n32640",
+      "correctness": "PASS",
+      "count": 32640,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 1039.0076184017319,
+      "model": {
+        "attrs": {
+          "count": 32640
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              32640
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              32640
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 26.09242675985609,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 30.046380149466653,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp32_n16320",
+      "correctness": "PASS",
+      "count": 16320,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 530.0846046166761,
+      "model": {
+        "attrs": {
+          "count": 16320
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              16320
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16320
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 26.99916350841523,
+      "model": {
+        "attrs": {
+          "count": 63
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 20.998715613569537,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SQRT",
+      "case_id": "sqrt_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 27.927386879920956,
+      "model": {
+        "attrs": {
+          "count": 65
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "SQRT",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 19.880257889628414,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp16_n127",
+      "correctness": "PASS",
+      "count": 127,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 20.148692995309833,
+      "model": {
+        "attrs": {
+          "count": 127
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              127
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              127
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 14.052361675671166,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp16_n129",
+      "correctness": "PASS",
+      "count": 129,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 22.016745350190575,
+      "model": {
+        "attrs": {
+          "count": 129
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              129
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              129
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp16_n25088",
+      "correctness": "PASS",
+      "count": 25088,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 404.0058044365474,
+      "model": {
+        "attrs": {
+          "count": 25088
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              25088
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              25088
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              25088
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp16_n273",
+      "correctness": "PASS",
+      "count": 273,
+      "dtype": "FP16",
+      "family": "basic_vector",
+      "measured_cycles": 23.906490057706836,
+      "model": {
+        "attrs": {
+          "count": 273
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              273
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              273
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              273
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 20.142536227192195,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp32_n12544",
+      "correctness": "PASS",
+      "count": 12544,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 404.0025663205555,
+      "model": {
+        "attrs": {
+          "count": 12544
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              12544
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              12544
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              12544
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 24.00314110943249,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp32_n63",
+      "correctness": "PASS",
+      "count": 63,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 20.034283029181616,
+      "model": {
+        "attrs": {
+          "count": 63
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              63
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              63
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "measured_cycles": 14.002172768115997,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SUB",
+      "case_id": "sub_fp32_n65",
+      "correctness": "PASS",
+      "count": 65,
+      "dtype": "FP32",
+      "family": "basic_vector",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.002589106559753418,
+        "case_id": "sub_fp32_n65",
+        "difference_pct": 0.011767442769228956,
+        "primary_cycles": 22.002287247351237,
+        "rerun_cycles": 22.00487635391099,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 22.002287247351237,
+      "model": {
+        "attrs": {
+          "count": 65
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              65
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "opcode": "SUB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              65
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    }
+  ],
+  "description": "A2 910B1 CANN 9.0 completed basic-vector API accuracy baseline",
+  "hardware": {
+    "cann_version": "9.0.0",
+    "clock_mhz": 1850,
+    "device_model": "910B1",
+    "driver_version": "25.5.0",
+    "firmware_version": "NA",
+    "physical_aicore": 25,
+    "usable_aic": 24,
+    "usable_aiv": 48
+  },
+  "measurement_contract": "serialized_complete_api_delta_v1",
+  "schema_version": 1,
+  "selection": {
+    "excluded_apis": [
+      "SET_CMP_MASK"
+    ],
+    "family": "basic_vector",
+    "included_apis": [],
+    "max_ape_pct": 15.0,
+    "statuses": [
+      "FAIL_ACCURACY",
+      "PASS"
+    ]
+  },
+  "source": {
+    "cases_file": "cases.json",
+    "cases_sha256": "59b1bc4b083568956353830d305d45298293cfcb3f15c459db57630ef2cda214",
+    "report_file": "validation_report.json",
+    "report_sha256": "212314812cc9f04d42090412a88d1a71f6095203aa6d79db7f5fdd11c47c048e"
+  }
+}

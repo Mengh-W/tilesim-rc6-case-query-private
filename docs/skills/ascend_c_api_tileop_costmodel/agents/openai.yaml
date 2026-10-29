@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ascend C API TileOp Costmodel构建"
+  short_description: "从 Ascend C API 源码构建 TileOp DSL、IR、CCE/VF Costmodel。"
+  default_prompt: "使用 $ascend_c_api_tileop_costmodel，从 Ascend C API 源码实现或补全对应 TileOp Costmodel，包括 A5 Reg API VF 下探。"

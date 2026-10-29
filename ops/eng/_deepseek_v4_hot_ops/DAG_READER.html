@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>DeepSeek-V4 模型完整 DAG（以 tensor 为数据流，以算子为节点）</title>
+<style>
+  body {
+    font-family: -apple-system, "PingFang SC", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    line-height: 1.65;
+    color: #24292f;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 32px 28px 80px;
+    background: #fafbfc;
+  }
+  h1 {
+    font-size: 26px;
+    border-bottom: 2px solid #30363d;
+    padding-bottom: 10px;
+    color: #1f2328;
+  }
+  h2 {
+    font-size: 20px;
+    margin-top: 40px;
+    padding: 8px 12px;
+    background: #ddf4ff;
+    border-left: 4px solid #0969da;
+    color: #1f2328;
+  }
+  h3 {
+    font-size: 16px;
+    margin-top: 24px;
+    color: #cf222e;
+    border-bottom: 1px dashed #d0d7de;
+    padding-bottom: 4px;
+  }
+  h4 {
+    font-size: 14px;
+    margin: 14px 0 6px;
+    color: #0550ae;
+  }
+  p.intro {
+    font-size: 14px;
+    color: #636c76;
+    margin: 12px 0 20px;
+  }
+  code, .code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    background: #f6f8fa;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 13px;
+    color: #953800;
+  }
+  .svg-wrap {
+    display: block;
+    margin: 16px auto;
+    background: #fff;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    padding: 14px;
+    overflow-x: auto;
+  }
+  .svg-wrap svg {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    height: auto;
+  }
+  .svg-caption {
+    font-size: 12px;
+    color: #636c76;
+    text-align: center;
+    margin-top: 8px;
+  }
+  /* Modeled op card */
+  .op-card {
+    background: #fff8f8;
+    border: 1px solid #d0d7de;
+    border-left: 4px solid #cf222e;
+    border-radius: 6px;
+    padding: 14px 18px;
+    margin: 12px 0;
+  }
+  .op-card h4 {
+    margin-top: 0;
+    color: #cf222e;
+    font-size: 15px;
+  }
+  .op-card .meta {
+    font-size: 12px;
+    color: #636c76;
+    margin: 4px 0 8px;
+  }
+  .op-card .io-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .op-card .io-row > div {
+    background: #f6f8fa;
+    padding: 8px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+  .op-card .io-row b { color: #0550ae; }
+  .op-card .foot {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #636c76;
+    border-top: 1px dashed #d0d7de;
+    padding-top: 8px;
+  }
+  .latency {
+    display: inline-block;
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    margin-left: 6px;
+    color: #fff;
+    font-weight: 600;
+    background: #cf222e;
+  }
+  .p0 {
+    display: inline-block;
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    margin-left: 6px;
+    color: #fff;
+    font-weight: 600;
+    background: #cf222e;
+  }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 10px;
+    margin-right: 4px;
+    color: #fff;
+  }
+  .tag-att { background: #0969da; }
+  .tag-moe { background: #1f883d; }
+  .tag-hc  { background: #8250df; }
+  .tag-io  { background: #bf8700; }
+  .tag-norm{ background: #636c76; }
+  .legend-box {
+    background: #fff;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    padding: 16px 20px;
+    margin: 12px 0;
+  }
+  .legend-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px 24px;
+    margin-top: 10px;
+  }
+  .legend-item {
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .swatch {
+    display: inline-block;
+    width: 32px;
+    height: 18px;
+    border-radius: 3px;
+    border: 1.5px solid;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .swatch::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 4px;
+    border-radius: 2px 0 0 2px;
+  }
+  .sw-hot { background: #fff8f8; border-color: #cf222e; }
+  .sw-hot::before { background: #0969da; }
+  .sw-plain { background: #fff; border-color: #d0d7de; }
+  .sw-plain::before { background: #8250df; }
+  .sw-hc::before { background: #8250df; }
+  .sw-att::before { background: #0969da; }
+  .sw-moe::before { background: #1f883d; }
+  .sw-io::before { background: #bf8700; }
+  .sw-norm::before { background: #636c76; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 10px 0;
+    font-size: 13px;
+    background: #fff;
+  }
+  th, td {
+    border: 1px solid #d0d7de;
+    padding: 6px 10px;
+    text-align: left;
+  }
+  th { background: #eaeef2; }
+  td.center { text-align: center; }
+  td.yes { color: #cf222e; font-weight: 600; text-align: center; }
+  td.no { color: #636c76; text-align: center; }
+  .line-solid, .line-dash {
+    display: inline-block;
+    width: 36px;
+    height: 0;
+    border-top: 2px solid #30363d;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  .line-dash {
+    border-top: 2px dashed #8250df;
+  }
+</style>
+</head>
+<body>
+
+<h1>DeepSeek-V4 模型完整 DAG（以 tensor 为数据流，以算子为节点）</h1>
+<p class="intro">
+  本文档可视化 DeepSeek-V4 模型的完整前向 DAG：以 tensor 为数据流（边），以算子为节点。
+  8 个已建模的 ★ P0 算子用<b style="color:#cf222e">红色边框 + 浅红背景</b>突出显示。
+  所有 tensor 名与算子调用顺序来自
+  <code>pypto-lib/models/deepseek/v4/decode_layer.py</code> 与 <code>moe.py</code>。
+  层调度：layer 0,1=SWA；2,4,…,40=CSA(ratio=4)；3,5,…,41=HCA(ratio=128)；42=CSA，共 43 层（2 SWA + 21 CSA + 20 HCA）。
+</p>
+
+<!-- ============ 第一章：模型总览 DAG ============ -->
+<h2>一、模型总览 DAG（顶层 forward）</h2>
+<p class="intro">
+  完整的 forward 主干：Input → 43 层 Transformer Layer → hc_head → rmsnorm → lm_head → Logits。
+  43 层用一个大容器表示，内部展示单层简化结构（hc_pre → Attention → wo_proj → hc_post → MoE → hc_post_moe），
+  右侧虚线回环箭头表示层间循环（layer 0 → 1 → … → 42）。
+</p>
+
+<div class="svg-wrap">
+<svg width="400" height="1010" viewBox="0 0 400 1010" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr1" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#30363d"/>
+    </marker>
+    <marker id="arr1d" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#8250df"/>
+    </marker>
+    <style>
+      .n-box { stroke-width: 1.2; }
+      .n-hot { fill: #fff8f8; stroke: #cf222e; stroke-width: 1.8; }
+      .n-plain { fill: #fff; stroke: #d0d7de; stroke-width: 1.2; }
+      .n-lbl { font: 600 12px -apple-system, sans-serif; fill: #1f2328; }
+      .n-lbl-hot { font: 700 12px -apple-system, sans-serif; fill: #cf222e; }
+      .n-sub { font: 10px -apple-system, sans-serif; fill: #636c76; }
+      .e-line { stroke: #30363d; stroke-width: 1.2; fill: none; marker-end: url(#arr1); }
+      .e-dash { stroke: #8250df; stroke-width: 1.4; fill: none; marker-end: url(#arr1d); stroke-dasharray: 4 3; }
+      .e-lbl-bg { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 0.4; }
+      .e-lbl { font: 10px "SF Mono", Menlo, monospace; fill: #636c76; }
+      .acc-hc { fill: #8250df; }
+      .acc-att { fill: #0969da; }
+      .acc-moe { fill: #1f883d; }
+      .acc-io { fill: #bf8700; }
+      .acc-norm { fill: #636c76; }
+      .container { fill: #fafbfc; stroke: #30363d; stroke-width: 1.2; }
+      .container-lbl { font: 600 13px -apple-system, sans-serif; fill: #1f2328; }
+      .container-sub { font: 11px -apple-system, sans-serif; fill: #636c76; }
+    </style>
+  </defs>
+
+  <!-- Input x_hc -->
+  <g transform="translate(130,20)">
+    <rect class="n-plain" width="140" height="50" rx="6"/>
+    <rect class="acc-io" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n-lbl" x="70" y="22" text-anchor="middle">Input</text>
+    <text class="n-sub" x="70" y="38" text-anchor="middle">x_hc [T, HC_MULT, D]</text>
+  </g>
+  <line class="e-line" x1="200" y1="70" x2="200" y2="100"/>
+
+  <!-- Layer container -->
+  <rect class="container" x="20" y="100" width="360" height="620" rx="8"/>
+  <text class="container-lbl" x="200" y="125" text-anchor="middle">Transformer Layer × 43</text>
+  <text class="container-sub" x="200" y="143" text-anchor="middle">layer 0,1=SWA; 2,4,…,40=CSA; 3,5,…,41=HCA; 42=CSA</text>
+
+  <!-- hc_pre (in layer) -->
+  <g transform="translate(130,165)">
+    <rect class="n-plain" width="140" height="40" rx="6"/>
+    <rect class="acc-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n-lbl" x="70" y="25" text-anchor="middle">hc_pre</text>
+  </g>
+  <line class="e-line" x1="200" y1="205" x2="200" y2="232"/>
+  <g transform="translate(206,210)"><rect class="e-lbl-bg" width="60" height="14" rx="2"/><text class="e-lbl" x="30" y="10" text-anchor="middle">x_mixed</text></g>
+
+  <!-- Attention block -->
+  <g transform="translate(130,232)">
+    <rect class="n-plain" width="140" height="68" rx="6"/>
+    <rect class="acc-att" x="0" y="0" width="4" height="68" rx="2"/>
+    <text class="n-lbl" x="70" y="22" text-anchor="middle">Attention</text>
+    <text class="n-sub" x="70" y="38" text-anchor="middle">qkv_proj_rope ★</text>
+    <text class="n-sub" x="70" y="52" text-anchor="middle">sparse_attn_{swa,csa,hca} ★</text>
+  </g>
+  <line class="e-line" x1="200" y1="300" x2="200" y2="327"/>
+  <g transform="translate(206,305)"><rect class="e-lbl-bg" width="64" height="14" rx="2"/><text class="e-lbl" x="32" y="10" text-anchor="middle">attn_out</text></g>
+
+  <!-- wo_proj -->
+  <g transform="translate(130,327)">
+    <rect class="n-plain" width="140" height="40" rx="6"/>
+    <rect class="acc-att" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n-lbl" x="70" y="25" text-anchor="middle">wo_proj</text>
+  </g>
+  <line class="e-line" x1="200" y1="367" x2="200" y2="394"/>
+  <g transform="translate(206,372)"><rect class="e-lbl-bg" width="56" height="14" rx="2"/><text class="e-lbl" x="28" y="10" text-anchor="middle">wo_out</text></g>
+
+  <!-- hc_post (attn) -->
+  <g transform="translate(130,394)">
+    <rect class="n-plain" width="140" height="40" rx="6"/>
+    <rect class="acc-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n-lbl" x="70" y="25" text-anchor="middle">hc_post</text>
+  </g>
+  <line class="e-line" x1="200" y1="434" x2="200" y2="461"/>
+  <g transform="translate(206,439)"><rect class="e-lbl-bg" width="52" height="14" rx="2"/><text class="e-lbl" x="26" y="10" text-anchor="middle">x_attn</text></g>
+
+  <!-- MoE block -->
+  <g transform="translate(130,461)">
+    <rect class="n-plain" width="140" height="92" rx="6"/>
+    <rect class="acc-moe" x="0" y="0" width="4" height="92" rx="2"/>
+    <text class="n-lbl" x="70" y="22" text-anchor="middle">MoE Block (EP=8)</text>
+    <text class="n-sub" x="70" y="38" text-anchor="middle">hc_pre_moe → gate ★</text>
+    <text class="n-sub" x="70" y="52" text-anchor="middle">expert_shared ★ / dispatch ★</text>
+    <text class="n-sub" x="70" y="66" text-anchor="middle">expert_routed ★ → combine ★</text>
+    <text class="n-sub" x="70" y="80" text-anchor="middle">hc_post_moe</text>
+  </g>
+  <line class="e-line" x1="200" y1="553" x2="200" y2="580"/>
+  <g transform="translate(206,558)"><rect class="e-lbl-bg" width="48" height="14" rx="2"/><text class="e-lbl" x="24" y="10" text-anchor="middle">x_next</text></g>
+
+  <!-- Recursive arrow: from MoE output back up to hc_pre input (next layer) -->
+  <path class="e-dash" d="M 270 510 L 350 510 L 350 185 L 270 185"/>
+  <text class="e-lbl" x="356" y="350" transform="rotate(90,356,350)">to next layer (×43)</text>
+
+  <!-- Container bottom label -->
+  <text class="container-sub" x="200" y="700" text-anchor="middle">↓ 输出 x_next_hc[42]（最后一层）</text>
+
+  <!-- hc_head -->
+  <line class="e-line" x1="200" y1="720" x2="200" y2="750"/>
+  <g transform="translate(130,750)">
+    <rect class="n-plain" width="140" height="40" rx="6"/>
+    <rect class="acc-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n-lbl" x="70" y="25" text-anchor="middle">hc_head</text>
+  </g>
+  <line class="e-line" x1="200" y1="790" x2="200" y2="817"/>
+  <g transform="translate(206,795)"><rect class="e-lbl-bg" width="48" height="14" rx="2"/><text class="e-lbl" x="24" y="10" text-anchor="middle">x_head</text></g>
+
+  <!-- rmsnorm -->
+  <g transform="translate(130,817)">
+    <rect class="n-plain" width="140" height="40" rx="6"/>
+    <rect class="acc-norm" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n-lbl" x="70" y="25" text-anchor="middle">rmsnorm</text>
+  </g>
+  <line class="e-line" x1="200" y1="857" x2="200" y2="884"/>
+  <g transform="translate(206,862)"><rect class="e-lbl-bg" width="78" height="14" rx="2"/><text class="e-lbl" x="39" y="10" text-anchor="middle">hidden_norm</text></g>
+
+  <!-- lm_head ★ -->
+  <g transform="translate(130,884)">
+    <rect class="n-hot" width="140" height="40" rx="6"/>
+    <rect class="acc-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n-lbl-hot" x="70" y="25" text-anchor="middle">lm_head ★</text>
+  </g>
+  <line class="e-line" x1="200" y1="924" x2="200" y2="951"/>
+
+  <!-- Logits -->
+  <g transform="translate(130,951)">
+    <rect class="n-plain" width="140" height="40" rx="6"/>
+    <rect class="acc-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n-lbl" x="70" y="25" text-anchor="middle">Logits</text>
+  </g>
+</svg>
+</div>
+<div class="svg-caption">图 1：DeepSeek-V4 顶层 forward 总览 DAG。43 层 Transformer 串行堆叠，每层包含 Attention + MoE 两个子层，末端 hc_head → rmsnorm → lm_head → Logits。</div>
+
+<!-- ============ 第二章：Layer 内部 DAG ============ -->
+<h2>二、Layer 内部 DAG（三种 attention 路径并排）</h2>
+<p class="intro">
+  按 <code>compress_ratio</code> 分三种路径：<b>SWA</b>（layer 0,1，无压缩）、<b>CSA</b>（layer 2,4,…,40,42，ratio=4 + indexer）、<b>HCA</b>（layer 3,5,…,41，ratio=128）。
+  三路径共享 hc_pre / qkv_proj_rope / wo_proj / hc_post；中间的 KV 压缩与索引链路不同。
+  红色节点 = 已建模 ★ P0 算子；灰色节点 = 未建模算子；左边框颜色标识算子族。
+</p>
+
+<div class="svg-wrap">
+<svg width="1160" height="830" viewBox="0 0 1160 830" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#30363d"/>
+    </marker>
+    <style>
+      .n2-plain { fill: #fff; stroke: #d0d7de; stroke-width: 1.2; }
+      .n2-hot { fill: #fff8f8; stroke: #cf222e; stroke-width: 1.8; }
+      .n2-lbl { font: 600 12px -apple-system, sans-serif; fill: #1f2328; }
+      .n2-lbl-hot { font: 700 12px -apple-system, sans-serif; fill: #cf222e; }
+      .n2-sub { font: 10px -apple-system, sans-serif; fill: #636c76; }
+      .e2-line { stroke: #30363d; stroke-width: 1.2; fill: none; marker-end: url(#arr2); }
+      .e2-lbl-bg { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 0.4; }
+      .e2-lbl { font: 10px "SF Mono", Menlo, monospace; fill: #636c76; }
+      .acc2-hc { fill: #8250df; }
+      .acc2-att { fill: #0969da; }
+      .acc2-io { fill: #bf8700; }
+      .col-header { font: 700 14px -apple-system, sans-serif; fill: #1f2328; }
+      .col-sub { font: 11px -apple-system, sans-serif; fill: #636c76; }
+      .col-bg-1 { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 0.8; }
+      .col-bg-2 { fill: #fafbfc; stroke: #d0d7de; stroke-width: 0.8; }
+    </style>
+  </defs>
+
+  <!-- Column backgrounds -->
+  <rect class="col-bg-1" x="20" y="20" width="360" height="790" rx="6"/>
+  <rect class="col-bg-2" x="400" y="20" width="360" height="790" rx="6"/>
+  <rect class="col-bg-1" x="780" y="20" width="360" height="790" rx="6"/>
+
+  <!-- Column headers -->
+  <text class="col-header" x="200" y="50" text-anchor="middle">SWA Layer (layer 0, 1)</text>
+  <text class="col-sub" x="200" y="68" text-anchor="middle">compress_ratio = 0，无压缩器，无 indexer</text>
+
+  <text class="col-header" x="580" y="50" text-anchor="middle">CSA Layer (layer 2, 4, …, 40, 42)</text>
+  <text class="col-sub" x="580" y="68" text-anchor="middle">compress_ratio = 4，含 indexer + Hadamard</text>
+
+  <text class="col-header" x="960" y="50" text-anchor="middle">HCA Layer (layer 3, 5, …, 41)</text>
+  <text class="col-sub" x="960" y="68" text-anchor="middle">compress_ratio = 128，无 indexer</text>
+
+  <!-- ============ Column 1: SWA ============ -->
+  <!-- x_hc -->
+  <g transform="translate(130,90)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">x_hc</text>
+  </g>
+  <line class="e2-line" x1="200" y1="130" x2="200" y2="155"/>
+  <g transform="translate(140,135)"><rect class="e2-lbl-bg" width="44" height="14" rx="2"/><text class="e2-lbl" x="22" y="10" text-anchor="middle">x_hc</text></g>
+
+  <!-- hc_pre -->
+  <g transform="translate(130,155)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">hc_pre</text>
+  </g>
+  <line class="e2-line" x1="200" y1="195" x2="200" y2="220"/>
+  <g transform="translate(206,200)"><rect class="e2-lbl-bg" width="60" height="14" rx="2"/><text class="e2-lbl" x="30" y="10" text-anchor="middle">x_mixed</text></g>
+
+  <!-- qkv_proj_rope ★ -->
+  <g transform="translate(130,220)">
+    <rect class="n2-hot" width="140" height="50" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n2-lbl-hot" x="70" y="22" text-anchor="middle">qkv_proj_rope ★</text>
+    <text class="n2-sub" x="70" y="38" text-anchor="middle">MLA Q/KV LoRA + RoPE</text>
+  </g>
+  <line class="e2-line" x1="200" y1="270" x2="200" y2="300"/>
+  <g transform="translate(206,278)"><rect class="e2-lbl-bg" width="92" height="14" rx="2"/><text class="e2-lbl" x="46" y="10" text-anchor="middle">q, kv_cache</text></g>
+
+  <!-- sparse_attn_swa ★ -->
+  <g transform="translate(130,300)">
+    <rect class="n2-hot" width="140" height="50" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n2-lbl-hot" x="70" y="22" text-anchor="middle">sparse_attn_swa ★</text>
+    <text class="n2-sub" x="70" y="38" text-anchor="middle">滑动窗口注意力</text>
+  </g>
+  <line class="e2-line" x1="200" y1="350" x2="200" y2="380"/>
+  <g transform="translate(206,358)"><rect class="e2-lbl-bg" width="64" height="14" rx="2"/><text class="e2-lbl" x="32" y="10" text-anchor="middle">attn_out</text></g>
+
+  <!-- wo_proj -->
+  <g transform="translate(130,380)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">wo_proj</text>
+  </g>
+  <line class="e2-line" x1="200" y1="420" x2="200" y2="445"/>
+  <g transform="translate(206,425)"><rect class="e2-lbl-bg" width="56" height="14" rx="2"/><text class="e2-lbl" x="28" y="10" text-anchor="middle">wo_out</text></g>
+
+  <!-- hc_post -->
+  <g transform="translate(130,445)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">hc_post</text>
+  </g>
+  <line class="e2-line" x1="200" y1="485" x2="200" y2="510"/>
+  <g transform="translate(206,490)"><rect class="e2-lbl-bg" width="52" height="14" rx="2"/><text class="e2-lbl" x="26" y="10" text-anchor="middle">x_attn</text></g>
+
+  <!-- output -->
+  <g transform="translate(130,510)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">→ MoE block</text>
+  </g>
+
+  <!-- ============ Column 2: CSA ============ -->
+  <!-- x_hc -->
+  <g transform="translate(510,90)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">x_hc</text>
+  </g>
+  <line class="e2-line" x1="580" y1="130" x2="580" y2="155"/>
+  <g transform="translate(520,135)"><rect class="e2-lbl-bg" width="44" height="14" rx="2"/><text class="e2-lbl" x="22" y="10" text-anchor="middle">x_hc</text></g>
+
+  <!-- hc_pre -->
+  <g transform="translate(510,155)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">hc_pre</text>
+  </g>
+  <line class="e2-line" x1="580" y1="195" x2="580" y2="220"/>
+  <g transform="translate(586,200)"><rect class="e2-lbl-bg" width="60" height="14" rx="2"/><text class="e2-lbl" x="30" y="10" text-anchor="middle">x_mixed</text></g>
+
+  <!-- qkv_proj_rope ★ -->
+  <g transform="translate(510,220)">
+    <rect class="n2-hot" width="140" height="50" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n2-lbl-hot" x="70" y="22" text-anchor="middle">qkv_proj_rope ★</text>
+    <text class="n2-sub" x="70" y="38" text-anchor="middle">MLA Q/KV LoRA + RoPE</text>
+  </g>
+  <line class="e2-line" x1="580" y1="270" x2="580" y2="300"/>
+  <g transform="translate(586,278)"><rect class="e2-lbl-bg" width="92" height="14" rx="2"/><text class="e2-lbl" x="46" y="10" text-anchor="middle">q, kv_cache</text></g>
+
+  <!-- compressor_ratio4 -->
+  <g transform="translate(510,300)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="22" text-anchor="middle">compressor_ratio4</text>
+    <text class="n2-sub" x="70" y="35" text-anchor="middle">KV 下采样 ratio=4</text>
+  </g>
+  <line class="e2-line" x1="580" y1="340" x2="580" y2="365"/>
+  <g transform="translate(586,345)"><rect class="e2-lbl-bg" width="96" height="14" rx="2"/><text class="e2-lbl" x="48" y="10" text-anchor="middle">cmp_k/v_out</text></g>
+
+  <!-- indexer -->
+  <g transform="translate(510,365)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="22" text-anchor="middle">indexer</text>
+    <text class="n2-sub" x="70" y="35" text-anchor="middle">Hadamard + topk</text>
+  </g>
+  <line class="e2-line" x1="580" y1="405" x2="580" y2="430"/>
+  <g transform="translate(586,410)"><rect class="e2-lbl-bg" width="86" height="14" rx="2"/><text class="e2-lbl" x="43" y="10" text-anchor="middle">idx_q, score</text></g>
+
+  <!-- indexer_compressor -->
+  <g transform="translate(510,430)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="22" text-anchor="middle">indexer_compressor</text>
+    <text class="n2-sub" x="70" y="35" text-anchor="middle">索引器输出再压缩</text>
+  </g>
+  <line class="e2-line" x1="580" y1="470" x2="580" y2="495"/>
+  <g transform="translate(586,475)"><rect class="e2-lbl-bg" width="80" height="14" rx="2"/><text class="e2-lbl" x="40" y="10" text-anchor="middle">inner_k/v</text></g>
+
+  <!-- sparse_attn_hca ★ (CSA uses hca kernel) -->
+  <g transform="translate(510,495)">
+    <rect class="n2-hot" width="140" height="50" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n2-lbl-hot" x="70" y="22" text-anchor="middle">sparse_attn_hca ★</text>
+    <text class="n2-sub" x="70" y="38" text-anchor="middle">CSA 通用稀疏注意力</text>
+  </g>
+  <line class="e2-line" x1="580" y1="545" x2="580" y2="575"/>
+  <g transform="translate(586,553)"><rect class="e2-lbl-bg" width="64" height="14" rx="2"/><text class="e2-lbl" x="32" y="10" text-anchor="middle">attn_out</text></g>
+
+  <!-- wo_proj -->
+  <g transform="translate(510,575)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">wo_proj</text>
+  </g>
+  <line class="e2-line" x1="580" y1="615" x2="580" y2="640"/>
+  <g transform="translate(586,620)"><rect class="e2-lbl-bg" width="56" height="14" rx="2"/><text class="e2-lbl" x="28" y="10" text-anchor="middle">wo_out</text></g>
+
+  <!-- hc_post -->
+  <g transform="translate(510,640)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">hc_post</text>
+  </g>
+  <line class="e2-line" x1="580" y1="680" x2="580" y2="705"/>
+  <g transform="translate(586,685)"><rect class="e2-lbl-bg" width="52" height="14" rx="2"/><text class="e2-lbl" x="26" y="10" text-anchor="middle">x_attn</text></g>
+
+  <!-- output -->
+  <g transform="translate(510,705)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">→ MoE block</text>
+  </g>
+
+  <!-- ============ Column 3: HCA ============ -->
+  <!-- x_hc -->
+  <g transform="translate(890,90)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">x_hc</text>
+  </g>
+  <line class="e2-line" x1="960" y1="130" x2="960" y2="155"/>
+  <g transform="translate(900,135)"><rect class="e2-lbl-bg" width="44" height="14" rx="2"/><text class="e2-lbl" x="22" y="10" text-anchor="middle">x_hc</text></g>
+
+  <!-- hc_pre -->
+  <g transform="translate(890,155)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">hc_pre</text>
+  </g>
+  <line class="e2-line" x1="960" y1="195" x2="960" y2="220"/>
+  <g transform="translate(966,200)"><rect class="e2-lbl-bg" width="60" height="14" rx="2"/><text class="e2-lbl" x="30" y="10" text-anchor="middle">x_mixed</text></g>
+
+  <!-- qkv_proj_rope ★ -->
+  <g transform="translate(890,220)">
+    <rect class="n2-hot" width="140" height="50" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n2-lbl-hot" x="70" y="22" text-anchor="middle">qkv_proj_rope ★</text>
+    <text class="n2-sub" x="70" y="38" text-anchor="middle">MLA Q/KV LoRA + RoPE</text>
+  </g>
+  <line class="e2-line" x1="960" y1="270" x2="960" y2="300"/>
+  <g transform="translate(966,278)"><rect class="e2-lbl-bg" width="92" height="14" rx="2"/><text class="e2-lbl" x="46" y="10" text-anchor="middle">q, kv_cache</text></g>
+
+  <!-- compressor_ratio128 -->
+  <g transform="translate(890,300)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="22" text-anchor="middle">compressor_ratio128</text>
+    <text class="n2-sub" x="70" y="35" text-anchor="middle">KV 下采样 ratio=128</text>
+  </g>
+  <line class="e2-line" x1="960" y1="340" x2="960" y2="370"/>
+  <g transform="translate(966,348)"><rect class="e2-lbl-bg" width="96" height="14" rx="2"/><text class="e2-lbl" x="48" y="10" text-anchor="middle">cmp_k/v_out</text></g>
+
+  <!-- sparse_attn_hca ★ -->
+  <g transform="translate(890,370)">
+    <rect class="n2-hot" width="140" height="50" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n2-lbl-hot" x="70" y="22" text-anchor="middle">sparse_attn_hca ★</text>
+    <text class="n2-sub" x="70" y="38" text-anchor="middle">高压缩稀疏注意力</text>
+  </g>
+  <line class="e2-line" x1="960" y1="420" x2="960" y2="450"/>
+  <g transform="translate(966,428)"><rect class="e2-lbl-bg" width="64" height="14" rx="2"/><text class="e2-lbl" x="32" y="10" text-anchor="middle">attn_out</text></g>
+
+  <!-- wo_proj -->
+  <g transform="translate(890,450)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-att" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">wo_proj</text>
+  </g>
+  <line class="e2-line" x1="960" y1="490" x2="960" y2="515"/>
+  <g transform="translate(966,495)"><rect class="e2-lbl-bg" width="56" height="14" rx="2"/><text class="e2-lbl" x="28" y="10" text-anchor="middle">wo_out</text></g>
+
+  <!-- hc_post -->
+  <g transform="translate(890,515)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">hc_post</text>
+  </g>
+  <line class="e2-line" x1="960" y1="555" x2="960" y2="580"/>
+  <g transform="translate(966,560)"><rect class="e2-lbl-bg" width="52" height="14" rx="2"/><text class="e2-lbl" x="26" y="10" text-anchor="middle">x_attn</text></g>
+
+  <!-- output -->
+  <g transform="translate(890,580)">
+    <rect class="n2-plain" width="140" height="40" rx="6"/>
+    <rect class="acc2-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n2-lbl" x="70" y="25" text-anchor="middle">→ MoE block</text>
+  </g>
+</svg>
+</div>
+<div class="svg-caption">图 2：三种 attention 路径的 Layer 内部 DAG。左 SWA（无压缩），中 CSA（ratio=4 + indexer 链），右 HCA（ratio=128 直接压缩）。所有路径均经过 qkv_proj_rope ★ 和 sparse_attn_hca ★ / sparse_attn_swa ★ 两个 P0 算子。</div>
+
+<!-- ============ 第三章：MoE Block DAG ============ -->
+<h2>三、MoE Block 内部 DAG</h2>
+<p class="intro">
+  MoE 块内部流程：hc_pre_moe → gate★ → （expert_shared★ ‖ dispatch★ → expert_routed★）→ combine★ → hc_post_moe → x_next。
+  gate 同时输出 indices/weights 给 dispatch 和 combine；expert_shared 与 dispatch→expert_routed 是并行的两条支路；
+  combine 收齐 sh + recv_y 后 reduce_sum 得到 ffn_out；hc_post_moe 把 ffn_out 加回到 x_attn 残差流上（虚线）。
+</p>
+
+<div class="svg-wrap">
+<svg width="940" height="780" viewBox="0 0 940 780" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr3" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#30363d"/>
+    </marker>
+    <marker id="arr3d" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#8250df"/>
+    </marker>
+    <style>
+      .n3-plain { fill: #fff; stroke: #d0d7de; stroke-width: 1.2; }
+      .n3-hot { fill: #fff8f8; stroke: #cf222e; stroke-width: 1.8; }
+      .n3-lbl { font: 600 12px -apple-system, sans-serif; fill: #1f2328; }
+      .n3-lbl-hot { font: 700 12px -apple-system, sans-serif; fill: #cf222e; }
+      .n3-sub { font: 10px -apple-system, sans-serif; fill: #636c76; }
+      .e3-line { stroke: #30363d; stroke-width: 1.2; fill: none; marker-end: url(#arr3); }
+      .e3-dash { stroke: #8250df; stroke-width: 1.4; fill: none; marker-end: url(#arr3d); stroke-dasharray: 4 3; }
+      .e3-lbl-bg { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 0.4; }
+      .e3-lbl { font: 10px "SF Mono", Menlo, monospace; fill: #636c76; }
+      .acc3-hc { fill: #8250df; }
+      .acc3-moe { fill: #1f883d; }
+      .acc3-io { fill: #bf8700; }
+      .branch-label { font: 600 11px -apple-system, sans-serif; fill: #636c76; }
+    </style>
+  </defs>
+
+  <!-- x_attn (input) -->
+  <g transform="translate(400,30)">
+    <rect class="n3-plain" width="140" height="40" rx="6"/>
+    <rect class="acc3-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n3-lbl" x="70" y="25" text-anchor="middle">x_attn</text>
+  </g>
+  <line class="e3-line" x1="470" y1="70" x2="470" y2="100"/>
+  <g transform="translate(476,78)"><rect class="e3-lbl-bg" width="48" height="14" rx="2"/><text class="e3-lbl" x="24" y="10" text-anchor="middle">x_attn</text></g>
+
+  <!-- hc_pre_moe -->
+  <g transform="translate(400,100)">
+    <rect class="n3-plain" width="140" height="40" rx="6"/>
+    <rect class="acc3-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n3-lbl" x="70" y="25" text-anchor="middle">hc_pre_moe</text>
+  </g>
+  <line class="e3-line" x1="470" y1="140" x2="470" y2="170"/>
+  <g transform="translate(476,148)"><rect class="e3-lbl-bg" width="84" height="14" rx="2"/><text class="e3-lbl" x="42" y="10" text-anchor="middle">x_mixed_moe</text></g>
+
+  <!-- gate ★ -->
+  <g transform="translate(400,170)">
+    <rect class="n3-hot" width="140" height="50" rx="6"/>
+    <rect class="acc3-moe" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n3-lbl-hot" x="70" y="22" text-anchor="middle">gate ★</text>
+    <text class="n3-sub" x="70" y="38" text-anchor="middle">RMSNorm + INT8 + topk</text>
+  </g>
+
+  <!-- Branch labels -->
+  <text class="branch-label" x="220" y="240" text-anchor="middle">↙ 共享专家支路</text>
+  <text class="branch-label" x="720" y="240" text-anchor="middle">↘ 路由专家支路</text>
+
+  <!-- Branch lines from gate to expert_shared (left) and dispatch (right) -->
+  <path class="e3-line" d="M 420 220 L 220 270"/>
+  <path class="e3-line" d="M 520 220 L 720 270"/>
+  <g transform="translate(280,238)"><rect class="e3-lbl-bg" width="100" height="14" rx="2"/><text class="e3-lbl" x="50" y="10" text-anchor="middle">x_norm_i8, scale</text></g>
+  <g transform="translate(560,238)"><rect class="e3-lbl-bg" width="120" height="14" rx="2"/><text class="e3-lbl" x="60" y="10" text-anchor="middle">indices, weights, x_i8</text></g>
+
+  <!-- expert_shared ★ (left) -->
+  <g transform="translate(150,270)">
+    <rect class="n3-hot" width="140" height="50" rx="6"/>
+    <rect class="acc3-moe" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n3-lbl-hot" x="70" y="22" text-anchor="middle">expert_shared ★</text>
+    <text class="n3-sub" x="70" y="38" text-anchor="middle">SwiGLU FFN (共享)</text>
+  </g>
+
+  <!-- dispatch ★ (right) -->
+  <g transform="translate(650,270)">
+    <rect class="n3-hot" width="140" height="50" rx="6"/>
+    <rect class="acc3-moe" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n3-lbl-hot" x="70" y="22" text-anchor="middle">moe_dispatch_combine ★</text>
+    <text class="n3-sub" x="70" y="38" text-anchor="middle">EP all-to-all dispatch</text>
+  </g>
+
+  <!-- expert_shared → combine (sh label) -->
+  <path class="e3-line" d="M 220 320 L 220 470 L 400 470"/>
+  <g transform="translate(228,395)"><rect class="e3-lbl-bg" width="24" height="14" rx="2"/><text class="e3-lbl" x="12" y="10" text-anchor="middle">sh</text></g>
+
+  <!-- dispatch → expert_routed (recv_x_out label) -->
+  <line class="e3-line" x1="720" y1="320" x2="720" y2="360"/>
+  <g transform="translate(726,335)"><rect class="e3-lbl-bg" width="78" height="14" rx="2"/><text class="e3-lbl" x="39" y="10" text-anchor="middle">recv_x_out</text></g>
+
+  <!-- expert_routed ★ (right) -->
+  <g transform="translate(650,360)">
+    <rect class="n3-hot" width="140" height="50" rx="6"/>
+    <rect class="acc3-moe" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n3-lbl-hot" x="70" y="22" text-anchor="middle">expert_routed ★</text>
+    <text class="n3-sub" x="70" y="38" text-anchor="middle">SwiGLU FFN (路由)</text>
+  </g>
+
+  <!-- expert_routed → combine (recv_y label) -->
+  <path class="e3-line" d="M 720 410 L 720 470 L 540 470"/>
+  <g transform="translate(620,438)"><rect class="e3-lbl-bg" width="48" height="14" rx="2"/><text class="e3-lbl" x="24" y="10" text-anchor="middle">recv_y</text></g>
+
+  <!-- Dashed line from gate → combine (indices/weights for combine reduce) -->
+  <path class="e3-dash" d="M 540 195 L 880 195 L 880 495 L 540 495"/>
+  <g transform="translate(838,330)"><rect class="e3-lbl-bg" width="84" height="14" rx="2"/><text class="e3-lbl" x="42" y="10" text-anchor="middle">indices/wts</text></g>
+
+  <!-- combine ★ -->
+  <g transform="translate(400,470)">
+    <rect class="n3-hot" width="140" height="50" rx="6"/>
+    <rect class="acc3-moe" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n3-lbl-hot" x="70" y="22" text-anchor="middle">combine ★</text>
+    <text class="n3-sub" x="70" y="38" text-anchor="middle">reduce: sh + Σ recv_y</text>
+  </g>
+  <line class="e3-line" x1="470" y1="520" x2="470" y2="555"/>
+  <g transform="translate(476,532)"><rect class="e3-lbl-bg" width="56" height="14" rx="2"/><text class="e3-lbl" x="28" y="10" text-anchor="middle">ffn_out</text></g>
+
+  <!-- hc_post_moe -->
+  <g transform="translate(400,555)">
+    <rect class="n3-plain" width="140" height="40" rx="6"/>
+    <rect class="acc3-hc" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n3-lbl" x="70" y="25" text-anchor="middle">hc_post_moe</text>
+  </g>
+
+  <!-- Dashed residual: x_attn → hc_post_moe -->
+  <path class="e3-dash" d="M 400 50 L 60 50 L 60 575 L 400 575"/>
+  <g transform="translate(20,300)"><rect class="e3-lbl-bg" width="78" height="14" rx="2"/><text class="e3-lbl" x="39" y="10" text-anchor="middle">x_attn (res)</text></g>
+
+  <!-- hc_post_moe → x_next -->
+  <line class="e3-line" x1="470" y1="595" x2="470" y2="625"/>
+  <g transform="translate(476,605)"><rect class="e3-lbl-bg" width="48" height="14" rx="2"/><text class="e3-lbl" x="24" y="10" text-anchor="middle">x_next</text></g>
+
+  <!-- x_next (output) -->
+  <g transform="translate(400,625)">
+    <rect class="n3-plain" width="140" height="40" rx="6"/>
+    <rect class="acc3-io" x="0" y="0" width="4" height="40" rx="2"/>
+    <text class="n3-lbl" x="70" y="25" text-anchor="middle">x_next</text>
+  </g>
+
+  <!-- Notes -->
+  <text class="n3-sub" x="470" y="700" text-anchor="middle">dispatch = histogram + prefix_sum + HCCL all-to-all put；combine = HCCL all-to-all get + reduce_sum(sh, routed_y)</text>
+  <text class="n3-sub" x="470" y="716" text-anchor="middle">虚线 = 残差 / 辅助数据流（indices/weights 给 combine 做 r_route 反查）</text>
+</svg>
+</div>
+<div class="svg-caption">图 3：MoE Block 内部 DAG。gate★ 分出两条并行支路（expert_shared★ 与 dispatch★→expert_routed★），combine★ 收齐后 reduce，hc_post_moe 把 ffn_out 加回到 x_attn 残差流。</div>
+
+<!-- ============ 第四章：尾部 DAG ============ -->
+<h2>四、尾部 DAG（hc_head → lm_head）</h2>
+<p class="intro">
+  最后一层（layer 42）输出 x_next_hc[42] 经 hc_head 聚合多路 HC 残差为单条 hidden，rmsnorm 归一化后送 lm_head★ 计算 logits。
+</p>
+
+<div class="svg-wrap">
+<svg width="360" height="540" viewBox="0 0 360 540" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr4" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#30363d"/>
+    </marker>
+    <style>
+      .n4-plain { fill: #fff; stroke: #d0d7de; stroke-width: 1.2; }
+      .n4-hot { fill: #fff8f8; stroke: #cf222e; stroke-width: 1.8; }
+      .n4-lbl { font: 600 12px -apple-system, sans-serif; fill: #1f2328; }
+      .n4-lbl-hot { font: 700 12px -apple-system, sans-serif; fill: #cf222e; }
+      .n4-sub { font: 10px -apple-system, sans-serif; fill: #636c76; }
+      .e4-line { stroke: #30363d; stroke-width: 1.2; fill: none; marker-end: url(#arr4); }
+      .e4-lbl-bg { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 0.4; }
+      .e4-lbl { font: 10px "SF Mono", Menlo, monospace; fill: #636c76; }
+      .acc4-hc { fill: #8250df; }
+      .acc4-norm { fill: #636c76; }
+      .acc4-io { fill: #bf8700; }
+    </style>
+  </defs>
+
+  <!-- x_next_hc[42] -->
+  <g transform="translate(110,30)">
+    <rect class="n4-plain" width="140" height="50" rx="6"/>
+    <rect class="acc4-io" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n4-lbl" x="70" y="22" text-anchor="middle">x_next_hc[42]</text>
+    <text class="n4-sub" x="70" y="38" text-anchor="middle">最后一层输出</text>
+  </g>
+  <line class="e4-line" x1="180" y1="80" x2="180" y2="115"/>
+  <g transform="translate(186,92)"><rect class="e4-lbl-bg" width="92" height="14" rx="2"/><text class="e4-lbl" x="46" y="10" text-anchor="middle">x_next_hc[42]</text></g>
+
+  <!-- hc_head -->
+  <g transform="translate(110,115)">
+    <rect class="n4-plain" width="140" height="50" rx="6"/>
+    <rect class="acc4-hc" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n4-lbl" x="70" y="22" text-anchor="middle">hc_head</text>
+    <text class="n4-sub" x="70" y="38" text-anchor="middle">末端 HC 投影 (split-K)</text>
+  </g>
+  <line class="e4-line" x1="180" y1="165" x2="180" y2="200"/>
+  <g transform="translate(186,177)"><rect class="e4-lbl-bg" width="48" height="14" rx="2"/><text class="e4-lbl" x="24" y="10" text-anchor="middle">x_head</text></g>
+
+  <!-- rmsnorm -->
+  <g transform="translate(110,200)">
+    <rect class="n4-plain" width="140" height="50" rx="6"/>
+    <rect class="acc4-norm" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n4-lbl" x="70" y="22" text-anchor="middle">rmsnorm</text>
+    <text class="n4-sub" x="70" y="38" text-anchor="middle">final norm</text>
+  </g>
+  <line class="e4-line" x1="180" y1="250" x2="180" y2="285"/>
+  <g transform="translate(186,262)"><rect class="e4-lbl-bg" width="78" height="14" rx="2"/><text class="e4-lbl" x="39" y="10" text-anchor="middle">hidden_norm</text></g>
+
+  <!-- lm_head ★ -->
+  <g transform="translate(110,285)">
+    <rect class="n4-hot" width="140" height="50" rx="6"/>
+    <rect class="acc4-io" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n4-lbl-hot" x="70" y="22" text-anchor="middle">lm_head ★</text>
+    <text class="n4-sub" x="70" y="38" text-anchor="middle">TP sharded 大 vocab</text>
+  </g>
+  <line class="e4-line" x1="180" y1="335" x2="180" y2="370"/>
+  <g transform="translate(186,347)"><rect class="e4-lbl-bg" width="40" height="14" rx="2"/><text class="e4-lbl" x="20" y="10" text-anchor="middle">logits</text></g>
+
+  <!-- logits -->
+  <g transform="translate(110,370)">
+    <rect class="n4-plain" width="140" height="50" rx="6"/>
+    <rect class="acc4-io" x="0" y="0" width="4" height="50" rx="2"/>
+    <text class="n4-lbl" x="70" y="22" text-anchor="middle">Logits</text>
+    <text class="n4-sub" x="70" y="38" text-anchor="middle">[B, S, vocab_size]</text>
+  </g>
+</svg>
+</div>
+<div class="svg-caption">图 4：尾部 DAG。hc_head 聚合多路 HC 残差 → rmsnorm → lm_head★ → logits。</div>
+
+<!-- ============ 第五章：已建模算子清单 ============ -->
+<h2>五、已建模算子清单（8 个 ★ P0 算子卡片）</h2>
+<p class="intro">
+  以下 8 个算子已在 TileSim DSL 中建模，位于
+  <code>tilesim/ops/eng/_deepseek_v4_hot_ops/</code>。
+  卡片标注功能、输入/输出 tensor、DSL 路径、入口类与 smoke test 延迟（ms）。
+</p>
+
+<div class="op-card">
+  <h4>qkv_proj_rope ★ <span class="p0">P0</span><span class="latency">latency 0.7481 ms</span></h4>
+  <p class="meta"><span class="tag tag-att">ATT</span> MLA Q/KV LoRA 投影 + YaRN RoPE。Q 走低秩 D → Q_LORA → H·HEAD_DIM；KV 只产 latent HEAD_DIM。split-K 串行段长。</p>
+  <div class="io-row">
+    <div><b>输入 tensor</b><br>
+      <code>x</code> [T,D] BF16 ← rms_norm<br>
+      <code>wq_a</code> (BF16), <code>wq_b</code> (INT8 + scale)<br>
+      <code>wkv</code> (BF16), <code>gamma_cq, gamma_ckv</code><br>
+      <code>rope_cos, rope_sin</code> ← rope_tables
+    </div>
+    <div><b>输出 tensor</b><br>
+      <code>q</code> [T,H,HEAD_DIM] BF16<br>
+      <code>kv</code> [T,HEAD_DIM] BF16<br>
+      <code>qr_scale</code> [T,1] — 写入 KV cache
+    </div>
+  </div>
+  <div class="foot">
+    <b>DSL 路径</b>：<code>dsl_kernels/deepseek_v4_hot_ops/qkv_proj_rope.py</code> &nbsp;|&nbsp;
+    <b>入口类</b>：<code>EngQkvProjRope</code> &nbsp;|&nbsp;
+    <b>参考源码</b>：<code>pypto-lib/models/deepseek/v4/qkv_proj_rope.py</code>
+  </div>
+</div>
+
+<div class="op-card">
+  <h4>sparse_attn_swa ★ <span class="p0">P0</span><span class="latency">latency 1.5032 ms</span></h4>
+  <p class="meta"><span class="tag tag-att">ATT</span> SWA 滑动窗口稀疏 attention + grouped o_proj (W8A8C16)。Decode 头号热点（访存密集）。</p>
+  <div class="io-row">
+    <div><b>输入 tensor</b><br>
+      <code>q, kv</code> ← qkv_proj_rope<br>
+      <code>kv_cache</code>, <code>block_table</code><br>
+      <code>wo</code> (grouped o_proj 权重, W8A8C16)<br>
+      <code>attn_sink</code>
+    </div>
+    <div><b>输出 tensor</b><br>
+      <code>attn_output</code> [T,H,HEAD_DIM] BF16<br>
+      → wo_proj / hc_post
+    </div>
+  </div>
+  <div class="foot">
+    <b>DSL 路径</b>：<code>dsl_kernels/deepseek_v4_hot_ops/sparse_attn_swa.py</code> &nbsp;|&nbsp;
+    <b>入口类</b>：<code>EngSparseAttnSwa</code> &nbsp;|&nbsp;
+    <b>参考源码</b>：<code>decode_sparse_attn_swa.py</code>
+  </div>
+</div>
+
+<div class="op-card">
+  <h4>sparse_attn_hca ★ <span class="p0">P0</span><span class="latency">latency 1.4813 ms</span></h4>
+  <p class="meta"><span class="tag tag-att">ATT</span> HCA 高压缩稀疏 attention（在 ratio-128 压缩状态上做全注意力）+ grouped o_proj。CSA 路径也复用此 kernel。</p>
+  <div class="io-row">
+    <div><b>输入 tensor</b><br>
+      <code>q</code> ← qkv_proj_rope<br>
+      <code>compressed_kv</code> ← compressor_ratio128 (HCA) / indexer_compressor (CSA)<br>
+      <code>wo</code>, <code>attn_sink</code>
+    </div>
+    <div><b>输出 tensor</b><br>
+      <code>attn_output</code> [T,H,HEAD_DIM] BF16<br>
+      → wo_proj / hc_post
+    </div>
+  </div>
+  <div class="foot">
+    <b>DSL 路径</b>：<code>dsl_kernels/deepseek_v4_hot_ops/sparse_attn_hca.py</code> &nbsp;|&nbsp;
+    <b>入口类</b>：<code>EngSparseAttnHca</code> &nbsp;|&nbsp;
+    <b>参考源码</b>：<code>decode_sparse_attn_hca.py</code>
+  </div>
+</div>
+
+<div class="op-card">
+  <h4>gate ★ <span class="p0">P0</span><span class="latency">latency 1.3528 ms</span></h4>
+  <p class="meta"><span class="tag tag-moe">MOE</span> MoE 门控：RMSNorm + per-token INT8 量化 + gate matmul + sqrtsoftplus + bitonic topk。决定 token → expert 路由。</p>
+  <div class="io-row">
+    <div><b>输入 tensor</b><br>
+      <code>x_mixed</code> ← hc_pre_moe<br>
+      <code>norm_w</code>, <code>gate_w</code>, <code>gate_bias</code><br>
+      <code>tid2eid</code>, <code>input_ids</code>
+    </div>
+    <div><b>输出 tensor</b><br>
+      <code>x_norm, x_norm_i8, x_norm_scale</code> → expert_shared / dispatch<br>
+      <code>indices, weights</code> → dispatch / combine
+    </div>
+  </div>
+  <div class="foot">
+    <b>DSL 路径</b>：<code>dsl_kernels/deepseek_v4_hot_ops/gate.py</code> &nbsp;|&nbsp;
+    <b>入口类</b>：<code>EngGate</code> &nbsp;|&nbsp;
+    <b>参考源码</b>：<code>gate.py</code>
+  </div>
+</div>
+
+<div class="op-card">
+  <h4>expert_shared ★ <span class="p0">P0</span><span class="latency">latency 0.9047 ms</span></h4>
+  <p class="meta"><span class="tag tag-moe">MOE</span> 共享专家 SwiGLU FFN（W8A8 + A8 requant）。所有 token 都走共享专家，不参与路由。</p>
+  <div class="io-row">
+    <div><b>输入 tensor</b><br>
+      <code>x_norm_i8, x_norm_scale</code> ← gate<br>
+      <code>shared_w1, shared_w3</code> (INT8 + scale)<br>
+      <code>shared_w2</code> (INT8 + scale)
+    </div>
+    <div><b>输出 tensor</b><br>
+      <code>sh</code> [T,D] BF16 — shared_expert_output<br>
+      → combine
+    </div>
+  </div>
+  <div class="foot">
+    <b>DSL 路径</b>：<code>dsl_kernels/deepseek_v4_hot_ops/expert_shared.py</code> &nbsp;|&nbsp;
+    <b>入口类</b>：<code>EngExpertShared</code> &nbsp;|&nbsp;
+    <b>参考源码</b>：<code>expert_shared.py</code>
+  </div>
+</div>
+
+<div class="op-card">
+  <h4>expert_routed ★ <span class="p0">P0</span><span class="latency">latency 0.9166 ms</span></h4>
+  <p class="meta"><span class="tag tag-moe">MOE</span> 路由专家 SwiGLU FFN（W8A8 + A8 requant）。每个 token 命中若干专家，按 routing_weight 缩放。</p>
+  <div class="io-row">
+    <div><b>输入 tensor</b><br>
+      <code>recv_x_out, recv_scale_out, recv_w_out</code> ← dispatch<br>
+      <code>recv_count_out</code><br>
+      <code>routed_w1, routed_w3, routed_w2</code> (INT8 + scale)
+    </div>
+    <div><b>输出 tensor</b><br>
+      <code>recv_y</code> [N_LOCAL,RECV_MAX,D] BF16<br>
+      → combine
+    </div>
+  </div>
+  <div class="foot">
+    <b>DSL 路径</b>：<code>dsl_kernels/deepseek_v4_hot_ops/expert_routed.py</code> &nbsp;|&nbsp;
+    <b>入口类</b>：<code>EngExpertRouted</code> &nbsp;|&nbsp;
+    <b>参考源码</b>：<code>expert_routed.py</code>
+  </div>
+</div>
+
+<div class="op-card">
+  <h4>moe_dispatch_combine ★ <span class="p0">P0</span><span class="latency">latency 1.1781 ms</span></h4>
+  <p class="meta"><span class="tag tag-moe">MOE</span> MoE EP 通信：dispatch 按 expert_ids scatter token + HCCL all-to-all 发送；combine 回送 expert FFN 输出 + 按 (token, topk) 加权求和。</p>
+  <div class="io-row">
+    <div><b>输入 tensor</b><br>
+      <code>indices, weights, x_norm_i8, x_norm_scale</code> ← gate<br>
+      <code>recv_y</code> ← expert_routed<br>
+      <code>sh</code> ← expert_shared
+    </div>
+    <div><b>输出 tensor</b><br>
+      <code>recv_x_out, recv_scale_out, recv_w_out, recv_count_out</code> → expert_routed<br>
+      <code>ffn_out</code> → hc_post_moe
+    </div>
+  </div>
+  <div class="foot">
+    <b>DSL 路径</b>：<code>dsl_kernels/deepseek_v4_hot_ops/moe_dispatch_combine.py</code> &nbsp;|&nbsp;
+    <b>入口类</b>：<code>EngMoeDispatchCombine</code> &nbsp;|&nbsp;
+    <b>参考源码</b>：<code>moe.py</code> (dispatch / combine)
+  </div>
+</div>
+
+<div class="op-card">
+  <h4>lm_head ★ <span class="p0">P0</span><span class="latency">latency 0.8857 ms</span></h4>
+  <p class="meta"><span class="tag tag-io">IO</span> TP-sharded LM head：per-token INT8 量化 + TP 分片大 vocab matmul + dequant。Decode 阶段每 token 都要算 logits。</p>
+  <div class="io-row">
+    <div><b>输入 tensor</b><br>
+      <code>hidden_norm</code> ← rmsnorm (final)<br>
+      <code>w_lm_head</code> (按 TP 切片, INT8 + scale)
+    </div>
+    <div><b>输出 tensor</b><br>
+      <code>logits</code> [B,S,vocab_size] — 最终预测分布
+    </div>
+  </div>
+  <div class="foot">
+    <b>DSL 路径</b>：<code>dsl_kernels/deepseek_v4_hot_ops/lm_head.py</code> &nbsp;|&nbsp;
+    <b>入口类</b>：<code>EngLmHead</code> &nbsp;|&nbsp;
+    <b>参考源码</b>：<code>lm_head.py</code>
+  </div>
+</div>
+
+<!-- ============ 第六章：DAG 图例 ============ -->
+<h2>六、DAG 图例</h2>
+<p class="intro">解释颜色、标记、线条的含义。</p>
+
+<div class="legend-box">
+  <h4 style="margin-top:0;">节点样式</h4>
+  <div class="legend-grid">
+    <div class="legend-item">
+      <span class="swatch sw-hot"></span>
+      <span><b style="color:#cf222e">★ P0 已建模算子</b>：红色边框 (#cf222e) + 浅红背景 (#fff8f8) + 红色加粗标题 + ★ 标记</span>
+    </div>
+    <div class="legend-item">
+      <span class="swatch sw-plain"></span>
+      <span><b>未建模算子</b>：灰色边框 (#d0d7de) + 白色背景 + 黑色标题</span>
+    </div>
+  </div>
+
+  <h4>算子族颜色（左边框 4px 强调条）</h4>
+  <div class="legend-grid">
+    <div class="legend-item">
+      <span class="swatch sw-hc"></span>
+      <span><b style="color:#8250df">HC 族</b>（紫色 #8250df）：hc_pre / hc_post / hc_head</span>
+    </div>
+    <div class="legend-item">
+      <span class="swatch sw-att"></span>
+      <span><b style="color:#0969da">ATT 族</b>（蓝色 #0969da）：qkv_proj_rope / sparse_attn / compressor / indexer / wo_proj</span>
+    </div>
+    <div class="legend-item">
+      <span class="swatch sw-moe"></span>
+      <span><b style="color:#1f883d">MoE 族</b>（绿色 #1f883d）：gate / expert_shared / expert_routed / moe_dispatch_combine</span>
+    </div>
+    <div class="legend-item">
+      <span class="swatch sw-io"></span>
+      <span><b style="color:#bf8700">IO 族</b>（黄色 #bf8700）：lm_head / embed / Input / Logits</span>
+    </div>
+    <div class="legend-item">
+      <span class="swatch sw-norm"></span>
+      <span><b style="color:#636c76">Norm 族</b>（灰色 #636c76）：rmsnorm</span>
+    </div>
+  </div>
+
+  <h4>边样式</h4>
+  <div class="legend-grid">
+    <div class="legend-item">
+      <span class="line-solid"></span>
+      <span><b>实线箭头</b>：主数据流（tensor 流动），黑色 (#30363d)</span>
+    </div>
+    <div class="legend-item">
+      <span class="line-dash"></span>
+      <span><b>虚线箭头</b>：辅助数据流（残差 / 控制信号），紫色 (#8250df)</span>
+    </div>
+  </div>
+
+  <h4>边上的 tensor 标注</h4>
+  <p style="font-size:13px; margin:6px 0;">
+    边中部的 <code style="background:#f6f8fa; border:1px solid #d0d7de; padding:1px 5px; border-radius:2px; color:#636c76; font-size:11px;">tensor_name</code>
+    灰底小标签表示该边传递的 tensor 名（等宽字体）。
+  </p>
+
+  <h4>已建模算子总览</h4>
+  <table>
+    <tr>
+      <th>算子</th>
+      <th>族</th>
+      <th class="center">优先级</th>
+      <th class="center">latency (ms)</th>
+      <th>入口类</th>
+      <th>DSL 文件</th>
+    </tr>
+    <tr><td><b>qkv_proj_rope</b> ★</td><td>ATT</td><td class="yes">P0</td><td class="center">0.7481</td><td><code>EngQkvProjRope</code></td><td>qkv_proj_rope.py</td></tr>
+    <tr><td><b>sparse_attn_swa</b> ★</td><td>ATT</td><td class="yes">P0</td><td class="center">1.5032</td><td><code>EngSparseAttnSwa</code></td><td>sparse_attn_swa.py</td></tr>
+    <tr><td><b>sparse_attn_hca</b> ★</td><td>ATT</td><td class="yes">P0</td><td class="center">1.4813</td><td><code>EngSparseAttnHca</code></td><td>sparse_attn_hca.py</td></tr>
+    <tr><td><b>gate</b> ★</td><td>MOE</td><td class="yes">P0</td><td class="center">1.3528</td><td><code>EngGate</code></td><td>gate.py</td></tr>
+    <tr><td><b>expert_shared</b> ★</td><td>MOE</td><td class="yes">P0</td><td class="center">0.9047</td><td><code>EngExpertShared</code></td><td>expert_shared.py</td></tr>
+    <tr><td><b>expert_routed</b> ★</td><td>MOE</td><td class="yes">P0</td><td class="center">0.9166</td><td><code>EngExpertRouted</code></td><td>expert_routed.py</td></tr>
+    <tr><td><b>moe_dispatch_combine</b> ★</td><td>MOE</td><td class="yes">P0</td><td class="center">1.1781</td><td><code>EngMoeDispatchCombine</code></td><td>moe_dispatch_combine.py</td></tr>
+    <tr><td><b>lm_head</b> ★</td><td>IO</td><td class="yes">P0</td><td class="center">0.8857</td><td><code>EngLmHead</code></td><td>lm_head.py</td></tr>
+  </table>
+  <p style="font-size:12px; color:#636c76; margin-top:8px;">
+    8 个已建模算子合计 latency ≈ <b>8.97 ms</b>（单层 attention + MoE + lm_head 一次前向）。
+    未建模算子（hc_pre/post/head、compressor、indexer、wo_proj、rmsnorm、mtp_projection）占比 &lt;2%，暂不建模。
+  </p>
+
+  <h4>层调度总览</h4>
+  <table>
+    <tr>
+      <th>layer_id</th>
+      <th>attention_kind</th>
+      <th>compress_ratio</th>
+      <th>路径编排</th>
+    </tr>
+    <tr><td class="center">0, 1</td><td class="center">SWA</td><td class="center">0</td><td>hc_pre → qkv_proj_rope★ → sparse_attn_swa★ → wo_proj → hc_post</td></tr>
+    <tr><td class="center">2, 4, …, 40, 42</td><td class="center">CSA</td><td class="center">4</td><td>hc_pre → qkv_proj_rope★ → compressor_ratio4 → indexer → indexer_compressor → sparse_attn_hca★ → wo_proj → hc_post</td></tr>
+    <tr><td class="center">3, 5, …, 41</td><td class="center">HCA</td><td class="center">128</td><td>hc_pre → qkv_proj_rope★ → compressor_ratio128 → sparse_attn_hca★ → wo_proj → hc_post</td></tr>
+  </table>
+  <p style="font-size:12px; color:#636c76; margin-top:6px;">
+    总数：43 层 = 2 SWA + 21 CSA + 20 HCA。每层 attention 之后接 MoE block（hc_pre_moe → gate★ → expert_shared★ ‖ dispatch★ → expert_routed★ → combine★ → hc_post_moe）。
+  </p>
+</div>
+
+</body>
+</html>

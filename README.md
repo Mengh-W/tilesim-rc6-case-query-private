@@ -1,193 +1,159 @@
 # TileSim
 
-TileSim 是面向 NPU 算子的性能建模与仿真框架。它根据算子形状、数据类型、硬件配置和 tiling 参数，预测算子时延、各流水单元耗时、计算量、访存量与利用率，并输出可用于性能分析和调优的结果。
+TileSim 是一个面向深度学习算子的轻量级性能建模与仿真工具。它根据算子的计算、数据搬运、任务划分和流水依赖，结合目标硬件的架构参数与 TileOp costmodel，估算算子时延、各硬件流水部件耗时、数据搬运量和事件时间线。
 
-项目同时支持两类模型：
+TileSim 的核心目标是：在不运行真实 kernel 的情况下，快速复现算子性能、定位瓶颈、比较 tiling / 分核 / 流水方案，并支撑离线调优。
 
-- **工程可达模型（`eng`）**：通过 Tile DSL、IR、调度优化和硬件代价模型估算实际可达性能。
-- **理论极限模型（`theo`）**：根据计算量、访存量和硬件峰值估算性能上界。
+## 能力
 
-此外，TileSim 提供算子级、PTO ISA 级和 Tile Op 级 API，并支持 TTIR、HIVM 与 PyTorch 等输入或适配流程。
+| 能力 | 说明 |
+|---|---|
+| 工程可达性能仿真 | 建模 task、tile、AIC/AIV 分工、数据搬运、同步与流水依赖，估算接近具体实现方案的执行时延。 |
+| 理论极限评估 | 基于计算量、搬运量和 Roofline 模型估算算子的性能上界。 |
+| Python 算子 DSL | 使用 `T.task`、`T.alloc.*`、`T.copy`、`T.compute.*` 和 pipe 描述 tile 级硬件执行过程。 |
+| 多种前端输入 | 支持 Python DSL，并保留 PyTorch、TTIR 和 HIVM 等适配路径。 |
+| TileOp costmodel | 对单个向量、Cube、搬运或规约 TileOp 进行时延评估，并记录模型 suite、版本、状态与 fallback。 |
+| 架构配置 | 通过 YAML/CSV 描述核心数、存储容量、带宽、Cube 吞吐和向量指令周期。 |
+| 性能分析输出 | 返回端到端 latency、组件耗时、cycle、搬运量、调度信息、Chrome/Perfetto trace 和 msprof 风格 CSV。 |
 
-## 快速开始
+TileSim 只做性能建模，不执行真实张量计算，也不验证算子的数值正确性。
 
-### 1. 环境准备
+## 工作原理
 
-建议使用 Python 3.13。克隆项目后，在仓库根目录创建虚拟环境并安装依赖：
+```mermaid
+flowchart LR
+    A["Python DSL / PyTorch / TTIR / HIVM"] --> B["Frontend / adaptor"]
+    B --> C["工程可达链路"]
+    B --> D["理论极限链路"]
+    C --> E["TS-MIR / ExecutionPlan / SchedulerEval"]
+    D --> F["LogicalGraph / RooflineEval"]
+    G["架构 YAML / CSV"] --> E
+    G --> F
+    H["TileOp costmodel"] --> E
+    E --> I["OperatorResult / trace / CSV"]
+    F --> I
+```
+
+| 链路 | 关注点 | 适用场景 |
+|---|---|---|
+| 工程可达模型 | tile 划分、task 顺序、核映射、流水重叠、同步和具体 TileOp 时延 | 评估一个接近实现的算子方案 |
+| 理论极限模型 | 总计算量、总搬运量和 Roofline 上界 | 快速估算上限、比较算法或架构 |
+
+## 安装
 
 ```bash
-python3 -m venv .venv
+git clone <repo-url> tilesim
+cd tilesim
+
+python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
 
-当前项目直接从源码目录导入模块，因此运行示例前需要将仓库根目录加入 `PYTHONPATH`：
+验证安装：
 
 ```bash
-export PYTHONPATH="$(pwd):${PYTHONPATH}"
+python -c "import tilesim as ts; print(ts.ArchName.N910B1.value)"
 ```
 
-以上命令应在 TileSim 仓库根目录执行。
+## 第一个性能模型
 
-### 2. 运行工程模型示例
-
-```bash
-cd examples/api/operator_api/eng_examples/01-matmul
-python main.py
-```
-
-示例读取 `input_example.json`，并将预测结果写入 `output_example.json`。输入既可以使用 `input_shapes`、`output_shapes` 和精度字段描述，也可以通过 `input_dict` 直接绑定模型符号。
-
-一个最小的 MatMul 请求如下：
-
-```json
-{
-  "op_name": "MatMul",
-  "input_shapes": [[2048, 512], [512, 1024]],
-  "output_shapes": [[2048, 1024]],
-  "input_precision": ["FLOAT16", "FLOAT16"],
-  "output_precision": ["FLOAT32"],
-  "backend_type": "eng",
-  "accelerator": "core/config/arc_config/910B1/910B1.yaml",
-  "extra_param": {
-    "tuning_candidates": [
-      {"tm": 128, "tn": 256, "tk1": 256, "tk0": 64}
-    ]
-  }
-}
-```
-
-也可以直接调用 Python API：
+将下面内容保存为 `quickstart.py`，然后从仓库根目录运行 `python quickstart.py`：
 
 ```python
-from api.operator_api.op_latency_predict import op_latency_predict
+import tilesim as ts
 
-request = {
-    "op_name": "MatMul",
-    "input_shapes": [[2048, 512], [512, 1024]],
-    "output_shapes": [[2048, 1024]],
-    "input_precision": ["FLOAT16", "FLOAT16"],
-    "output_precision": ["FLOAT32"],
-    "backend_type": "eng",
-    "accelerator": "core/config/arc_config/910B1/910B1.yaml",
-    "extra_param": {
-        "tuning_candidates": [
-            {"tm": 128, "tn": 256, "tk1": 256, "tk0": 64}
-        ]
-    },
-}
 
-result = op_latency_predict(request)
-print(result["latency"])
+@ts.T.prim_func
+def vec_add(
+    a: ts.T.Tensor((1024,), "float16"),
+    b: ts.T.Tensor((1024,), "float16"),
+    c: ts.T.Tensor((1024,), "float16"),
+):
+    with ts.T.task("vadd", grid=(1, 2), core_type="AIV") as (block, lane):
+        a_ub = ts.T.alloc.ub((128,), "float16")
+        b_ub = ts.T.alloc.ub((128,), "float16")
+        ts.T.copy(a[block], a_ub)
+        ts.T.copy(b[block], b_ub)
+        c_ub = ts.T.compute.add(a_ub, b_ub)
+        ts.T.copy(c_ub, c[block])
+
+
+result = ts.simulate_operator(
+    vec_add,
+    target=ts.BuiltinHardwareTarget(
+        ts.ArchName.N910B1,
+        aic_core_num=1,
+        aiv_core_num=2,
+    ),
+    output_options=ts.OutputOptions(
+        output_dir="output/quickstart_vec_add",
+        export_chrome_trace=True,
+        export_pipe_utilization=True,
+    ),
+)
+
+print(f"latency: {result.latency:.6f} us")
+print(f"vector time: {result.aiv_vec_time:.6f} us")
+print(f"events: {len(result.trace or [])}")
 ```
 
-`accelerator` 可以是相对于仓库根目录的路径，也可以是有效的绝对路径。若未显式传入 `core_num`，TileSim 会使用对应硬件配置中的默认核数。
+DSL 函数会读取其 Python 源码完成 lowering，因此应定义在 `.py` 文件中，而不是直接写在交互式解释器里。
 
-## 输入与输出
+## 运行方式
 
-算子级 API 的常用输入字段如下：
+TileSim 当前有四类常用运行方式：
 
-| 字段 | 说明 |
-| --- | --- |
-| `op_name` | 算子名称，例如 `MatMul`、`Add` 或 `TTIR` |
-| `backend_type` | `eng`（工程可达）或 `theo`（理论极限） |
-| `input_shapes` / `output_shapes` | 输入和输出张量形状 |
-| `input_precision` / `output_precision` | 输入和输出数据类型 |
-| `input_dict` | 可选；直接向模型符号赋值，使用时可省略精度字段 |
-| `accelerator` | `core/config/arc_config` 下的硬件 YAML 配置 |
-| `core_num` | 可选；参与建模的核数 |
-| `extra_param` | 算子专属参数和 tiling 候选配置 |
+| 方式 | 入口 | 适用场景 |
+|---|---|---|
+| 算子封装运行 | `EngineeringOperator(...).run()` / `TheoreticalOperator(...).run()` | 正式算子模型和算子库调用 |
+| 裸 DSL 直接运行 | `tilesim.simulate_operator(dsl_func, ...)` | 快速调试一个 `@T.prim_func` |
+| 注册/预测 API | `tilesim.predict_operator(...)` | 按类、实例、注册名称或 request dict 运行 |
+| TileOp 单独预测 | `tilesim.predict_tileop(...)` / `predict_tileop_with_selection(...)` | 只评估单个 TileOp costmodel |
 
-预测结果主要包含：
+输出 artifact 通过 `OutputOptions` 控制，可生成：
 
-- 总时延 `latency`、算子体时延和 kernel launch 开销；
-- CUBE、VEC、MTE、FIXPIPE 等组件时延；
-- CUBE/VEC 利用率、计算 workload 和各层级访存量；
-- 最优 tiling 信息及工程模型生成的优化提示。
+- `trace.json`：Chrome/Perfetto trace；
+- `events.json`：TileSim 机器分析事件；
+- `OpBasicInfo.csv`、`PipeUtilization.csv`：msprof-op 风格统计表。
 
-参数的完整约束以各示例输入和对应算子实现为准。当前支持的工程算子和 Tile Op 列表见 [`ops/README.md`](ops/README.md)。
-
-## 更多运行方式
-
-### 理论极限模型
-
-```bash
-cd examples/api/operator_api/theo_examples
-python theo_op_api_example.py
-```
-
-### TTIR 建模
-
-```bash
-cd examples/api/operator_api/ttir_examples
-python ttir_eng_op_example.py   # 工程可达模型
-python ttir_theo_op_example.py  # 理论极限模型
-```
-
-TTIR 请求使用 `op_name: "TTIR"`，并在 `extra_param` 中指定：
-
-```json
-{
-  "ttir_path": "./ttir_code/triton_unk_fused_cat_8.ttir",
-  "input_list": [[], [], 128, 568]
-}
-```
-
-- `ttir_path`：待分析的 TTIR 文件路径；
-- `input_list`：调用算子时传入的标量或编译期参数，没有时可留空。
-
-示例目录还包含 HIVM、PyTorch、FlashAttention 和经典算子 API 的用法，可从 [`examples/api/operator_api`](examples/api/operator_api) 浏览。
-
-## 硬件配置
-
-硬件配置位于 [`core/config/arc_config`](core/config/arc_config)，当前包含 910B、David、GB200、H 系列、R 系列、MLU 系列等配置。配置文件描述核数、计算吞吐、内存层级和带宽等代价模型参数。
-
-如需新增或调整配置，请参考 [`core/config/README.md`](core/config/README.md) 和 [`docs/tiling_config`](docs/tiling_config)。
-
-## 开发与测试
-
-运行全部测试：
-
-```bash
-python -m pytest tests/ut tests/st -v --tb=short
-```
-
-也可以分别执行：
-
-```bash
-python -m pytest tests/ut -v --tb=short
-python -m pytest tests/st -v --tb=short
-```
-
-构建 Python 包：
-
-```bash
-python -m pip install build
-python -m build
-```
+详细开关见 [Python API 参考](docs/reference/public_api_reference.md)。
 
 ## 项目结构
 
 ```text
-tilesim/
-├── api/                 # 算子级、PTO ISA 级和 Tile Op 级接口
-├── core/
-│   ├── frontend/        # DSL/TTIR 等前端与 IR 构建
-│   ├── backend/         # 工程代价模型、优化与评估
-│   ├── pipeline/        # 端到端建模流水线
-│   └── config/          # 硬件与模型配置
-├── ops/                 # 工程模型和理论模型的算子实现
-├── examples/            # API 使用与性能分析示例
-├── tests/               # 单元测试与系统测试
-└── docs/                # 架构、建模和适配文档
+tilesim/    推荐的 Python public API facade
+api/        dict/JSON 服务包装
+core/       DSL、IR、评估器、架构配置与 costmodel
+ops/        工程可达和理论极限算子模型
+examples/   可运行示例
+tests/      单元测试与系统测试
+docs/       使用指南、架构说明与 API 参考
 ```
 
-## 文档索引
+## 文档
 
-- [工程架构](docs/ENGINEERING_ARCHITECTURE.md)：模块职责、核心数据流和关键类型。
-- [算子建模指南](docs/OPERATOR_MODELING_GUIDE.md)：使用 Tile DSL 新增工程算子模型。
-- [PyTorch 适配](docs/PYTORCH_ADAPTOR.md)：从 PyTorch 模型接入 TileSim。
-- [Tile Op Cost Model API](api/tile_op_api/TILE_OP_COSTMODEL_API.md)：Tile Op 级代价模型接口。
-- [同步操作说明](docs/SYNC_OPS.md)：同步原语及其建模语义。
-- [SSA 测试说明](tests/SSA_TEST_README.md)：SSA 相关测试与覆盖范围。
+- [文档索引](docs/README.md)
+- [快速开始](docs/guides/quickstart.md)
+- [算子建模指南](docs/guides/operator_modeling_guide.md)
+- [项目总览](docs/guides/project_overview.md)
+- [Python API 参考](docs/reference/public_api_reference.md)
+- [DSL API 参考](docs/reference/dsl_api_reference.md)
+- [TileOp costmodel 覆盖表](docs/reference/tileop_costmodel_coverage.md)
+- [已知问题](docs/development/known_issues.md)
+
+## 开发
+
+运行常用测试：
+
+```bash
+PYTHONPATH=. pytest tests/ut/ -q
+```
+
+源码打包：
+
+```bash
+python -m build
+```

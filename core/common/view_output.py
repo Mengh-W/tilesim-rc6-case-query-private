@@ -1,17 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
-"""CLI viewer for tilesim output files.
-
-Usage::
-
-    # List everything
-    python -m core.common.view_output
-
-    # Show a specific operator's trace summary
-    python -m core.common.view_output trace matmul_l0
-
-    # Show a CSV report
-    python -m core.common.view_output report tile_op_check_result.csv
-"""
+"""提供当前模块的相关实现。"""
 
 import json
 import logging
@@ -20,10 +8,14 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-from core.common.output_path import _OUTPUT_ROOT
+from core.common.output_path import get_output_root
+
+
+_OUTPUT_ROOT = get_output_root()
 
 
 def _list_all():
+    """处理 `_list_all` 的职责。"""
     if not _OUTPUT_ROOT.exists():
         logger.info("output/ does not exist yet — run an operator first.")
         return
@@ -52,6 +44,7 @@ def _list_all():
 
 
 def _show_trace(op_name: str):
+    """处理 `_show_trace` 的职责。"""
     path = _OUTPUT_ROOT / op_name / "trace.json"
     if not path.exists():
         print(f"No trace found for '{op_name}'. Available operators:")
@@ -63,6 +56,11 @@ def _show_trace(op_name: str):
 
     events = data.get("traceEvents", [])
     x_events = [e for e in events if e.get("ph") == "X"]
+    thread_names = {
+        (e.get("pid", ""), e.get("tid", "")): e.get("args", {}).get("name")
+        for e in events
+        if e.get("ph") == "M" and e.get("name") == "thread_name"
+    }
 
     print(f"Trace: output/{op_name}/trace.json")
     print(f"  Total events : {len(events)}  (X events: {len(x_events)})")
@@ -77,13 +75,15 @@ def _show_trace(op_name: str):
     for (pid, tid), evts in sorted(timeline.items()):
         evts_sorted = sorted(evts, key=lambda e: e["ts"])
         total_dur = sum(e["dur"] for e in evts_sorted)
-        print(f"  [{pid} / {tid}]  {len(evts_sorted)} ops,  total={total_dur:.4f} us")
+        label = thread_names.get((pid, tid), f"{pid} / {tid}")
+        print(f"  [{label}]  {len(evts_sorted)} ops,  total={total_dur:.4f} us")
         for e in evts_sorted:
             ts, dur = e["ts"], e["dur"]
             print(f"    {ts:10.4f} ──{ts+dur:10.4f}  ({dur:8.4f})  {e['name']}")
 
 
 def _show_report(filename: str):
+    """处理 `_show_report` 的职责。"""
     try:
         import pandas as pd
     except ImportError:
@@ -102,6 +102,7 @@ def _show_report(filename: str):
 
 
 def main():
+    """处理 `main` 的职责。"""
     args = sys.argv[1:]
 
     if not args:

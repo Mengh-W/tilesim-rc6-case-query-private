@@ -1,0 +1,1983 @@
+{
+  "accuracy_gates": {
+    "ape_pct": 5.0,
+    "mape_pct": 3.0
+  },
+  "architecture": "910B1",
+  "baseline_id": "a2_910b1_cann9_second_batch_vector_pass_v1",
+  "case_count": 43,
+  "cases": [
+    {
+      "api": "BLOCK_REDUCE_MAX",
+      "case_id": "block_reduce_max_fp16_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 15.008653051086839,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MAX",
+      "case_id": "block_reduce_max_fp16_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 22.05855384469032,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MAX",
+      "case_id": "block_reduce_max_fp16_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 57.00119410242355,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              896
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              56
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MAX",
+      "case_id": "block_reduce_max_fp32_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 8.001963210957395,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MAX",
+      "case_id": "block_reduce_max_fp32_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 8.999695965221951,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MAX",
+      "case_id": "block_reduce_max_fp32_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 13.916993903262274,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              448
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              56
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MIN",
+      "case_id": "block_reduce_min_fp16_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 14.999507925340112,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MIN",
+      "case_id": "block_reduce_min_fp16_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.003966046231127507,
+        "case_id": "block_reduce_min_fp16_r2",
+        "difference_pct": 0.01800666214312403,
+        "primary_cycles": 22.025438138416842,
+        "rerun_cycles": 22.02940418464797,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 22.025438138416842,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MIN",
+      "case_id": "block_reduce_min_fp16_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 56.973179027438164,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              896
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              56
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MIN",
+      "case_id": "block_reduce_min_fp32_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 8.05408118878092,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MIN",
+      "case_id": "block_reduce_min_fp32_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 9.100756027868819,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_MIN",
+      "case_id": "block_reduce_min_fp32_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.07141049206257044,
+        "case_id": "block_reduce_min_fp32_r7",
+        "difference_pct": 0.5098398689258864,
+        "primary_cycles": 14.006455048918728,
+        "rerun_cycles": 13.935044556856157,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 14.006455048918728,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              448
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              56
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_SUM",
+      "case_id": "block_reduce_sum_fp16_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.09524780511856434,
+        "case_id": "block_reduce_sum_fp16_r1",
+        "difference_pct": 0.39573024626664105,
+        "primary_cycles": 24.06887166627816,
+        "rerun_cycles": 23.973623861159595,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 24.06887166627816,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_SUM",
+      "case_id": "block_reduce_sum_fp16_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 30.88001520080226,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_SUM",
+      "case_id": "block_reduce_sum_fp16_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 65.96772166873728,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              896
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              56
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_SUM",
+      "case_id": "block_reduce_sum_fp32_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 14.90100845694542,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_SUM",
+      "case_id": "block_reduce_sum_fp32_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 15.995893512453348,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BLOCK_REDUCE_SUM",
+      "case_id": "block_reduce_sum_fp32_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.08422748318739792,
+        "case_id": "block_reduce_sum_fp32_r7",
+        "difference_pct": 0.4030674549946557,
+        "primary_cycles": 20.896622176681248,
+        "rerun_cycles": 20.980849659868646,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 20.896622176681248,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              448
+            ]
+          }
+        ],
+        "opcode": "BLOCK_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              56
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BRCB",
+      "case_id": "brcb_fp16_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 4.000228234699791,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "repeat_time": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "BRCB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BRCB",
+      "case_id": "brcb_fp16_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 4.972801476716998,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "repeat_time": 2
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              2
+            ]
+          }
+        ],
+        "opcode": "BRCB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              32
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BRCB",
+      "case_id": "brcb_fp16_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 9.994544723204204,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "repeat_time": 7
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              7
+            ]
+          }
+        ],
+        "opcode": "BRCB",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              112
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BRCB",
+      "case_id": "brcb_fp32_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 3.9022305671657813,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "repeat_time": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "BRCB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BRCB",
+      "case_id": "brcb_fp32_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.08692307770252228,
+        "case_id": "brcb_fp32_r2",
+        "difference_pct": 1.737774666982645,
+        "primary_cycles": 5.00197634100914,
+        "rerun_cycles": 5.088899418711662,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 5.00197634100914,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "repeat_time": 2
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              2
+            ]
+          }
+        ],
+        "opcode": "BRCB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "BRCB",
+      "case_id": "brcb_fp32_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.1323535016604822,
+        "case_id": "brcb_fp32_r7",
+        "difference_pct": 1.3374809030051886,
+        "primary_cycles": 9.895730201687131,
+        "rerun_cycles": 10.028083703347614,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 9.895730201687131,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "repeat_time": 7
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              7
+            ]
+          }
+        ],
+        "opcode": "BRCB",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              56
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "TRANSPOSE",
+      "case_id": "transpose_fp16_n256",
+      "correctness": "PASS",
+      "count": 256,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 4.9655855000019065,
+      "model": {
+        "attrs": {},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "TRANSPOSE",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              256
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MAX",
+      "case_id": "whole_reduce_max_fp16_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 17.998543807438445,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MAX",
+      "case_id": "whole_reduce_max_fp16_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 24.916696710245947,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              2
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MAX",
+      "case_id": "whole_reduce_max_fp16_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 59.99739923221724,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              896
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              7
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MAX",
+      "case_id": "whole_reduce_max_fp32_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 16.963549877916066,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MAX",
+      "case_id": "whole_reduce_max_fp32_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 23.999443330935073,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              2
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MAX",
+      "case_id": "whole_reduce_max_fp32_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.004705160856239843,
+        "case_id": "whole_reduce_max_fp32_r7",
+        "difference_pct": 0.007974993641005864,
+        "primary_cycles": 58.99892925364632,
+        "rerun_cycles": 59.00363441450256,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 58.99892925364632,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              448
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MAX",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              7
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MIN",
+      "case_id": "whole_reduce_min_fp16_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 17.998227100287167,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MIN",
+      "case_id": "whole_reduce_min_fp16_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.0034906310694573506,
+        "case_id": "whole_reduce_min_fp16_r2",
+        "difference_pct": 0.013962906784191126,
+        "primary_cycles": 24.999315138374058,
+        "rerun_cycles": 25.002805769443516,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 24.999315138374058,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              2
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MIN",
+      "case_id": "whole_reduce_min_fp16_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 59.983049035072334,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              896
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              7
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MIN",
+      "case_id": "whole_reduce_min_fp32_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 17.079888678022794,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MIN",
+      "case_id": "whole_reduce_min_fp32_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 23.95533116800445,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              2
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_MIN",
+      "case_id": "whole_reduce_min_fp32_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.0044136579547569,
+        "case_id": "whole_reduce_min_fp32_r7",
+        "difference_pct": 0.0074802684941770664,
+        "primary_cycles": 59.004004444394795,
+        "rerun_cycles": 58.99959078644004,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 59.004004444394795,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "order": "ORDER_ONLY_VALUE",
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              448
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_MIN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              7
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_SUM",
+      "case_id": "whole_reduce_sum_fp16_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 32.00211604152407,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_SUM",
+      "case_id": "whole_reduce_sum_fp16_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "independent_rerun": {
+        "absolute_difference_cycles": 0.010514189090038428,
+        "case_id": "whole_reduce_sum_fp16_r2",
+        "difference_pct": 0.02695883009737988,
+        "primary_cycles": 39.0009100990636,
+        "rerun_cycles": 39.01142428815364,
+        "resolution_cycles": 0.2,
+        "stability_denominator": "relative_primary_cycles",
+        "status": "PASS",
+        "threshold_pct": 5.0
+      },
+      "measured_cycles": 39.0009100990636,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              2
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_SUM",
+      "case_id": "whole_reduce_sum_fp16_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 74.00090341482843,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 128,
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              896
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              7
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_SUM",
+      "case_id": "whole_reduce_sum_fp32_r1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 29.014288016727992,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 1,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_SUM",
+      "case_id": "whole_reduce_sum_fp32_r2",
+      "correctness": "PASS",
+      "count": 2,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 36.00250605600221,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 2,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              2
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "WHOLE_REDUCE_SUM",
+      "case_id": "whole_reduce_sum_fp32_r7",
+      "correctness": "PASS",
+      "count": 7,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 70.97490701930863,
+      "model": {
+        "attrs": {
+          "dst_repeat_stride": 1,
+          "is_set_mask": true,
+          "mask": 64,
+          "repeat_time": 7,
+          "src_block_stride": 1,
+          "src_repeat_stride": 8
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              448
+            ]
+          }
+        ],
+        "opcode": "WHOLE_REDUCE_SUM",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              7
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    }
+  ],
+  "description": "A2 910B1 CANN 9.0 second-batch vector and fixed-reduce measurements",
+  "hardware": {
+    "cann_version": "9.0.0",
+    "clock_mhz": 1850,
+    "device_model": "910B1"
+  },
+  "measurement_contract": "serialized_complete_api_delta_v1",
+  "schema_version": 1,
+  "selection": {
+    "excluded_apis": [],
+    "family": "second_batch",
+    "included_apis": [
+      "BLOCK_REDUCE_MAX",
+      "BLOCK_REDUCE_MIN",
+      "BLOCK_REDUCE_SUM",
+      "BRCB",
+      "TRANSPOSE",
+      "WHOLE_REDUCE_MAX",
+      "WHOLE_REDUCE_MIN",
+      "WHOLE_REDUCE_SUM"
+    ],
+    "max_ape_pct": null,
+    "statuses": [
+      "PASS"
+    ]
+  },
+  "source": {
+    "cases_file": "cases.json",
+    "cases_sha256": "6be3dfe8c518ce0c43c729bcb279cd6115861a9ea64f4a71c051d01a9b610253",
+    "report_file": "second_batch_accuracy_report.json",
+    "report_sha256": "c7f00bfb835d041101ef5376ed96a3998782f7c04332a7a10f208d594d14e7b6"
+  }
+}

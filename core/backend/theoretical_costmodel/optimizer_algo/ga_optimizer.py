@@ -5,21 +5,36 @@ import numpy as np
 
 from core.backend.theoretical_costmodel.optimizer_algo.optimizer_algo import OptimizerAlgo
 
-# matplotlib/pygad 仅 snowcat(GA) 路径与可视化需要; 缺失时置 None, l1_pipe 等不依赖.
-try:
-    import matplotlib.pyplot as plt
+
+def _load_pygad():
+    """Import the optional GA dependency only when GA is actually enabled."""
+    try:
+        from pygad import pygad
+    except ImportError as exc:
+        raise RuntimeError(
+            "GEMM GA optimization requires the optional 'pygad' package"
+        ) from exc
+    return pygad
+
+
+def _load_pyplot():
+    """Import matplotlib only for explicit optimizer visualization."""
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError as exc:
+        raise RuntimeError(
+            "GA optimization visualization requires the optional 'matplotlib' package"
+        ) from exc
     plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'DejaVu Sans']
     plt.rcParams['axes.unicode_minus'] = False
-except ImportError:
-    plt = None
-try:
-    from pygad import pygad
-except ImportError:
-    pygad = None
+    return plt
 
 
 class Optimizer(OptimizerAlgo):
-    def __init__(self, value_func, params_range, step, iter_num=500):
+    def __init__(
+        self, value_func, params_range, step, iter_num=500,
+        initial_solution=None, stagnation_generations=None,
+    ):
         super().__init__(value_func, params_range, step)
         # 存储优化过程数据用于可视化
         self.best_fitness_history = []
@@ -28,6 +43,10 @@ class Optimizer(OptimizerAlgo):
         self.generation_history = []
         self.step = step[0]
         self.iter_num = iter_num
+        self.initial_solution = initial_solution
+        self.stagnation_generations = stagnation_generations
+        self.warm_start_used = False
+        self.generations_completed = 0
         # 定义约束条件函数
         self.constraint_funcs = []
 
@@ -109,6 +128,8 @@ class Optimizer(OptimizerAlgo):
             chromosome[gene_idx] = new_value
 
     def optimize(self) -> tuple[list[float], float]:
+        pygad = _load_pygad()
+
         # 定义适应度函数（由于pygad默认最大化适应度，我们取负值以实现最小化）
         def fitness_func(ga_instance, sol, solution_idx):
             # 调用价值函数
@@ -156,8 +177,26 @@ class Optimizer(OptimizerAlgo):
         sol_per_pop = 50  # 种群大小
         num_genes = self.n_params  # 基因数量（变量数量）
 
+        initial_population = None
+        if self.initial_solution is not None:
+            seed = np.asarray(self.initial_solution, dtype=float)
+            seed_in_space = (
+                seed.shape == (num_genes,)
+                and all(seed[idx] in gene_space[idx] for idx in range(num_genes))
+                and self._check_constraints(seed)
+            )
+            if seed_in_space:
+                initial_population = np.asarray([
+                    seed.tolist(),
+                    *[
+                        [np.random.choice(space) for space in gene_space]
+                        for _ in range(sol_per_pop - 1)
+                    ],
+                ], dtype=float)
+                self.warm_start_used = True
+
         # 创建遗传算法实例
-        ga_instance = pygad.GA(
+        ga_kwargs = dict(
             num_generations=num_generations,
             num_parents_mating=num_parents_mating,
             fitness_func=fitness_func,
@@ -171,9 +210,19 @@ class Optimizer(OptimizerAlgo):
             mutation_percent_genes=20,  # 突变百分比
             on_generation=self._callback_generation  # 添加回调函数记录每代数据
         )
+        if initial_population is not None:
+            ga_kwargs["initial_population"] = initial_population
+            ga_kwargs["sol_per_pop"] = None
+            ga_kwargs["num_genes"] = None
+        if self.stagnation_generations and self.warm_start_used:
+            ga_kwargs["stop_criteria"] = [
+                f"saturate_{int(self.stagnation_generations)}"
+            ]
+        ga_instance = pygad.GA(**ga_kwargs)
 
         # 运行遗传算法
         ga_instance.run()
+        self.generations_completed = ga_instance.generations_completed
 
         # 获取最佳解
         solution, solution_fitness, _ = ga_instance.best_solution()
@@ -200,6 +249,7 @@ class Optimizer(OptimizerAlgo):
             logger.warning("没有可用的优化数据，请先运行optimize()方法")
             return
 
+        plt = _load_pyplot()
         plt.figure(figsize=fig_size)
 
         # 1. 绘制适应度变化曲线

@@ -1,0 +1,7 @@
+producer,d_type,consumer,ready_cycles,repeat_cycles
+VCMAX,FP16,PIPE_S,42,7
+VCMAX,FP32,PIPE_S,41,7
+VCMIN,FP16,PIPE_S,42,7
+VCMIN,FP32,PIPE_S,41,7
+VCADD,FP16,PIPE_S,51,3
+VCADD,FP32,PIPE_S,48,3

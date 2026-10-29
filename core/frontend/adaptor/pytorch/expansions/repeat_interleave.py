@@ -97,14 +97,37 @@ def expand_repeat_interleave(node, inputs, output, dtype_expr, shape_expr) -> li
                      "semantic": "source index = floor(output_index / repeats)",
                      "_output_shape": index_shape, "_output_dtype": DType.INT64}, MemLoc.GM))
         gather_inputs = [source, index_name]
-    else:
-        repeats = inputs[1] if len(inputs) > 1 else "repeats"
+    elif len(inputs) > 1:
+        repeats = inputs[1]
         offsets = "repeat_interleave_repeat_offsets"
         ops.insert(-1, (TileOpCode.CUMSUM, offsets, [repeats],
                         {**attrs, "dim": 0,
                          "semantic": "prefix sum of per-element repeats",
                          "_output_dtype": DType.INT64}, MemLoc.GM))
         gather_inputs = [source, position_name, offsets]
+    else:
+        # torch 2.5 的 aten.repeat_interleave.Tensor 在 TorchDispatchMode 下只暴露
+        # self 一个 tensor 参数（repeats 张量被 CompositeImplicitAutograd 在 dispatch
+        # 层吸收，trace 记录不到）。退化为均匀重复近似：平均 repeats 走标量 DIVS
+        # 源索引路径——gather 计费由输出长度主导，索引精度的近似不影响 roofline。
+        axis_input_len = _axis_len(in_shape, attrs["axis"]) if in_shape is not None else None
+        avg_repeats = None
+        if (
+            axis_output_len is not None
+            and isinstance(axis_input_len, int)
+            and axis_input_len > 0
+            and axis_output_len % axis_input_len == 0
+        ):
+            avg_repeats = axis_output_len // axis_input_len
+        if avg_repeats is None or avg_repeats <= 0:
+            avg_repeats = 1
+        index_name = "repeat_interleave_src_index"
+        ops.append((TileOpCode.DIVS, index_name, [position_name],
+                    {**attrs, "scalar": avg_repeats, "integer_floor": True,
+                     "semantic": "approx uniform repeat (repeats tensor not visible in trace): "
+                                 "source index = floor(output_index / avg_repeats)",
+                     "_output_shape": index_shape, "_output_dtype": DType.INT64}, MemLoc.GM))
+        gather_inputs = [source, index_name]
 
     ops.append((TileOpCode.GATHER, output, gather_inputs,
                 {**attrs, "gather_mode": "repeat_interleave",

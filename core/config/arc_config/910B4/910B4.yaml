@@ -1,4 +1,5 @@
 spec_name: "910B4"
+arch_family: "a2a3"
 clock_freq: 1650
 local_mem:
   L1: 512
@@ -25,9 +26,9 @@ cube_config:
     INT8: 1
 vec_config:
   vec_size_single_repeat: 256
-bandwidth: bandwidth_910B4.csv
+performance_models:
+  bandwidth: ../910B3/bandwidth_910B3.yaml
+  cube: ../910B3/cube_910B3.yaml
+  vector: ../910B3/vec_910B3.yaml
 vec_intrinsics: ../910B1/vec_cycle_910B1.csv
-pkt_param:
-  "64B": [ 0.295, 12.061 ]
-  "128B": [ 0.272, 16.820 ]
-  "256B": [ 0.322, 24.004 ]
+vec_no_bank_conflict_intrinsics: ../910B1/vec_cycle_no_bank_conflict_910B1.csv

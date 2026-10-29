@@ -1,0 +1,1726 @@
+{
+  "schema_version": 1,
+  "baseline_id": "a2_910b1_cann9_rsqrt_completion_v1",
+  "description": "Independent native Rsqrt count-overload measurements; all FP16/FP32 API counts retained without accuracy filtering",
+  "architecture": "910B1",
+  "hardware": {
+    "cann_version": "9.0.0",
+    "clock_mhz": 1850,
+    "device_model": "910B1",
+    "devices": [
+      2
+    ]
+  },
+  "measurement_contract": "serialized_complete_api_delta_v1",
+  "measurement_notes": "No internal PIPE_V barrier; final completion observer includes mask protocol and completion boundary. Model context.barrier=True matches this completed-API observation.",
+  "accuracy_gates": {
+    "ape_pct": 5.0,
+    "mape_pct": 3.0
+  },
+  "selection": {
+    "family": "rsqrt_completion",
+    "included_apis": [
+      "RSQRT"
+    ],
+    "excluded_apis": [],
+    "statuses": [
+      "PASS_CORRECTNESS_AND_STRUCTURE"
+    ],
+    "max_ape_pct": null
+  },
+  "source": {
+    "observations": "output/rsqrt_20260909/observations.json",
+    "observations_sha256": "5e274e973e6afa33a0d6c7b43bdb5e7f781d1c17be8e1f3a466064bbf1cce653",
+    "source_manifest": "output/rsqrt_20260909/build/manifest.json",
+    "source_manifest_sha256": "feefe5c0f60e0049719a932e55b34e4caa8e4cff3baf35e4eef31580e4b222e7",
+    "raw_measurements": "output/rsqrt_20260909/run2/raw_measurements.jsonl",
+    "raw_measurements_sha256": "e1a8d5aaec842339b9c8569ba0b7c5f406ff25a54be5127e437cb993186ae160",
+    "correctness": "output/rsqrt_20260909/run2/correctness.json",
+    "correctness_sha256": "1098a43903609e7e63a110f111e9390e0c743361fe36ed9abc0216cc4f68d7e7",
+    "fit_report": "output/rsqrt_20260909/fit_report.json",
+    "fit_report_sha256": "7ec90408adacb862707887c3ec07fa723248687f2cd58ca41fb57107d614e630",
+    "experiment_root": "../ascend_c_api_lib/benchmark/experiments/ascend_c_api_a2_accuracy",
+    "observation_field": "groups[VRSQRT_API/<dtype>].observations[].without_barrier_cycles",
+    "control": "Matched k1_b0_mask0 CONTROL kernel; elapsed-time slope difference, converted at 1850 MHz",
+    "fit_partition": "All 44 native API observations are validation only. Parameters fit to separate raw VRSQRT stage differences.",
+    "samples_per_repetition": 40,
+    "correctness_trials_per_variant": 3,
+    "minimum_clean_samples": 22,
+    "minimum_r2": 0.9993970712210039
+  },
+  "case_count": 44,
+  "cases": [
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n1",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 1,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 18.02910858765244,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 1
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n8",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 8,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 18.031025784356256,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              8
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              8
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 8
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n16",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 16,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 11.988925582596234,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              16
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              16
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 16
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n32",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 32,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 11.985357802893438,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              32
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              32
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 32
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n48",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 48,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 11.996060945093632,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              48
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              48
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 48
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n96",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 96,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 12.001808104770529,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              96
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              96
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 96
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n112",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 112,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 11.98958699724504,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              112
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              112
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 112
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n127",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 127,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 18.048138485423156,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 127
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n128",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 128,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 11.990444335554331,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 128
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n129",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 129,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 19.210267455450136,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 129
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n145",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 145,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 18.99461063955512,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 145
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n160",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 160,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 13.115508782544309,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              160
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              160
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 160
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n224",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 224,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 12.989775314927105,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              224
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              224
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 224
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n255",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 255,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 19.05070584799563,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              255
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              255
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 255
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n256",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 256,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 13.029746695288592,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 256
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n257",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 257,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 20.07619903555939,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              257
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              257
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 257
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n384",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 384,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 13.996967361973862,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              384
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              384
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 384
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n512",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 512,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 15.085364646677464,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              512
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              512
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 512
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n640",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 640,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 16.139930444104337,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              640
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              640
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 640
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n1024",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 1024,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 19.106403006506824,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              1024
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              1024
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 1024
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n2048",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 2048,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 27.383965099496503,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              2048
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              2048
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 2048
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp16_n4096",
+      "family": "rsqrt_completion",
+      "dtype": "FP16",
+      "count": 4096,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 44.56016157886813,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              4096
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP16",
+            "mem": "UB",
+            "shape": [
+              4096
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 4096
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n1",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 1,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 18.003603659038035,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 1
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n8",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 8,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 12.01244587344783,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              8
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              8
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 8
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n16",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 16,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 12.012049103421825,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              16
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              16
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 16
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n32",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 32,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 11.989121703164923,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              32
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              32
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 32
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n48",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 48,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 12.00009362506015,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              48
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              48
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 48
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n63",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 63,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 17.98649204096624,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              63
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 63
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n64",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 64,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 11.984698357326645,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 64
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n65",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 65,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 18.99698948753732,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              65
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 65
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n81",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 81,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 19.00082230567932,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              81
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              81
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 81
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n96",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 96,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 13.012567833065988,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              96
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              96
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 96
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n112",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 112,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 13.019901580576382,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              112
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              112
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 112
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n127",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 127,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 19.018397544111522,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              127
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 127
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n128",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 128,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 13.008671512029004,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 128
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n129",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 129,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 19.991696963885005,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              129
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 129
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n160",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 160,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 14.017383099666663,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              160
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              160
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 160
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n192",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 192,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 14.000933388514175,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              192
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              192
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 192
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n224",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 224,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 15.007200360830343,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              224
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              224
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 224
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n256",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 256,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 15.000723065542322,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 256
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n320",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 320,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 15.987767662320817,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              320
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              320
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 320
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n512",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 512,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 18.993158638477333,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              512
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              512
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 512
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n1024",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 1024,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 27.97649180782693,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              1024
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              1024
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 1024
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    },
+    {
+      "api": "RSQRT",
+      "case_id": "rsqrt_completion_fp32_n2048",
+      "family": "rsqrt_completion",
+      "dtype": "FP32",
+      "count": 2048,
+      "correctness": "PASS",
+      "structure": "PASS",
+      "measured_cycles": 45.003629369395114,
+      "model": {
+        "opcode": "RSQRT",
+        "inputs": [
+          {
+            "name": "src",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              2048
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "dst",
+            "dtype": "FP32",
+            "mem": "UB",
+            "shape": [
+              2048
+            ]
+          }
+        ],
+        "attrs": {
+          "count": 2048
+        },
+        "core_num": 1,
+        "barrier": true
+      }
+    }
+  ]
+}

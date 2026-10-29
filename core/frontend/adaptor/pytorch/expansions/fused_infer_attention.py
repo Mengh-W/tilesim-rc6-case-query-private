@@ -17,7 +17,13 @@ def _attn_geom(node):
     k = input_shape(node, 1)         # key
     v = input_shape(node, 2)         # value
     kwargs = getattr(node, "kwargs", {}) or {}
-    n1 = int(kwargs.get("num_heads", 1) or 1)
+    nh = kwargs.get("num_heads", 1) or 1
+    try:
+        n1 = int(nh)
+    except (TypeError, ValueError):
+        # torch.export 下 num_heads 可能不是字面量而是符号 Node，无法在估算期 concretize
+        # -> 降级为 1（几何退化，由下方兜底单 GEMM 处理）
+        n1 = 1
     # layout 判别: 3D=BSH; 4D 里等于 num_heads 的那维是 head 轴
     if q is None or len(q) == 0:
         return None
@@ -31,7 +37,11 @@ def _attn_geom(node):
             b, s1, _, d = q; s2 = k[1]
     else:
         return None
-    s1 = int(s1); d = int(d); s2 = int(s2); b = int(q[0])
+    try:
+        s1 = int(s1); d = int(d); s2 = int(s2); b = int(q[0])
+    except (TypeError, ValueError):
+        # 动态形状（符号维度）无法 concretize -> 几何未知，降级兜底
+        return None
     return b * s1 * n1, s2, d          # S1_total, S2, D
 
 

@@ -101,7 +101,10 @@ def expand_convolution(node, inputs, output, dtype_expr, shape_expr) -> list:
         (TileOpCode.VIEW, rhs, [weight],
          {**attrs, "semantic": "flattened convolution weight matrix", "_output_shape": (k_dim, out_channels)},
          MemLoc.GM),
-        (TileOpCode.GEMM, gemm_out, [lhs, rhs], attrs, MemLoc.L0C),
+        # GEMM 的 C 用展平 2D 形状 (M, out_channels)，与 A/B 对齐；卷积的原始
+        # N 维输出形状只保留在 bias-ADD 或最终 output 上（数据量一致）。
+        (TileOpCode.GEMM, gemm_out, [lhs, rhs],
+         {**attrs, "_output_shape": (m_dim, out_channels)}, MemLoc.L0C),
     ]
     if bias is not None:
         ops.append((TileOpCode.ADD, output, [gemm_out, bias],

@@ -1,74 +1,136 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+"""提供 eng_operator 相关实现。"""
 from abc import ABC
+import time
 from typing import final
 
 from core.common import BackendType
-from core.common.backend_config import BackendConfig, EvaluationType, OptimType, OptimConfig
-from core.pipeline.basic_operator import BasicOperator, OperatorResult
-from core.pipeline.tilesim_eng.dsl_to_eng_sim import dsl_to_eng_sim
+from core.common.backend_config import ResolvedBackend
+from core.backend.planning.core_mapping import CoreMappingFn
+from core.backend.planning.policies import SchedulingPolicy
+from core.common.artifact_export import export_operator_artifacts
+from core.pipeline.basic_operator import BasicOperator, OperatorResult, OutputOptions
+from core.pipeline.tilesim_eng.dsl_to_mir_eng_sim import dsl_to_mir_eng_sim
 
 
 class EngineeringOperator(BasicOperator, ABC):
 
+    """处理 `EngineeringOperator` 的职责。"""
     @property
     @final
     def backend_type(self) -> BackendType:
         """所有继承子类不可重写"""
         return BackendType.ENG
 
-    @property
-    def optim_type(self) -> OptimType:
-        """按需选择不同的分核/tiling方法"""
-        return OptimType.GENERAL_BY_SEQ_OPTIM
 
     @property
-    def eval_type(self) -> EvaluationType:
-        """可以根据实际各算子需要的方法，写不同的后端， 目前仅支持一种"""
-        return EvaluationType.ENG_PIPE_BY_RULE
+    def core_mapping(self) -> CoreMappingFn | None:
+        """处理 `core_mapping` 的职责。"""
+        return None
 
-    def _set_optim_config(self) -> OptimConfig:
-        optim_config = OptimConfig(
-            optim_method=self.optim_type,
-            tuning_candidates=self.op_input.param.tuning_candidates,
-        )
-        return optim_config
+    @property
+    def scheduling_policy(self) -> SchedulingPolicy | None:
+        """Optional ready-task ordering policy for channelized DSL pipelines."""
+        return None
+
+    @property
+    def output_options(self) -> OutputOptions:
+        """处理 `output_options` 的职责。"""
+        param = self.op_input.param
+        return param.output if param is not None else OutputOptions()
 
     @final
     def run(self) -> OperatorResult:
+        """执行当前对象相关内容。"""
+        runtime_profile: dict[str, float] = {}
+        total_start = time.perf_counter()
         # shape\精度等校验
+        phase_start = time.perf_counter()
         self._input_check()
+        runtime_profile["input_check_s"] = time.perf_counter() - phase_start
 
         # 动态shape生成
+        phase_start = time.perf_counter()
         dynamic_shape = self._dynamic_shape_assign()
+        runtime_profile["dynamic_shape_s"] = time.perf_counter() - phase_start
 
         # 后端配置
-        optim_config = self._set_optim_config()
+        phase_start = time.perf_counter()
         eval_config = self._set_eval_config()
-        backend_config = BackendConfig(
-            accelerator=self.op_input.accelerator,
-            aic_core_num=self.op_input.aic_core_num,
-            aiv_core_num=self.op_input.aiv_core_num,
-            layout_format=self.op_input.layout_format,
+        backend = ResolvedBackend(
+            hardware=self.op_input.hardware,
+            costmodel=self.costmodel_selection,
             eval_config=eval_config,
-            optim_config=optim_config
+            layout_format=self.op_input.layout_format,
         )
+        runtime_profile["backend_config_s"] = time.perf_counter() - phase_start
         enable_fit = self.op_input.param is not None and self.op_input.param.enable_fit
         if enable_fit:
-            self._adjust_coeff(backend_config)
+            phase_start = time.perf_counter()
+            self._adjust_coeff(backend)
+            runtime_profile["fit_adjust_s"] = time.perf_counter() - phase_start
         eval_config.set_default_fit_param()
 
-        if isinstance(self.operator_dsl, list):
-            op_result = None
-            for dsl in self.operator_dsl:
-                dsl_res = dsl_to_eng_sim(operator=dsl, dynamic_shape=dynamic_shape, backend_config=backend_config)
-                if op_result is None:
-                    op_result = dsl_res
-                else:
-                    op_result.append_result(dsl_res)
+        operator_dsl = getattr(self, "operator_dsl", None)
+        core_mapping = self.core_mapping
+        scheduling_policy = self.scheduling_policy
+        output_options = self.output_options
+        retain_trace = output_options.requires_trace()
+        collect_pipe_utilization = output_options.requires_pipe_utilization()
+        collect_debug_timeline = output_options.requires_debug_timeline()
+        fast_mode = bool(self.op_input.param is not None and self.op_input.param.fast_mode)
+        if operator_dsl is not None:
+            phase_start = time.perf_counter()
+            if isinstance(operator_dsl, list):
+                op_result = None
+                for dsl in operator_dsl:
+                    dsl_res = dsl_to_mir_eng_sim(
+                        operator=dsl,
+                        dynamic_shape=dynamic_shape,
+                        backend=backend,
+                        core_mapping=core_mapping,
+                        scheduling_policy=scheduling_policy,
+                        retain_trace=retain_trace,
+                        collect_pipe_utilization=collect_pipe_utilization,
+                        collect_debug_timeline=collect_debug_timeline,
+                        fast_mode=fast_mode,
+                    )
+                    if op_result is None:
+                        op_result = dsl_res
+                    else:
+                        op_result.append_result(dsl_res)
+            else:
+                op_result = dsl_to_mir_eng_sim(
+                    operator=operator_dsl,
+                    dynamic_shape=dynamic_shape,
+                    backend=backend,
+                    core_mapping=core_mapping,
+                    scheduling_policy=scheduling_policy,
+                    retain_trace=retain_trace,
+                    collect_pipe_utilization=collect_pipe_utilization,
+                    collect_debug_timeline=collect_debug_timeline,
+                    fast_mode=fast_mode,
+                )
+            runtime_profile["dsl_eval_total_s"] = time.perf_counter() - phase_start
         else:
-            op_result = dsl_to_eng_sim(operator=self.operator_dsl, dynamic_shape=dynamic_shape, backend_config=backend_config)
+            raise NotImplementedError(
+                f"{self.op_name()} does not define operator_dsl. "
+                "The old operator_dsl engineering fallback has been removed from the production path."
+            )
 
         # 后处理拟合
         if enable_fit:
-            op_result = self._post_fit(backend_config, op_result)
+            phase_start = time.perf_counter()
+            op_result = self._post_fit(backend, op_result)
+            runtime_profile["post_fit_s"] = time.perf_counter() - phase_start
+        op_result._runtime_profile.update(runtime_profile)
+        phase_start = time.perf_counter()
+        export_operator_artifacts(
+            op_result,
+            self.op_name(),
+            options=output_options,
+            backend=backend,
+        )
+        op_result._runtime_profile["artifact_export_s"] = time.perf_counter() - phase_start
+        op_result._runtime_profile["operator_run_total_s"] = time.perf_counter() - total_start
         return op_result

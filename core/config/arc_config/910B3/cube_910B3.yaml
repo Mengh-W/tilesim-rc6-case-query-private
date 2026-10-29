@@ -1,0 +1,74 @@
+cube:
+  model: periodic_tail_pipeline_v1
+  period: 85
+  dtypes:
+    FP16:
+      fractal:
+      - 16
+      - 16
+      - 16
+      work_per_fractal: 1
+    BF16:
+      fractal:
+      - 16
+      - 16
+      - 16
+      work_per_fractal: 1
+    HF32:
+      fractal:
+      - 16
+      - 8
+      - 16
+      work_per_fractal: 1
+    INT8:
+      fractal:
+      - 16
+      - 32
+      - 16
+      work_per_fractal: 1
+    FP32:
+      fractal:
+      - 16
+      - 8
+      - 16
+      work_per_fractal: 2
+  tail_cycles:
+  - min_work: 1
+    max_work: 3
+    cycles: 51
+  - min_work: 4
+    max_work: 16
+    cycles: 85
+  - min_work: 17
+    max_work: 20
+    cycles: 68
+  - min_work: 21
+    max_work: 38
+    cycles: 85
+  - min_work: 39
+    max_work: 69
+    cycles: 170
+  - min_work: 70
+    max_work: 71
+    cycles: 119
+  - min_work: 72
+    max_work: 77
+    cycles: 127.5
+  - min_work: 78
+    max_work: 84
+    cycles: 141.667
+  # 边界修正：少数特殊 m/k/n 组合实测偏离主公式 C(Q)=period*B+G(R)。
+  # 规则一：K 方向串行累加 —— 单行单列（m_f=n_f=1）且 K 方向分形数>1 时，
+  #         流水线无法并行填充，小 Q 也要跑满一个超周期（85 cyc）。
+  # 规则二：Q=256 满_tile_carry —— 分形无序组合为 {4,8,8} 的满 tile，
+  #         L0C 进位路径更长，实测 311.667 cyc。
+  boundary_rules:
+  - min_work: 1
+    max_work: 3
+    m_fractals: 1
+    n_fractals: 1
+    k_fractals_gt: 1
+    cycles: 85
+  - work: 256
+    dims: [4, 8, 8]
+    cycles: 311.667

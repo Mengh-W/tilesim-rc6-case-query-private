@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from core.backend.tile_op_costmodel.plain_ops.vec_overhead import estimate_tiles_per_core
-from core.backend.tile_op_costmodel.tile_op_backend_entity import (
+from core.backend.tile_op_costmodel.entity import (
     TileEntity,
     TileOpContext,
     TileOpEntity,
@@ -17,18 +17,25 @@ from core.common.tile_op_enum import TileOpCode, TileOpType
 class _ArcConfig:
     spec_name = "tile-overhead-test"
     clock_freq = 1000
+    aiv_clock_freq = 1000
+    bw_coeff = 1.0
     local_mem = {MemLoc.UB: 192 * 1024}
     vec_config = SimpleNamespace(
         vec_size_single_repeat={dtype: 256 for dtype in DType}
     )
 
-    @staticmethod
-    def lookup_vec_cycle(_vec_inst, _dtype, cycle_type):
-        return {
-            CycleType.COMPUTING_CYCLES: 2,
-            CycleType.HEAD_CYCLES: 7,
-            CycleType.INTERVAL_CYCLES: 11,
-        }[cycle_type]
+    class _Perf:
+        @staticmethod
+        def predict_vector(req):
+            if req.cycle_type == CycleType.COMPLETION_CYCLES:
+                return SimpleNamespace(cycles=11 + 2 * req.repeat)
+            base = {
+                CycleType.COMPUTING_CYCLES: 2,
+                CycleType.HEAD_CYCLES: 7,
+            }[req.cycle_type]
+            return SimpleNamespace(cycles=base * getattr(req, "repeat", 1))
+
+    performance = _Perf()
 
 
 def _tensor(name, shape, dtype):

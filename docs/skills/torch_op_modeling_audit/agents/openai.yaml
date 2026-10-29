@@ -1,0 +1,4 @@
+interface:
+  display_name: "Torch Op Modeling Audit"
+  short_description: "审计并修正单个 ATen 算子的 torch->theo 建模"
+  default_prompt: "Use $torch_op_modeling_audit to audit and fix the torch->theo modeling of a specific ATen operator."

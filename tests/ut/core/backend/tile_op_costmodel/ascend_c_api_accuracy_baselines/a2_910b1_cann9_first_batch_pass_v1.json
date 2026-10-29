@@ -1,0 +1,2179 @@
+{
+  "accuracy_gates": {
+    "ape_pct": 5.0,
+    "mape_pct": 3.0
+  },
+  "architecture": "910B1",
+  "baseline_id": "a2_910b1_cann9_first_batch_pass_v1",
+  "case_count": 52,
+  "cases": [
+    {
+      "api": "CAST",
+      "case_id": "cast_f16_f32_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 18.91064740717411,
+      "model": {
+        "attrs": {
+          "count": 145,
+          "round_mode": "CAST_NONE"
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "CAST",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "CAST",
+      "case_id": "cast_f32_f16_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 11.009139829448293,
+      "model": {
+        "attrs": {
+          "count": 64,
+          "round_mode": "CAST_NONE"
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "CAST",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE",
+      "case_id": "compare_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 13.927540542823927,
+      "model": {
+        "attrs": {
+          "compare_mode": "GT",
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "COMPARE",
+        "outputs": [
+          {
+            "dtype": "UINT8",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE",
+      "case_id": "compare_fp16_n256",
+      "correctness": "PASS",
+      "count": 256,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 9.983286299875806,
+      "model": {
+        "attrs": {
+          "compare_mode": "GT",
+          "count": 256
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              256
+            ]
+          },
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "COMPARE",
+        "outputs": [
+          {
+            "dtype": "UINT8",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              32
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE",
+      "case_id": "compare_fp32_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 15.99768994535719,
+      "model": {
+        "attrs": {
+          "compare_mode": "GT",
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "COMPARE",
+        "outputs": [
+          {
+            "dtype": "UINT8",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE",
+      "case_id": "compare_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 13.981507488659455,
+      "model": {
+        "attrs": {
+          "compare_mode": "GT",
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          },
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src1",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "COMPARE",
+        "outputs": [
+          {
+            "dtype": "UINT8",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE_SCALAR",
+      "case_id": "compare_scalar_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 13.02341755373138,
+      "model": {
+        "attrs": {
+          "compare_mode": "EQ",
+          "count": 128,
+          "scalar": 1.5
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "COMPARE_SCALAR",
+        "outputs": [
+          {
+            "dtype": "UINT8",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE_SCALAR",
+      "case_id": "compare_scalar_fp16_n256",
+      "correctness": "PASS",
+      "count": 256,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 8.0048451593944,
+      "model": {
+        "attrs": {
+          "compare_mode": "EQ",
+          "count": 256,
+          "scalar": 1.5
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              256
+            ]
+          }
+        ],
+        "opcode": "COMPARE_SCALAR",
+        "outputs": [
+          {
+            "dtype": "UINT8",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              32
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE_SCALAR",
+      "case_id": "compare_scalar_fp32_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 13.969005078077318,
+      "model": {
+        "attrs": {
+          "compare_mode": "EQ",
+          "count": 128,
+          "scalar": 1.5
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "COMPARE_SCALAR",
+        "outputs": [
+          {
+            "dtype": "UINT8",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              16
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE_SCALAR",
+      "case_id": "compare_scalar_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 12.94561455505235,
+      "model": {
+        "attrs": {
+          "compare_mode": "EQ",
+          "count": 64,
+          "scalar": 1.5
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "COMPARE_SCALAR",
+        "outputs": [
+          {
+            "dtype": "UINT8",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              8
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LEAKY_RELU",
+      "case_id": "leaky_relu_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 26.984679256166732,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 0.125
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "LEAKY_RELU",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LEAKY_RELU",
+      "case_id": "leaky_relu_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 26.977885371872357,
+      "model": {
+        "attrs": {
+          "count": 128,
+          "scalar": 0.125
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "LEAKY_RELU",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LEAKY_RELU",
+      "case_id": "leaky_relu_fp16_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 27.098032849175596,
+      "model": {
+        "attrs": {
+          "count": 145,
+          "scalar": 0.125
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "LEAKY_RELU",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LEAKY_RELU",
+      "case_id": "leaky_relu_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.997951533113213,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 0.125
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "LEAKY_RELU",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LEAKY_RELU",
+      "case_id": "leaky_relu_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.99919741068568,
+      "model": {
+        "attrs": {
+          "count": 64,
+          "scalar": 0.125
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "LEAKY_RELU",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LEAKY_RELU",
+      "case_id": "leaky_relu_fp32_n81",
+      "correctness": "PASS",
+      "count": 81,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.9985592705863,
+      "model": {
+        "attrs": {
+          "count": 81,
+          "scalar": 0.125
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              81
+            ]
+          }
+        ],
+        "opcode": "LEAKY_RELU",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              81
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LN",
+      "case_id": "ln_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 26.892421620232728,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "LN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LN",
+      "case_id": "ln_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 26.914988402809417,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "LN",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LN",
+      "case_id": "ln_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.12509433712279,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "LN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LN",
+      "case_id": "ln_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 26.99887113911765,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "LN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LN",
+      "case_id": "ln_fp32_n81",
+      "correctness": "PASS",
+      "count": 81,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 29.062867002827783,
+      "model": {
+        "attrs": {
+          "count": 81
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              81
+            ]
+          }
+        ],
+        "opcode": "LN",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              81
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LOG",
+      "case_id": "log_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 26.992982481207168,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "LOG",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LOG",
+      "case_id": "log_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 25.99921010221754,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "LOG",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LOG",
+      "case_id": "log_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.002101063728343,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "LOG",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LOG",
+      "case_id": "log_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 25.99257728883198,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "LOG",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "LOG",
+      "case_id": "log_fp32_n81",
+      "correctness": "PASS",
+      "count": 81,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 28.99893752591951,
+      "model": {
+        "attrs": {
+          "count": 81
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              81
+            ]
+          }
+        ],
+        "opcode": "LOG",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              81
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAXS",
+      "case_id": "maxs_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 27.108105255024768,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MAXS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAXS",
+      "case_id": "maxs_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 26.99655093039785,
+      "model": {
+        "attrs": {
+          "count": 128,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "MAXS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAXS",
+      "case_id": "maxs_fp16_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 26.998448337827416,
+      "model": {
+        "attrs": {
+          "count": 145,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "MAXS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAXS",
+      "case_id": "maxs_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 28.07097612108503,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MAXS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAXS",
+      "case_id": "maxs_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 28.077532691614973,
+      "model": {
+        "attrs": {
+          "count": 64,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "MAXS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MAXS",
+      "case_id": "maxs_fp32_n81",
+      "correctness": "PASS",
+      "count": 81,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 28.002132445573807,
+      "model": {
+        "attrs": {
+          "count": 81,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              81
+            ]
+          }
+        ],
+        "opcode": "MAXS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              81
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MINS",
+      "case_id": "mins_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 27.00873222308499,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MINS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MINS",
+      "case_id": "mins_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 26.994300820997783,
+      "model": {
+        "attrs": {
+          "count": 128,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "MINS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MINS",
+      "case_id": "mins_fp16_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 26.999957205993788,
+      "model": {
+        "attrs": {
+          "count": 145,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "MINS",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MINS",
+      "case_id": "mins_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.999013025845805,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "MINS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MINS",
+      "case_id": "mins_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 28.0987001657486,
+      "model": {
+        "attrs": {
+          "count": 64,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "MINS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "MINS",
+      "case_id": "mins_fp32_n81",
+      "correctness": "PASS",
+      "count": 81,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.997289291449956,
+      "model": {
+        "attrs": {
+          "count": 81,
+          "scalar": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              81
+            ]
+          }
+        ],
+        "opcode": "MINS",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              81
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "RELU",
+      "case_id": "relu_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 27.112991492663117,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "RELU",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "RELU",
+      "case_id": "relu_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 27.130775690078732,
+      "model": {
+        "attrs": {
+          "count": 128
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "RELU",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "RELU",
+      "case_id": "relu_fp16_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 27.087645862783702,
+      "model": {
+        "attrs": {
+          "count": 145
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "RELU",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "RELU",
+      "case_id": "relu_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.126365497708324,
+      "model": {
+        "attrs": {
+          "count": 1
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "RELU",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "RELU",
+      "case_id": "relu_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.097877527986256,
+      "model": {
+        "attrs": {
+          "count": 64
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "RELU",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "RELU",
+      "case_id": "relu_fp32_n81",
+      "correctness": "PASS",
+      "count": 81,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 27.07823617117745,
+      "model": {
+        "attrs": {
+          "count": 81
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              81
+            ]
+          }
+        ],
+        "opcode": "RELU",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              81
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SWISH",
+      "case_id": "swish_fp16_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 137.0281092950276,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "data_size": 1,
+          "scalar_value": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "SWISH",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SWISH",
+      "case_id": "swish_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 121.99895778511252,
+      "model": {
+        "attrs": {
+          "count": 128,
+          "data_size": 128,
+          "scalar_value": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "SWISH",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SWISH",
+      "case_id": "swish_fp16_n145",
+      "correctness": "PASS",
+      "count": 145,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 151.07894887030125,
+      "model": {
+        "attrs": {
+          "count": 145,
+          "data_size": 145,
+          "scalar_value": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              145
+            ]
+          }
+        ],
+        "opcode": "SWISH",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              145
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SWISH",
+      "case_id": "swish_fp32_n1",
+      "correctness": "PASS",
+      "count": 1,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 137.00242080858777,
+      "model": {
+        "attrs": {
+          "count": 1,
+          "data_size": 1,
+          "scalar_value": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              1
+            ]
+          }
+        ],
+        "opcode": "SWISH",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              1
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SWISH",
+      "case_id": "swish_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 116.1250545212201,
+      "model": {
+        "attrs": {
+          "count": 64,
+          "data_size": 64,
+          "scalar_value": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "SWISH",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SWISH",
+      "case_id": "swish_fp32_n81",
+      "correctness": "PASS",
+      "count": 81,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 145.0007251501083,
+      "model": {
+        "attrs": {
+          "count": 81,
+          "data_size": 81,
+          "scalar_value": 1.0
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              81
+            ]
+          }
+        ],
+        "opcode": "SWISH",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              81
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "TANH",
+      "case_id": "tanh_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "first_batch",
+      "measured_cycles": 236.99780868632453,
+      "model": {
+        "attrs": {
+          "count": 128,
+          "tmp_buffer_bytes": 65536
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              128
+            ]
+          }
+        ],
+        "opcode": "TANH",
+        "outputs": [
+          {
+            "dtype": "FP16",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              128
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "TANH",
+      "case_id": "tanh_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "first_batch",
+      "measured_cycles": 183.15715473038813,
+      "model": {
+        "attrs": {
+          "count": 64,
+          "tmp_buffer_bytes": 65536
+        },
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "src0",
+            "shape": [
+              64
+            ]
+          }
+        ],
+        "opcode": "TANH",
+        "outputs": [
+          {
+            "dtype": "FP32",
+            "mem": "UB",
+            "name": "dst",
+            "shape": [
+              64
+            ]
+          }
+        ]
+      },
+      "structure": "PASS"
+    }
+  ],
+  "description": "CANN 9.0 A2 first-batch Ascend C API hardware cases with APE at most 5%",
+  "hardware": {
+    "cann_version": "9.0.0",
+    "clock_mhz": 1850,
+    "device_model": "910B1",
+    "driver_version": "25.5.0",
+    "firmware_version": "NA",
+    "physical_aicore": 25,
+    "usable_aic": 24,
+    "usable_aiv": 48
+  },
+  "measurement_contract": "serialized_complete_api_delta_v1",
+  "schema_version": 1,
+  "selection": {
+    "excluded_apis": [],
+    "family": "first_batch",
+    "included_apis": [],
+    "max_ape_pct": 5.0,
+    "statuses": [
+      "PASS"
+    ]
+  },
+  "superseded_case_ids": [
+    "compare_fp16_n128",
+    "compare_fp16_n256",
+    "compare_fp32_n128",
+    "compare_fp32_n64",
+    "compare_scalar_fp16_n128",
+    "compare_scalar_fp16_n256",
+    "compare_scalar_fp32_n128",
+    "compare_scalar_fp32_n64",
+    "leaky_relu_fp16_n1",
+    "leaky_relu_fp16_n128",
+    "leaky_relu_fp16_n145",
+    "leaky_relu_fp32_n1",
+    "leaky_relu_fp32_n64",
+    "leaky_relu_fp32_n81",
+    "ln_fp16_n1",
+    "ln_fp16_n128",
+    "ln_fp32_n1",
+    "ln_fp32_n64",
+    "ln_fp32_n81",
+    "log_fp16_n1",
+    "log_fp16_n128",
+    "log_fp32_n1",
+    "log_fp32_n64",
+    "log_fp32_n81",
+    "maxs_fp16_n1",
+    "maxs_fp16_n128",
+    "maxs_fp16_n145",
+    "maxs_fp32_n1",
+    "maxs_fp32_n64",
+    "maxs_fp32_n81",
+    "mins_fp16_n1",
+    "mins_fp16_n128",
+    "mins_fp16_n145",
+    "mins_fp32_n1",
+    "mins_fp32_n64",
+    "mins_fp32_n81",
+    "relu_fp16_n1",
+    "relu_fp16_n128",
+    "relu_fp16_n145",
+    "relu_fp32_n1",
+    "relu_fp32_n64",
+    "relu_fp32_n81"
+  ],
+  "source": {
+    "cases_file": "cases.json",
+    "cases_sha256": "bbfce171340966d5ff5d4778069b6531b92a8e2a5bfa77559858ef55f60f47c7",
+    "report_file": "first_batch_accuracy_report.json",
+    "report_sha256": "eee09321b373d66d2a03f5dd7cc2ca6344e50e8579b9631b71db4e351ed75b76"
+  },
+  "superseded_measurement_contracts": {
+    "external_noinline_unary_wrapper": {
+      "case_ids": [
+        "leaky_relu_fp16_n1",
+        "leaky_relu_fp16_n128",
+        "leaky_relu_fp16_n145",
+        "leaky_relu_fp32_n1",
+        "leaky_relu_fp32_n64",
+        "leaky_relu_fp32_n81",
+        "ln_fp16_n1",
+        "ln_fp16_n128",
+        "ln_fp32_n1",
+        "ln_fp32_n64",
+        "ln_fp32_n81",
+        "log_fp16_n1",
+        "log_fp16_n128",
+        "log_fp32_n1",
+        "log_fp32_n64",
+        "log_fp32_n81",
+        "maxs_fp16_n1",
+        "maxs_fp16_n128",
+        "maxs_fp16_n145",
+        "maxs_fp32_n1",
+        "maxs_fp32_n64",
+        "maxs_fp32_n81",
+        "mins_fp16_n1",
+        "mins_fp16_n128",
+        "mins_fp16_n145",
+        "mins_fp32_n1",
+        "mins_fp32_n64",
+        "mins_fp32_n81",
+        "relu_fp16_n1",
+        "relu_fp16_n128",
+        "relu_fp16_n145",
+        "relu_fp32_n1",
+        "relu_fp32_n64",
+        "relu_fp32_n81"
+      ],
+      "replacement_baseline": "a2_910b1_cann9_inline_vector_recalibration_v1",
+      "reason": "Historical first_batch.cpp forced an extra noinline RealUnary test function around an inline API. Fresh same-binary-family runs reproduce its scalar completion floor; inline CCE tails cannot be added to that floor. Preserve measured values and replace the active API validation with source-faithful inline calls."
+    }
+  }
+}

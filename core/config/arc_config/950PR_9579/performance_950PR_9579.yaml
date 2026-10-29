@@ -1,0 +1,1077 @@
+bandwidth:
+  paths:
+    GM->UB:
+      model: percore_uniform_curve_v1
+      per_core:
+        '1':
+          local_peak_GBs: 165.61751990278097
+          latency_floor_ns: 244.58911022049872
+          latency_rise_ns: 147.0924447650013
+          latency_scale_bytes: 421.86820801378093
+          shared_peak_GBs: 139.98053471780716
+        '2':
+          local_peak_GBs: 162.85311384691087
+          latency_floor_ns: 248.4363714788048
+          latency_rise_ns: 144.25306585507187
+          latency_scale_bytes: 435.1248786677184
+          shared_peak_GBs: 136.90199344948044
+        '4':
+          local_peak_GBs: 144.45840901996576
+          latency_floor_ns: 250.66445347545843
+          latency_rise_ns: 145.1232168841148
+          latency_scale_bytes: 467.3201883762713
+          shared_peak_GBs: 81.53449782476649
+        '6':
+          local_peak_GBs: 140.52549384329956
+          latency_floor_ns: 252.65577461724536
+          latency_rise_ns: 145.1257100254336
+          latency_scale_bytes: 482.1738890810088
+          shared_peak_GBs: 81.10564671033738
+        '8':
+          local_peak_GBs: 139.63455049568415
+          latency_floor_ns: 245.24339463878368
+          latency_rise_ns: 154.49907235104658
+          latency_scale_bytes: 441.35651656336415
+          shared_peak_GBs: 80.91340063190793
+        '10':
+          local_peak_GBs: 133.55191473011268
+          latency_floor_ns: 246.80665050674259
+          latency_rise_ns: 153.8443181896825
+          latency_scale_bytes: 456.6839831055171
+          shared_peak_GBs: 80.23324974791436
+        '12':
+          local_peak_GBs: 130.91723361352467
+          latency_floor_ns: 254.79995181135618
+          latency_rise_ns: 147.74687018648882
+          latency_scale_bytes: 523.6124733092863
+          shared_peak_GBs: 79.84162826136283
+        '14':
+          local_peak_GBs: 122.81568451262382
+          latency_floor_ns: 247.68770160482828
+          latency_rise_ns: 154.2130746828653
+          latency_scale_bytes: 487.98014652095077
+          shared_peak_GBs: 78.2949834520942
+        '16':
+          local_peak_GBs: 123.69749381668443
+          latency_floor_ns: 249.46343286533826
+          latency_rise_ns: 150.2130415058034
+          latency_scale_bytes: 464.6010183301988
+          shared_peak_GBs: 77.61422691085619
+        '18':
+          local_peak_GBs: 112.64783442851747
+          latency_floor_ns: 245.111350744052
+          latency_rise_ns: 154.11771129420075
+          latency_scale_bytes: 454.05467700243867
+          shared_peak_GBs: 73.00612632190685
+        '20':
+          local_peak_GBs: 110.27089372690453
+          latency_floor_ns: 251.89900923718406
+          latency_rise_ns: 146.89919030701355
+          latency_scale_bytes: 481.4336996549856
+          shared_peak_GBs: 69.51620232400148
+        '22':
+          local_peak_GBs: 104.8407423930386
+          latency_floor_ns: 249.7771455275447
+          latency_rise_ns: 146.3366353031991
+          latency_scale_bytes: 443.6125079716107
+          shared_peak_GBs: 64.93198529707377
+        '24':
+          local_peak_GBs: 103.75283320219184
+          latency_floor_ns: 248.0925538274881
+          latency_rise_ns: 149.57209848687307
+          latency_scale_bytes: 463.2814357190876
+          shared_peak_GBs: 60.370638489649934
+        '26':
+          local_peak_GBs: 96.28264170339244
+          latency_floor_ns: 250.02255777113982
+          latency_rise_ns: 147.04874951308312
+          latency_scale_bytes: 462.03669377693296
+          shared_peak_GBs: 56.161550833548404
+        '28':
+          local_peak_GBs: 91.91138986488953
+          latency_floor_ns: 241.48268329428535
+          latency_rise_ns: 154.1987540008011
+          latency_scale_bytes: 422.44142541619595
+          shared_peak_GBs: 52.33420087621295
+        '30':
+          local_peak_GBs: 93.69399863437516
+          latency_floor_ns: 245.75744590450438
+          latency_rise_ns: 152.09902004693095
+          latency_scale_bytes: 452.98727348202516
+          shared_peak_GBs: 48.80947469662155
+        '32':
+          local_peak_GBs: 90.75955042809467
+          latency_floor_ns: 249.50861999248136
+          latency_rise_ns: 145.30766525296346
+          latency_scale_bytes: 430.1470260972839
+          shared_peak_GBs: 46.62021537891197
+        '34':
+          local_peak_GBs: 83.98865503025458
+          latency_floor_ns: 238.62824648169723
+          latency_rise_ns: 154.6011940992391
+          latency_scale_bytes: 394.1771867126914
+          shared_peak_GBs: 43.44632747920458
+        '36':
+          local_peak_GBs: 75.8947211645812
+          latency_floor_ns: 244.2069798253254
+          latency_rise_ns: 147.8144509661131
+          latency_scale_bytes: 412.05239369193396
+          shared_peak_GBs: 41.246739866242876
+        '38':
+          local_peak_GBs: 82.30017645627734
+          latency_floor_ns: 245.87728421393945
+          latency_rise_ns: 149.215284634527
+          latency_scale_bytes: 435.23418730703395
+          shared_peak_GBs: 39.07787580082257
+        '40':
+          local_peak_GBs: 77.88456797424854
+          latency_floor_ns: 243.5923398242841
+          latency_rise_ns: 149.26271512586908
+          latency_scale_bytes: 420.9493279332119
+          shared_peak_GBs: 37.15030836603638
+        '42':
+          local_peak_GBs: 71.47912455234749
+          latency_floor_ns: 246.81711582641086
+          latency_rise_ns: 147.24789894395073
+          latency_scale_bytes: 449.4557394486893
+          shared_peak_GBs: 35.488713905655736
+        '44':
+          local_peak_GBs: 77.20020939975011
+          latency_floor_ns: 243.86377227729474
+          latency_rise_ns: 152.5106628674929
+          latency_scale_bytes: 440.53177417914065
+          shared_peak_GBs: 33.8690776562944
+        '46':
+          local_peak_GBs: 73.16209618197999
+          latency_floor_ns: 243.41794808863608
+          latency_rise_ns: 151.6871526350495
+          latency_scale_bytes: 432.47998383476505
+          shared_peak_GBs: 32.36007401111292
+        '48':
+          local_peak_GBs: 74.30873957264745
+          latency_floor_ns: 245.26732347131147
+          latency_rise_ns: 148.80245472715748
+          latency_scale_bytes: 433.7356005032452
+          shared_peak_GBs: 31.131617508062373
+        '50':
+          local_peak_GBs: 71.03713676431445
+          latency_floor_ns: 247.23802839203722
+          latency_rise_ns: 148.82226557736416
+          latency_scale_bytes: 441.4879586628645
+          shared_peak_GBs: 29.591518650183588
+        '52':
+          local_peak_GBs: 62.52636385740807
+          latency_floor_ns: 245.61750767485688
+          latency_rise_ns: 145.34365267271193
+          latency_scale_bytes: 427.42325055694283
+          shared_peak_GBs: 28.64028908224355
+        '54':
+          local_peak_GBs: 64.89006443517056
+          latency_floor_ns: 243.32951384161592
+          latency_rise_ns: 148.30442093130836
+          latency_scale_bytes: 420.2676427181105
+          shared_peak_GBs: 27.70433920765228
+        '56':
+          local_peak_GBs: 64.28955947496556
+          latency_floor_ns: 242.11676068366086
+          latency_rise_ns: 149.26455523506482
+          latency_scale_bytes: 394.25937014983697
+          shared_peak_GBs: 26.691357584054803
+      curve_model: percore_latency_shared_ceiling_v1
+    GM->L1:
+      model: percore_uniform_curve_v1
+      curve_model: percore_latency_shared_ceiling_v1
+      per_core: &id001
+        '1':
+          local_peak_GBs: 165.7601656124195
+          latency_floor_ns: 253.10521779304543
+          latency_rise_ns: 83.684771865765
+          latency_scale_bytes: 339.69561163377597
+          shared_peak_GBs: 148.9607706778277
+        '2':
+          local_peak_GBs: 164.0095901872353
+          latency_floor_ns: 252.9376394092228
+          latency_rise_ns: 83.9917312694202
+          latency_scale_bytes: 399.34234017717995
+          shared_peak_GBs: 148.80629603698327
+        '4':
+          local_peak_GBs: 162.3821586276529
+          latency_floor_ns: 243.63324481710504
+          latency_rise_ns: 94.84327600162217
+          latency_scale_bytes: 322.7346449282011
+          shared_peak_GBs: 147.74110095079791
+        '6':
+          local_peak_GBs: 159.52388331882332
+          latency_floor_ns: 257.17904645621996
+          latency_rise_ns: 81.99901026007595
+          latency_scale_bytes: 423.4625584561861
+          shared_peak_GBs: 144.09084941267304
+        '8':
+          local_peak_GBs: 156.6873248178463
+          latency_floor_ns: 249.14499100874556
+          latency_rise_ns: 93.59553084717435
+          latency_scale_bytes: 353.19369337845797
+          shared_peak_GBs: 143.0043817512572
+        '10':
+          local_peak_GBs: 150.7725468177755
+          latency_floor_ns: 248.93251162725167
+          latency_rise_ns: 94.59294804614488
+          latency_scale_bytes: 385.19840584341574
+          shared_peak_GBs: 137.76814865227226
+        '12':
+          local_peak_GBs: 135.4327429658213
+          latency_floor_ns: 244.36014887575544
+          latency_rise_ns: 94.12470044963479
+          latency_scale_bytes: 346.87542027760384
+          shared_peak_GBs: 123.57535542791038
+        '14':
+          local_peak_GBs: 124.97777171579925
+          latency_floor_ns: 248.7202248841551
+          latency_rise_ns: 87.91919178721419
+          latency_scale_bytes: 333.0661727352985
+          shared_peak_GBs: 109.7651555636004
+        '16':
+          local_peak_GBs: 115.64579254227785
+          latency_floor_ns: 247.5609751528859
+          latency_rise_ns: 82.25306872325895
+          latency_scale_bytes: 262.6183274768805
+          shared_peak_GBs: 95.8295742638035
+        '18':
+          local_peak_GBs: 108.4508883419246
+          latency_floor_ns: 246.4877091323444
+          latency_rise_ns: 82.35776544075682
+          latency_scale_bytes: 296.9297622287814
+          shared_peak_GBs: 85.61138251425984
+        '20':
+          local_peak_GBs: 106.97890991737671
+          latency_floor_ns: 251.64469113457602
+          latency_rise_ns: 78.8845299314371
+          latency_scale_bytes: 281.8887870768894
+          shared_peak_GBs: 77.40115593504014
+        '22':
+          local_peak_GBs: 108.2275941127739
+          latency_floor_ns: 247.6488584544025
+          latency_rise_ns: 85.88966422012982
+          latency_scale_bytes: 289.2365420814847
+          shared_peak_GBs: 70.04031944071721
+        '24':
+          local_peak_GBs: 106.2635963951267
+          latency_floor_ns: 255.65451361956053
+          latency_rise_ns: 78.14600810657112
+          latency_scale_bytes: 349.8537463505634
+          shared_peak_GBs: 63.94142836878363
+        '26':
+          local_peak_GBs: 104.41623020303986
+          latency_floor_ns: 255.39906183095383
+          latency_rise_ns: 78.48193575191482
+          latency_scale_bytes: 352.37379317536903
+          shared_peak_GBs: 57.83921338007938
+        '28':
+          local_peak_GBs: 99.09715651140021
+          latency_floor_ns: 252.27477096790628
+          latency_rise_ns: 81.80337368645631
+          latency_scale_bytes: 342.0304072203497
+          shared_peak_GBs: 54.30312498709987
+      instructions:
+        copy_gm_to_cbuf_align_v2:
+          model: percore_uniform_curve_v1
+          curve_model: percore_latency_shared_ceiling_v1
+          per_core: *id001
+        copy_gm_to_cbuf_multi_nd2nz:
+          model: percore_latency_table_v1
+          per_core:
+            '1':
+              local_peak_GBs: 40.17621048902035
+              latency_floor_ns: 260.61474083836777
+              latency_rise_ns: 89.62743929867618
+              latency_scale_bytes: 581.0185800792017
+            '2':
+              local_peak_GBs: 40.416404066885484
+              latency_floor_ns: 259.73199538481737
+              latency_rise_ns: 92.84497796728314
+              latency_scale_bytes: 653.7117103453388
+            '4':
+              local_peak_GBs: 40.36199211864241
+              latency_floor_ns: 257.502335521729
+              latency_rise_ns: 96.06744222044024
+              latency_scale_bytes: 626.1183190558602
+            '6':
+              local_peak_GBs: 40.04041594475846
+              latency_floor_ns: 265.1063596437929
+              latency_rise_ns: 94.61675994233445
+              latency_scale_bytes: 777.851161034055
+            '8':
+              local_peak_GBs: 39.87056074636198
+              latency_floor_ns: 254.98298410112793
+              latency_rise_ns: 97.1750400984205
+              latency_scale_bytes: 548.633797095253
+            '10':
+              local_peak_GBs: 40.34422817291407
+              latency_floor_ns: 258.9812863482669
+              latency_rise_ns: 94.64848412886053
+              latency_scale_bytes: 600.471380345681
+            '12':
+              local_peak_GBs: 41.17009690558928
+              latency_floor_ns: 254.43934383597616
+              latency_rise_ns: 107.88723912443572
+              latency_scale_bytes: 591.4820448198305
+            '14':
+              local_peak_GBs: 42.515365475528
+              latency_floor_ns: 262.2740990010484
+              latency_rise_ns: 100.69612257806665
+              latency_scale_bytes: 734.9074754590748
+            '16':
+              local_peak_GBs: 43.847425768461875
+              latency_floor_ns: 253.42381810207655
+              latency_rise_ns: 109.38800453591298
+              latency_scale_bytes: 544.5994524470912
+            '18':
+              local_peak_GBs: 44.57132188879683
+              latency_floor_ns: 260.1612712016278
+              latency_rise_ns: 98.31621539669075
+              latency_scale_bytes: 652.0756963809081
+            '20':
+              local_peak_GBs: 46.67628791138884
+              latency_floor_ns: 258.109400081088
+              latency_rise_ns: 106.99077877987048
+              latency_scale_bytes: 543.6406641015388
+            '22':
+              local_peak_GBs: 50.42800325266966
+              latency_floor_ns: 268.9363358510459
+              latency_rise_ns: 116.74076179403494
+              latency_scale_bytes: 1038.1253623220862
+            '24':
+              local_peak_GBs: 51.135982982262874
+              latency_floor_ns: 261.4108649735791
+              latency_rise_ns: 103.92704581718941
+              latency_scale_bytes: 683.923211695655
+            '26':
+              local_peak_GBs: 53.28801999072319
+              latency_floor_ns: 260.14940699641375
+              latency_rise_ns: 104.56942825420947
+              latency_scale_bytes: 734.2918193165492
+            '28':
+              local_peak_GBs: 54.04300907529988
+              latency_floor_ns: 258.1843596243358
+              latency_rise_ns: 106.5609559363999
+              latency_scale_bytes: 617.9457538279901
+        copy_gm_to_cbuf_multi_dn2nz:
+          model: percore_latency_table_v1
+          per_core:
+            '1':
+              local_peak_GBs: 40.14442299522898
+              latency_floor_ns: 260.7386602516886
+              latency_rise_ns: 183.1841509287738
+              latency_scale_bytes: 2740.4853454237423
+            '2':
+              local_peak_GBs: 39.938154171612524
+              latency_floor_ns: 259.94800822091213
+              latency_rise_ns: 182.32433830746447
+              latency_scale_bytes: 2827.769805617908
+            '4':
+              local_peak_GBs: 39.74231513611388
+              latency_floor_ns: 255.54359559834634
+              latency_rise_ns: 183.50708001110004
+              latency_scale_bytes: 2315.9119356365663
+            '6':
+              local_peak_GBs: 38.936345249074165
+              latency_floor_ns: 251.58058962337026
+              latency_rise_ns: 185.7280947075055
+              latency_scale_bytes: 2541.193070612125
+            '8':
+              local_peak_GBs: 38.573320756139495
+              latency_floor_ns: 252.88058460808622
+              latency_rise_ns: 184.4659889592637
+              latency_scale_bytes: 2379.5793797570423
+            '10':
+              local_peak_GBs: 38.98912673821414
+              latency_floor_ns: 262.7737349534014
+              latency_rise_ns: 168.24571804860255
+              latency_scale_bytes: 2069.951960746969
+            '12':
+              local_peak_GBs: 39.08040089707414
+              latency_floor_ns: 257.8167422985493
+              latency_rise_ns: 170.85792617642116
+              latency_scale_bytes: 2354.928669547131
+            '14':
+              local_peak_GBs: 39.43455719799123
+              latency_floor_ns: 255.34363689204758
+              latency_rise_ns: 166.21211321590675
+              latency_scale_bytes: 1989.6284256319736
+            '16':
+              local_peak_GBs: 39.09094517566879
+              latency_floor_ns: 0.010921818201339317
+              latency_rise_ns: 409.1347805635468
+              latency_scale_bytes: 427.48258296006054
+            '18':
+              local_peak_GBs: 40.63640791608374
+              latency_floor_ns: 252.66373642585603
+              latency_rise_ns: 161.1118761844135
+              latency_scale_bytes: 1851.9001225329616
+            '20':
+              local_peak_GBs: 41.502508714091405
+              latency_floor_ns: 256.827341934813
+              latency_rise_ns: 159.98551872944418
+              latency_scale_bytes: 2005.7656763089922
+            '22':
+              local_peak_GBs: 43.126278915144304
+              latency_floor_ns: 240.88539462039503
+              latency_rise_ns: 165.80066527823263
+              latency_scale_bytes: 1412.7338317474002
+            '24':
+              local_peak_GBs: 44.101388275809626
+              latency_floor_ns: 245.22899774342312
+              latency_rise_ns: 168.92135479873926
+              latency_scale_bytes: 1835.327444647083
+            '26':
+              local_peak_GBs: 44.61882559973911
+              latency_floor_ns: 234.73571464847097
+              latency_rise_ns: 160.1600330557305
+              latency_scale_bytes: 1307.8467385820454
+            '28':
+              local_peak_GBs: 46.375576616537245
+              latency_floor_ns: 250.50226962891233
+              latency_rise_ns: 158.30357491447677
+              latency_scale_bytes: 1763.6250651920657
+    L2->L1:
+      model: percore_quantized_bandwidth_v1
+      peak_gbps_per_core: 164.54914645806898
+      t0_ns: 31.13427262868938
+      quantum_bytes: 128
+      instructions:
+        copy_gm_to_cbuf_align_v2:
+          model: percore_quantized_bandwidth_v1
+          peak_gbps_per_core: 164.54914645806898
+          t0_ns: 31.13427262868938
+          quantum_bytes: 128
+        copy_gm_to_cbuf_multi_nd2nz:
+          model: percore_gated_quantized_latency_v1
+          peak_gbps_per_core: 139.34381098551214
+          t0_ns: 26.404676477501496
+          latency_rise_ns: 15.59366270593389
+          latency_scale_bytes: 376.1235370046158
+          transition_bytes: 4860.847089343581
+          transition_exponent: 4.135594808566331
+          quantum_bytes: 128
+        copy_gm_to_cbuf_multi_dn2nz:
+          model: percore_gated_quantized_latency_v1
+          peak_gbps_per_core: 167.5207605772127
+          t0_ns: 0.0
+          latency_rise_ns: 31.753585366695457
+          latency_scale_bytes: 770.7409930205532
+          transition_bytes: 8030.990763420251
+          transition_exponent: 63.99999999723887
+          quantum_bytes: 4096
+    UB->UB:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 401.3636011033118
+      core_alpha: 0
+      d0_bytes: 7774.222078776142
+      data_beta: 1
+    UB->L1:
+      model: percore_quantized_bandwidth_v1
+      peak_gbps_per_core: 210.85432450579304
+      t0_ns: 1.8210651923111105
+      quantum_bytes: 128
+    L1->L0A:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 421.96702759269357
+      core_alpha: 0
+      d0_bytes: 785.7494933079947
+      data_beta: 1
+      instructions:
+        load_cbuf_to_ca_mx: &id002
+          model: percore_quantized_bandwidth_v1
+          peak_gbps_per_core: 52.74800940496365
+          t0_ns: 1.820971915168841
+          quantum_bytes: 32
+    L1->L0B:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 421.96702759269357
+      core_alpha: 0
+      d0_bytes: 785.7494933079947
+      data_beta: 1
+      instructions:
+        load_cbuf_to_cb_mx: *id002
+    L0C->L1:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 210.89729893187422
+      core_alpha: 0
+      d0_bytes: 272.67948677096524
+      data_beta: 1
+    L0C->UB:
+      model: percore_short_linear_quantized_completion_v1
+      peak_gbps_per_core: 210.91354840145584
+      t0_ns: 1.889860774950147
+      quantum_bytes: 4096
+    L0C->GM:
+      model: percore_alignment_latency_dual_ceiling_v1
+      aligned_b0_GBs: 200.32227534859456
+      aligned_core_alpha: 0.06813665379812445
+      t0_ns: 112.60451477677469
+      core_latency_delta_ns: 11.73941566236503
+      odd_latency_ratio: 0.9227608177511745
+      latency_slope_ns_per_KiB: 0.6561917698546468
+      unaligned_b0_GBs: 134.6300149115656
+      unaligned_core_alpha: 0.028111003703034567
+    L2->UB:
+      model: percore_uniform_curve_v1
+      curve_model: percore_latency_shared_ceiling_v1
+      core_groups:
+      - min_cores: 1
+        max_cores: 2
+        local_peak_GBs: 19999.99999999995
+        latency_floor_ns: 23.832576860024623
+        latency_rise_ns: 8.328292819397749
+        latency_scale_bytes: 369.48786523392164
+        shared_peak_GBs: 164.80942736074226
+      - min_cores: 3
+        max_cores: 56
+        local_peak_GBs: 2661.013294953232
+        latency_floor_ns: 25.075944253169553
+        latency_rise_ns: 8.841556815305387
+        latency_scale_bytes: 504.6898594645991
+        shared_peak_GBs: 82.23845773112866
+    UB->GM:
+      model: percore_uniform_curve_v1
+      curve_model: percore_linear_plateau_v1
+      per_core:
+        '1':
+          peak_gbps_per_core: 37.13498703651552
+          t0_ns: 14.557800261301717
+        '2':
+          peak_gbps_per_core: 36.47079604433051
+          t0_ns: 15.008525443107567
+        '4':
+          peak_gbps_per_core: 33.93947601104637
+          t0_ns: 15.245168863071788
+        '6':
+          peak_gbps_per_core: 33.677039422960334
+          t0_ns: 15.458719684757604
+        '8':
+          peak_gbps_per_core: 33.247798380355555
+          t0_ns: 15.725572946754337
+        '10':
+          peak_gbps_per_core: 33.043982308089994
+          t0_ns: 16.142202630209866
+        '12':
+          peak_gbps_per_core: 32.91383790301428
+          t0_ns: 15.737354124581246
+        '14':
+          peak_gbps_per_core: 32.9129818324553
+          t0_ns: 15.841143553349061
+        '16':
+          peak_gbps_per_core: 32.68174485848766
+          t0_ns: 14.70608641663613
+        '18':
+          peak_gbps_per_core: 32.894899304880276
+          t0_ns: 14.621204171214448
+        '20':
+          peak_gbps_per_core: 32.813658463239555
+          t0_ns: 16.215309786041516
+        '22':
+          peak_gbps_per_core: 32.909288839616366
+          t0_ns: 14.604278828606214
+        '24':
+          peak_gbps_per_core: 33.11655175622816
+          t0_ns: 15.81150608340141
+        '26':
+          peak_gbps_per_core: 33.43386252092263
+          t0_ns: 15.805006627073269
+        '28':
+          peak_gbps_per_core: 33.69656237380568
+          t0_ns: 15.776538990138734
+        '30':
+          peak_gbps_per_core: 33.94896742497422
+          t0_ns: 15.710090584706563
+        '32':
+          peak_gbps_per_core: 34.26860023363444
+          t0_ns: 14.159754122378134
+        '34':
+          peak_gbps_per_core: 34.31204821536048
+          t0_ns: 16.10408515557656
+        '36':
+          peak_gbps_per_core: 34.5275252280209
+          t0_ns: 15.59561317442747
+        '38':
+          peak_gbps_per_core: 34.412241077874675
+          t0_ns: 15.17418919034778
+        '40':
+          peak_gbps_per_core: 34.314849773050554
+          t0_ns: 15.572454660817606
+        '42':
+          peak_gbps_per_core: 33.65607446400809
+          t0_ns: 14.064547703234757
+        '44':
+          peak_gbps_per_core: 33.15802340531191
+          t0_ns: 13.99330874757347
+        '46':
+          peak_gbps_per_core: 31.628389884101992
+          t0_ns: 14.770646887958922
+        '48':
+          peak_gbps_per_core: 29.517245318479542
+          t0_ns: 14.832771838598793
+        '50':
+          peak_gbps_per_core: 27.36280060924364
+          t0_ns: 14.567360170096272
+        '52':
+          peak_gbps_per_core: 25.820071311436845
+          t0_ns: 13.731843620266082
+        '54':
+          peak_gbps_per_core: 24.637739858454573
+          t0_ns: 2.414873127309068
+        '56':
+          peak_gbps_per_core: 24.08297615866926
+          t0_ns: 2.6081236317657623
+    UB->L2:
+      model: percore_uniform_curve_v1
+      curve_model: percore_gated_quantized_latency_v1
+      per_core:
+        '1':
+          quantum_bytes: 128
+          peak_gbps_per_core: 213.35296692553518
+          t0_ns: 0.010000000022258457
+          latency_rise_ns: 94.415899985329
+          latency_scale_bytes: 77.79240019264618
+          transition_bytes: 13888.285614699304
+          transition_exponent: 3.084769075748039
+        '2':
+          quantum_bytes: 128
+          peak_gbps_per_core: 213.85493576160795
+          t0_ns: 102.74259308330016
+          latency_rise_ns: 0.020939552191168203
+          latency_scale_bytes: 16.00000135756705
+          transition_bytes: 13406.693526355146
+          transition_exponent: 2.7575212158630373
+        '3':
+          quantum_bytes: 128
+          peak_gbps_per_core: 106.57284965919288
+          t0_ns: 0.010000006163312708
+          latency_rise_ns: 115.3298546540369
+          latency_scale_bytes: 54.85947598458201
+          transition_bytes: 5589.062213946176
+          transition_exponent: 1.847528073934073
+        '4':
+          quantum_bytes: 128
+          peak_gbps_per_core: 106.09470399097296
+          t0_ns: 176.99641448972065
+          latency_rise_ns: 0.0923630545569106
+          latency_scale_bytes: 16.000000112463695
+          transition_bytes: 2675.3450756631473
+          transition_exponent: 1.0150461313846109
+        '5':
+          quantum_bytes: 128
+          peak_gbps_per_core: 106.4786668028212
+          t0_ns: 117.46169847328086
+          latency_rise_ns: 0.07232338499322467
+          latency_scale_bytes: 16.000000000000007
+          transition_bytes: 5724.176814501764
+          transition_exponent: 1.8388989247880176
+        '6':
+          quantum_bytes: 128
+          peak_gbps_per_core: 107.29108620655073
+          t0_ns: 172.92073887945813
+          latency_rise_ns: 0.037707908118770735
+          latency_scale_bytes: 16.020010788350458
+          transition_bytes: 3294.966496578192
+          transition_exponent: 1.2704210569401768
+        '7':
+          quantum_bytes: 128
+          peak_gbps_per_core: 104.92016818781667
+          t0_ns: 160.47420644549675
+          latency_rise_ns: 0.037076687470853464
+          latency_scale_bytes: 16.000000465611695
+          transition_bytes: 3806.410995091485
+          transition_exponent: 1.2507619724404824
+        '8':
+          quantum_bytes: 128
+          peak_gbps_per_core: 100.64601195792068
+          t0_ns: 0.010001189793678448
+          latency_rise_ns: 163.28315971959168
+          latency_scale_bytes: 65.37526564951958
+          transition_bytes: 3613.067179803616
+          transition_exponent: 1.426311046241933
+        '9':
+          quantum_bytes: 128
+          peak_gbps_per_core: 98.5826282358587
+          t0_ns: 129.5806756589238
+          latency_rise_ns: 0.010635575869461024
+          latency_scale_bytes: 16.000009370698642
+          transition_bytes: 4998.552424066357
+          transition_exponent: 1.9018821448894105
+        '10':
+          quantum_bytes: 128
+          peak_gbps_per_core: 99.65613129919504
+          t0_ns: 163.88687030949018
+          latency_rise_ns: 0.06975887394934874
+          latency_scale_bytes: 16.09371850160998
+          transition_bytes: 3571.568406817483
+          transition_exponent: 1.4240921349762805
+        '11':
+          quantum_bytes: 128
+          peak_gbps_per_core: 98.74578555643176
+          t0_ns: 160.36323463278637
+          latency_rise_ns: 0.06295381849580244
+          latency_scale_bytes: 16.150808643410507
+          transition_bytes: 3781.230365227068
+          transition_exponent: 1.5608848578260959
+        '12':
+          quantum_bytes: 128
+          peak_gbps_per_core: 97.89038455421968
+          t0_ns: 181.06702936996186
+          latency_rise_ns: 0.09094045808472599
+          latency_scale_bytes: 16.203456545772916
+          transition_bytes: 3089.2387380297937
+          transition_exponent: 1.3699713038491026
+        '13':
+          quantum_bytes: 128
+          peak_gbps_per_core: 95.2786077047651
+          t0_ns: 162.48976967012499
+          latency_rise_ns: 0.21553188776251686
+          latency_scale_bytes: 16.000000127100122
+          transition_bytes: 3542.69464646717
+          transition_exponent: 1.4535667031478288
+        '14':
+          quantum_bytes: 128
+          peak_gbps_per_core: 95.59679869319132
+          t0_ns: 189.10858649922577
+          latency_rise_ns: 0.18536619268136353
+          latency_scale_bytes: 16.0000000011242
+          transition_bytes: 2786.4696167097804
+          transition_exponent: 1.2988523490429862
+        '15':
+          quantum_bytes: 128
+          peak_gbps_per_core: 90.61523374398804
+          t0_ns: 37.39290565162435
+          latency_rise_ns: 144.1047930880012
+          latency_scale_bytes: 23.122992592710983
+          transition_bytes: 3011.36557583981
+          transition_exponent: 1.4022098480973428
+        '16':
+          quantum_bytes: 128
+          peak_gbps_per_core: 92.78064992439359
+          t0_ns: 53.46209872683894
+          latency_rise_ns: 4999.987510186122
+          latency_scale_bytes: 2928.081155375501
+          transition_bytes: 165.59603388453138
+          transition_exponent: 1.2262570603049003
+        '17':
+          quantum_bytes: 128
+          peak_gbps_per_core: 91.24458246064503
+          t0_ns: 162.89498772998084
+          latency_rise_ns: 7.738658664487323
+          latency_scale_bytes: 18.85520234124283
+          transition_bytes: 3318.3275813263617
+          transition_exponent: 1.3963845528411947
+        '18':
+          quantum_bytes: 128
+          peak_gbps_per_core: 89.16981597756805
+          t0_ns: 173.49590808341821
+          latency_rise_ns: 0.015027844184479973
+          latency_scale_bytes: 16.0000000005358
+          transition_bytes: 3225.039391326414
+          transition_exponent: 1.4027806558673186
+        '19':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.58301315663836
+          t0_ns: 174.70215451146473
+          latency_rise_ns: 0.037007439335452225
+          latency_scale_bytes: 16.874804936315602
+          transition_bytes: 3161.638507808567
+          transition_exponent: 1.5758469458934026
+        '20':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.53834893938603
+          t0_ns: 167.24528580064057
+          latency_rise_ns: 0.17684104541621354
+          latency_scale_bytes: 16.34678738047919
+          transition_bytes: 3237.6058985663576
+          transition_exponent: 1.4295726948468348
+        '21':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.49733110615227
+          t0_ns: 179.10677973503368
+          latency_rise_ns: 0.23171027266636102
+          latency_scale_bytes: 16.00000000000106
+          transition_bytes: 2924.9412773209965
+          transition_exponent: 1.3478538276287615
+        '22':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.58955892777597
+          t0_ns: 183.1687549774721
+          latency_rise_ns: 0.0037194131205195782
+          latency_scale_bytes: 16.00000000002052
+          transition_bytes: 2922.2727646493113
+          transition_exponent: 1.420470676647777
+        '23':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.17265588375268
+          t0_ns: 0.010072086930967884
+          latency_rise_ns: 166.43281107815784
+          latency_scale_bytes: 44.59145141505344
+          transition_bytes: 3441.3532900750674
+          transition_exponent: 1.564336712761263
+        '24':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.00498553455935
+          t0_ns: 0.010000907347983482
+          latency_rise_ns: 166.38114830019373
+          latency_scale_bytes: 47.80092169746685
+          transition_bytes: 3380.080859626771
+          transition_exponent: 1.5570209062431721
+        '25':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.13730859655438
+          t0_ns: 179.22770720143973
+          latency_rise_ns: 0.03013405099876742
+          latency_scale_bytes: 16.110360610071037
+          transition_bytes: 2987.9568340950223
+          transition_exponent: 1.3776241864926413
+        '26':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.0415956620304
+          t0_ns: 173.97866917221165
+          latency_rise_ns: 1.0604287826764525
+          latency_scale_bytes: 16.281508212376398
+          transition_bytes: 3097.223059581267
+          transition_exponent: 1.4271481804350672
+        '27':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.48042407368543
+          t0_ns: 186.76051924682986
+          latency_rise_ns: 0.3947519636563132
+          latency_scale_bytes: 16.216052431328038
+          transition_bytes: 2764.8980479922566
+          transition_exponent: 1.3385738124582784
+        '28':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.92136564644623
+          t0_ns: 162.09445914672455
+          latency_rise_ns: 0.0075504497879706435
+          latency_scale_bytes: 16.68058189206514
+          transition_bytes: 3585.865331897771
+          transition_exponent: 1.641361007849021
+        '29':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.14153414083538
+          t0_ns: 181.23833737779333
+          latency_rise_ns: 0.02066791770677281
+          latency_scale_bytes: 16.0000009596965
+          transition_bytes: 3059.5120121980667
+          transition_exponent: 1.436064423395072
+        '30':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.89657764330057
+          t0_ns: 172.46164409274294
+          latency_rise_ns: 0.03371461843843043
+          latency_scale_bytes: 16.06452628479123
+          transition_bytes: 3218.5156456645063
+          transition_exponent: 1.5247318520017588
+        '31':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.15965767021109
+          t0_ns: 182.98632331667872
+          latency_rise_ns: 0.12490076460258943
+          latency_scale_bytes: 16.233887759894106
+          transition_bytes: 2878.313569869716
+          transition_exponent: 1.3233890965039492
+        '32':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.9695104298194
+          t0_ns: 0.010001217860438616
+          latency_rise_ns: 173.46850307001787
+          latency_scale_bytes: 49.85092322468902
+          transition_bytes: 3215.1695030652772
+          transition_exponent: 1.4990204824838702
+        '33':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.2944727651458
+          t0_ns: 196.08027269622374
+          latency_rise_ns: 0.1976046640605258
+          latency_scale_bytes: 16.216842629283885
+          transition_bytes: 2607.468552675049
+          transition_exponent: 1.2645752293821075
+        '34':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.97709169323153
+          t0_ns: 181.5067087973515
+          latency_rise_ns: 0.028932183412453044
+          latency_scale_bytes: 16.000000003197407
+          transition_bytes: 3188.494238473903
+          transition_exponent: 1.5001861393523728
+        '35':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.92822981142025
+          t0_ns: 171.76705801827944
+          latency_rise_ns: 0.018563251456259137
+          latency_scale_bytes: 16.000237799764296
+          transition_bytes: 3449.4211865907455
+          transition_exponent: 1.538662877930713
+        '36':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.14450195136658
+          t0_ns: 187.5619568359672
+          latency_rise_ns: 0.037463209526783676
+          latency_scale_bytes: 16.022082900357706
+          transition_bytes: 2950.186393699043
+          transition_exponent: 1.4645851028106107
+        '37':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.94987654734277
+          t0_ns: 176.03621713923752
+          latency_rise_ns: 0.354244669178193
+          latency_scale_bytes: 16.000067309960702
+          transition_bytes: 3263.4496651332106
+          transition_exponent: 1.4995254591061444
+        '38':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.10676098045991
+          t0_ns: 193.77591407286567
+          latency_rise_ns: 0.06429702703750115
+          latency_scale_bytes: 16.62637275391296
+          transition_bytes: 2842.8550605004534
+          transition_exponent: 1.3618725762030626
+        '39':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.09030279792844
+          t0_ns: 0.014893597948403569
+          latency_rise_ns: 178.89950975717554
+          latency_scale_bytes: 35.65617272365797
+          transition_bytes: 3324.9001703349904
+          transition_exponent: 1.5050747410127034
+        '40':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.81902517507966
+          t0_ns: 0.010000292214959232
+          latency_rise_ns: 172.85806049399062
+          latency_scale_bytes: 66.11820635194238
+          transition_bytes: 3333.2625474339334
+          transition_exponent: 1.521183120535731
+        '41':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.10112653082544
+          t0_ns: 176.01762036092504
+          latency_rise_ns: 0.020087929186741498
+          latency_scale_bytes: 16.00000000000017
+          transition_bytes: 3430.2760870544003
+          transition_exponent: 1.4824100597362946
+        '42':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.87243216385103
+          t0_ns: 0.3688478086563484
+          latency_rise_ns: 171.5547498928473
+          latency_scale_bytes: 30.717398995531624
+          transition_bytes: 3639.2845256633777
+          transition_exponent: 1.6528065157171425
+        '43':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.99269827864391
+          t0_ns: 165.42209349567793
+          latency_rise_ns: 0.048177678069981175
+          latency_scale_bytes: 16.00000000766771
+          transition_bytes: 3791.6362857519257
+          transition_exponent: 1.596430066032414
+        '44':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.03696539595134
+          t0_ns: 190.68774198887567
+          latency_rise_ns: 0.10564369240619802
+          latency_scale_bytes: 16.00256897582387
+          transition_bytes: 2880.275961175247
+          transition_exponent: 1.3541296526481015
+        '45':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.72388165780339
+          t0_ns: 169.19034572890945
+          latency_rise_ns: 0.022213040265680106
+          latency_scale_bytes: 16.000000208244472
+          transition_bytes: 3552.269649472485
+          transition_exponent: 1.5314318021846607
+        '46':
+          quantum_bytes: 128
+          peak_gbps_per_core: 84.02505261568888
+          t0_ns: 180.30794642929794
+          latency_rise_ns: 0.018915185741300352
+          latency_scale_bytes: 16.00000000000159
+          transition_bytes: 3263.0465902290052
+          transition_exponent: 1.4126994609480346
+        '47':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.42751814761927
+          t0_ns: 157.68417784876505
+          latency_rise_ns: 4.210118826959657
+          latency_scale_bytes: 16.05026602482382
+          transition_bytes: 4081.987964404714
+          transition_exponent: 1.8529999446504293
+        '48':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.60989874542143
+          t0_ns: 5.009293408578195
+          latency_rise_ns: 161.24730322233725
+          latency_scale_bytes: 25.871759799518077
+          transition_bytes: 3732.1338940547594
+          transition_exponent: 1.6424786921970094
+        '49':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.62411419442347
+          t0_ns: 162.55419884491695
+          latency_rise_ns: 0.09674730914160291
+          latency_scale_bytes: 16.177346172875627
+          transition_bytes: 3870.72998955554
+          transition_exponent: 1.6777693163528034
+        '50':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.52336858964478
+          t0_ns: 168.15172583035752
+          latency_rise_ns: 0.020679954642234186
+          latency_scale_bytes: 16.000080635370217
+          transition_bytes: 3989.662889003588
+          transition_exponent: 1.7769888750537917
+        '51':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.43493577634871
+          t0_ns: 180.47437860988188
+          latency_rise_ns: 0.026770721640977938
+          latency_scale_bytes: 16.000070249266102
+          transition_bytes: 3547.328440033197
+          transition_exponent: 1.7044253920324801
+        '52':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.65922147706705
+          t0_ns: 177.34953708721312
+          latency_rise_ns: 0.02515784831147274
+          latency_scale_bytes: 16.120199458465272
+          transition_bytes: 3504.4321952652954
+          transition_exponent: 1.6158343249924703
+        '53':
+          quantum_bytes: 128
+          peak_gbps_per_core: 82.960653058534
+          t0_ns: 0.010016535787318414
+          latency_rise_ns: 163.96080690162046
+          latency_scale_bytes: 48.15394493359163
+          transition_bytes: 4247.894503229434
+          transition_exponent: 2.115527459049827
+        '54':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.0566263029103
+          t0_ns: 170.52131869226602
+          latency_rise_ns: 0.04103701599673282
+          latency_scale_bytes: 16.000000000020016
+          transition_bytes: 4070.178537643343
+          transition_exponent: 1.9253940853413463
+        '55':
+          quantum_bytes: 128
+          peak_gbps_per_core: 82.59847551989583
+          t0_ns: 162.10601363189937
+          latency_rise_ns: 0.008206492328038106
+          latency_scale_bytes: 16.002896672226356
+          transition_bytes: 4272.4660567038445
+          transition_exponent: 2.091770532211764
+        '56':
+          quantum_bytes: 128
+          peak_gbps_per_core: 83.09070812907737
+          t0_ns: 0.01005475631465282
+          latency_rise_ns: 166.2679680264801
+          latency_scale_bytes: 43.93188293602608
+          transition_bytes: 3850.9661279743773
+          transition_exponent: 1.717617393981839

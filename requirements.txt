@@ -25,3 +25,5 @@ fonttools>=4.51    # @deprecated 装饰器 (entity.py)
 
 # ---- 测试 ----
 pytest>=7.4
+
+# Optional A5 VF model: pip install -r requirements-vfsim.txt

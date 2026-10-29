@@ -1,10 +1,11 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 from pathlib import Path
 
-from core.common.backend_config import BackendConfig
-from core.frontend.adaptor.ttir.ttir_to_ir import build_ir_from_ttir
-from core.frontend.ir.core.ir_logistic import ForIR, OpIR, TaskIR
-from ops.theoretical_model.ttir_op.ttir_adapter import _extract_arith_operations_as_tensor_data
+from core.arch import ArchName, BuiltinHardwareTarget
+from core.common.backend_config import BackendConfig, ResolvedBackend, resolve_backend
+from core.frontend.adaptor.ttir.ttir_to_ir import build_mir_from_ttir
+from core.frontend.ir.mir.core import ForOp, MirOp, Module, TaskOp
+from ops.theo.common.adaptors.ttir.ttir_adapter import _extract_arith_operations_as_tensor_data
 
 
 def _repo_root() -> Path:
@@ -20,8 +21,12 @@ def _sample_ttir(name: str) -> str:
     return p.read_text(encoding="utf-8")
 
 
-def _mk_cfg() -> BackendConfig:
-    return BackendConfig(accelerator="910B1", aic_core_num=1, aiv_core_num=1)
+def _mk_cfg() -> ResolvedBackend:
+    return resolve_backend(BackendConfig(
+        target=BuiltinHardwareTarget(
+            ArchName.N910B1, aic_core_num=1, aiv_core_num=1
+        ),
+    ))
 
 
 def _module_body_range(lines: list[str]) -> tuple[int, int]:
@@ -70,6 +75,18 @@ def _find_loop_end(lines: list[str], loop_start: int) -> int:
     raise ValueError("Cannot find matching loop end")
 
 
+def _return_mir_ops(nodes) -> list[MirOp]:
+    ret = []
+    for node in nodes:
+        if isinstance(node, MirOp):
+            ret.append(node)
+        elif isinstance(node, TaskOp):
+            ret.extend(_return_mir_ops(node.body))
+        elif isinstance(node, ForOp):
+            ret.extend(_return_mir_ops(node.body))
+    return ret
+
+
 def test_parallel_for_with_extra_content_keeps_pre_mid_post_and_for():
     text = _sample_ttir("compute_position_kernel.ttir")
     lines = text.splitlines()
@@ -85,21 +102,21 @@ def test_parallel_for_with_extra_content_keeps_pre_mid_post_and_for():
         + lines[second_for:]
         + ["    %outside_post = arith.constant 2 : i32"]
     )
-    ir = build_ir_from_ttir("\n".join(mod_lines), None, _mk_cfg())
-    top = ir.ops[0]
-    assert isinstance(top, TaskIR)
+    ir = build_mir_from_ttir("\n".join(mod_lines), None, _mk_cfg())
+    top = ir.funcs[0].body[0]
+    assert isinstance(top, TaskOp)
     # IR会注入辅助op（如host null op/yield相关op），因此总量应不小于有效TTIR event数
-    assert len(top.return_body_ops()) >= _count_effective_ttir_ops("\n".join(mod_lines))
+    assert len(_return_mir_ops([top])) >= _count_effective_ttir_ops("\n".join(mod_lines))
 
-    for_indices = [i for i, node in enumerate(top.body) if isinstance(node, ForIR)]
+    for_indices = [i for i, node in enumerate(top.body) if isinstance(node, ForOp)]
     assert len(for_indices) == 2
     first_idx, second_idx = for_indices
     assert first_idx > 0
     assert second_idx > first_idx + 1
     assert second_idx < len(top.body) - 1
-    assert any(isinstance(node, OpIR) for node in top.body[:first_idx])
-    assert any(isinstance(node, OpIR) for node in top.body[first_idx + 1:second_idx])
-    assert any(isinstance(node, OpIR) for node in top.body[second_idx + 1:])
+    assert any(isinstance(node, MirOp) for node in top.body[:first_idx])
+    assert any(isinstance(node, MirOp) for node in top.body[first_idx + 1:second_idx])
+    assert any(isinstance(node, MirOp) for node in top.body[second_idx + 1:])
 
 
 def test_nested_for_with_outside_content_keeps_outer_for_and_children():
@@ -115,19 +132,29 @@ def test_nested_for_with_outside_content_keeps_outer_for_and_children():
         + ["    %outside_post = arith.constant 1 : i32"]
         + lines[last_for_end + 1:]
     )
-    ir = build_ir_from_ttir("\n".join(mod_lines), None, _mk_cfg())
-    top = ir.ops[0]
-    assert isinstance(top, TaskIR)
-    assert len(top.return_body_ops()) >= _count_effective_ttir_ops("\n".join(mod_lines))
+    ir = build_mir_from_ttir("\n".join(mod_lines), None, _mk_cfg())
+    top = ir.funcs[0].body[0]
+    assert isinstance(top, TaskOp)
+    assert len(_return_mir_ops([top])) >= _count_effective_ttir_ops("\n".join(mod_lines))
 
-    top_for_indices = [i for i, node in enumerate(top.body) if isinstance(node, ForIR)]
+    top_for_indices = [i for i, node in enumerate(top.body) if isinstance(node, ForOp)]
     assert len(top_for_indices) == 1
     root_for_idx = top_for_indices[0]
     assert root_for_idx > 0
     assert root_for_idx < len(top.body) - 1
-    assert any(isinstance(node, OpIR) for node in top.body[:root_for_idx])
-    assert any(isinstance(node, OpIR) for node in top.body[root_for_idx + 1:])
+    assert any(isinstance(node, MirOp) for node in top.body[:root_for_idx])
+    assert any(isinstance(node, MirOp) for node in top.body[root_for_idx + 1:])
 
     root_for = top.body[root_for_idx]
-    child_for_count = sum(isinstance(node, ForIR) for node in root_for.body)
+    child_for_count = sum(isinstance(node, ForOp) for node in root_for.body)
     assert child_for_count >= 1
+
+
+def test_ttir_adaptor_builds_ts_mir_directly():
+    text = _sample_ttir("compute_position_kernel.ttir")
+
+    module = build_mir_from_ttir(text, None, _mk_cfg())
+
+    assert isinstance(module, Module)
+    assert module.funcs[0].name == "TTIR"
+    assert module.funcs[0].body

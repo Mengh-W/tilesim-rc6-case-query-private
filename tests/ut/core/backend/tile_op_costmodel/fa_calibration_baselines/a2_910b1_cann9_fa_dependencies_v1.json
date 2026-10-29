@@ -1,0 +1,738 @@
+{
+  "schema_version": 1,
+  "source": "/home/zsh/code/ascend_c_api_lib/benchmark/experiments/ascend_c_api_a2_accuracy/output/fa_910b1_20260907/report.json",
+  "method": "OLS on MAD-filtered per-repetition medians; target slope minus matched control slope; no E2E fitting",
+  "device": "910B1 device 2",
+  "clock_mhz": 1850,
+  "rows": [
+    {
+      "kind": "softmax",
+      "stem": "m8_k64_u0_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 64,
+        "update": false,
+        "basic": true
+      },
+      "measured_cycles": 213.79868850111964,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k64_u1_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 64,
+        "update": true,
+        "basic": true
+      },
+      "measured_cycles": 331.9666366279126,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k128_u0_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 128,
+        "update": false,
+        "basic": true
+      },
+      "measured_cycles": 301.99374120150287,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k128_u1_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 128,
+        "update": true,
+        "basic": true
+      },
+      "measured_cycles": 421.0259013090814,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k256_u0_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 256,
+        "update": false,
+        "basic": true
+      },
+      "measured_cycles": 499.9791691771577,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k256_u1_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 256,
+        "update": true,
+        "basic": true
+      },
+      "measured_cycles": 618.9230482493128,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k512_u0_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 512,
+        "update": false,
+        "basic": true
+      },
+      "measured_cycles": 652.0739632844924,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k512_u1_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 512,
+        "update": true,
+        "basic": true
+      },
+      "measured_cycles": 770.9842978630745,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k1024_u0_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 1024,
+        "update": false,
+        "basic": true
+      },
+      "measured_cycles": 1009.0134770529612,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k1024_u1_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 1024,
+        "update": true,
+        "basic": true
+      },
+      "measured_cycles": 1127.032134107181,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m16_k512_u0_real",
+      "count": 0,
+      "case": {
+        "m": 16,
+        "k": 512,
+        "update": false,
+        "basic": true
+      },
+      "measured_cycles": 1021.9931395564759,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m16_k512_u1_real",
+      "count": 0,
+      "case": {
+        "m": 16,
+        "k": 512,
+        "update": true,
+        "basic": true
+      },
+      "measured_cycles": 1153.9980207596507,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m4_k128_u0_real",
+      "count": 0,
+      "case": {
+        "m": 4,
+        "k": 128,
+        "update": false,
+        "basic": false
+      },
+      "measured_cycles": 378.03585835865556,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m4_k128_u1_real",
+      "count": 0,
+      "case": {
+        "m": 4,
+        "k": 128,
+        "update": true,
+        "basic": false
+      },
+      "measured_cycles": 457.03564066972046,
+      "raw": "softmax/raw_rerun.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m4_k1024_u0_real",
+      "count": 0,
+      "case": {
+        "m": 4,
+        "k": 1024,
+        "update": false,
+        "basic": false
+      },
+      "measured_cycles": 867.3526760510036,
+      "raw": "softmax/raw_tail.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m4_k1024_u1_real",
+      "count": 0,
+      "case": {
+        "m": 4,
+        "k": 1024,
+        "update": true,
+        "basic": false
+      },
+      "measured_cycles": 961.0219232525144,
+      "raw": "softmax/raw_tail.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m1_k64_u0_real",
+      "count": 0,
+      "case": {
+        "m": 1,
+        "k": 64,
+        "update": false,
+        "basic": false
+      },
+      "measured_cycles": 335.0003579684666,
+      "raw": "softmax/raw_tail.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m1_k64_u1_real",
+      "count": 0,
+      "case": {
+        "m": 1,
+        "k": 64,
+        "update": true,
+        "basic": false
+      },
+      "measured_cycles": 416.99318944343497,
+      "raw": "softmax/raw_tail.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k80_u0_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 80,
+        "update": false,
+        "basic": false
+      },
+      "measured_cycles": 387.0086216926574,
+      "raw": "softmax/raw_tail.jsonl"
+    },
+    {
+      "kind": "softmax",
+      "stem": "m8_k80_u1_real",
+      "count": 0,
+      "case": {
+        "m": 8,
+        "k": 80,
+        "update": true,
+        "basic": false
+      },
+      "measured_cycles": 472.02459187379907,
+      "raw": "softmax/raw_tail.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0a_m64_n64_real",
+      "count": 512,
+      "case": {
+        "m": 64,
+        "name": "l12l0a",
+        "n": 64
+      },
+      "measured_cycles": 27.99908791003483,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0a_m64_n64_real",
+      "count": 2048,
+      "case": {
+        "m": 64,
+        "name": "l12l0a",
+        "n": 64
+      },
+      "measured_cycles": 33.988201000860755,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0a_m64_n64_real",
+      "count": 8192,
+      "case": {
+        "m": 64,
+        "name": "l12l0a",
+        "n": 64
+      },
+      "measured_cycles": 57.994066295879236,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0a_m64_n64_real",
+      "count": 16384,
+      "case": {
+        "m": 64,
+        "name": "l12l0a",
+        "n": 64
+      },
+      "measured_cycles": 89.98493141627738,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0a_m64_n64_real",
+      "count": 32768,
+      "case": {
+        "m": 64,
+        "name": "l12l0a",
+        "n": 64
+      },
+      "measured_cycles": 154.38645901424545,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0a_m64_n64_real",
+      "count": 65536,
+      "case": {
+        "m": 64,
+        "name": "l12l0a",
+        "n": 64
+      },
+      "measured_cycles": 281.9919288663992,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0b_m64_n64_real",
+      "count": 512,
+      "case": {
+        "m": 64,
+        "name": "l12l0b",
+        "n": 64
+      },
+      "measured_cycles": 30.005547236651182,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0b_m64_n64_real",
+      "count": 2048,
+      "case": {
+        "m": 64,
+        "name": "l12l0b",
+        "n": 64
+      },
+      "measured_cycles": 41.9874679084335,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0b_m64_n64_real",
+      "count": 8192,
+      "case": {
+        "m": 64,
+        "name": "l12l0b",
+        "n": 64
+      },
+      "measured_cycles": 90.04425099651728,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0b_m64_n64_real",
+      "count": 16384,
+      "case": {
+        "m": 64,
+        "name": "l12l0b",
+        "n": 64
+      },
+      "measured_cycles": 153.99849531373806,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0b_m64_n64_real",
+      "count": 32768,
+      "case": {
+        "m": 64,
+        "name": "l12l0b",
+        "n": 64
+      },
+      "measured_cycles": 281.96788361828237,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "components",
+      "stem": "l12l0b_m64_n64_real",
+      "count": 65536,
+      "case": {
+        "m": 64,
+        "name": "l12l0b",
+        "n": 64
+      },
+      "measured_cycles": 537.9577896078782,
+      "raw": "components/raw_validation.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "fp16_real",
+      "count": 64,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 21.992404060438275,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "fp16_real",
+      "count": 128,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 22.047772554547656,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "fp16_real",
+      "count": 256,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 23.050207471741093,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "fp16_real",
+      "count": 512,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 25.045959988742002,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "fp16_real",
+      "count": 1024,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 29.048437559977177,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "fp16_real",
+      "count": 2048,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 40.04747952334583,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "fp16_real",
+      "count": 4096,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 72.05247836985758,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "fp16_real",
+      "count": 8192,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 135.99098730965383,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "bf16_real",
+      "count": 64,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 22.04579057504556,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "bf16_real",
+      "count": 128,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 23.025099116244487,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "bf16_real",
+      "count": 256,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 25.042526894249022,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "bf16_real",
+      "count": 512,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 29.027159684337672,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "bf16_real",
+      "count": 1024,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 39.04226746210563,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "bf16_real",
+      "count": 2048,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 64.09721269205743,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "bf16_real",
+      "count": 4096,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 113.1182579749397,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast",
+      "stem": "bf16_real",
+      "count": 8192,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 209.14248699854525,
+      "raw": "cast/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "fp16_real",
+      "count": 64,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 21.870437545169683,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "fp16_real",
+      "count": 128,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 21.989761257011974,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "fp16_real",
+      "count": 256,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 23.000918838328552,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "fp16_real",
+      "count": 512,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 24.997068494558327,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "fp16_real",
+      "count": 1024,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 29.005489124517354,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "fp16_real",
+      "count": 2048,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 40.001095876629854,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "fp16_real",
+      "count": 4096,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 72.00371661356517,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "fp16_real",
+      "count": 8192,
+      "case": {
+        "bf16": false
+      },
+      "measured_cycles": 136.00368183372277,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "bf16_real",
+      "count": 64,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 22.00310907326639,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "bf16_real",
+      "count": 128,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 23.00276632952903,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "bf16_real",
+      "count": 256,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 25.00327893000628,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "bf16_real",
+      "count": 512,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 29.006283206066914,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "bf16_real",
+      "count": 1024,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 38.98848530969449,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "bf16_real",
+      "count": 2048,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 64.45915529371372,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "bf16_real",
+      "count": 4096,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 112.96879534609614,
+      "raw": "cast_round/raw_rerun.jsonl"
+    },
+    {
+      "kind": "cast_round",
+      "stem": "bf16_real",
+      "count": 8192,
+      "case": {
+        "bf16": true
+      },
+      "measured_cycles": 209.00295243199383,
+      "raw": "cast_round/raw_rerun.jsonl"
+    }
+  ],
+  "acceptance": {
+    "max_ape_percent": 15,
+    "mape_percent": 10,
+    "scope": "independent serialized API completion; not a 5% accuracy or operator E2E gate"
+  }
+}

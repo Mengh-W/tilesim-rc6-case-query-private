@@ -1,21 +1,39 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
-from core.backend.backend_entity.ir_to_entity import backend_entity_build
-from core.backend.engineering_costmodel.optim.optim_dispatch import optim_dispatch
-from core.common.backend_config import BackendConfig
-from core.common import BackendType
-from core.frontend.adaptor.ttir.ttir_to_ir import build_ir_from_ttir
+"""提供 ttir_to_eng_sim 相关实现。"""
+import ast
+
+from core.frontend.ir.mir.core import ForOp, TaskOp
+from core.backend.planning.symbols import SymbolEnv
+from core.common.backend_config import ResolvedBackend
+from core.frontend.adaptor.ttir.ttir_to_ir import build_mir_from_ttir, ttir_symbol_name
 from core.pipeline.basic_operator import OperatorResult
-from core.pipeline.kernel_launch import record_kernel_launch_overhead
-from core.pipeline.tilesim_eng.dsl_to_eng_sim import enable_auto_pipe
-from ops.theoretical_model.ttir_op.ttir_utils import TTIRExtraParam
+from core.pipeline.mir_to_eng import mir_module_to_eng_sim
+from ops.theo.common.adaptors.ttir.ttir_utils import TTIRExtraParam
 
 
-def ttir_to_eng_sim(mlir, backend_config: BackendConfig, dynamic_shape: dict[str, int] = None,
+def _check_loop_bindings(nodes, bound_names):
+    """Reject missing runtime bounds before the generic evaluator can default them to one."""
+    for node in nodes:
+        if isinstance(node, ForOp):
+            for expression in (node.start, node.end, node.step):
+                if not isinstance(expression, str):
+                    continue
+                names = {item.id for item in ast.walk(ast.parse(expression, mode="eval"))
+                         if isinstance(item, ast.Name) and item.id.startswith("ttir_")}
+                missing = names - bound_names
+                if missing:
+                    parameters = sorted("%" + name.removeprefix("ttir_") for name in missing)
+                    raise ValueError(f"TTIR loop requires input_dict bindings for {parameters}")
+            _check_loop_bindings(node.body, bound_names | {node.index.name})
+        elif isinstance(node, TaskOp):
+            _check_loop_bindings(node.body, bound_names | {index.name for index in node.indices})
+
+
+def ttir_to_eng_sim(mlir, backend: ResolvedBackend, dynamic_shape: dict[str, int | float] = None,
                     param: TTIRExtraParam = None) -> OperatorResult:
-    ir = build_ir_from_ttir(mlir, param, backend_config)
-    backend_config.eval_config.enable_auto_pipe = enable_auto_pipe(ir.ops)
-
-    backend_entity = backend_entity_build(ir, dynamic_shape)
-
-    output = optim_dispatch(backend_config, backend_entity)
-    return record_kernel_launch_overhead(output, backend_config, BackendType.ENG)
+    """处理 `ttir_to_eng_sim` 的职责。"""
+    module = build_mir_from_ttir(mlir, param, backend)
+    symbols = SymbolEnv({ttir_symbol_name(name): value for name, value in (dynamic_shape or {}).items()})
+    for func in module.funcs:
+        _check_loop_bindings(func.body, set(symbols.values))
+    return mir_module_to_eng_sim(module, backend, symbols=symbols)

@@ -1,40 +1,114 @@
-# TileOp Costmodel使用和实现
+# TileOp Costmodel 使用和实现
 
-## 1. 实现
+## 实现
 
-### 1.1 增加TileOpCode & TileOpType 枚举值
+`TileOpCode` 表示 TileOp 名称，前端 DSL、TS-MIR 和后端 costmodel 应尽量复用同一组 opcode。
 
-TileOpCode：表示的是TileOp的名字，不同平台（PyPTO、TBE、TileLang等）尽量保持命名统一，尽量复用目前已有的TileOpCode。如遇到命名风格不同的，可以通过接口的str转换处理，后续接口实现会说明。
-TileOpType：表示的TileOp Costmodel的实现方式，比如PyPTO实现的TADD和TileLang的T.Add二者性能肯定不同，所以对应到后端调用的Costmodel也不同。这里TileOpType就是为了做此区分。此外，可能会存在Costmodel的迭代，该枚举变量同样可以作为Version Tag使用。当需要实现的TileOp Costmodel是一个新的平台/新的Version时，需要补充该Enum变量范围。
+`TileOpType` 表示旧版 registry 的后端实现类型。当前保留：
 
-### 1.2 TileOp Costmodel的实现
-TileOp的实现使用 @tile_op_handler 修饰器修饰，需要传入 opcode\op_type\version，其中 opcode\op_type 定义如上， version为可选参数，默认为1。
-version为int类型，表示相同的不同版本，定义tile_op costmodel的时候，可以不输入，默认为0
-调用tile_op costmodel的时候，如果不指定具体的version，会使用version最大的版本
-version的作用主要用于同一平台不同的版本，导致部分的tile op性能有差异
+- `TileOpType.PLAIN`
+- `TileOpType.ASCEND_C_API`
 
-**需要注意，TileOp的函数实现，输入格式规定为TileOpEntity，输出格式为TileOpLatency，且一定要在函数上显式的声明**
+其中 `ASCEND_C_API` 用于 Ascend C API 源码风格 costmodel：一个高阶
+TileOp 可以由多个底层 CCE 指令组成，但单个 TileOp costmodel 只能覆盖一种
+pipeline 类型，例如 VEC-only 或 MTE1-only。跨 pipeline 的逻辑必须拆成多个
+TileOp，由 eval 的依赖关系负责组装。
 
-如后续需要补充额外的输入信息，**在TileOpEntity中进行属性扩充，不要直接修改Costmodel实现入参的内容**
+当前 `ASCEND_C_API` 已支持 VEC pipeline 的基础算术、cast 和 last-dim reduce。
+其中 reduce 的指令组合参考 Ascend C `BlockReduce*` / `WholeReduce*` 路径；
+910B3 的 `VCADD/VCMAX/VCGMAX/VCGMIN` 已接入独立 micro-benchmark 曲线。
+其他暂缺 intrinsic 配置时，需要补 micro-benchmark 曲线后再接入，避免按整算子特调。
 
-具体的案例可以参照：
-backend_costmodel.tile_op_costmodel.pypto_ops.binary.pypto_add
+## CCE 下探与架构
 
-## 2. 调用
+TileOp costmodel 支持两层输出：
 
-### 2.1 基础入口
+- 当前层求值结果：`latency`、`cycles`、`unit_latency` 等原有字段。
+- 下探结果：`TileOpLatency.cce_list`，表示该 TileOp 展开的底层 CCE 指令序列。
+  每条指令用 `VInst` 表示，参数字段保持强类型，例如 `dtype` 使用 `DType`。
 
-后端costmodel的调用入口为：
-backend_costmodel.tile_op_costmodel.tile_op_registry.tile_op_dispatch
+调用 `tile_op_dispatch_cce(...)` 时，支持下探的 TileOp 只返回
+`cce_list`，不在当前 TileOp 层求值，`latency/cycles` 为 0。这样高阶 API 可以先
+展开成中间 API，再继续下探到 `vadd`、`vexp`、`vcopy` 这类 CCE 指令；同一个中间
+API（例如 Add）被直接调用时也可以复用同一套下探逻辑。
 
-### 2.2 对外接口
-**1） 对于PyPTO实现的TileOp**
-无论是C++还是Python，统一从 api.tile_op_api.tile_op_costmodel.tile_op_latency_predict_pypto 入口调用。
-该入口区分了 接口类 TileOpDTO\TileDTO 和 后端实体类 TileOpEntity\TileEntity， **注意二者不要混用**
+CCE list 可以交给独立 CCE costmodel 求值：
 
-**2) 对于其他方式实现的（如TileLang）TileOp**
-需要扩展接口，可能需要重新实现接口类，并和后端实体类进行转换。
-设计原则只要满足 **接口实体类与对方需求\接口需求完全匹配，通过转换得到后端实体类** 即可
+```python
+from core.backend.tile_op_costmodel.ascend_c_api import predict_cce_cycles
+from core.backend.tile_op_costmodel.tile_op_registry import tile_op_dispatch_cce
 
+lowered = tile_op_dispatch_cce(tile_op, TileOpType.ASCEND_C_API)
+result = predict_cce_cycles(tile_op.context.arc_config, lowered.cce_list)
+```
 
-*TODO PTO Inst的统一入口还没有实现，后续完善*
+`core.backend.tile_op_costmodel.predict_tileop` 和 `tile_op_dispatch(...)` 公共入口保持正常求值；
+`tile_op_dispatch_cce(...)` 只用于 TileOp costmodel 内部递归下探。
+
+当前独立 CCE costmodel 先覆盖 VEC CCE 指令；MTE/CUBE/FIXPIPE 等组件后续按稳定的
+CCE 参数 schema 继续补到同一个入口。
+
+`EXP` 是一个底层样例：它本身注册在 `ASCEND_C_API` version 1，按
+`TEXP_IMPL/TUnary` 源码直接下探成
+`SET_MASK_COUNT -> VMASK -> VEXP(逐行) -> PIPE_BARRIER -> SET_MASK_NORM -> VMASK`
+组成的 CCE list；外层正常求值时再把这串 `VInst` 指令交给 `predict_cce_cycles`。
+
+`@tile_op_handler` 可以用 `arch` 参数注册架构族特化实现：
+
+```python
+from core.arch.names import ArchFamily
+
+@tile_op_handler(opcode=TileOpCode.ADD, op_type=TileOpType.ASCEND_C_API, arch=ArchFamily.A2_A3)
+def add_a2a3(tile_op: TileOpEntity) -> TileOpLatency:
+    ...
+```
+
+`arch` 使用 `ArchFamily`，目前对应 `a2a3`、`a5`。没有特化注册时会自动使用通用实现，
+因此旧模型不需要一次性迁移。
+
+工程模型可以通过 `CostModelSelection(suite=CostModelSuite.ASCEND_C_API,
+fallback_suite=CostModelSuite.DEFAULT)` 选择这套实现。已注册的 VEC TileOp 走
+`ASCEND_C_API`；未注册的 TileOp（例如 `copy`、`gemm`、`mmad`）按 fallback suite
+继续走默认模型。这样可以逐步把 Ascend C 高阶 API 下探为可复用 TileOp costmodel，
+同时保持单个 TileOp 只对应一种 pipeline。
+
+新代码统一使用 `TileOpLatency.cce_list` 表示下探后的 CCE/VInst 序列。
+
+TileOp 函数使用 `@tile_op_handler` 注册：
+
+```python
+@tile_op_handler(opcode=TileOpCode.ADD, op_type=TileOpType.ASCEND_C_API, version=0)
+def ascend_c_api_add(tile_op: TileOpEntity) -> TileOpLatency:
+    ...
+```
+
+要求：
+
+- 输入类型显式声明为 `TileOpEntity`。
+- 返回类型显式声明为 `TileOpLatency`。
+- `version` 为整数；同一 opcode/type 不指定版本调用时使用最高版本。
+
+## 调用
+
+内部调用入口：
+
+```python
+from core.backend.tile_op_costmodel.tile_op_registry import tile_op_dispatch, tile_op_dispatch_cce
+```
+
+对外调用入口：
+
+```python
+import tilesim as ts
+
+result = ts.predict_tileop_with_selection(
+    tile_op=tile_op_entity,
+    arch=ts.ArchName.N910B1,
+    selection=ts.TileOpModelSelection(
+        suite=ts.TileOpModelType.ASCEND_C_API,
+        fallback_suite=ts.TileOpModelType.PLAIN,
+    ),
+)
+```
+
+独立 PTO ISA API 和 PyPTO TileOp costmodel 均已下线。

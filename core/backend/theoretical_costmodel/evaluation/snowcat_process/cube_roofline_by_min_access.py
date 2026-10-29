@@ -1,6 +1,7 @@
-from core.common.entity import DType, MemLoc, MemType
+from core.arch.performance import BandwidthRequest, CubeRequest
+from core.common.entity import CoreType, DType, MemLoc, MemType
 from core.backend.theoretical_costmodel.basic_stage_roofline.basic_cost_api import ModelLevel
-from core.config.arc_spec import ArcConfig
+from core.arch.config import ArcConfig
 
 
 def _parse_input(shapes: list[list[int]]):
@@ -16,9 +17,9 @@ def _parse_input(shapes: list[list[int]]):
 
 class MinAccessCubeRoofline:
 
-    def __init__(self, arc_spec: ArcConfig):
+    def __init__(self, arch_config: ArcConfig):
         self.db = 1
-        self.arc_spec = arc_spec
+        self.arch_config = arch_config
 
     def __calc_min_access_through_k(self, stick_tile_size: float, moving_tile_size: float, stick_tile: float,
                                     moving_tile: float, k_tile: float, buffer_size: float) \
@@ -90,8 +91,11 @@ class MinAccessCubeRoofline:
 
         """
         pkt_size = y * d_size if x == 1 else x * d_size
-        bw, _ = self.arc_spec.lookup_bw(src_mem, dst_mem, core_num, pkt_size)
-        return bw
+        core_type = CoreType.AIV if MemLoc.UB in (src_mem, dst_mem) else CoreType.AIC
+        prediction = self.arch_config.performance.predict_bandwidth(
+            BandwidthRequest(1, pkt_size, src_mem, dst_mem, core_type, core_num)
+        )
+        return prediction.bandwidth / core_num
 
     def __get_min_access(self, direction, a_size, b_size, m_tile, n_tile, k_tile, buffer_size):
         # 贯穿M轴（常驻A矩阵）
@@ -176,7 +180,7 @@ class MinAccessCubeRoofline:
 
         # 默认满核
         if block_dim is None:
-            block_dim = self.arc_spec.core_config.cube_core_num
+            block_dim = self.arch_config.core_config.cube_core_num
 
         tiling_direction = kwargs.get('tiling_direction')
 
@@ -190,25 +194,26 @@ class MinAccessCubeRoofline:
         tile_can_be_split = (m_tile if split_m else 1) * (n_tile if split_n else 1) * (k_tile if split_k else 1)
         actual_core_num = min(tile_can_be_split, block_dim)
 
-        mid_buffer = self.arc_spec.lookup_cache_size(mid_buffer_name)
+        mid_buffer = self.arch_config.lookup_cache_size(mid_buffer_name)
         mid_buffer_size = mid_buffer[1]
         # 核内cache用需要乘以核数表示总容量
         if mid_buffer[0] == MemType.LOCAL_MEM:
             mid_buffer_size *= actual_core_num
         min_access, min_a, min_b = self.__get_min_access(tiling_direction, a_size, b_size, m_tile, n_tile, k_tile, mid_buffer_size)
-        repeat_cycles = self.arc_spec.cube_config.cube_repeat_cycles[input_dtype]
-        cube_shape = self.arc_spec.cube_config.cube_throughput[input_dtype]
-        freq = self.arc_spec.clock_freq
-
         # 计算时间
-        tile_computing_time = (((tm + cube_shape[0] - 1) // cube_shape[0]) * (
-                (tk + cube_shape[1] - 1) // cube_shape[1]) * ((tn + cube_shape[2] - 1) // cube_shape[2])) / freq * repeat_cycles
+        tile_computing_time = self.arch_config.performance.predict_cube(
+            CubeRequest(tm, tk, tn, input_dtype)
+        ).latency
 
         # lv3，不考虑小包搬运影响
         if model_level == ModelLevel.MODEL_L3:
-            bw, _ = self.arc_spec.lookup_bw(src_mem, dst_mem, actual_core_num)
+            core_type = CoreType.AIV if MemLoc.UB in (src_mem, dst_mem) else CoreType.AIC
+            prediction = self.arch_config.performance.predict_bandwidth(
+                BandwidthRequest(1, 1024 * 1024, src_mem, dst_mem, core_type, actual_core_num)
+            )
+            bw = prediction.bandwidth / actual_core_num
             # 如果不是总带宽，则需要*实际用到的核数来修正
-            if self.arc_spec.lookup_cache_type(src_mem) == MemType.LOCAL_MEM or self.arc_spec.lookup_cache_type(
+            if self.arch_config.lookup_cache_type(src_mem) == MemType.LOCAL_MEM or self.arch_config.lookup_cache_type(
                     dst_mem) == MemType.LOCAL_MEM:
                 bw *= actual_core_num
             tile_move_time = (a_size + b_size) / bw

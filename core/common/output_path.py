@@ -1,23 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
-"""Centralised output-directory helper.
-
-Layout::
-
-    output/
-    ├── {op_name}/          # per-operator files (trace, debug dumps)
-    │   └── trace.json
-    └── reports/            # aggregated CSV reports from ST tests
-
-Usage::
-
-    from core.common.output_path import get_op_output_path, get_report_path
-
-    # Operator trace
-    path = get_op_output_path("matmul_l0", "trace.json")
-
-    # ST report
-    path = get_report_path("tile_op_check_result.csv")
-"""
+"""提供当前模块的相关实现。"""
 
 from pathlib import Path
 
@@ -26,21 +8,20 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 _OUTPUT_ROOT = _PROJECT_ROOT / "output"
 
 
-def get_op_output_path(op_name: str, filename: str) -> Path:
-    """Return ``output/<op_name>/<filename>``, creating the directory if needed.
+def get_output_root() -> Path:
+    """获取output root相关内容。"""
+    return _OUTPUT_ROOT
 
-    Use this for per-operator files such as traces and debug dumps.
-    """
+
+def get_op_output_path(op_name: str, filename: str) -> Path:
+    """获取op output path相关内容。"""
     path = _OUTPUT_ROOT / op_name / filename
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
 
 def get_report_path(filename: str) -> Path:
-    """Return ``output/reports/<filename>``, creating the directory if needed.
-
-    Use this for aggregated CSV reports produced by ST accuracy tests.
-    """
+    """获取report path相关内容。"""
     path = _OUTPUT_ROOT / "reports" / filename
     path.parent.mkdir(parents=True, exist_ok=True)
     return path

@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>FlashAttentionAscendC source mapping</title>
+<style>body{font:16px/1.6 system-ui;max-width:1300px;margin:32px auto;padding:0 24px;color:#18232d}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ccd5dd;padding:10px;vertical-align:top;text-align:left}th{background:#edf3f7}code{overflow-wrap:anywhere}a{color:#1769a4}</style>
+<nav><a href="MODELING.md">建模范围</a> · <a href="REVIEW.md">910B1 校准报告</a> · <a href="TILEOP_SOURCE_MAPPING.md">Markdown 源文件</a></nav>
+
+<h1>FlashAttentionAscendC source / TileOp mapping</h1>
+<p>Source repository: <code>/home/zsh/code/cann/ops-transformer</code>, commit <code>f2e2e4cfc9a4e598b4651b2d136cf31854ca8725</code>.</p>
+<p>API headers: <code>/home/zsh/Ascend/cann-9.0.0/cann-9.0.0/aarch64-linux/asc</code>.</p>
+<p>All kernel/host paths below are relative to <code>attention/flash_attention_score</code>.</p>
+<table>
+<tr><th>Source</th><th>Model</th><th>Coverage / timing status</th></tr>
+<tr><td><code>op_host/arch22/flash_attention_score_tiling_general.cpp:3223–3264</code></td><td><code>_host_block_m</code>, KV tile guards</td><td>Default s1 block/nRatio; explicit special branches rejected</td></tr>
+<tr><td>host <code>:2040–2049,3266–3322,3407–3418</code></td><td>tiling_summary, core_mapping, L1_REUSE</td><td>Requested vs payload core counts; dense L1 reuse and doubled split</td></tr>
+<tr><td><code>op_kernel/arch22/flash_attention_score_template_tiling_key.h</code></td><td>profiler branch audit</td><td>Tiling key 18322580528 (0x4441c6430), bit34=L1 reuse, ND, BSND, FP16 in small/full</td></tr>
+<tr><td><code>op_kernel/arch22/flash_attention_score_s1s2_bn2gs1.h:775–869</code></td><td>CV span/head pairing; K/V cache tasks</td><td>Full q-block per AIV; odd fake-pair control has no explicit cost</td></tr>
+<tr><td>kernel <code>:99–111,2090–2156</code></td><td>bmm1_qk/bmm2_pv</td><td>Matmul source decomposed into explicit copies, LoadData, MMAD, Fixpipe; API scheduling remains approximate</td></tr>
+<tr><td>kernel <code>:1920–2088</code></td><td>softmax_flash_v2 v2</td><td>First/update recurrence, [M,8] statistics, no normalization in Vec1</td></tr>
+<tr><td>kernel <code>:1472,2369</code></td><td>Cast, CAST_ROUND</td><td><code>VCONV_F322F16A</code> / <code>VCONV_F322BF16A</code>; distinct from NONE/RINT</td></tr>
+<tr><td>kernel <code>:2229–2259,2288–2352</code></td><td>Vec2 recurrence and final Div</td><td>UB/GM accumulation explicit; current broadcast is conservative</td></tr>
+<tr><td>kernel <code>:2448–2478</code></td><td>softmaxSum writeback</td><td>Complete eight-wide FP32 output, Max written at final Vec1</td></tr>
+</table>
+<table>
+<tr><th>CANN header under <code>asc/</code></th><th>Costmodel file in TileSim</th><th>Status</th></tr>
+<tr><td><code>impl/adv_api/detail/activation/softmax/membase/common/softmax_flashv2_impl/softmax_flashv2_basic_block_impl.h:137–213,471–530</code></td><td><code>ascend_c_api/softmax_flash_v2.py</code></td><td>Source order, barriers, separate tile sum and previous sum; measured basic K64/128/256/512/1024</td></tr>
+<tr><td>same directory <code>softmax_flashv2_block_reduce_impl.h:26–128</code></td><td><code>_basic_reduce</code></td><td>Source expansion also covers aligned intermediate K; only the listed shapes were measured</td></tr>
+<tr><td><code>impl/adv_api/detail/activation/softmax/membase/v220/softmax_common_impl/softmax_common_nd_reduce.h</code> and <code>softmax_common_broadcast.h</code></td><td><code>_nd_reduce</code>, <code>_generic_chunk</code></td><td>Row/K tails; measured M4/K128, M4/K1024, M1/K64, M8/K80</td></tr>
+<tr><td><code>impl/adv_api/detail/activation/softmax/softmax_common/softmax_common_arithmetic.h</code></td><td><code>_generic_chunk</code></td><td>K&lt;256 column-block subtract / larger K row traversal</td></tr>
+<tr><td><code>impl/basic_api/dav_c220/kernel_operator_vec_vconv_impl.h:245–284,452–478</code></td><td><code>ascend_c_api/cast.py</code>, CCE maps</td><td>Count-mask lowering; rounding modes preserved through DSL</td></tr>
+<tr><td><code>impl/basic_api/dav_c220</code> LoadData implementations and <code>source_api/basic_core/LoadData.generic.hpp</code> in ascend_c_api_lib</td><td><code>ascend_c_api/load_data.py</code>, <code>cce_costmodel.py</code></td><td>Non-transposed LoadData2D 512B units, 910B1 startup profile; no extension to transpose/3D</td></tr>
+<tr><td><code>impl/adv_api/detail/matmul/stage/copy_cube_in/copy_tile_to_cube/data_copy_wrapper_nd.h:80–117</code></td><td>FA Q/K/V/P → <code>data_copy.py</code> nd2nz</td><td>nValue/dValue/srcDValue, dstNzC0Stride/ND matrix strides preserved; bandwidth timing</td></tr>
+<tr><td><code>impl/adv_api/detail/matmul/stage/copy_cube_out/copy_cube_out_utils.h:48–68</code>; <code>impl/basic_api/dav_c220/kernel_operator_fixpipe_impl.h</code></td><td>BMM1/BMM2 → <code>fixpipe.py</code> ROW_MAJOR</td><td>m/n tails, align16(m) source stride, k_count/D GM pitch; SET_ND_PARA + PIPE_FIX + matrix copy; setup timing uncalibrated</td></tr>
+<tr><td>kernel <code>flash_attention_score_common.h:189–207</code>, <code>flash_attention_score_s1s2_bn2gs1.h:1775–1808,2208–2259,2374–2441</code></td><td>workspace → <code>data_copy.py</code>; attentionOut → <code>data_copy_pad.py</code></td><td>DataCopy count/32B params; output Pad byte stride, including per-row path when stride exceeds uint16</td></tr>
+<tr><td>same target MMAD leaves</td><td><code>mmad.py</code></td><td>Existing profile retained; no new general completion fit admitted</td></tr>
+</table>
+<p>The old <code>trace_after.json</code> used default COPY for GM/Fixpipe. The current FA DSL has no <code>T.copy</code>: explicit destination-writing APIs preserve regions/dependencies, and <code>fallback_suite=None</code> rejects missing API coverage. Full now dispatches 10368 DataCopy, 128 DataCopyPad, 1152 Fixpipe and 3200 LoadData events through ASCEND_C_API, without fallback. Transfer geometry is exposed in the trace. GM/Fixpipe leaf timing still uses existing bandwidth tables; source integration does not supply missing completion/setup calibration. Latest results: <a href="API_WIRING.md">API_WIRING.md</a>. Retained hardware evidence: <a href="REVIEW.md">REVIEW.md</a>.</p>

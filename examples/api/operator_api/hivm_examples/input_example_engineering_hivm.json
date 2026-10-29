@@ -3,8 +3,12 @@
     "op_name": "HIVM",
     "input_dict": {"%7": 0, "%9": 0, "%10": 128, "%12": 128},
     "backend_type": "eng",
-    "core_num": 28,
-    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "target": {
+      "type": "builtin",
+      "arch": "950PR_9599",
+      "aic_core_num": 28,
+      "aiv_core_num": 56
+    },
     "extra_param": {
       "hivm_path": "./hivm_code/sfa.hivm.mlir"
     }
@@ -13,8 +17,12 @@
     "op_name": "HIVM",
     "input_dict": {"%6": 0, "%16": 0},
     "backend_type": "eng",
-    "core_num": 28,
-    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "target": {
+      "type": "builtin",
+      "arch": "950PR_9599",
+      "aic_core_num": 28,
+      "aiv_core_num": 56
+    },
     "extra_param": {
       "hivm_path": "./hivm_code/qwen_fa.hivm.mlir"
     }
@@ -23,8 +31,12 @@
     "op_name": "HIVM",
     "input_dict": {"%7": 0, "%9": 0, "%10": 128, "%12": 128},
     "backend_type": "eng",
-    "core_num": 28,
-    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "target": {
+      "type": "builtin",
+      "arch": "950PR_9599",
+      "aic_core_num": 28,
+      "aiv_core_num": 56
+    },
     "extra_param": {
       "hivm_path": "./hivm_code/sfa_cvpipe.npuir.mlir"
     }
@@ -33,8 +45,12 @@
     "op_name": "HIVM",
     "input_dict": {"%7": 0, "%9": 0, "%10": 128, "%12": 128},
     "backend_type": "eng",
-    "core_num": 28,
-    "accelerator": "../../../../core/config/arc_config/davidV100/davidV100.yaml",
+    "target": {
+      "type": "builtin",
+      "arch": "950PR_9599",
+      "aic_core_num": 28,
+      "aiv_core_num": 56
+    },
     "extra_param": {
       "hivm_path": "./hivm_code/sfa_ori.npuir.mlir"
     }

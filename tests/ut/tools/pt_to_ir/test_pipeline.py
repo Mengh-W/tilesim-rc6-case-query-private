@@ -13,7 +13,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 
 torch = pytest.importorskip("torch")
 
-from core.frontend.adaptor.pytorch.pipeline import pt_to_roofline
+from core.arch import ArchName, BuiltinHardwareTarget
+from core.frontend.adaptor.pytorch.pipeline import (
+    TheoFrontendConfig, evaluate_mir_roofline, pt_to_mir, pt_to_roofline,
+)
+from core.frontend.ir.mir.core import MirOp
 
 
 def _small_matmul():
@@ -64,12 +68,12 @@ class TestPipelineBasic:
         assert result.latency > 0
         assert result.aic_cube_time > 0
 
-    def test_custom_accelerator(self):
+    def test_custom_target(self):
         result = pt_to_roofline(
             model_fn=lambda a, b: a + b,
             sample_inputs=[torch.randn(256, dtype=torch.float16),
                            torch.randn(256, dtype=torch.float16)],
-            accelerator="core/config/arc_config/910B1/910B1.yaml",
+            target=BuiltinHardwareTarget(ArchName.N910B1),
         )
         assert result is not None
 
@@ -101,20 +105,22 @@ class TestPipelineBasic:
     def test_inplace_zero_is_inputless_and_stores_once(self):
         shape = (40, 44, 14, 36)
         input_tensor = torch.empty(shape, dtype=torch.int32)
-        result = pt_to_roofline(
+        mir_result = pt_to_mir(
             model_fn=lambda x: x.zero_(),
             sample_inputs=[input_tensor],
-            frontend="export",
-            decomposition="none",
-            strict=True,
+            theo_frontend_config=TheoFrontendConfig(
+                frontend="export", decomposition="none", strict=True,
+            ),
         )
 
-        zero_records = [
-            record for record in result.frontend_report["mapping_records"]
-            if record["op"] == "zero"
-        ]
-        assert len(zero_records) == 1
-        assert zero_records[0]["tile_op"] == "VEC_DUP"
+        # Inspect the actual MIR instead of the optional diagnostic report,
+        # then evaluate that same graph to check its transfer accounting.
+        ops = [node for node in mir_result.module.funcs[0].body if isinstance(node, MirOp)]
+        zero_ops = [op for op in ops if op.op == "ts.vec_dup"]
+        assert len(zero_ops) == 1
+        assert zero_ops[0].inputs == []
+        assert sum(op.op == "ts.store" for op in ops) == 1
+        result = evaluate_mir_roofline(mir_result)
         assert result.aiv_vec_time > 0
         assert result.aiv_mte2_time == 0
         assert result.aiv_mte3_time > 0
@@ -160,26 +166,18 @@ class TestPipelineBasic:
                 fallback_to_legacy_fx=False,
             )
 
-    def test_approximate_ops_are_reported(self):
-        result = pt_to_roofline(
-            model_fn=lambda x: torch.floor(x),
-            sample_inputs=[torch.randn(256, dtype=torch.float16)],
-        )
-        assert result.latency > 0
-        approx_ops = result.frontend_report["approximate_ops"]
-        assert approx_ops
-        assert approx_ops[0]["op"] == "floor"
-        assert approx_ops[0]["support_level"] == "approx"
-
 
 class TestPipelineResultBreakdown:
     """Test that result breakdowns are internally consistent."""
 
-    def test_latency_equals_max_of_aic_aiv(self):
+    def test_latency_includes_kernel_body_and_launch_overhead(self):
         for builder in [_small_matmul, _small_add, _small_flash_attn]:
             result = builder()
-            expected = max(result.aic_time, result.aiv_time)
-            assert abs(result.latency - expected) < 0.01
+            assert result.kernel_body_latency == pytest.approx(max(result.aic_time, result.aiv_time))
+            assert result.kernel_launch_overhead > 0
+            assert result.latency == pytest.approx(
+                result.kernel_body_latency + result.kernel_launch_overhead,
+            )
 
     def test_aic_time_dominant_for_matmul(self):
         result = _small_matmul()

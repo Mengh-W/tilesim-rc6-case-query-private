@@ -10,9 +10,12 @@
     "output_precision": [
       "FLOAT32"
     ],
-    "aic_core_num": 24,
+    "target": {
+      "type": "builtin",
+      "arch": "910B1",
+      "aic_core_num": 24
+    },
     "backend_type": "eng",
-    "accelerator": "../../../../../core/config/arc_config/910B1/910B1.yaml",
     "extra_param": {
       "tuning_candidates": [
         {
@@ -33,9 +36,12 @@
       "input_dtype": "FLOAT16",
       "output_dtype": "FLOAT32"
     },
-    "aic_core_num": 24,
+    "target": {
+      "type": "builtin",
+      "arch": "910B1",
+      "aic_core_num": 24
+    },
     "backend_type": "eng",
-    "accelerator": "../../../../../core/config/arc_config/910B1/910B1.yaml",
     "extra_param": {
       "tuning_candidates": [
         {

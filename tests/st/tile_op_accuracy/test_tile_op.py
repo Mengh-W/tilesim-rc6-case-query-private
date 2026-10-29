@@ -1,5 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
-from tests.st.tile_op_accuracy.tile_op_accuracy_st_util import tile_op_check
+from .tile_op_accuracy_st_util import tile_op_check
 
 
 def test_basic_binary_tile_op():

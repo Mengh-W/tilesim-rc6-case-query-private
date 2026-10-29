@@ -1,15 +1,19 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import csv
+import traceback
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
-import yaml
-import traceback
-
-from api.operator_api.models.operator_api_models import OperatorPredictRequest, OperatorPredictResponse
+from api.operator_api.models.operator_api_models import (
+    HardwareTargetSpec,
+    OperatorPredictRequest,
+    OperatorPredictResponse,
+)
+from core.arch import ArchName, BuiltinHardwareTarget, CustomHardwareTarget
 from core.backend.tile_op_costmodel.tile_op_registry import reset_tile_op_cache
 from core.common import op_registry
-from core.common.entity import OpType, BackendType, CoreType
+from core.common.entity import OpType, BackendType
 from core.common.log_format import logging
 from core.common.op_registry import init_registry
 from core.pipeline.basic_operator import OperatorResult
@@ -23,8 +27,8 @@ def init():
     reset_tile_op_cache()
 
 
-def _resolve_accelerator_path(accelerator: str) -> Path:
-    config_path = Path(accelerator)
+def _resolve_config_path(config_path: str) -> Path:
+    config_path = Path(config_path)
     if config_path.exists():
         return config_path
     repo_root = Path(__file__).resolve().parents[2]
@@ -45,23 +49,43 @@ def op_latency_predict(op_input_data: dict | OperatorPredictRequest) -> dict:
     """
     logger.info(f'[API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{op_input_data}')
     try:
+        if isinstance(op_input_data, dict) and 'use_l2_sdcm' in op_input_data:
+            raise ValueError(
+                "use_l2_sdcm has been removed; use extra_param.l2_cache "
+                "(for example, {'model': 'off'}), or omit it to inherit engineering defaults"
+            )
         init()
         if isinstance(op_input_data, OperatorPredictRequest):
             op_input_data = asdict(op_input_data)
-        op_input_data = _reset_core_num(op_input_data)
+        else:
+            op_input_data = dict(op_input_data)
         if op_input_data.get('input_dict') is None:
             # 有input_dict的情况下，可以不给input_precision和output_precision
             op_input_data['input_dtypes'] = op_input_data['input_precision']
             op_input_data['output_dtypes'] = op_input_data['output_precision']
         op_type = OpType.from_str(op_input_data.get('op_name'))
         backend_type = BackendType.from_str(op_input_data.get('backend_type'))
+        # 兼容旧请求格式：未给结构化 target 时用 accelerator 路径字符串构造
+        # custom target（config_path = accelerator）。
+        target_raw = op_input_data.get('target')
+        if target_raw is None and op_input_data.get('accelerator'):
+            target_raw = {
+                "type": "custom",
+                "config_path": op_input_data['accelerator'],
+                "aic_core_num": op_input_data.get('aic_core_num'),
+                "aiv_core_num": op_input_data.get('aiv_core_num'),
+            }
+        op_input_data['target'] = _target_from_serialized_input(target_raw)
 
         op_model = op_registry.get_handler(op_type, backend_type)
         op_input = op_model.op_input_convert(op_input_data)
         op_instance = op_model(op_input)
         predict_result = op_instance.run()
         predict_result = finalize_kernel_launch_overhead(predict_result, backend_type)
-        op_output = _output_format(op_instance.op_name, predict_result)
+        op_name = op_instance.op_name
+        if callable(op_name):
+            op_name = op_name()
+        op_output = _output_format(op_name, predict_result)
 
         return op_output
     except Exception as e:
@@ -72,39 +96,53 @@ def op_latency_predict(op_input_data: dict | OperatorPredictRequest) -> dict:
         return {'error': str(e), 'error_stack': error_stack}
 
 
-def _get_arc_config(accelerator: str) -> dict:
-    config_path = _resolve_accelerator_path(accelerator)
-    with open(config_path, 'r', encoding='utf-8') as f:
-        data = yaml.safe_load(f)
-    return data
+def _target_from_serialized_input(
+    target: dict[str, Any] | HardwareTargetSpec,
+):
+    """Deserialize a structured service target into the core target type."""
+    if isinstance(target, HardwareTargetSpec):
+        target = asdict(target)
+    if not isinstance(target, dict):
+        raise TypeError("target must be a HardwareTargetSpec or dictionary")
 
+    allowed_fields = {
+        "type",
+        "arch",
+        "config_path",
+        "aic_core_num",
+        "aiv_core_num",
+    }
+    unknown_fields = set(target) - allowed_fields
+    if unknown_fields:
+        raise ValueError(f"unknown target fields: {sorted(unknown_fields)}")
 
-def _reset_core_num(op_input: dict) -> dict:
-    accelerator = op_input.get("accelerator")
-    op_name = op_input.get("op_name")
-    core_num = op_input.get("core_num")
+    target_type = target.get("type")
+    arch = target.get("arch")
+    config_path = target.get("config_path")
+    aic_core_num = target.get("aic_core_num")
+    aiv_core_num = target.get("aiv_core_num")
 
-    arc_config = _get_arc_config(accelerator)
-    op_type = OpType.from_str(op_name)
-    default_cube_core = arc_config.get("core_config").get("cube_core_num")
-    default_vec_core = arc_config.get("core_config").get("vec_core_num")
-
-    if core_num is None:
-        aic_core = default_cube_core
-        aiv_core = default_vec_core
-    else:
-        aic_core = core_num
-        aiv_core = core_num
-        if op_type.core_type == CoreType.AIV:
-            aic_core = default_cube_core
-        elif op_type.core_type == CoreType.AIC:
-            aiv_core = default_vec_core
-        else:
-            aiv_core = int(default_vec_core / default_cube_core * core_num)
-
-    op_input['aic_core_num'] = aic_core
-    op_input['aiv_core_num'] = aiv_core
-    return op_input
+    if target_type == "builtin":
+        if arch is None:
+            raise ValueError("builtin target requires arch")
+        if config_path is not None:
+            raise ValueError("builtin target must not define config_path")
+        return BuiltinHardwareTarget(
+            ArchName.from_value(arch),
+            aic_core_num=aic_core_num,
+            aiv_core_num=aiv_core_num,
+        )
+    if target_type == "custom":
+        if config_path is None:
+            raise ValueError("custom target requires config_path")
+        if arch is not None:
+            raise ValueError("custom target must not define arch")
+        return CustomHardwareTarget(
+            _resolve_config_path(config_path),
+            aic_core_num=aic_core_num,
+            aiv_core_num=aiv_core_num,
+        )
+    raise ValueError("target.type must be 'builtin' or 'custom'")
 
 
 def _generate_optimization_hints(predict_result: OperatorResult) -> list:
@@ -153,7 +191,6 @@ def _output_format(op_type, predict_result: OperatorResult) -> dict:
     mem_volume = predict_result.data_transfer
     compute_workload = {
         "CUBE": predict_result.aic_cycles,
-        "CUBE_FlOPs": predict_result.aic_total_mkn * 2,
         "VEC": predict_result.aiv_cycles
     }
 
@@ -175,7 +212,14 @@ def _output_format(op_type, predict_result: OperatorResult) -> dict:
         kernel_body_latency=predict_result.kernel_body_latency,
         kernel_launch_overhead=predict_result.kernel_launch_overhead,
     )
-    return asdict(op_output)
+    output = asdict(op_output)
+    # PyTorch-derived models attach trace/export diagnostics to the common
+    # OperatorResult.  Keep the established response unchanged for DSL models,
+    # while making the additional frontend evidence available when present.
+    frontend_report = getattr(predict_result, "frontend_report", None)
+    if frontend_report is not None:
+        output["frontend_report"] = frontend_report
+    return output
 
 
 def save_optimization_hints_csv(hints: list, output_path: str):

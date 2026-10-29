@@ -1,50 +1,48 @@
-# 芯片名称
-spec_name: "910B1"
-# 主频，单位MHz
+# Ascend 910B1 runtime profile, regenerated from device measurement.
+spec_name: 910B1
+arch_family: a2a3
 clock_freq: 1850
-# 核内缓存，单位KB，表示的是每个核上所拥有的缓存
 local_mem:
   L1: 512
   UB: 192
   L0A: 64
   L0B: 64
   L0C: 128
-# 核外缓存（GM/L2），单位KB，表示的是所有核公用的总缓存大小
 share_mem:
   L2: 196608
-# 计算核心配置
+# sdcm_gcd_v1: reuse 910B3 parameters from dev_wzb/L2_SDCM (6f08e7e3).
+# Effective capacity is 218 MiB; adopted without 910B1 recalibration.
+l2_model_sdcm:
+  effective_capacity_kb: 223232
+  associativity: 24
 core_config:
-  # 矩阵运算核心
   cube_core_num: 24
-  # 向量运算核心
   vec_core_num: 48
-  # 矩阵运算-向量运算是否绑定，如果绑定，则表示二者的计算任务应当是一起分配的，不可以打乱分配
-  cv_bind: True
+  cv_bind: true
 kernel_launch_overhead:
   fixed_us: 1.0
   per_block_us: 0.04
 # 矩阵运算配置
 cube_config:
-  # 单repeat计算的数据量，单位元素个数， 可以按照不同的数据格式配置，格式用dict[DType, [int]]，如果像下面这样，仅仅配置一个，那么表达的含义是[16, 32/DType.size, 16]
-  cube_throughput: [16, 32, 16]
-  # 单repeat花费的计算cycles数
+  cube_throughput:
+  - 16
+  - 32
+  - 16
   cube_repeat_cycles:
     FP32: 2
     HF32: 1
     FP16: 1
     BF16: 1
     INT8: 1
-# 向量运算配置
 vec_config:
-  # 单repeat计算的数据大小：单位B。如果不同数据格式单Repeat处理的数据量不同，用dict[DType, float]表示
   vec_size_single_repeat: 256
-# 带宽配置文件
-bandwidth: bandwidth_910B1.csv
-# 向量指令运算cycles数配置文件
+performance_models:
+  bandwidth: ./bandwidth_910B1.yaml
+  cube: ./cube_910B1.yaml
+  vector: ./vec_910B1.yaml
 vec_intrinsics: vec_cycle_910B1.csv
 vec_no_bank_conflict_intrinsics: vec_cycle_no_bank_conflict_910B1.csv
-# 小包搬运的带宽系数
-pkt_param:
-  "64B": [ 0.295, 12.061 ]
-  "128B": [ 0.272, 16.820 ]
-  "256B": [ 0.322, 24.004 ]
+vec_dependencies: vec_dependency_910B1.csv
+vec_states: vec_state_910B1.csv
+# CCE instruction and dependency timing configuration
+cce_intrinsics: cce_cycle_910B1.csv

@@ -2,7 +2,7 @@
 PyTorch op -> tilesim mapping registry.
 
 Single source of truth for:
-  - Op classification: metadata / direct / composite
+  - Op classification: metadata / direct / composite / frontend_only
   - Direct mapping: PyTorch op name -> TileOpCode
   - Composite expansion: decompose into sub-ops (TileOpCode tuples)
   - aten alias: aten op name -> canonical name
@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
-from core.common.entity import MemLoc
+from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode
 from core.common.log_format import logging
 
@@ -36,28 +36,47 @@ METADATA_OPS = frozenset({
     "view", "view_as", "reshape", "flatten", "faltten", "contiguous",
     "identity", "dropout", "alias", "lift_fresh_copy", "lift_fresh",
     # shape / layout / allocation without fill
-    "chunk", "select", "split", "split_with_sizes", "squeeze", "unsqueeze",
+    "chunk", "meshgrid", "select", "split", "split_with_sizes", "unsafe_split", "squeeze", "unsqueeze",
     "empty", "empty_like", "new_empty", "getitem",
+    "unbind",  # split tensor along dim (data rearrangement, 0 compute)
     "scalar_tensor",
     # tensor utility — no compute
     "detach", "detach_", "slice", "diagonal",
+    # complex view 家族：把最后维(2,实/虚)重解释为复数 / 反向展开，纯 view 无数据变换
+    "view_as_complex", "view_as_real", "view_as_complex_copy", "view_as_real_copy",
 })
 
 # Ops recognized by the PyTorch frontend but not supported by the current THEO backend.
-FRONTEND_ONLY_OPS = frozenset({
-    "conv3d",
-})
+# NOTE: master 把 conv3d 归为 FRONTEND_ONLY（其 DIRECT_MAP 无 conv3d）；dev_zzh 侧有
+# CONV3D 直接映射 + conv_op.py costmodel（im2col+GEMM proxy），支持更全，故 conv3d
+# 不进 FRONTEND_ONLY，保留 DIRECT_MAP 的 "conv3d": TileOpCode.CONV3D。
+FRONTEND_ONLY_OPS = frozenset()
 
 APPROX_DIRECT_OPS = {
+    "eye": "A2/A3 zero-fill plus diagonal scalar writes; latency models the full zero-fill and reports omitted scatter overhead",
+    "arange": "A2/A3 range recurrence; integer latency uses explicit FP32 vector-profile proxies",
     "leaky_relu": "latency approximation: compare/select class",
+    "relu6": "latency approximation: clamp(x,0,6); CANN arch35 kernel is VMAXS then VMINS (two VEC passes), billed as one RELU pass (slightly undercounted)",
     "rrelu_with_noise": "latency approximation: randomized leaky_relu",
     "log1p": "latency approximation: same instruction family as log",
     "log2": "latency approximation: same instruction family as log",
     "log10": "latency approximation: same instruction family as log",
+    "cos": "Cos semantics; A2/A3 polynomial chain uses VADD profile proxies for RINT/FLOOR casts",
     "isinf": "latency approximation: elementwise predicate",
+    "gt": "coarse model: strict greater as compare pass (VCMPV_GE proxy); value semantics (> vs >=) not distinguished in cost",
+    "lt": "coarse model: strict less as compare pass (VCMPV_GE proxy, lt ≡ gt with swapped operands); value semantics (< vs <=) not distinguished in cost",
     "logical_and": "latency approximation: bool multiply proxy",
-    "bitwise_and": "latency approximation: integer/bool multiply proxy",
-    "bitwise_or": "latency approximation: integer/bool add proxy",
+    "logical_or": "BOOL LogicalOr uses VOR semantics; latency uses the uncalibrated VADD vector-profile proxy",
+    "nonzero": "latency approximation: non-zero index extraction (AICPU semantics) as one SELECT/VSEL pass over the input mask; output contraction K<=N not billed separately",
+    "bitwise_and": "VAND semantics; latency uses the uncalibrated VMUL vector-profile proxy",
+    "bitwise_and_": "VAND semantics; latency uses the uncalibrated VMUL vector-profile proxy; inplace self alias is preserved",
+    "mul_": "inplace multiply; latency same as mul (elementwise pass)",
+    "bitwise_not": "VNOT semantics; latency uses the uncalibrated VABS vector-profile proxy",
+    "bitwise_or": "VOR semantics; latency uses the uncalibrated VADD vector-profile proxy",
+    "bitwise_or_": "VOR semantics; latency uses the uncalibrated VADD vector-profile proxy; inplace self alias is preserved",
+    "tril": "coarse model: tril as mask+select one pass (VSEL); mask index-compare generation pass not modeled separately",
+    "triu": "coarse model: triu as upper-triangle mask+select one pass (VSEL); mask index-compare generation pass not modeled separately",
+    "masked_fill_": "SELECT proxy for CANN Compare+Select+CopyOut; scalar-fill inplace cases preserve the self alias, but generic tensor-value broadcasting is not fully represented",
     "reflection_pad1d": "latency approximation: pad-like movement",
     "reflection_pad2d": "latency approximation: pad-like movement",
     "replication_pad1d": "latency approximation: pad-like movement",
@@ -67,11 +86,15 @@ APPROX_DIRECT_OPS = {
     "median": "latency approximation: order statistic",
     "nanmedian": "latency approximation: order statistic",
     "kthvalue": "latency approximation: order statistic",
-    "topk": "coarse model: top-k values and indices as TOPK, without dim/k/largest/sorted branch costs",
+    "argsort": "coarse model: full sort with indices as SORT_INDICES radix counting loop (repeats*VCGADD/VSEL cycles, 趟数倍乘因子=dtype 字节数); dim carried explicitly; scatter 搬运未建模",
+    "argmax": "coarse model: argmax as max-with-index single pass, cost data-volume driven (REDUCE_MAX); index side-channel cost not modeled separately",
+    "linalg_solve_triangular": "coarse model: triangular solve as GEMM proxy (M=rows, K=n, N=rhs cols, FLOPs O(n²m)); real impl is AICPU sequential back-substitution, core/parallelism difference not modeled",
+    "topk": "coarse model: top-k selection as TOPK; k/dim/largest/sorted carried explicitly in TileOp attrs; models AICore TopKV2 radix counting loop as repeats*VCGADD cycles (循环次数倍乘因子=dtype 字节数) plus sorted winner compare-swap; Histogram/Scatter 指令成本近似; AICPU 兜底按决策不建模",
     "sort": "coarse model: sort values and indices as SORT_INDICES",
     "cummin": "latency approximation: prefix min has cumsum-like scan structure",
     "floor": "latency approximation: same vector class as round",
     "adaptive_avg_pool2d": "latency approximation: windowed average as reduction",
+    "adaptive_max_pool2d": "latency approximation: adaptive windowed max as reduction; exact per-window bounds and optional indices are not modeled",
     "max_pool3d": "latency approximation: windowed max as reduction",
     "adaptive_max_pool3d": "latency approximation: windowed max as reduction",
     "native_group_norm": "coarse model: group reduction + affine",
@@ -85,14 +108,26 @@ RESOLVE_THROUGH_OPS = frozenset({"getattr"})
 
 # aten op name -> canonical name (only ops whose aten name differs).
 ATEN_ALIASES = {
+    "relu_": "relu",
     "t": "transpose",
+    "numpy_T": "transpose",
+    "numpy_t": "transpose",
     "_unsafe_view": "view",
     "view_as": "view",
     "faltten": "flatten",
     "_softmax": "softmax",
     "_to_copy": "to",
+    "lstm.input": "lstm",
+    "lstm.data": "lstm",
+    # Linux CPU inference may lower aten::lstm to this oneDNN-specific
+    # implementation detail.  Keep the theoretical model backend-agnostic by
+    # routing it through the same coarse LSTM expansion.
+    "mkldnn_rnn_layer": "lstm",
     "rsub": "sub",
+    "add_": "add",
     "multiply": "mul",
+    "__and__": "bitwise_and",
+    "__or__": "bitwise_or",
     "log2_": "log2",
     "copy": "clone",
     "diagonal_copy": "diagonal",
@@ -103,6 +138,8 @@ ATEN_ALIASES = {
     # P0: pooling aten aliases
     "_adaptive_avg_pool2d": "adaptive_avg_pool2d",
     "_native_batch_norm_legit_no_training": "batch_norm",
+    "_native_batch_norm_legit_functional": "batch_norm",
+    "native_batch_norm": "batch_norm",
     "max_pool3d_with_indices": "max_pool3d",
     "adaptive_max_pool3d_with_indices": "max_pool3d",
     "cross_entropy": "cross_entropy_loss",
@@ -188,55 +225,270 @@ ATEN_ALIASES = {
 # ── Direct Op Mapping ──
 # Maps PyTorch canonical op name -> TileOpCode
 
+def _node_attr(node, name, pos, default=None):
+    """Read an explicit attr from a traced node: keyword first, then positional
+    ``_args`` (tensor positions are None placeholders)."""
+    kwargs = getattr(node, "kwargs", {}) or {}
+    if name in kwargs:
+        return kwargs[name]
+    args = kwargs.get("_args") or []
+    if pos < len(args):
+        return args[pos]
+    return default
+
+
+def _topk_attrs(node) -> dict:
+    """topk 接口参数：k/dim/largest/sorted，显式携带进 TileOp attrs。"""
+    k = _node_attr(node, "k", 1, default=None)
+    dim = _node_attr(node, "dim", 2, default=-1)
+    largest = _node_attr(node, "largest", 3, default=True)
+    sorted_ = _node_attr(node, "sorted", 4, default=True)
+    return {
+        "k": k,
+        "dim": dim,
+        "largest": bool(largest) if largest is not None else True,
+        "sorted": bool(sorted_) if sorted_ is not None else True,
+    }
+
+
+def _argsort_attrs(node) -> dict:
+    """argsort 接口参数：dim/descending/stable，显式携带进 TileOp attrs。
+
+    torch.argsort(input, dim=-1, descending=False, stable=False)：dim 决定
+    行/内维划分（参与成本），descending/stable 为语义分支（成本中性）。
+    """
+    dim = _node_attr(node, "dim", 1, default=-1)
+    descending = _node_attr(node, "descending", 2, default=False)
+    stable = _node_attr(node, "stable", 3, default=False)
+    return {
+        "dim": dim,
+        "descending": bool(descending) if descending is not None else False,
+        "stable": bool(stable) if stable is not None else False,
+    }
+
+
+def _all_attrs(node) -> dict:
+    """BOOL all 接口参数：单个 dim/keepdim，并按独立归约计费。"""
+    kwargs = getattr(node, "kwargs", {}) or {}
+    scalar_args = [arg for arg in (kwargs.get("_args") or []) if arg is not None]
+    dim = kwargs.get("dim", scalar_args[0] if scalar_args else None)
+    keepdim = kwargs.get(
+        "keepdim",
+        scalar_args[1] if len(scalar_args) > 1 else False,
+    )
+    if not isinstance(dim, int) or isinstance(dim, bool):
+        raise ValueError(
+            f"aten.all modeling currently requires one integer dim, got {dim!r}"
+        )
+    return {
+        "axis": dim,
+        "keepdim": bool(keepdim),
+        "independent_reductions": True,
+    }
+
+
+def _triu_attrs(node) -> dict:
+    """triu 接口参数：上三角方向和 diagonal 偏移显式进入 MIR。"""
+    diagonal = _node_attr(node, "diagonal", 1, default=0)
+    if not isinstance(diagonal, int) or isinstance(diagonal, bool):
+        raise ValueError(f"aten.triu requires an integer diagonal, got {diagonal!r}")
+    return {"triangle": "upper", "diagonal": diagonal}
+
+
+def _inplace_attrs(node) -> dict:
+    return {"inplace": True}
+
+
+def _masked_fill_attrs(node) -> dict:
+    """Carry the fill value and inplace bit into MIR when it is scalar."""
+    value = _node_attr(node, "value", 2, default=None)
+    scalar = value if isinstance(value, (bool, int, float)) else None
+    return {"inplace": True, "scalar": scalar}
+
+
+def _fft_attrs(node, inverse) -> dict:
+    """FFT/IFFT 接口参数：dim（变换轴）、s（输出长度，逆变换必需）、norm、inverse。
+
+    dim/s 为 list（trace 给 tuple，转 list 过 AttrDef list 校验）；参与成本
+    （决定蝶形趟数 Σlog2(L_i)），必须显式携带。
+
+    aten._fft_r2c/_fft_c2r 的位置签名同为 (self, dim, normalization, last),
+    其中 normalization 是 int 索引（0=backward, 1=ortho, 2=forward）。
+    """
+    _NORM = {0: "backward", 1: "ortho", 2: "forward"}
+    dim = _node_attr(node, "dim", 1, default=None)
+    norm = _node_attr(node, "norm", 2, default="backward")
+    s = _node_attr(node, "s", 3, default=None) if inverse else None
+    if not isinstance(norm, str):
+        norm = _NORM.get(norm, "backward")
+    return {
+        "dim": list(dim) if isinstance(dim, (list, tuple)) else dim,
+        # c2r 的 last_dim_size 是 int（仅末轴输出长度），包成单元素 list 过 AttrDef 校验
+        "s": [s] if isinstance(s, int) else (list(s) if isinstance(s, (list, tuple)) else s),
+        "norm": norm,
+        "inverse": bool(inverse),
+    }
+
+
+def _elu_attrs(node) -> dict:
+    """ELU 接口参数：alpha/scale/input_scale，显式携带进 TileOp attrs。"""
+    kwargs = getattr(node, "kwargs", {}) or {}
+    args = list(kwargs.get("_args") or [])
+
+    def attr(name, index, default):
+        return kwargs[name] if name in kwargs else (args[index] if index < len(args) else default)
+
+    return {
+        "alpha": attr("alpha", 0, 1.0),
+        "scale": attr("scale", 1, 1.0),
+        "input_scale": attr("input_scale", 2, 1.0),
+    }
+
+
+def _floor_divide_attrs(node) -> dict:
+    """floor_divide 接口参数：scalar 除数（direct 建模要求显式标量 divisor）。"""
+    kwargs = getattr(node, "kwargs", {}) or {}
+    other = kwargs.get("other")
+    args = list(kwargs.get("_args") or [])
+    if other is None and args:
+        # tracer 的 _args 用 None 占位 tensor 位置（如 [None, 2]），取第一个真实标量
+        other = next(
+            (a for a in args if isinstance(a, (int, float)) and not isinstance(a, bool)),
+            None,
+        )
+    if not isinstance(other, (int, float)) or isinstance(other, bool):
+        raise ValueError(
+            "aten.floor_divide direct modeling currently requires an explicit scalar divisor"
+        )
+    return {"scalar": other}
+
+
+def _nan_to_num_attrs(node) -> dict:
+    """nan_to_num 接口参数：nan/posinf/neginf，显式携带进 TileOp attrs。"""
+    kwargs = getattr(node, "kwargs", {}) or {}
+    args = list(kwargs.get("_args") or [])
+
+    def attr(name, index, default):
+        return kwargs[name] if name in kwargs else (args[index] if index < len(args) else default)
+
+    return {
+        "nan": attr("nan", 0, 0.0),
+        "posinf": attr("posinf", 1, None),
+        "neginf": attr("neginf", 2, None),
+    }
+
+
+# DIRECT_MAP 算子的显式 attrs 提取器：op_name -> (node) -> attrs dict。
+# direct 路径同样支持显式接口（如 topk 的 k/dim/largest/sorted），避免为
+# 单 TileOp 引入 expansion 冗余。
+DIRECT_OP_ATTRS = {
+    "topk": _topk_attrs,
+    "argsort": _argsort_attrs,
+    "all": _all_attrs,
+    "triu": _triu_attrs,
+    "bitwise_and_": _inplace_attrs,
+    "mul_": _inplace_attrs,
+    "bitwise_or_": _inplace_attrs,
+    "masked_fill_": _masked_fill_attrs,
+    "fft": lambda n: _fft_attrs(n, False),
+    "rfft": lambda n: _fft_attrs(n, False),
+    "fft2": lambda n: _fft_attrs(n, False),
+    "rfft2": lambda n: _fft_attrs(n, False),
+    "fftn": lambda n: _fft_attrs(n, False),
+    "rfftn": lambda n: _fft_attrs(n, False),
+    "fft_rfft2": lambda n: _fft_attrs(n, False),
+    "_fft_r2c": lambda n: _fft_attrs(n, False),
+    "ifft": lambda n: _fft_attrs(n, True),
+    "irfft": lambda n: _fft_attrs(n, True),
+    "ifft2": lambda n: _fft_attrs(n, True),
+    "irfft2": lambda n: _fft_attrs(n, True),
+    "ifftn": lambda n: _fft_attrs(n, True),
+    "irfftn": lambda n: _fft_attrs(n, True),
+    "fft_irfft2": lambda n: _fft_attrs(n, True),
+    "_fft_c2r": lambda n: _fft_attrs(n, True),
+    # 并入自 dev_zzp 的 _direct_op_attrs（原函数式分支拆成独立提取器）
+    "elu": _elu_attrs,
+    "floor_divide": _floor_divide_attrs,
+    "nan_to_num": _nan_to_num_attrs,
+}
+
+
 DIRECT_MAP = {
     # Linear algebra
     "matmul": TileOpCode.GEMM,
     "mm": TileOpCode.GEMM,
+    # Native Torch INT8 x INT8 -> INT32; retain operand and accumulator dtypes.
+    "_int_mm": TileOpCode.GEMM,
     "bmm": TileOpCode.GEMM,
     "linear": TileOpCode.GEMM,
     "addmm": TileOpCode.GEMM,
+    "conv3d": TileOpCode.CONV3D,
+    "conv_transpose2d": TileOpCode.CONV_TRANSPOSE2D,
+    "linalg_solve_triangular": TileOpCode.GEMM,
 
     # Binary elementwise
     "add": TileOpCode.ADD,
     "sub": TileOpCode.SUB,
-    "mul": TileOpCode.MUL,
-    "multiply": TileOpCode.MUL,
+    # mul 走 composite expansion（mul.py 携带 tensor/scalar 语义，direct 会丢 scalar 乘数）
     "div": TileOpCode.DIV,
-    "floor_divide": TileOpCode.DIV,
 
     # Unary elementwise
     "relu": TileOpCode.RELU,
     "leaky_relu": TileOpCode.RELU,  # latency approximation: compare/select class
     "rrelu_with_noise": TileOpCode.RELU,  # latency approximation: randomized leaky_relu
+    "relu6": TileOpCode.RELU,  # latency approximation: clamp(x,0,6); CANN arch35 kernel is VMAXS then VMINS (two VEC passes), billed as one RELU pass
     "abs": TileOpCode.ABS,
     "exp": TileOpCode.EXP,
+    "tanh": TileOpCode.EXP,  # CCE: 非原生, 高层API=MULS(×2)+EXP+ADDS+SUB+DIV; 近似按EXP主导cycle
+    "cos": TileOpCode.COS,
+    "sin": TileOpCode.SIN,
     "log": TileOpCode.LOG,
     "log1p": TileOpCode.LOG,  # latency approximation: same instruction family as log
     "log2": TileOpCode.LOG,  # latency approximation: same instruction family as log
     "log10": TileOpCode.LOG,  # latency approximation: same instruction family as log
     "sqrt": TileOpCode.SQRT,
     "rsqrt": TileOpCode.RSQRT,
+    "to": TileOpCode.CAST,
+    "nan_to_num": TileOpCode.NAN_TO_NUM,
+    "floor_divide": TileOpCode.FLOOR_DIVIDE,
+    "elu": TileOpCode.ELU,
 
     # Comparison
     "ne": TileOpCode.NOT_EQUAL,
     "eq": TileOpCode.EQUAL,
     "ge": TileOpCode.GREATER_EQUAL,
+    "gt": TileOpCode.GREATER,
+    "le": TileOpCode.LESS_EQUAL,
+    "lt": TileOpCode.LESS,
     "isinf": TileOpCode.NOT_EQUAL,  # latency approximation: elementwise predicate
     "logical_and": TileOpCode.MUL,  # bool latency approximation
+    "logical_or": TileOpCode.BITWISE_OR,
     "logical_xor": TileOpCode.NOT_EQUAL,
-    "bitwise_and": TileOpCode.MUL,  # integer/bool latency approximation
-    "bitwise_or": TileOpCode.ADD,  # integer/bool latency approximation
+    "bitwise_and": TileOpCode.BITWISE_AND,
+    "bitwise_and_": TileOpCode.BITWISE_AND,
+    "mul_": TileOpCode.MUL,
+    "bitwise_or": TileOpCode.BITWISE_OR,
+    "bitwise_or_": TileOpCode.BITWISE_OR,
+    "bitwise_not": TileOpCode.BITWISE_NOT,
     "where": TileOpCode.SELECT,
-    "nan_to_num": TileOpCode.SELECT,
+    # nonzero = 非零索引提取（AICPU 语义）；latency 按 SELECT 一趟 VSEL 计费
+    # （workload 取输入 shape = 掩码扫描），输出收缩 K<=N 不单独计费。
+    # nonzero_numpy = torch.export 对 as_tuple=True 的分解名，语义同 nonzero。
+    "nonzero": TileOpCode.SELECT,
+    "nonzero_numpy": TileOpCode.SELECT,
 
     # Layout
     "transpose": TileOpCode.TRANSPOSE,
     "permute": TileOpCode.PERMUTE,
     "expand": TileOpCode.EXPAND,
     "repeat": TileOpCode.BROADCAST,
-    # masked_fill 是 ~1/d GEMM 的逐元素, 可忽略 -> VIEW(零代价).
+    # masked_fill = where(mask != 0, value, x)：CANN kernel 为 Compare+Select+CopyOut
+    # 全量逐元素 pass；按 SELECT(1 趟 VSEL) 计费，与 where 同口径。
+    # (dev_zzh 侧 31d229a 由 VIEW 改为 SELECT；master 仍是旧 VIEW 近似)
     # repeat_interleave 走 master 的 gather expansion(更准, 建模真实数据物化), 不在此映射.
-    "masked_fill": TileOpCode.VIEW,
+    "masked_fill": TileOpCode.SELECT,
+    # Same vector-select cost; the IR builder preserves self aliasing.
+    "masked_fill_": TileOpCode.SELECT,
     "pad": TileOpCode.PAD,
     "constant_pad_nd": TileOpCode.PAD,
     "reflection_pad1d": TileOpCode.PAD,  # latency approximation
@@ -248,32 +500,58 @@ DIRECT_MAP = {
     "index_select": TileOpCode.INDEX_GATHER,
     "index_copy": TileOpCode.INDEX_PUT,
     "index_copy_": TileOpCode.INDEX_PUT,
-    "slice_scatter": TileOpCode.INDEX_PUT,
+    "index_put": TileOpCode.INDEX_PUT,
+    "index_put_": TileOpCode.INDEX_PUT,
+    "tril": TileOpCode.SELECT,
+    "triu": TileOpCode.SELECT,
+    "histc": TileOpCode.INDEX_PUT,  # CCE: TScatter (scatter-add 到 bins)
+    "embedding_dense_backward": TileOpCode.INDEX_PUT,  # scatter-add grad to weight
     "argsort": TileOpCode.SORT_INDICES,
+    "fft": TileOpCode.FFT,
+    "rfft": TileOpCode.FFT,
+    "fft2": TileOpCode.FFT,
+    "rfft2": TileOpCode.FFT,
+    "fftn": TileOpCode.FFT,
+    "rfftn": TileOpCode.FFT,
+    "fft_rfft2": TileOpCode.FFT,
+    "_fft_r2c": TileOpCode.FFT,
+    "ifft": TileOpCode.FFT,
+    "irfft": TileOpCode.FFT,
+    "ifft2": TileOpCode.FFT,
+    "irfft2": TileOpCode.FFT,
+    "ifftn": TileOpCode.FFT,
+    "irfftn": TileOpCode.FFT,
+    "fft_irfft2": TileOpCode.FFT,
+    "_fft_c2r": TileOpCode.FFT,
     "sort": TileOpCode.SORT_INDICES,  # coarse model: values + indices sort
     "roll": TileOpCode.GATHER,  # latency approximation: indexed movement
     "cat": TileOpCode.ASSEMBLE,
+    "stack": TileOpCode.ASSEMBLE,  # CCE: TCopy 多段拼接, 内存搬运无计算
     "diag_embed": TileOpCode.ASSEMBLE,
     "arange": TileOpCode.RANGE,
+    "eye": TileOpCode.EYE,
     "range": TileOpCode.RANGE,
     "randint": TileOpCode.RANDOM_UNIFORM,
     "randperm": TileOpCode.RANDOM_UNIFORM,
+    # master 增量（按合并决策保留 DIRECT 映射）：slice_scatter/zeros 走 direct。
+    # 其余同名项（zeros_like/ones/ones_like/zero/zero_/multiply）仍走 composite
+    # expansion（其 expansion 携带 scalar fill 值/inplace 标记，direct 会丢）。
+    "slice_scatter": TileOpCode.INDEX_PUT,
     "zeros": TileOpCode.VEC_DUP,
-    "zeros_like": TileOpCode.VEC_DUP,
-    "ones": TileOpCode.VEC_DUP,
-    "ones_like": TileOpCode.VEC_DUP,
     "full": TileOpCode.VEC_DUP,
     "full_like": TileOpCode.VEC_DUP,
-    "zero": TileOpCode.VEC_DUP,
-    "zero_": TileOpCode.VEC_DUP,
+    "fill": TileOpCode.VEC_DUP,
 
     # Reduction
     "sum": TileOpCode.REDUCE_SUM,
     "max": TileOpCode.REDUCE_MAX,
     "min": TileOpCode.REDUCE_MIN,
+    "any": TileOpCode.REDUCE_MAX,  # logical OR reduce == max over bool {0,1}; dim via kwargs, cost is data-volume driven
+    "all": TileOpCode.REDUCE_MIN,  # logical AND reduce == min over bool {0,1}; attrs preserve dim/keepdim and row count
     "maximum": TileOpCode.MAX,
     "minimum": TileOpCode.MIN,
     "amax": TileOpCode.REDUCE_MAX,  # reduce max along axis
+    "argmax": TileOpCode.REDUCE_MAX,  # max-with-index single pass; cost data-volume driven
     "topk": TileOpCode.TOPK,
     "median": TileOpCode.TOPK,  # latency approximation: order statistic
     "nanmedian": TileOpCode.TOPK,
@@ -282,7 +560,7 @@ DIRECT_MAP = {
     "cummin": TileOpCode.CUMSUM,  # latency approximation: prefix min has cumsum-like scan structure
     "round": TileOpCode.ROUND,
     "floor": TileOpCode.ROUND,  # latency approximation: same vector class
-    "pow": TileOpCode.POW,
+    # pow 走 composite expansion（pow.py 携带 exponent/scalar 语义）
 
     # P0: pooling (windowed reduction)
     "adaptive_avg_pool2d": TileOpCode.REDUCE_SUM,  # latency approximation: windowed average
@@ -345,6 +623,66 @@ def normalize_aten_name(aten_name: str) -> str:
     return ATEN_ALIASES.get(name, name)
 
 
+def _gelu_approximate(node) -> str:
+    """Read aten.gelu's approximate attribute from exported or FX nodes."""
+    kwargs = getattr(node, "kwargs", {}) or {}
+    approximate = kwargs.get("approximate")
+    if approximate is None:
+        args = kwargs.get("_args") or []
+        approximate = args[0] if args else "none"
+    return str(approximate).lower()
+
+
+def _direct_div_mapping(node, dtype_expr, input_names) -> OpMapping:
+    """Resolve mutually exclusive ATen div overloads without an expansion."""
+    kwargs = getattr(node, "kwargs", {}) or {}
+    args = list(kwargs.get("_args") or [])
+    rounding_mode = kwargs.get("rounding_mode")
+    if rounding_mode not in {None, "floor"}:
+        raise ValueError(
+            f"Unsupported aten.div rounding_mode={rounding_mode!r}; "
+            "the theoretical model supports None and 'floor'."
+        )
+    other = kwargs.get("other")
+    if other is None and args:
+        # tracer 的 _args 用 None 占位 tensor 位置（如 [None, 2]），取第一个真实标量
+        other = next(
+            (a for a in args if isinstance(a, (int, float)) and not isinstance(a, bool)),
+            None,
+        )
+    scalar = other if isinstance(other, (int, float)) and not isinstance(other, bool) else None
+
+    if rounding_mode == "floor":
+        if dtype_expr != DType.INT64 or len(input_names) != 1 or scalar is None:
+            raise ValueError(
+                "aten.div rounding_mode='floor' direct modeling currently supports "
+                "the audited INT64 tensor/scalar interface"
+            )
+        return OpMapping(
+            tile_op=TileOpCode.FLOOR_DIVIDE,
+            input_memloc=MemLoc.GM,
+            output_memloc=MemLoc.GM,
+            config={"scalar": scalar},
+            support_level="semantic",
+        )
+    if len(input_names) >= 2:
+        return OpMapping(
+            tile_op=TileOpCode.DIV,
+            input_memloc=MemLoc.GM,
+            output_memloc=MemLoc.GM,
+            support_level="semantic",
+        )
+    if len(input_names) == 1 and scalar is not None:
+        return OpMapping(
+            tile_op=TileOpCode.DIVS,
+            input_memloc=MemLoc.GM,
+            output_memloc=MemLoc.GM,
+            config={"scalar": scalar},
+            support_level="semantic",
+        )
+    raise ValueError("aten.div requires a tensor divisor or an explicit scalar divisor")
+
+
 def _replicate_pad3d_padding(node):
     kwargs = getattr(node, "kwargs", {}) or {}
     padding = kwargs.get("padding", kwargs.get("pad"))
@@ -395,7 +733,8 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
         if strict:
             raise ValueError(hint)
         logger.warning(hint)
-        return OpMapping(tile_op=None, support_level="frontend_only")
+        return OpMapping(tile_op=None, input_memloc=MemLoc.GM, output_memloc=MemLoc.GM,
+                         support_level="frontend_only")
 
     # 2. Specialize exported ``aten.pad(..., mode="replicate")`` 3D cases and
     # legacy ``replication_pad3d`` nodes into the semantic expansion. Generic
@@ -404,19 +743,178 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
         sub_ops = EXPANSIONS["replication_pad3d"](node, input_names, output_name, dtype_expr, shape_expr)
         return OpMapping(is_expanded=True, sub_ops=sub_ops)
 
-    # 2. Direct mapping
+    # 3. Direct mapping
+    if pt_op_name == "div":
+        return _direct_div_mapping(node, dtype_expr, input_names)
     tile_op = DIRECT_MAP.get(pt_op_name)
     if tile_op is not None:
+        # BOOL all is exactly a REDUCE_MIN over {0,1}.  Numeric all first needs
+        # an explicit nonzero comparison, which is a different op chain.
+        if pt_op_name == "all":
+            input_dtypes = list(getattr(node, "input_dtypes", []) or [])
+            if input_dtypes and input_dtypes[0] != DType.BOOL:
+                hint = (
+                    "PyTorch all with non-BOOL input requires an explicit nonzero "
+                    "comparison before logical-AND reduction; only the BOOL input "
+                    "path is currently modeled."
+                )
+                if strict:
+                    raise ValueError(hint)
+                logger.warning(hint)
+                return OpMapping(
+                    tile_op=None,
+                    input_memloc=MemLoc.GM,
+                    output_memloc=MemLoc.GM,
+                    support_level="frontend_only",
+                )
+        # PyTorch logical_or accepts numeric inputs by first comparing each
+        # operand with zero.  The current golden path is BOOL -> BOOL, which is
+        # exactly one VOR pass; do not silently reuse bitwise semantics for the
+        # longer numeric Compare+Or path.
+        if pt_op_name == "logical_or":
+            input_dtypes = list(getattr(node, "input_dtypes", []) or [])
+            if input_dtypes and any(dtype != DType.BOOL for dtype in input_dtypes[:2]):
+                hint = (
+                    "PyTorch logical_or with non-BOOL inputs requires explicit "
+                    "nonzero comparisons before OR; only the BOOL input path is "
+                    "currently modeled."
+                )
+                if strict:
+                    raise ValueError(hint)
+                logger.warning(hint)
+                return OpMapping(
+                    tile_op=None,
+                    input_memloc=MemLoc.GM,
+                    output_memloc=MemLoc.GM,
+                    support_level="frontend_only",
+                )
+        # aten.max 是多 overload：单输入（dim 可选）为归约 REDUCE_MAX；
+        # 双张量输入（torch.max(a, b)）为逐元素 MAX，不能归约。
+        if pt_op_name == "max" and len(getattr(node, "inputs", []) or []) >= 2:
+            tile_op = TileOpCode.MAX
         approx_reason = APPROX_DIRECT_OPS.get(pt_op_name)
+        if pt_op_name == "elu" and dtype_expr == DType.BF16:
+            approx_reason = (
+                "A2/A3 ELU source supports FP16/FP32; BF16 is modeled through an "
+                "explicit BF16-to-FP32 profile proxy"
+            )
+        attrs_extractor = DIRECT_OP_ATTRS.get(pt_op_name)
         return OpMapping(
             tile_op=tile_op,
+            input_memloc=MemLoc.GM,
+            output_memloc=MemLoc.GM,
             support_level="approx" if approx_reason else "semantic",
             approx_reason=approx_reason,
+            config=attrs_extractor(node) if attrs_extractor else {},
         )
 
-    # 3. Composite expansion
+    # 4. Composite expansion
     if pt_op_name in EXPANSIONS:
         sub_ops = EXPANSIONS[pt_op_name](node, input_names, output_name, dtype_expr, shape_expr)
+        if pt_op_name == "flip":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "exact flip axis semantics with an indexed full-tensor GATHER cost proxy; "
+                    "does not model the A5 ReverseV2 SIMD/SIMT/tensor-move tiling branches or "
+                    "their irregular-address overhead"
+                ),
+            )
+        if pt_op_name == "diag":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "exact aten.diag rank/offset/shape semantics; 1D DiagFlat is priced as "
+                    "a fused full-output indexed write and 2D DiagV2 as an output-sized "
+                    "indexed gather, without CANN tiling and irregular-address overhead"
+                ),
+            )
+        if pt_op_name == "adaptive_avg_pool1d":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "exact adaptive 1D window-size workload and per-window normalization; "
+                    "equal-size windows are reordered/grouped as a zero-cost logical view, "
+                    "and CANN layout/tiling branches are not modeled"
+                ),
+            )
+        if pt_op_name == "instance_norm":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "exact input-statistics InstanceNorm formula for the audited no-affine "
+                    "golden path; latency is a two-pass reduction/elementwise proxy because "
+                    "only the fused A5 full-reduce/Welford CANN source is available"
+                ),
+            )
+        if pt_op_name == "group_norm":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "exact no-affine GroupNorm formula and explicit num_groups/eps geometry; "
+                    "sum and square-sum reductions plus FP32 normalization approximate the "
+                    "A2/A3 scalar/Kahan accumulation kernel without its fused scan, tiling, "
+                    "or data-movement overhead"
+                ),
+            )
+        if pt_op_name == "tanh_":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "exact tanh semantics via a stable exponential identity; latency proxy does "
+                    "not model the A5 kernel's small-value polynomial, saturation, and sign branches"
+                ),
+            )
+        if pt_op_name == "logsumexp":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "stable max+exp+sum+log expansion matches logsumexp semantics; "
+                    "CANN ReduceLogSumExp is fused, so vector instruction cost is a decomposition proxy"
+                ),
+            )
+        if pt_op_name == "remainder":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "A2/A3 INT64 remainder uses VMOD; TileSim preserves remainder semantics "
+                    "and the scalar divisor but uses one FP32 VDIV vector-profile proxy because "
+                    "VMOD has no calibrated profile"
+                ),
+            )
+        if pt_op_name == "gelu":
+            approximate = _gelu_approximate(node)
+            if approximate not in {"none", "tanh"}:
+                raise ValueError(
+                    f"Unsupported aten.gelu approximate={approximate!r}; expected 'none' or 'tanh'."
+                )
+            if approximate == "none":
+                return OpMapping(
+                    is_expanded=True,
+                    sub_ops=sub_ops,
+                    support_level="approx",
+                    approx_reason=(
+                        "latency approximation: PyTorch erf GELU is modeled with the CANN tanh "
+                        "instruction chain because TileSim has no ERF costmodel"
+                    ),
+                )
+            return OpMapping(is_expanded=True, sub_ops=sub_ops, support_level="semantic")
         if pt_op_name in {"convolution", "conv1d", "conv2d"}:
             return OpMapping(
                 is_expanded=True,
@@ -435,6 +933,27 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
                 approx_reason=(
                     "approximation: 3D pooling window reduce_sum plus divisor scaling; "
                     "does not model exact boundary divisor, layout transpose, or CANN tiling branches"
+                ),
+            )
+        if pt_op_name == "adaptive_avg_pool2d":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: adaptive 2D pooling window reduce_sum plus representative "
+                    "divisor scaling; non-uniform adaptive windows collapsed to one divisor, "
+                    "boundary/tiling branches not modeled"
+                ),
+            )
+        if pt_op_name == "adaptive_max_pool2d":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: adaptive 2D pooling window REDUCE_MAX; exact non-uniform "
+                    "window bounds, argmax/index output, boundary and tiling branches not modeled"
                 ),
             )
         if pt_op_name == "avg_pool3d_backward":
@@ -552,6 +1071,19 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
                     "or exact output quantization/fixpipe rounding"
                 ),
             )
+        if pt_op_name == "lstm":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "approximation: single-layer aten.lstm.input as two full-workload gate GEMMs "
+                    "plus explicit sigmoid/tanh and cell/hidden-state updates; preserves the input "
+                    "dtype and all three outputs, but aggregates time-step recurrence and does not "
+                    "model dropout, multi-layer/bidirectional execution, recurrence scheduling, "
+                    "or exact fused CANN kernel branches"
+                ),
+            )
         if pt_op_name == "im2col":
             return OpMapping(
                 is_expanded=True,
@@ -639,9 +1171,30 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
                     "filtering, hidden split scheduling, dtype cast micro-ops, or CANN product-specific fallback branches"
                 ),
             )
+        if pt_op_name == "randn":
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "A5 Philox plus Box-Muller normal-generation semantics; latency models the "
+                    "Box-Muller vector chain but omits uncalibrated Philox and data-movement cost"
+                ),
+            )
+        if pt_op_name in {"uniform", "uniform_"}:
+            return OpMapping(
+                is_expanded=True,
+                sub_ops=sub_ops,
+                support_level="approx",
+                approx_reason=(
+                    "continuous-uniform fill semantics with explicit from/to/generator attrs; "
+                    "latency models FP32 range scaling but omits uncalibrated Philox, integer-to-float, "
+                    "dtype-conversion, and data-movement cost"
+                ),
+            )
         return OpMapping(is_expanded=True, sub_ops=sub_ops)
 
-    # 4. Unknown op
+    # 5. Unknown op
     hint = f"Unsupported PyTorch op: '{pt_op_name}'.\n"
     hint += f"To fix, determine which category it belongs to:\n"
 
@@ -668,4 +1221,5 @@ def map_op(pt_op_name: str, node, dtype_expr, shape_expr, input_names, output_na
 
     # Lenient mode: skip unknown op with a warning
     logger.warning(f"Skipping unsupported op '{pt_op_name}' in lenient mode. {hint}")
-    return OpMapping(tile_op=None, support_level="unsupported")
+    return OpMapping(tile_op=None, input_memloc=MemLoc.GM, output_memloc=MemLoc.GM,
+                     support_level="unsupported")

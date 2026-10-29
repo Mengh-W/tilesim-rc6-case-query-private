@@ -1,0 +1,17 @@
+[
+  {
+    "name": "three_groups_small_counts",
+    "input_dict": {"%arg1": 3},
+    "tensor_data": {"arg0": [1, 1, 1]}
+  },
+  {
+    "name": "three_groups_large_counts",
+    "input_dict": {"%arg1": 3},
+    "tensor_data": {"arg0": [2, 3, 4]}
+  },
+  {
+    "name": "two_groups_same_counts",
+    "input_dict": {"%arg1": 2},
+    "tensor_data": {"arg0": [2, 3, 4]}
+  }
+]

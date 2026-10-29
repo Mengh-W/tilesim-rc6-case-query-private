@@ -3,8 +3,9 @@ requires = ["setuptools>=42", "wheel"]
 build-backend = "setuptools.build_meta"
  
 [project]
-name = "backend_costmodel.engineering_costmodel"
+name = "tilesim"
 version = "0.1.0"
+description = "Lightweight operator modeling and performance simulation toolkit"
 
 [tool.setuptools]
 packages = { find = { where = ["."] } }
@@ -12,4 +13,11 @@ include-package-data = true
 
 [tool.setuptools.package-data]
 # 指定包内需要包含的非 Python 文件（如模板、静态文件）
-"core" = ["*.json"]
+"core" = [
+    "*.json",
+    "config/engineering.yaml",
+    "config/arc_config/**/*.yaml",
+    "config/arc_config/**/*.csv",
+    "config/arc_config/**/*.json",
+    "config/arc_config/**/*.md",
+]

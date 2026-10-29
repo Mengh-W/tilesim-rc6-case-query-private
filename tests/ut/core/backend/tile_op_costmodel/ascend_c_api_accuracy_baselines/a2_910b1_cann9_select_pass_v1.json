@@ -1,0 +1,130 @@
+{
+  "accuracy_gates": {
+    "ape_pct": 5.0,
+    "mape_pct": 3.0
+  },
+  "architecture": "910B1",
+  "baseline_id": "a2_910b1_cann9_select_pass_v1",
+  "case_count": 4,
+  "cases": [
+    {
+      "api": "SELECT",
+      "case_id": "select_fp16_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 62.16111287474633,
+      "model": {
+        "attrs": {"count": 64, "sel_mode": "VSEL_TENSOR_TENSOR_MODE"},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {"dtype": "UINT8", "mem": "UB", "name": "mask", "shape": [8]},
+          {"dtype": "FP16", "mem": "UB", "name": "src0", "shape": [64]},
+          {"dtype": "FP16", "mem": "UB", "name": "src1", "shape": [64]}
+        ],
+        "opcode": "SELECT",
+        "outputs": [
+          {"dtype": "FP16", "mem": "UB", "name": "dst", "shape": [64]}
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SELECT",
+      "case_id": "select_fp16_n128",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "second_batch",
+      "measured_cycles": 62.02185191214086,
+      "model": {
+        "attrs": {"count": 128, "sel_mode": "VSEL_TENSOR_TENSOR_MODE"},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {"dtype": "UINT8", "mem": "UB", "name": "mask", "shape": [16]},
+          {"dtype": "FP16", "mem": "UB", "name": "src0", "shape": [128]},
+          {"dtype": "FP16", "mem": "UB", "name": "src1", "shape": [128]}
+        ],
+        "opcode": "SELECT",
+        "outputs": [
+          {"dtype": "FP16", "mem": "UB", "name": "dst", "shape": [128]}
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SELECT",
+      "case_id": "select_fp32_n32",
+      "correctness": "PASS",
+      "count": 32,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 61.998600834182334,
+      "model": {
+        "attrs": {"count": 32, "sel_mode": "VSEL_TENSOR_TENSOR_MODE"},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {"dtype": "UINT8", "mem": "UB", "name": "mask", "shape": [4]},
+          {"dtype": "FP32", "mem": "UB", "name": "src0", "shape": [32]},
+          {"dtype": "FP32", "mem": "UB", "name": "src1", "shape": [32]}
+        ],
+        "opcode": "SELECT",
+        "outputs": [
+          {"dtype": "FP32", "mem": "UB", "name": "dst", "shape": [32]}
+        ]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "SELECT",
+      "case_id": "select_fp32_n64",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "second_batch",
+      "measured_cycles": 62.004649460315704,
+      "model": {
+        "attrs": {"count": 64, "sel_mode": "VSEL_TENSOR_TENSOR_MODE"},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {"dtype": "UINT8", "mem": "UB", "name": "mask", "shape": [8]},
+          {"dtype": "FP32", "mem": "UB", "name": "src0", "shape": [64]},
+          {"dtype": "FP32", "mem": "UB", "name": "src1", "shape": [64]}
+        ],
+        "opcode": "SELECT",
+        "outputs": [
+          {"dtype": "FP32", "mem": "UB", "name": "dst", "shape": [64]}
+        ]
+      },
+      "structure": "PASS"
+    }
+  ],
+  "description": "A2 910B1 CANN 9.0 Select completed-API measurements with an independently closed prefix ladder",
+  "hardware": {
+    "cann_version": "9.0.0",
+    "clock_mhz": 1850,
+    "device_model": "910B1"
+  },
+  "measurement_contract": "serialized_complete_api_delta_v1",
+  "schema_version": 1,
+  "selection": {
+    "excluded_apis": [],
+    "family": "second_batch",
+    "included_apis": ["SELECT"],
+    "max_ape_pct": null,
+    "statuses": ["PASS"]
+  },
+  "source": {
+    "cases_file": "cases.json",
+    "cases_sha256": "6be3dfe8c518ce0c43c729bcb279cd6115861a9ea64f4a71c051d01a9b610253",
+    "prefix_analysis_file": "select_pipeline_calibration/analysis.json",
+    "prefix_analysis_sha256": "bb15a1b25947c05d6157a78a6b18f508d206b540ff450ce184019111a7b7f428",
+    "report_file": "second_batch_accuracy_report.json",
+    "report_sha256": "cb2dc22dd9c4a4166c278174330bab017bf7d9c30efb86b06c887fc44056a3ec"
+  }
+}

@@ -417,6 +417,8 @@ def simulate(
     strict: bool,
     max_real_input_bytes: int,
 ):
+    from core.arch import ArchName
+    from core.arch.target import BuiltinHardwareTarget
     from core.frontend.adaptor.pytorch.pipeline import pt_to_roofline
 
     for item in converted:
@@ -436,6 +438,7 @@ def simulate(
                     op_name=f"{item.api_type}_{item.case_id}",
                     strict=strict,
                     decomposition=mode,
+                    target=BuiltinHardwareTarget(ArchName.N910B3),
                 )
                 item.status = "sim_ok"
                 item.decomposition = mode

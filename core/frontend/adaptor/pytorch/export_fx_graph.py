@@ -244,13 +244,27 @@ def _make_call_function_node(node, torch):
     if not output_specs:
         return None
 
-    input_nodes = list(node.all_input_nodes)
+    # node.all_input_nodes de-duplicates the same FX node used more than once.
+    # Preserve positional multiplicity so tensor expressions such as x * x
+    # remain binary operations in NodeInfo instead of becoming one-input mul.
+    input_nodes = []
+    for arg in node.args:
+        input_nodes.extend(_iter_fx_nodes(arg))
+    for value in node.kwargs.values():
+        input_nodes.extend(_iter_fx_nodes(value))
     input_specs = []
+    tensor_input_nodes = []
     for input_node in input_nodes:
         specs = _extract_tensor_specs(input_node.meta.get("val"), torch)
         if not specs:
             specs = _extract_tensor_specs_from_tensor_meta(input_node.meta.get("tensor_meta"))
-        input_specs.extend(specs)
+        if specs:
+            # 只有带 tensor spec 的输入才是张量操作数；标量/非张量（如
+            # normalized_shape / dim）已被 _extract_export_kwargs 捕获到 kwargs["_args"]，
+            # 不应进入 inputs 操作数列表（否则 IR 构建时解析不到 -> "Unknown src tensor"，
+            # 且与 input_shapes 错位导致 expansion 取错操作数）。
+            input_specs.extend(specs)
+            tensor_input_nodes.append(input_node)
 
     outputs = [node.name] if len(output_specs) == 1 else [f"{node.name}_{i}" for i in range(len(output_specs))]
     return NodeInfo(
@@ -260,11 +274,22 @@ def _make_call_function_node(node, torch):
         output_shapes=[spec["shape"] for spec in output_specs],
         input_dtypes=[spec["dtype"] for spec in input_specs],
         output_dtypes=[spec["dtype"] for spec in output_specs],
-        inputs=[input_node.name for input_node in input_nodes],
+        inputs=[input_node.name for input_node in tensor_input_nodes],
         outputs=outputs,
         target=_aten_target_name(node.target),
         kwargs=_extract_export_kwargs(node),
     )
+
+
+def _iter_fx_nodes(value):
+    if _is_fx_node(value):
+        yield value
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _iter_fx_nodes(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _iter_fx_nodes(item)
 
 
 def _extract_tensor_specs(value, torch) -> list[dict[str, Any]]:

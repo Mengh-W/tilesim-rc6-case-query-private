@@ -30,10 +30,11 @@ def _resolve_paths(op_input_data: dict, base_dir: str) -> dict:
     import copy
     op_input_data = copy.deepcopy(op_input_data)
 
-    # 处理 accelerator 路径
-    accelerator = op_input_data.get('accelerator')
-    if accelerator and not os.path.isabs(accelerator):
-        op_input_data['accelerator'] = os.path.normpath(os.path.join(base_dir, accelerator))
+    # 处理自定义 target 的配置路径
+    target = op_input_data.get('target', {})
+    config_path = target.get('config_path')
+    if target.get('type') == 'custom' and config_path and not os.path.isabs(config_path):
+        target['config_path'] = os.path.normpath(os.path.join(base_dir, config_path))
 
     # 处理 extra_param 中的路径
     extra_param = op_input_data.get('extra_param', {})

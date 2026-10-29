@@ -3,7 +3,7 @@ from core.backend.theoretical_costmodel.evaluation.snowcat_process.cube_roofline
     MinAccessCubeRoofline
 from core.common.entity import DType, MemLoc, MemType
 from core.common.log_format import logging
-from core.config.arc_spec import ArcConfig
+from core.arch.config import ArcConfig
 
 logger = logging.getLogger(__name__)
 
@@ -166,7 +166,7 @@ class MatmulRoofline:
         gm_l2_data_size = 0
 
         # GM-->L2-->计算核
-        if self.arc_config.bandwidth_exist(MemLoc.GM, MemLoc.L2):
+        if self.arc_config.performance.supports_bandwidth(MemLoc.GM, MemLoc.L2):
             res_roofline_matmul_gm_l2 = self._calc_roofline(tiling, MemLoc.GM, MemLoc.L2)
 
             # 两段取瓶颈

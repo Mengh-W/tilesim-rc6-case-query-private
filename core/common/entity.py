@@ -1,31 +1,92 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 
-from dataclasses import dataclass, field
+"""提供 entity 相关实现。"""
+from dataclasses import dataclass
 from enum import Enum
-from typing import Set
 
-from fontTools.ufoLib.utils import deprecated
 
-from core.common.log_format import logging
+@dataclass(frozen=True)
+class VfMemoryAccess:
+    """MLIR adapter 提供的单次 UB 访问语义，前端/后端共用。
 
-# 创建一个日志记录器
-logger = logging.getLogger(__name__)
+    Adapter 应从 load/store 的内存 operand、地址计算和更新模式提取信息，
+    不能根据名字猜测。具体 MLIR op/attribute 名称取决于输入 dialect；这里
+    定义的是 TileSim 字段契约，并不表示已有自动 MLIR 转换实现。
+    offset/span 的单位是元素，post_update_delta_bytes 的单位是字节。
+    数值字段可携带参数表达式，EventEval 绑定外层参数后再交给 VFSim。
+    详细映射及例子见 docs/reference/vf_modeling_and_validation_guide.md §2.5。
+    """
+    # 当前指令 src/dst 中 UB Value 的名字；不是指针状态名或寄存器名字。
+    value_id: str
+    # 从内存 operand 的角色确定：load 的 UB src 为 read，store 的 UB dst 为 write。
+    access_kind: str
+    # 从地址计算提取的线性元素偏移。显式值覆盖该 UB view 的切片偏移，
+    # adapter 必须先合成所需的 view/subview 与指令偏移，避免漏算或重复相加。
+    # 默认 0 是显式零偏移，不代表自动继承 view 偏移；字节偏移须按元素大小换算。
+    offset: int | str = 0
+    # 当前指令访问的元素数，不是整个 buffer 大小或指针步长。
+    # 从指令变体/访问类型确定；None 表示交给 VFSim Catalog 按 opcode/form/mode 补齐。
+    span: int | str | None = None
+    # 从指针更新的数据流分配的稳定状态名。同一被连续更新的指针复用此名；
+    # 两个独立指针即使指向同一 UB allocation 也不能因此共用状态名。
+    # MLIR 若用多个 SSA 版本表达同一指针的更新链，adapter 需显式关联它们。
+    address_state_id: str | None = None
+    # 从指令的地址更新语义提取：none=不更新，post_update=访问后更新。
+    # 不能仅因存在 offset 就推断为 post_update；其他更新模式当前不支持。
+    update_mode: str = "none"
+    # 从 POST_UPDATE 的更新 operand/attribute 提取步长，换算为字节。
+    # 不应默认等于 span * 元素大小；必须依据源指令语义（显式 0 也有效）。
+    # post_update 时与 address_state_id 一起必填；none 时必须为 None。
+    post_update_delta_bytes: int | str | None = None
 
-GB_TO_B = 1024 * 1024 * 1024
+    def __post_init__(self):
+        if not isinstance(self.value_id, str) or not self.value_id:
+            raise ValueError("VF memory access requires an operand name")
+        if self.access_kind not in ("read", "write"):
+            raise ValueError("VF memory access kind must be read or write")
+        if self.update_mode not in ("none", "post_update"):
+            raise ValueError("VF update mode must be none or post_update")
+        if self.address_state_id is not None and (
+            not isinstance(self.address_state_id, str) or not self.address_state_id
+        ):
+            raise ValueError("VF address state must be a non-empty name")
+        if self.update_mode == "post_update":
+            if self.address_state_id is None or self.post_update_delta_bytes is None:
+                raise ValueError("POST_UPDATE requires address_state_id and post_update_delta_bytes")
+        elif self.post_update_delta_bytes is not None:
+            raise ValueError("Update delta requires update_mode=post_update")
+        for name in ("offset", "span", "post_update_delta_bytes"):
+            value = getattr(self, name)
+            if value is None and name != "offset":
+                continue
+            if type(value) not in (int, str) or value == "":
+                raise ValueError(f"VF memory {name} requires an integer or expression")
+        if isinstance(self.span, int) and self.span <= 0:
+            raise ValueError("VF memory span must be positive")
+
+
+class VfMembarType(str, Enum):
+    """VF 内显式内存屏障的类型，与 VFSim 的枚举值一致。"""
+
+    VST_VLD = "VST_VLD"
+    VLD_VST = "VLD_VST"
 
 
 class CoreType(Enum):
+    """处理 `CoreType` 的职责。"""
     AIC = (0, "AIC")
     AIV = (1, "AIV")
     MIX = (2, "MIX")
     CPU = (3, "CPU")
 
     def __init__(self, order, desc):
+        """初始化实例。"""
         self.order = order
         self.desc = desc
 
 
 class CoreUnit(Enum):
+    """处理 `CoreUnit` 的职责。"""
     CUBE = ("cube", CoreType.AIC)
     VEC = ("vec", CoreType.AIV)
     AIC_MTE1 = ("aic_mte1", CoreType.AIC)
@@ -39,11 +100,13 @@ class CoreUnit(Enum):
     HOST = ("host", CoreType.CPU)
 
     def __init__(self, desc: str, core_type: CoreType):
+        """初始化实例。"""
         self.desc = desc
         self.core_type = core_type
 
     @staticmethod
     def from_str(core_unit_str):
+        """处理 `from_str` 的职责。"""
         for unit in CoreUnit:
             if unit.desc == core_unit_str:
                 return unit
@@ -51,12 +114,14 @@ class CoreUnit(Enum):
 
 
 class OpLevel(Enum):
+    """处理 `OpLevel` 的职责。"""
     TENSOR_OP = 'TensorOp'
     TILE_OP = 'TileOp'
     HOST_OP = 'HostOp'
 
     @staticmethod
     def from_str(op_level_str):
+        """处理 `from_str` 的职责。"""
         for op_level in OpLevel:
             if op_level.value == op_level_str:
                 return op_level
@@ -64,6 +129,7 @@ class OpLevel(Enum):
 
 
 class MemLoc(Enum):
+    """处理 `MemLoc` 的职责。"""
     GM = "GM"
     SRAM = "SRAM"
     UB = "UB"
@@ -77,6 +143,7 @@ class MemLoc(Enum):
 
     @staticmethod
     def from_str(mem_loc_str):
+        """处理 `from_str` 的职责。"""
         for mem_loc in MemLoc:
             if mem_loc.value == mem_loc_str:
                 return mem_loc
@@ -99,11 +166,13 @@ class MemLoc(Enum):
 
 
 class MemType(Enum):
+    """处理 `MemType` 的职责。"""
     LOCAL_MEM = "local_mem"
     SHARE_MEM = "share_mem"
 
     @staticmethod
     def from_str(mem_type_str):
+        """处理 `from_str` 的职责。"""
         for mem_type in MemType:
             if mem_type.value == mem_type_str:
                 return mem_type
@@ -111,76 +180,41 @@ class MemType(Enum):
 
 
 class CycleType(Enum):
+    """处理 `CycleType` 的职责。"""
     COMPUTING_CYCLES = "computing_cycles"
     HEAD_CYCLES = "head_cycles"
-    INTERVAL_CYCLES = "interval_cycles"
-
-
-@deprecated("新版工程可达完善后弃用")
-class DirectionType(Enum):
-    Z = "Z"
-    N = "N"
-
-    def __init__(self, desc):
-        self.desc = desc
-
-    @staticmethod
-    def from_str(direction_str):
-        if direction_str == "Z":
-            return DirectionType.Z
-        elif direction_str == "N":
-            return DirectionType.N
-        else:
-            return None  # 添加默认返回值
+    # A serialized instruction invocation, including pipeline startup/drain.
+    # Legacy profiles derive this from head/computing/interval columns while
+    # measured profiles may provide an already-complete repeat model.
+    COMPLETION_CYCLES = "completion_cycles"
 
 
 class BackendType(Enum):
+    """处理 `BackendType` 的职责。"""
     ENG = "eng"
     THEO = "theo"
-    ENG_CLASSIC = "eng_classic"
 
     @staticmethod
     def from_str(backend_type: str):
+        """处理 `from_str` 的职责。"""
         if backend_type is None:
-            raise ValueError("backend_type is None, please choose \'eng\' or \'theo\'")
+            raise ValueError("backend_type is None, please choose 'eng' or 'theo'")
         if backend_type.lower() == "eng":
             return BackendType.ENG
         elif backend_type.lower() == "theo":
             return BackendType.THEO
-        elif backend_type.lower() == "eng_classic":
-            return BackendType.ENG_CLASSIC
         else:
             raise ValueError(f"不支持的CostModel后端类型: {backend_type}")
 
 
-class OpState(Enum):
-    DYNAMIC = "dynamic"
-    STATIC = "static"
-
-    @staticmethod
-    def from_str(backend_type: str):
-        if backend_type.lower() == "dynamic":
-            return OpState.DYNAMIC
-        elif backend_type.lower() == "static":
-            return OpState.STATIC
-        else:
-            raise ValueError(f"不支持的OpState类型: {backend_type}")
-
-
 class OpType(Enum):
+    """处理 `OpType` 的职责。"""
     MatMul = ({"MatMul", "MatMulV3", "MatMulV2"}, CoreType.AIC)
-    MatmulEinsum = ({"MatmulEinsum"}, CoreType.AIC)
     Conv2D = ({"Conv2d", "Conv2D"}, CoreType.AIC)
     RmsNorm = ({"RmsNorm"}, CoreType.AIV)
-    TritonRmsKernel = ({"TritonRmsKernel", "triton_rms_kernel", "TritonQRms"}, CoreType.AIV)
     AddRmsNorm = ({"AddRmsNorm"}, CoreType.AIV)
     AddRmsNormBias = ({"AddRmsNormBias"}, CoreType.AIV)
     KvRmsNormRopeCache = ({"KvRmsNormRopeCache"}, CoreType.AIV)
-    ReshapeAndCacheNdKernel = (
-        {"ReshapeAndCacheNdKernel", "Reshapeandcachendkernel"},
-        CoreType.AIV,
-    )
-    RmsNormGated = ({"RmsNormGated"}, CoreType.AIV)
     MoeInitRouting = (
         {
             "MoeInitRouting",
@@ -189,7 +223,6 @@ class OpType(Enum):
         },
         CoreType.AIV,
     )
-    MoeTokenUnpermute = ({"MoeTokenUnpermute"}, CoreType.AIV)
     LayerNorm = ({"LayerNorm", "LayerNormV2", "LayerNormV3", "LayerNormV4"}, CoreType.AIV)
     GroupedMatmul = (
         {
@@ -198,16 +231,6 @@ class OpType(Enum):
             "AclnngroupedmatmulvGroupedmatmulGroupedmatmul",
         },
         CoreType.AIC,
-    )
-    GroupedMatmulSwigluGMM = ({"GroupedMatmulSwigluGMM"}, CoreType.MIX)
-    GroupedMatmulSwigluQuant = (
-        {
-            "GroupedMatmulSwigluQuant",
-            "aclnnGroupedMatmulSwigluQuant",
-            "npu_grouped_matmul_swiglu_quant",
-            "AclnngroupedmatmulswigluquantweightnzGroupedmatmulswigluquantGroupedmatmulswigluquant",
-        },
-        CoreType.MIX,
     )
     Gelu = ({"Gelu"}, CoreType.AIV)
     ClipByValueV2 = ({"ClipByValueV2"}, CoreType.AIV)
@@ -229,22 +252,50 @@ class OpType(Enum):
     IsFinite = ({"IsFinite", "AclnnisfiniteIsfiniteaicoreIsfinite"}, CoreType.AIV)
     LogicalAnd = ({"LogicalAnd", "AclnnbitwiseandtensorLogicalandaicoreLogicaland"}, CoreType.AIV)
     LogicalNot = ({"LogicalNot", "AclnnbitwisenotLogicalnotaicoreLogicalnot"}, CoreType.AIV)
+    MakedFill = ({"MaskedFill"}, CoreType.AIV)
     MaskedSelectV3 = ({"MaskedSelectV3", "AclnnmaskedselectMaskedselectaicoreMaskedselectv"}, CoreType.AIV)
     NonZero = ({"NonZero", "AclnnnonzerovNonzeroaicoreNonzero"}, CoreType.AIV)
     OnesLike = ({"OnesLike", "AclnninplaceoneOneslikeaicoreOneslike"}, CoreType.AIV)
     ZerosLike = ({"ZerosLike", "AclnninplacezeroZeroslikeaicoreZeroslike"}, CoreType.AIV)
     AddMM = ({"AddMM"}, CoreType.MIX)
+    MatmulEinsum = ({"MatmulEinsum"}, CoreType.AIC)
+    TritonRmsKernel = ({"TritonRmsKernel", "triton_rms_kernel", "TritonQRms"}, CoreType.AIV)
+    ReshapeAndCacheNdKernel = (
+        {"ReshapeAndCacheNdKernel", "Reshapeandcachendkernel"},
+        CoreType.AIV,
+    )
+    RmsNormGated = ({"RmsNormGated"}, CoreType.AIV)
+    MoeTokenUnpermute = ({"MoeTokenUnpermute"}, CoreType.AIV)
+    GroupedMatmulSwigluGMM = ({"GroupedMatmulSwigluGMM"}, CoreType.MIX)
+    GroupedMatmulSwigluQuant = (
+        {
+            "GroupedMatmulSwigluQuant",
+            "aclnnGroupedMatmulSwigluQuant",
+            "npu_grouped_matmul_swiglu_quant",
+            "AclnngroupedmatmulswigluquantweightnzGroupedmatmulswigluquantGroupedmatmulswigluquant",
+        },
+        CoreType.MIX,
+    )
+    FfnSwiglu = ({"FfnSwiglu", "SwiGLUFFN", "FFNSwiGLU"}, CoreType.MIX)
     QuantBatchMatmulV3 = (
         {"QuantBatchMatmulV3", "AclnnquantmatmulweightnzQuantbatchmatmulvQuantbatchmatmulv"},
         CoreType.MIX,
     )
+    TransposeQuantBatchMatMul = ({"TransposeQuantBatchMatMul"}, CoreType.AIC)
     HstuDenseForwardFuxi = ({"HstuDenseForwardFuxi", "Hstu", "HstuDenseForward"}, CoreType.MIX)
     AscendQuantV2 = ({"AscendQuantV2"}, CoreType.AIV)
     DynamicQuant = ({"DynamicQuant"}, CoreType.AIV)
+    DynamicMxQuant = ({"DynamicMxQuant"}, CoreType.AIV)
     Cumsum = ({"Cumsum"}, CoreType.AIV)
     Equal = ({"Equal"}, CoreType.AIV)
     BatchMatMul = ({"BatchMatMul", "BatchMatMulV2"}, CoreType.AIC)
     FlashAttention = ({"FlashAttention", "FlashAttentionScore"}, CoreType.MIX)
+    FlashAttentionV2 = ({"FlashAttentionV2", "flash_attention_v2"}, CoreType.MIX)
+    # Source-faithful sibling derived from the AscendC flash_attention_score arch22 kernel;
+    # distinct aliases so it does not collide with the tilelang-derived FlashAttention.
+    FlashAttentionAscendC = ({"FlashAttentionAscendC", "flash_attention_ascend_c"}, CoreType.MIX)
+    FfnAscendC = ({"FfnAscendC", "FFNAscendC", "ffn_ascend_c"}, CoreType.MIX)
+    LayerNormV4AscendC = ({"LayerNormV4AscendC", "layer_norm_v4_ascend_c"}, CoreType.AIV)
     FlashAttentionGrad = ({"FlashAttentionGrad", "FlashAttentionScoreGrad"}, CoreType.MIX)
     FusedInferAttentionScore = ({"FusedInferAttentionScore"}, CoreType.MIX)
     UnpadFlashAttentionMlaBF16NdKernel = (
@@ -256,49 +307,43 @@ class OpType(Enum):
     HIVM = ({"HIVM"}, CoreType.MIX)
     TopKV2 = ({"TopKV2", "TopK"}, CoreType.AIV)
     MoeGatingTopK = ({"MoeGatingTopK", "FusedCastAddTopkDivKernel"}, CoreType.AIV)
+    MoeGatingTopKHash = ({"MoeGatingTopKHash", "Moegatingtopkhash"}, CoreType.AIV)
+    InplacePartialRotaryMul = ({"InplacePartialRotaryMul", "Inplacepartialrotarymul"}, CoreType.AIV)
+    VllmQuantLightningIndexer = ({"VllmQuantLightningIndexer"}, CoreType.MIX)
+    ApplyTopKTopPCustom = ({"ApplyTopKTopPCustom", "apply_top_k_top_p_custom"}, CoreType.AIV)
     MultiHeadLatentAttention = ({"MultiHeadLatentAttention", "MLAKernel"}, CoreType.MIX)
-    RINGMLAPrefillBF16Kernel = ({"RINGMLAPrefillBF16Kernel", "Ringmlaprefillbfkernel"}, CoreType.MIX)
+    RINGMLAPrefillBF16Kernel = ({"RINGMLAPrefillBF16Kernel"}, CoreType.MIX)
     ReduceSum = ({"ReduceSum"}, CoreType.AIV)
     GreaterEqual = ({"GreaterEqual", "Greater"}, CoreType.AIV)
-    Slice = (
-        {
-            "Slice",
-            "SliceV2",
-            "SliceAiCore",
-            "AclnncontiguousSliceaicoreSlice",
-            "AclnninplacecopySliceaicoreSlice",
-        },
-        CoreType.AIV,
-    )
+    Slice = ({"Slice", "SliceV2", "SliceAiCore"}, CoreType.AIV)
     ReduceMax = ({"ReduceMax"}, CoreType.AIV)
     ReduceMin = ({"ReduceMin"}, CoreType.AIV)
-    ReduceMean = ({"ReduceMean", "AclnnmeanReducemeanaicoreReducemean"}, CoreType.AIV)
+    ReduceMean = ({"ReduceMean"}, CoreType.AIV)
     Softmax = ({"Softmax", "SoftmaxV2"}, CoreType.AIV)
-    Gather = (
-        {
-            "Gather",
-            "GatherV2",
-            "GatherV3",
-            "AclnnindexselectGathervaicoreGatherv",
-            "AclnnembeddingGathervaicoreGatherv",
-        },
-        CoreType.AIV,
-    )
+    Gather = ({"Gather", "GatherV2", "GatherV3"}, CoreType.AIV)
     PageAttention = ({"PagedAttentionMaskNdKernel"}, CoreType.MIX)
+    # DeepSeek V4 专用 attention 算子（避免互相覆盖）
+    # alias 同时覆盖 PascalCase 类名风格、CamelCase 简写和历史 snake_case 名称。
+    CompressedFlashAttention = (
+        {"CompressedFlashAttention", "NpuCfaAttention", "CfaAttention", "npu_cfa_attention", "cfa_attention"},
+        CoreType.MIX,
+    )
+    SlidingWindowAttention = (
+        {"SlidingWindowAttention", "WinAttention", "sliding_window_attention", "win_attention"},
+        CoreType.MIX,
+    )
+    SparseCompressFlashAttention = (
+        {"SparseCompressFlashAttention", "sparse_compress_flash_attention"},
+        CoreType.MIX,
+    )
     SelectV2 = ({"SelectV2", "AclnnswhereSelectvaicoreSelectv"}, CoreType.AIV)
     Triu = ({"Triu"}, CoreType.AIV)
-    PTO_FA = ({"PTO_FA"}, CoreType.MIX)
     LightningIndexer = ({"LightningIndexer"}, CoreType.MIX)
-    VllmQuantLightningIndexer = ({"VllmQuantLightningIndexer"}, CoreType.MIX)
+    QuantLightningIndexer = ({"QuantLightningIndexer"}, CoreType.MIX)
     SparseFlashAttention = ({"SparseFlashAttention"}, CoreType.MIX)
+    KvQuantSparseAttnSharedkv = ({"KvQuantSparseAttnSharedkv"}, CoreType.MIX)
     SparseAttnSharedkv = ({"SparseAttnSharedkv"}, CoreType.MIX)
-    TransposeBatchMatMul = (
-        {
-            "TransposeBatchMatMul",
-            "AclnntransposebatchmatmulTransposebatchmatmulTransposebatchmatmul",
-        },
-        CoreType.AIC,
-    )
+    TransposeBatchMatMul = ({"TransposeBatchMatMul"}, CoreType.AIC)
     Index = ({"Index"}, CoreType.AIV)
     Transpose = ({"Transpose"}, CoreType.AIV)
     Cast = ({"Cast", "DtypeCast"}, CoreType.AIV)
@@ -313,8 +358,8 @@ class OpType(Enum):
     MatMulMrope = ({"MatMulMrope"}, CoreType.MIX)
     ViewCopy = ({"ViewCopy", "Copy", "CopyInplace"}, CoreType.AIV)
     ScatterNdUpdate = ({"ScatterNdUpdate"}, CoreType.AIV)
-    FloorDiv = ({"FloorDiv", "AclnnfloordividesFloordivaicpuFloordiv"}, CoreType.CPU)
-    PadV3 = ({"PadV3", "AclnnconstantpadndPadvaicorePadv"}, CoreType.AIV)
+    FloorDiv = ({"FloorDiv"}, CoreType.CPU)
+    PadV3 = ({"PadV3"}, CoreType.CPU)
     ScatterElements = ({"ScatterElements"}, CoreType.CPU)
     SparseAttnSharedkvMetadata = ({"SparseAttnSharedkvMetadata"}, CoreType.CPU)
     DequantSwigluQuant = ({"DequantSwigluQuant"}, CoreType.AIV)
@@ -339,41 +384,18 @@ class OpType(Enum):
         },
         CoreType.AIV,
     )
-    LinSpace = ({"LinSpace", "Linspace", "AclnnlinspaceLinspaceaicoreLinspace"}, CoreType.AIV)
-    DSARandomUniform = (
-        {"DSARandomUniform", "AclnninplaceuniformDsarandomuniformDsarandomuniform"},
-        CoreType.AIV,
-    )
-    AsStrided = ({"AsStrided", "AclnnbatchmatmulAsstridedaicoreAsstrided"}, CoreType.AIV)
-    TensorMove = (
-        {
-            "TensorMove",
-            "AclnncatTensormoveaicoreTensormove",
-            "AclnninplacecopyTensormoveaicoreTensormove",
-        },
-        CoreType.AIV,
-    )
-    MaskedFill = ({"MaskedFill", "AclnninplacemaskedfillscalarMaskedfillaicoreMaskedfill"}, CoreType.AIV)
-    Pack = ({"Pack", "AclnnstackPackaicorePack"}, CoreType.AIV)
-    StridedSlice = (
-        {"StridedSlice", "AclnnconstantpadndStridedsliceaicoreStridedslice"},
-        CoreType.AIV,
-    )
-    IndexPutV2 = ({"IndexPutV2", "AclnnindexputimplIndexputvIndexputv"}, CoreType.AIV)
-    TransData = ({"TransData", "TransTransdata",
-                  "TransTransdata/transdata", "transdata"}, CoreType.AIV)
-    MemSet = ({"MemSet", "AclnnconstantpadndPadvaicoreMemset"}, CoreType.AIV)
-    AtbRopeKernel = ({"AtbRopeKernel"}, CoreType.AIV)
-    InterleaveRope = ({"InterleaveRope", "Interleaverope"}, CoreType.AIV)
-    InplacePartialRotaryMul = ({"InplacePartialRotaryMul", "Inplacepartialrotarymul"}, CoreType.AIV)
-    MoeGatingTopKHash = ({"MoeGatingTopKHash", "Moegatingtopkhash"}, CoreType.AIV)
+    # GLM-5.1 模块级算子 (DSA = Lightning Indexer + Sparse MLA, MoE 沿用 DeepseekV3)
+    GlmSparseMla = ({"GlmSparseMla", "GLMSparseMla"}, CoreType.MIX)
+    GlmLightningIndexer = ({"GlmLightningIndexer", "GLMLightningIndexer"}, CoreType.MIX)
 
     def __init__(self, desc, core_type):
+        """初始化实例。"""
         self.desc = desc
         self.core_type = core_type
 
     @staticmethod
     def from_str(op_type_str: str):
+        """处理 `from_str` 的职责。"""
         for op_type in OpType:
             if op_type_str.lower() in {s.lower() for s in op_type.desc}:
                 return op_type
@@ -381,101 +403,27 @@ class OpType(Enum):
         raise ValueError(f"don't support {op_type_str} now")
 
 
-@deprecated("新版工程可达完善后弃用")
-class ResultKey(Enum):
-    CORE_TIME = (0, "Duration(us)", {CoreType.AIC, CoreType.AIV})
-    AIC_TIME = (1, "aicore_time(us)", {CoreType.AIC})
-    AIV_TIME = (2, "aiv_time(us)", {CoreType.AIV})
-    CUBE_TIME = (3, "aic_mac_time(us)", {CoreType.AIC})
-    VEC_TIME = (4, "aiv_vec_time(us)", {CoreType.AIV})
-    MTE1_TIME = (5, "aic_mte1_time(us)", {CoreType.AIC})
-    MTE2_TIME_AIC = (6, "aic_mte2_time(us)", {CoreType.AIC})
-    MTE2_TIME_AIV = (7, "aiv_mte2_time(us)", {CoreType.AIV})
-    MTE3_TIME = (8, "aiv_mte3_time(us)", {CoreType.AIV})
-    FIXPIPE_TIME = (9, "aic_fixpipe_time(us)", {CoreType.AIC})
-    L2_MISS_RATE = (10, "l2_miss_rate", {CoreType.AIC, CoreType.AIV})
-    AIC_TOTAL_MKN = (11, "aic_total_mkn", {CoreType.AIC})
-    AIV_TOTAL_CYCLES = (12, "aiv_total_cycles", {CoreType.AIV})
-    L1_CACHE = (13, "L1_cache(KB)", {CoreType.AIC})
-    L0A_CACHE = (14, "L0A_cache(KB)", {CoreType.AIC})
-    L0B_CACHE = (15, "L0B_cache(KB)", {CoreType.AIC})
-    L0C_CACHE = (16, "L0C_cache(KB)", {CoreType.AIC})
-    L2_CACHE = (17, "L2_cache(KB)", {CoreType.AIC, CoreType.AIV})
-    UB_CACHE = (18, "UB_cache(KB)", {CoreType.AIV})
-
-    def __init__(self, order, desc, core_type_set):
-        self.order = order
-        self.desc = desc
-        self.core_type_set = core_type_set
-
-    def __str__(self):
-        return self.desc
-
-    @staticmethod
-    def dict_to_list(result_dict):
-        # 按照key的order排序，并放入dict中
-        result_list = []
-        for key in sorted(result_dict.keys(), key=lambda x: x.order):
-            result_list.append(result_dict[key])
-        return result_list
-
-    @staticmethod
-    def key_list(core_type: CoreType = None):
-        key_list = []
-        for key in sorted(ResultKey, key=lambda x: x.order):
-            if core_type is None or core_type in key.core_type_set:
-                key_list.append(key.desc)
-        return key_list
-
-    @staticmethod
-    def print(result_dict):
-        for key in sorted(result_dict.keys(), key=lambda x: x.order):
-            logger.info("ResultKey.print, %s : %s", key.desc, result_dict[key])
-
-    @staticmethod
-    def time_keys():
-        return [
-            ResultKey.CORE_TIME,
-            ResultKey.AIC_TIME,
-            ResultKey.AIV_TIME,
-            ResultKey.CUBE_TIME,
-            ResultKey.VEC_TIME,
-            ResultKey.MTE1_TIME,
-            ResultKey.MTE2_TIME_AIC,
-            ResultKey.MTE2_TIME_AIV,
-            ResultKey.MTE3_TIME,
-            ResultKey.FIXPIPE_TIME,
-        ]
-
-
-@deprecated("新版工程可达完善后弃用")
-class OutputType(Enum):
-    """
-    输入与输出的形状关系
-    EQUAL：  与输出相同形状-AIV核使用
-    TO_ONE： 仅输出一个数据-AIV核使用
-    MN：     矩阵乘类，输出由输入的两个轴构成-AIC核使用
-    """
-
-    EQUAL = 0
-    TO_ONE = 1
-    MN = 2
-
-
 class VecOpType(Enum):
+    """处理 `VecOpType` 的职责。"""
+    SET_CMP_MASK = "SET_CMP_MASK"
     VMUL = "VMUL"
     VMAX = "VMAX"
     VMAXS = "VMAXS"
+    VMAXS_RAW = "VMAXS_RAW"
     VEXP = "VEXP"
     VSUB = "VSUB"
     VSUBS = "VSUBS"
     VABS = "VABS"
     VMINS = "VMINS"
+    VMINS_RAW = "VMINS_RAW"
     VCGMAX = "VCGMAX"
     BRCB = "BRCB"
     VCOPY = "VCOPY"
     VCGADD = "VCGADD"
     VSEL = "VSEL"
+    # mode=2 VSEL has a distinct count-mask/CMPMASK dependency profile on
+    # dav-c220.
+    VSEL_MODE2 = "VSEL_MODE2"
     CMPV_EQ = "CMPV_EQ"
     CONV_F162S8R = "CONV_F162S8R"
     VECTOR_DUP = "VECTOR_DUP"
@@ -488,16 +436,21 @@ class VecOpType(Enum):
     VCADD = "VCADD"
     MOVEV = "MOVEV"
     VSQRT = "VSQRT"
+    VRSQRT = "VRSQRT"
     VMUL_SELF = "VMUL_SELF"
     CONV_F322S32R = "CONV_F322S32R"
     CONV_DEQ = "CONV_DEQ"
     CONV_BF162F32 = "CONV_BF162F32"
     CONV_S322F32 = "CONV_S322F32"
     CONV_F322BF16 = "CONV_F322BF16"
+    CONV_F322BF16A = "CONV_F322BF16A"
     RELU = "RELU"
+    VLRELU = "VLRELU"
     CONV_F162F32 = "CONV_F162F32"
     LOG = "LOG"
     CONV_F322F16 = "CONV_F322F16"
+    CONV_F322F16A = "CONV_F322F16A"
+    CONV_F322F16O = "CONV_F322F16O"
     AXPY = "AXPY"
     SILU = 'SILU'
     CMPV_GE = 'CMPV_GE'
@@ -505,15 +458,18 @@ class VecOpType(Enum):
     NULL_OP = "NULL_OP"
     VCMPV_NE = "VCMPV_NE"
     VCMPV_GE = "VCMPV_GE"
+    VCMPV_GT = "VCMPV_GT"
+    VCMPV_LT = "VCMPV_LT"
+    VCMPV_LE = "VCMPV_LE"
+    VCMPVS_EQ = "VCMPVS_EQ"
     VMIN = "VMIN"
     CMPY = "CMPY"
     VCGMIN = "VCGMIN"
     VTRANS = "VTRANS"
-    VGATHER = "VGATHER"
-    VGATHERB = "VGATHERB"
     VBS32 = 'VBS32'
     VMS4V2 = 'VMS4V2'
     VCMAX = "VCMAX"
+    VCMIN = "VCMIN"
     VCONV = "VCONV"
     MOVEMASK1 = "MOVEMASK1"
     MOVEMASK2 = "MOVEMASK2"
@@ -528,10 +484,12 @@ class VecOpType(Enum):
         self.vec_op_depend_on = vec_op_depend_on
 
     def __str__(self):
+        """返回实例的可读表示。"""
         return self.desc
 
     @staticmethod
     def from_str(vec_op_type_str: str):
+        """处理 `from_str` 的职责。"""
         for vec_op_type in VecOpType:
             if vec_op_type_str.upper() in vec_op_type.desc:
                 return vec_op_type
@@ -540,6 +498,7 @@ class VecOpType(Enum):
 
 
 class TileFormat(Enum):
+    """处理 `TileFormat` 的职责。"""
     ND = (0, "ND")
     NZ = (1, "NZ")
     NCHW = (2, "NCHW")
@@ -547,11 +506,13 @@ class TileFormat(Enum):
     NC1HWC0 = (4, "NC1HWC0")
 
     def __init__(self, order, desc):
+        """初始化实例。"""
         self.order = order
         self.desc = desc
 
     @staticmethod
     def from_str(format_str: "'TileFormat' | str"):
+        """处理 `from_str` 的职责。"""
         if isinstance(format_str, TileFormat):
             return format_str
         else:
@@ -562,6 +523,7 @@ class TileFormat(Enum):
 
 
 class DType(Enum):
+    """处理 `DType` 的职责。"""
     FP16 = (2, "FP16")
     FP8 = (1, "FP8")
     INT8 = (1, "INT8")
@@ -577,11 +539,13 @@ class DType(Enum):
     UINT8 = (1, "UINT8")
 
     def __init__(self, size, desc):
+        """初始化实例。"""
         self.size = size
         self.desc = desc
 
     @staticmethod
     def from_str(precision_str):
+        """处理 `from_str` 的职责。"""
         if precision_str in {"FLOAT16", "FP16"}:
             return DType.FP16
         elif precision_str in {"FLOAT32", "FLOAT", "FP32", ""}:  # 默认值
@@ -604,382 +568,9 @@ class DType(Enum):
             return DType.UINT8
         elif precision_str == "HF32":
             return DType.HF32
-        elif "FLOAT4" in precision_str or "FP4" in precision_str:
-            return DType.FP16
-        elif "FLOAT8" in precision_str or "FP8" in precision_str:
-            return DType.FP8
         elif precision_str in {"DT_UNDEFINED", "UNDEFINED"}:
             return DType.UNDEFINED
         else:
             raise ValueError(
                 f"precision {precision_str} is not supported"
             )
-
-
-@deprecated("新版工程可达完善后弃用")
-@dataclass
-class Operator:
-    # 算子输入shape入参，各自解析，比如 fa 而言，[128,15000] 128-head dim, 15000-seq len
-    shape: list[list[int]]
-    # 算子input的精度，各自解析，比如 fa 而言，[FP16]，所有入参都是FP16格式
-    input_precision: list[DType]
-    # 算子输出精度，如果是单个输出，则是1维
-    output_precision: list[DType]
-    # 算子名称
-    op_name: str
-    # 使用核数
-    block_dim: int
-    output_shape: list[int] = None
-
-
-@deprecated("新版工程可达完善后弃用")
-class TensorData:
-    def __init__(
-            self, tensor_id: str, precision: DType, shape: list, location: MemLoc
-    ):
-        """
-        计算流程中的张量表示
-        :param tensor_id:   张量名称，唯一识别，相同的tensorId是同一个tensor
-        :param precision:   张量的数据精度
-        :param shape:       张量的各维度数据大小
-        :param location:    张量所存cache位置
-        """
-        self.tensor_id = tensor_id
-        self.precision = precision
-        self.shape = shape
-        self.location = location
-
-
-@deprecated("新版工程可达完善后弃用")
-class Cube:
-    TILE_L0_ID = 0
-
-    def __init__(self, m, k, n, precision: DType):
-        """
-        L0 层的tile块
-        """
-        Cube.TILE_L0_ID += 1
-        self.id = Cube.TILE_L0_ID
-        self.m = m
-        self.k = k
-        self.n = n
-        self.precision = precision
-
-
-@deprecated("新版工程可达完善后弃用")
-class Section:
-
-    def __init__(
-            self,
-            bias,
-            core_type: CoreType,
-            m,
-            k,
-            n,
-            tiling_param,
-            input_precision: DType,
-            output_precision: DType,
-            single_tile_output: bool = False,
-            transpose=None,
-            copy_out=True
-    ):
-        self.bias = bias
-        self.core_type = core_type
-        self.m = m
-        self.k = k
-        self.n = n
-        self.tiling_param = tiling_param
-        self.input_precision = input_precision
-        self.output_precision = output_precision
-        self.input_tiles = []
-        self.output_tiles = []
-
-        # section所属的第几个CV并行块（取值范围是 0~n，n表示所有section可以分成几个CV并行块）
-        self.group_idx = 0
-        # 当前section属于CV并行块中的第几个（一般只有 0，1两个取值）
-        self.block_idx = 0
-
-        self.tile_round = 1
-
-        # section的输入依赖关系，格式为 this.section.input_bias : dependency.section.bias
-        self.input_dependency = {}
-        self.single_tile_output = single_tile_output
-        self.transpose = transpose
-        self.copy_out = copy_out
-
-
-class Tile:
-    # 新版工程可达完善后弃用
-    TILE_ID = 0
-
-    def __init__(
-            self,
-            section: Section,
-            core,
-            row_start,
-            col_start,
-            rows,
-            cols,
-            idx_in_section,
-            precision: DType,
-            input_bias,
-            depth=0,
-            depth_start=0,
-            shape_dict: dict[str, float] = None,
-            op_name="",
-    ):
-        """
-        L1层/UB层的tile块。
-        注意！！！对于AIC核的tiling，这里默认是转置了的，也就是说。对于A矩阵（左矩阵）rows = m，cols = k，而对于B矩阵（右矩阵）rows = n，cols = k
-        Args:
-            section:            算子的第几个AICore阶段
-            core:               分到第几个核上
-            row_start:          tile行开始的idx
-            col_start:          tile列开始的idx
-            rows:               tile包含多少行
-            cols:               tile包含多少列
-            idx_in_section:     在section中，第几个运算
-            precision:          精度
-            input_bias:         第几个输入的tile，-1表示输出的tile
-        """
-        Tile.TILE_ID += 1
-        self.id = Tile.TILE_ID
-        self.input_bias = input_bias
-        self.op_name = op_name
-
-        # 分核、L1层搬运相关，L0层tiling没有
-        self.section = section
-        self.core = core
-        self.core_type = section.core_type
-        self.idx_in_section = idx_in_section
-
-        # vv融合的算子，如果像softmax这种，不同的tile计算方式不同，则按照不同融合算子设置
-        self.fused_op = None
-
-        # tile的基本参数
-        if not (
-                int(row_start) - row_start == 0
-                and int(col_start) - col_start == 0
-                and int(rows) - rows == 0
-                and int(cols) - cols == 0
-        ):
-            raise ValueError("tile start must be int")
-        self.row_start = int(row_start)
-        self.col_start = int(col_start)
-        self.rows = int(rows)
-        self.cols = int(cols)
-        self.depth_start = depth_start
-        self.depth = depth
-        self.size = rows * cols
-        self.precision = precision
-
-        # 是否命中L1
-        self.l1_hit = 0
-
-        # 是否命中L2 cache
-        self.l2_hit = 0
-        self.batch_idx = 0
-        self.idx_in_batch = idx_in_section
-        self.loop_idx = 0
-        self.round_idx = 0
-
-        # 设定唯一标识，相同的表示为同一个tile
-        self.tile_name = (
-            f"{self.section.bias}_"
-            f"{self.input_bias}_"
-            f"{self.row_start}_"
-            f"{self.col_start}_"
-            f"{self.rows}_"
-            f"{self.cols}"
-        )
-        # 如果当前输入是之前某个section的输出，则需要以前一个section的输出来命名
-        if section.input_dependency != {} and self.input_bias in section.input_dependency.keys():
-            pre_section_bias = section.input_dependency[self.input_bias]
-            if section.transpose is not None and self.input_bias in section.transpose:
-                self.tile_name = f"{pre_section_bias}_{-1}_{self.col_start}_{self.row_start}_{self.cols}_{self.rows}"
-            else:
-                self.tile_name = f"{pre_section_bias}_{-1}_{self.row_start}_{self.col_start}_{self.rows}_{self.cols}"
-
-        self.shape_dict = None
-
-    def to_list(self):
-        return [
-            self.id,
-            self.core,
-            self.row_start,
-            self.col_start,
-            self.depth_start,
-            self.rows,
-            self.cols,
-            self.depth,
-            self.idx_in_section,
-            self.precision.value[0],
-            self.input_bias,
-            self.l1_hit,
-            self.l2_hit,
-        ]
-
-    @staticmethod
-    def get_col_name():
-        return [
-            "tile_id",
-            "core",
-            "row_start",
-            "col_start",
-            "depth_start",
-            "rows",
-            "cols",
-            "depth",
-            "idx_in_section",
-            "precision",
-            "input_bias",
-            "l1_hit",
-            "l2_hit",
-        ]
-
-    def split_l0(self, tiling_param) -> list[tuple[int, int]]:
-        """
-        L1层的tile切割成L0层tile之后的尺寸和数量
-        Args:
-            tiling_param:   tiling设置
-
-        Returns:            1. tile数量。 2. tile的尺寸-[rows,cols]
-
-        """
-        row_split = 0
-        col_split = 0
-        # 如果是左矩阵，则 row = m
-        if self.input_bias == 0:
-            row_split = tiling_param.m0
-            col_split = tiling_param.k0
-
-        # 如果是右矩阵，则 row = n
-        elif self.input_bias == 1:
-            row_split = tiling_param.n0
-            col_split = tiling_param.k0
-        else:
-            raise ValueError(f"input bias must be 0 or 1, but get {self.input_bias}")
-
-        # 普遍意义上来讲，可能存在三种尾块：行\列+尾块\非尾块 共计四种组合，除了 行列都是非尾块的情况，其他三种都属于尾块。但实际大多数情况，从L1-->L0时，m\n轴不切分，所以大概率指挥出现k轴的尾块
-        former_col = self.cols // col_split
-        tail_col = self.cols % col_split
-        former_row = self.rows // row_split
-        tail_row = self.rows % row_split
-
-        l0_tiles = []
-        for _ in range(0, former_row):
-            for _ in range(0, former_col):
-                l0_tiles.append((row_split, col_split))
-
-        if tail_col != 0:
-            for _ in range(0, former_row):
-                l0_tiles.append((row_split, tail_col))
-
-        if tail_row != 0:
-            for _ in range(0, former_col):
-                l0_tiles.append((tail_row, col_split))
-
-        if tail_row != 0 and tail_col != 0:
-            l0_tiles.append((tail_row, tail_col))
-
-        return l0_tiles
-
-    def __get_tensor_elements(self, tensor: TensorData) -> float:
-        element_cnt = 1
-        for dim in tensor.shape:
-            if isinstance(dim, str):
-                element_cnt *= self.shape_dict[dim]
-            else:
-                element_cnt *= dim
-        return element_cnt
-
-    def get_op_element_cnt(
-            self,
-    ) -> tuple[
-        dict[int, float], dict[MemLoc, list[float]], dict[MemLoc, list[float]]
-    ]:
-        ele_cnt_dict = {}
-        input_shape_dict = {}
-        output_shape_dict = {}
-        for op in self.fused_op:
-            op_depend_on = op.op_type.vec_op_depend_on
-            tensor = (
-                op.inputs[op_depend_on]
-                if op_depend_on >= 0
-                else op.outputs[-1 - op_depend_on]
-            )
-            ele_cnt_dict[op.id] = self.__get_tensor_elements(tensor)
-
-            for input_tensor in op.inputs:
-                tensor_size = (
-                        input_tensor.precision.size
-                        * self.__get_tensor_elements(input_tensor)
-                )
-                if input_tensor.location not in input_shape_dict.keys():
-                    input_shape_dict[input_tensor.location] = [tensor_size]
-                else:
-                    input_shape_dict[input_tensor.location].append(tensor_size)
-
-            for output_tensor in op.outputs:
-                tensor_size = (
-                        output_tensor.precision.size
-                        * self.__get_tensor_elements(output_tensor)
-                )
-                if output_tensor.location not in output_shape_dict.keys():
-                    output_shape_dict[output_tensor.location] = [tensor_size]
-                else:
-                    output_shape_dict[output_tensor.location].append(tensor_size)
-
-        return ele_cnt_dict, input_shape_dict, output_shape_dict
-
-
-@deprecated("新版工程可达完善后弃用")
-class Block:
-
-    def __init__(self, key: tuple, input_tiles: list[Tile], output_tiles: list[Tile]):
-        """
-        CV并行快中的C块/V块
-        """
-        self.core_type = CoreType(key[0])
-
-        # 一个loop，表示的是一个数据，从头到尾，完整的计算完了所有的section
-        self.loop_idx = key[1]
-        self.round_idx = key[2]
-        self.block_idx = key[3]
-        self.batch_idx = key[4]
-
-        self.input_tiles = input_tiles
-        self.output_tiles = output_tiles
-
-        self.time = {}
-        self.section = input_tiles[0].section
-
-        # 记录什么时候开始的计算
-        self.time_start = 0
-
-    def to_list(self):
-        return [
-            self.core_type,
-            self.loop_idx,
-            self.round_idx,
-            self.block_idx,
-            self.batch_idx,
-            self.time.get(ResultKey.CORE_TIME, None),  # 使用dict.get()方法获取值，并设置默认值为None
-            self.section.bias,
-            self.time_start,
-            len(self.input_tiles),
-            len(self.output_tiles),
-        ]
-
-
-@deprecated("新版工程可达完善后弃用")
-@dataclass
-class PipeAnaConfig:
-    # 不可并行的组件配置
-    un_parallel_components: Set[tuple] = field(default_factory=set)
-
-    def __init__(self, un_parallel_components: list[tuple] = None):
-        if un_parallel_components is None:
-            self.un_parallel_components = set()
-        else:
-            self.un_parallel_components = set(un_parallel_components)

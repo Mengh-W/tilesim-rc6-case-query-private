@@ -1,34 +1,27 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+"""提供 theo_operator 相关实现。"""
 from abc import ABC
 from typing import final
 
 from core.common import BackendType
-from core.common.backend_config import BackendConfig, EvaluationType, OptimType
+from core.common.backend_config import ResolvedBackend
 from core.pipeline.basic_operator import BasicOperator, OperatorResult
 from core.pipeline.tilesim_theo.dsl_to_theo_sim import dsl_to_theo_sim
 
 
 class TheoreticalOperator(BasicOperator, ABC):
 
+    """处理 `TheoreticalOperator` 的职责。"""
     @property
     @final
     def backend_type(self) -> BackendType:
         """所有继承子类不可重写"""
         return BackendType.THEO
 
-    @property
-    @final
-    def optim_type(self) -> OptimType:
-        """理论极限性能不需要这个函数"""
-        return OptimType.ADAPTOR_BYPASS_OPTIM
-
-    @property
-    def eval_type(self) -> EvaluationType:
-        """可以根据实际各算子需要的方法，写不同的后端， 目前仅支持一种"""
-        return EvaluationType.THEO_OPTIMAL_PIPE
 
     def run(self) -> OperatorResult:
         # shape\精度等校验
+        """执行当前对象相关内容。"""
         self._input_check()
 
         # 动态shape生成
@@ -38,31 +31,41 @@ class TheoreticalOperator(BasicOperator, ABC):
 
         # 后端配置
         eval_config = self._set_eval_config()
-        backend_config = BackendConfig(
-            accelerator=self.op_input.accelerator,
-            aic_core_num=self.op_input.aic_core_num,
-            aiv_core_num=self.op_input.aiv_core_num,
-            layout_format=self.op_input.layout_format,
+        backend = ResolvedBackend(
+            hardware=self.op_input.hardware,
+            costmodel=self.costmodel_selection,
             eval_config=eval_config,
+            layout_format=self.op_input.layout_format,
         )
         enable_fit = self.op_input.param is not None and self.op_input.param.enable_fit
         if enable_fit:
-            self._adjust_coeff(backend_config)
+            self._adjust_coeff(backend)
         eval_config.set_default_fit_param()
 
-        if isinstance(self.operator_dsl, list):
+        operator_dsl = getattr(self, "operator_dsl", None)
+        if operator_dsl is None:
+            raise NotImplementedError(
+                f"{self.op_name()} does not define operator_dsl. "
+                "The old operator_dsl theoretical fallback has been removed from the production path."
+            )
+
+        if isinstance(operator_dsl, list):
             op_result = None
-            for dsl in self.operator_dsl:
-                dsl_res = dsl_to_theo_sim(operator=dsl, dynamic_shape=dynamic_shape, backend_config=backend_config)
+            for dsl in operator_dsl:
+                dsl_res = dsl_to_theo_sim(operator=dsl, dynamic_shape=dynamic_shape, backend=backend)
                 if op_result is None:
                     op_result = dsl_res
                 else:
                     op_result.append_result(dsl_res)
         else:
-            op_result = dsl_to_theo_sim(operator=self.operator_dsl, dynamic_shape=dynamic_shape, backend_config=backend_config)
+            op_result = dsl_to_theo_sim(
+                operator=operator_dsl,
+                dynamic_shape=dynamic_shape,
+                backend=backend,
+            )
 
         # 后处理拟合
         if enable_fit:
-            op_result = self._post_fit(backend_config, op_result)
+            op_result = self._post_fit(backend, op_result)
 
         return op_result

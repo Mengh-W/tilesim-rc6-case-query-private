@@ -4,12 +4,50 @@ from enum import Enum
 
 from pandas import Series
 
+from api.operator_api.models.operator_api_models import HardwareTargetSpec
+from core.arch import ArchName, load_arc_config
+from core.common.entity import CoreType, OpType
+
 
 class ProfilingDataFormat(Enum):
     ZHANLU = 'zhanlu'
     MSPROF = 'msprof'
     ZHANLU_PROF = 'zhanlu_prof'
     SGLANG_PROF = "sglang_prof"
+
+
+def profiling_hardware_target(
+    arch: ArchName | str,
+    op_name: str,
+    block_dim: int | None,
+) -> HardwareTargetSpec:
+    """Convert profiling launch cores into an explicit service target."""
+    arch = ArchName.from_value(arch)
+    aic_core_num = None
+    aiv_core_num = None
+
+    # Profiling block_dim=0 means launch cores are unspecified or inapplicable.
+    if block_dim not in (None, 0):
+        block_dim = int(block_dim)
+        core_type = OpType.from_str(op_name).core_type
+        if core_type == CoreType.AIC:
+            aic_core_num = block_dim
+        elif core_type == CoreType.AIV:
+            aiv_core_num = block_dim
+        elif core_type == CoreType.MIX:
+            config = load_arc_config(arch)
+            aic_core_num = block_dim
+            aiv_core_num = int(
+                config.core_config.vec_core_num
+                / config.core_config.cube_core_num
+                * block_dim
+            )
+
+    return HardwareTargetSpec.builtin(
+        arch.value,
+        aic_core_num=aic_core_num,
+        aiv_core_num=aiv_core_num,
+    )
 
 
 def _shape_convert(shapes: str) -> list[list[int]]:

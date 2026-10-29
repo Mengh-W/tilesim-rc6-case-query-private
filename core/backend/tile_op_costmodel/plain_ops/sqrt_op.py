@@ -1,0 +1,56 @@
+"""Source-shaped A2/A3 CANN square-root instruction sequence."""
+
+from core.backend.tile_op_costmodel.vector_steps import (
+    intrinsic_step, pipe_barrier, repeat_for_elements, shape_elements,
+    steps_to_latency,
+)
+from core.backend.tile_op_costmodel.entity import TileOpEntity, TileOpLatency
+from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
+from core.common.entity import DType, VecOpType
+from core.common.tile_op_enum import TileOpCode, TileOpType
+
+
+def sqrt_a2a3_steps(tile_op):
+    src = tile_op.i_operand[0]
+    dtype = src.data_type_str
+    elements = shape_elements(src.shape)
+    arc = tile_op.context.arc_config
+    source = "dynamic/sqrt.py::sqrt_compute"
+    steps = []
+
+    if dtype == DType.FP16:
+        input_repeats = repeat_for_elements(arc, DType.FP16, elements)
+        steps.extend([
+            intrinsic_step("Cast<half,float>", VecOpType.CONV_F162F32,
+                           DType.FP16, input_repeats, source),
+            pipe_barrier(DType.FP16, source),
+        ])
+        profile_dtype = DType.FP32
+    elif dtype == DType.BF16:
+        # CANN accepts BF16 natively; TileSim lacks a calibrated BF16 VSQRT row.
+        profile_dtype = DType.FP32
+    elif dtype == DType.FP32:
+        profile_dtype = DType.FP32
+    else:
+        raise NotImplementedError(f"sqrt source model does not support {dtype}")
+
+    repeats = repeat_for_elements(arc, profile_dtype, elements)
+    steps.extend([
+        intrinsic_step("Sqrt", VecOpType.VSQRT, profile_dtype, repeats, source),
+        pipe_barrier(profile_dtype, source),
+    ])
+    if dtype == DType.FP16:
+        steps.extend([
+            intrinsic_step("Cast<float,half>", VecOpType.CONV_F322F16,
+                           DType.FP32, repeats, source),
+            pipe_barrier(DType.FP32, source),
+        ])
+    return steps
+
+
+@tile_op_handler(opcode=TileOpCode.SQRT, op_type=[TileOpType.PLAIN, TileOpType.ASCEND_C_API])
+def plain_sqrt_a2a3(tile_op: TileOpEntity) -> TileOpLatency:
+    result = steps_to_latency(tile_op, sqrt_a2a3_steps(tile_op))
+    if tile_op.i_operand[0].data_type_str == DType.BF16:
+        result.metadata["profile_proxy"] = "FP32 VSQRT for uncalibrated native BF16 path"
+    return result

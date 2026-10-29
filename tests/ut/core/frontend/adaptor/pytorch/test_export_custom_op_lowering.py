@@ -50,6 +50,20 @@ def test_custom_op_uses_pytorch_reference():
     assert report["custom_op_lowering"]["records"][0]["strategy"] == "pytorch_reference"
 
 
+def test_export_preserves_repeated_tensor_operands():
+    class Model(torch.nn.Module):
+        def forward(self, x):
+            return x * x
+
+    nodes, _outs, _report = export_fx_graph_model(Model(), [torch.empty((2, 3))])
+
+    mul = next(node for node in nodes if node.op == "mul")
+    assert len(mul.inputs) == 2
+    assert mul.inputs[0] == mul.inputs[1]
+    assert len(mul.input_shapes) == 2
+    assert len(mul.input_dtypes) == 2
+
+
 def test_custom_op_falls_back_to_export_decomposition_table():
     op_name = f"use_decomp_{uuid.uuid4().hex}"
     _namespace, target = _register_unary_custom_op(op_name)

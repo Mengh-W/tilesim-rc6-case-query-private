@@ -22,6 +22,13 @@ def input_shape(node, idx=0, fallback=None):
     return tuple(fallback) if fallback is not None else None
 
 
+def input_dtype(node, idx=0, fallback=None):
+    dtypes = getattr(node, "input_dtypes", []) or []
+    if idx < len(dtypes):
+        return dtypes[idx]
+    return fallback
+
+
 def normalize_dims(dim, rank):
     if dim is None:
         return tuple(range(rank))

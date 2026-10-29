@@ -1,0 +1,435 @@
+vector:
+  beat_bytes: 256
+  source: ascend_a2a3_microbench/output/params/vec_params.yaml; VCOPY remains piecewise from dense repeat
+    anchors
+  unsupported_intrinsics:
+    VSUBS:
+    - FP16
+    - FP32
+    VDIVS:
+    - FP16
+    - FP32
+  intrinsics:
+    LOG:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 42.055
+        cycles_per_beat: 3.999954
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 42.055
+        cycles_per_beat: 2.000046
+    RELU:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 32.0859
+        cycles_per_beat: 0.999853
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 32.0588
+        cycles_per_beat: 0.999843
+    VABS:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 32.0745
+        cycles_per_beat: 0.999903
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 32.0661
+        cycles_per_beat: 0.999954
+    VADD:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 34.2009
+        cycles_per_beat: 2.071734
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.2845
+        cycles_per_beat: 2.071146
+    VADDS:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 34.0765
+        cycles_per_beat: 0.999991
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.0758
+        cycles_per_beat: 0.999764
+    VBS32:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 31.7543
+        cycles_per_beat: 15.999958
+        sort_elems_per_repeat: 32
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 31.9268
+        cycles_per_beat: 15.998804
+        sort_elems_per_repeat: 32
+    VCGADD:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 43.0781
+        cycles_per_beat: 7.000116
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 40.0859
+        cycles_per_beat: 0.999854
+    VCADD:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 51.0297
+        cycles_per_beat: 6.999965
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 48.037
+        cycles_per_beat: 6.999922
+    VCOPY:
+      FP16:
+        model: piecewise_repeat_v1
+        points:
+          1: 30.0505
+          2: 33.0494
+          3: 38.0792
+          4: 49.0522
+          6: 70.0515
+          8: 105.0514
+          12: 197.0494
+          16: 316.0258
+          24: 665.048
+          32: 1181.1868
+          48: 2604.2206
+          64: 4541.2366
+          96: 10129.3154
+          128: 17179.4185
+          192: 37715.3525
+          255: 65054.2983
+        tail:
+          model: quadratic_repeat_v1
+          a: 0.9515704
+          b: 13.19831637
+          c: -80.17926086
+      FP32:
+        model: piecewise_repeat_v1
+        points:
+          1: 30.0935
+          2: 33.0392
+          3: 38.0839
+          4: 49.033
+          6: 70.0232
+          8: 105.0341
+          12: 197.0221
+          16: 316.023
+          24: 665.026
+          32: 1181.0229
+          48: 2604.1111
+          64: 4541.1413
+          96: 10129.3286
+          128: 17179.3048
+          192: 37715.2207
+          255: 65054.2017
+        tail:
+          model: quadratic_repeat_v1
+          a: 0.95157387
+          b: 13.19709628
+          c: -80.18936729
+    VDIV:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 39.3802
+        cycles_per_beat: 8.014405
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 40.218
+        cycles_per_beat: 4.007294
+    VECTOR_DUP:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 29.0507
+        cycles_per_beat: 0.999908
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 29.0491
+        cycles_per_beat: 0.999863
+    VBRCB:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 31.4766
+        cycles_per_beat: 1.095387
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.0112
+        cycles_per_beat: 1.189539
+    VEXP:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 40.0678
+        cycles_per_beat: 3.999781
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 40.0577
+        cycles_per_beat: 2.00005
+    VMAX:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 31.6534
+        cycles_per_beat: 2.003627
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 31.6729
+        cycles_per_beat: 2.003491
+    VCGMAX:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 34.0381
+        cycles_per_beat: 6.99992
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.0728
+        cycles_per_beat: 1.01523
+    VCMAX:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 37.0544
+        cycles_per_beat: 6.999815
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 36.0389
+        cycles_per_beat: 7.000196
+    VCMIN:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 37.0324
+        cycles_per_beat: 6.999985
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 36.0253
+        cycles_per_beat: 7.000012
+    VCMPV_GE:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 33.4162
+        cycles_per_beat: 2.028705
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.8105
+        cycles_per_beat: 2.019374
+    VCMPV_GT:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 33.4079
+        cycles_per_beat: 2.029061
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.8089
+        cycles_per_beat: 2.019919
+    VCMPV_LT:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 33.4718
+        cycles_per_beat: 2.028614
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.8702
+        cycles_per_beat: 2.019184
+    VCMPV_LE:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 33.4644
+        cycles_per_beat: 2.028771
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.8651
+        cycles_per_beat: 2.019176
+    VCMPV_NE:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 33.4024
+        cycles_per_beat: 2.02882
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.823
+        cycles_per_beat: 2.019264
+    CMPV_EQ:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 33.4228
+        cycles_per_beat: 2.028676
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.8192
+        cycles_per_beat: 2.019306
+    VCMPVS_EQ:
+      FP16:
+        model: piecewise_repeat_v1
+        points:
+          8: 13.0436
+          16: 17.2378
+          32: 35.0899
+          64: 70.0942
+          128: 128.0342
+    VMAXS:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 32.092
+        cycles_per_beat: 0.999655
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 32.0641
+        cycles_per_beat: 0.999855
+    VMIN:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 31.6676
+        cycles_per_beat: 2.003422
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 31.672
+        cycles_per_beat: 2.003283
+    VCGMIN:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 34.0477
+        cycles_per_beat: 6.999869
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.0728
+        cycles_per_beat: 1.015251
+    VMINS:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 32.0759
+        cycles_per_beat: 0.999821
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 32.0944
+        cycles_per_beat: 0.999896
+    VMUL:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 37.4411
+        cycles_per_beat: 2.032572
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 37.4265
+        cycles_per_beat: 2.032657
+    VMULS:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 35.2508
+        cycles_per_beat: 1.030756
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 35.2112
+        cycles_per_beat: 1.031124
+    VMS4V2:
+      FP16:
+        model: constant_cycles_v1
+        cycles: 58.0655
+        legal_l_max: 4
+      FP32:
+        model: constant_cycles_v1
+        cycles: 58.0504
+        legal_l_max: 4
+    VSQRT:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 41.076
+        cycles_per_beat: 3.999813
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 41.0951
+        cycles_per_beat: 1.999703
+    VSUB:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 34.2597
+        cycles_per_beat: 2.071312
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 34.2381
+        cycles_per_beat: 2.071176
+    VSEL:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 28.62
+        cycles_per_beat: 2.003493
+      FP32:
+        model: linear_repeat_v1
+        startup_cycles: 28.6289
+        cycles_per_beat: 2.003424
+    VTRANS:
+      FP16:
+        model: linear_repeat_v1
+        startup_cycles: 29.9283
+        cycles_per_beat: 2.994976
+    CONV_F162F32:
+      FP16:
+        model: exp_fill_v1
+        c0: 25.6844
+        cs: 1.504365
+        cf: 7.26
+        tau: 6.77
+        valid_repeat_max: 128
+    CONV_F322F16:
+      FP32:
+        model: exp_fill_v1
+        c0: 16.5231
+        cs: 1.022997
+        cf: 16.92
+        tau: 17.69
+        valid_repeat_max: 128
+    CONV_F322BF16:
+      FP32:
+        model: exp_fill_v1
+        c0: 26.6525
+        cs: 1.514153
+        cf: 6.57
+        tau: 4.79
+        valid_repeat_max: 128
+    CONV_BF162F32:
+      BF16:
+        model: exp_fill_v1
+        c0: 25.64
+        cs: 1.504
+        cf: 7.34
+        tau: 6.73
+        valid_repeat_max: 128
+    CONV_F322S32R:
+      FP32:
+        model: exp_fill_v1
+        c0: 32.0408
+        cs: 0.999783
+        cf: 0.02
+        tau: 100.0
+        valid_repeat_max: 128
+    CONV_S322F32:
+      INT32:
+        model: exp_fill_v1
+        c0: 32.04
+        cs: 0.9999
+        cf: 0.0
+        tau: 99.67
+        valid_repeat_max: 128
+    CONV_F162S8R:
+      FP16:
+        model: exp_fill_v1
+        c0: 26.6638
+        cs: 1.514046
+        cf: 6.58
+        tau: 4.77
+        valid_repeat_max: 128
+    CONV_DEQ:
+      FP16:
+        model: exp_fill_v1
+        c0: 29.5178
+        cs: 1.505768
+        cf: 7.78
+        tau: 6.09
+        valid_repeat_max: 128
+  chain_model:
+    model: vec_chain_f3_v1
+    pipeline_overlap_cycles: 20
+    internal_pipeline_overlap_cycles: 36.7
+    barrier_2seg_startup_scale: 0.8
+    barrier_multi_startup_scale: 1.2

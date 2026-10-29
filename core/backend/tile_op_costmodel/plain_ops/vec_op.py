@@ -1,56 +1,69 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import math
 
+from core.arch.performance import VectorRequest
 from core.common.entity import VecOpType, CycleType, DType, CoreUnit
 from core.common.log_format import logging
-from core.backend.tile_op_costmodel.tile_op_backend_entity import TileOpEntity, TileOpLatency
+from core.backend.tile_op_costmodel.entity import TileOpEntity, TileOpLatency
 from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler, TileOpType, TileOpCode
 from core.backend.tile_op_costmodel.plain_ops.vec_overhead import (
-    estimate_tiles_per_core as _estimate_tiles_per_core,
-    tile_overhead_cycles as _tile_overhead_cycles,
+    completion_wait_cycles,
+    estimate_tiles_per_core,
+    tile_overhead_cycles,
 )
 
 logger = logging.getLogger(__name__)
 
+
+def _vec_cycles(arc_config, intrinsic, dtype, cycle_type, repeat=1):
+    return arc_config.performance.predict_vector(
+        VectorRequest(intrinsic, dtype, cycle_type, repeat=repeat)
+    ).cycles
+
 tile_op_to_inst = {
     TileOpCode.ADD: VecOpType.VADD,
     TileOpCode.SUB: VecOpType.VSUB,
-    TileOpCode.RSUBS: VecOpType.VSUBS,
     TileOpCode.MUL: VecOpType.VMUL,
+    # A2/A3 lowers bitwise-and to VAND.  The vector performance profile has no
+    # calibrated VAND entry yet, so preserve the TileOp semantics while using
+    # VMUL only as an explicit same-pipeline latency proxy.
+    TileOpCode.BITWISE_AND: VecOpType.VMUL,
+    # A2/A3 lowers bitwise-not to VNOT.  Preserve the TileOp semantics while
+    # using VABS only as an explicit latency proxy until VNOT is calibrated.
+    TileOpCode.BITWISE_NOT: VecOpType.VABS,
+    # A2/A3 lowers bitwise-or to VOR.  Preserve the TileOp semantics while
+    # using VADD only as an explicit latency proxy until VOR is calibrated.
+    TileOpCode.BITWISE_OR: VecOpType.VADD,
     TileOpCode.DIV: VecOpType.VDIV,
     TileOpCode.MAX: VecOpType.VMAX,
     TileOpCode.MIN: VecOpType.VMIN,
     TileOpCode.ADDS: VecOpType.VADDS,
-    TileOpCode.SUBS: VecOpType.VSUBS,
+    TileOpCode.SUBS: VecOpType.VADDS,
     TileOpCode.MULS: VecOpType.VMULS,
-    TileOpCode.DIVS: VecOpType.VDIVS,
+    TileOpCode.DIVS: VecOpType.VMULS,
     TileOpCode.MAXS: VecOpType.VMAXS,
     TileOpCode.MINS: VecOpType.VMINS,
-    TileOpCode.ABS: VecOpType.VABS,
     TileOpCode.EXP: VecOpType.VEXP,
-    TileOpCode.SQRT: VecOpType.VSQRT,
-    TileOpCode.RSQRT: VecOpType.VSQRT,
     TileOpCode.RELU: VecOpType.RELU,
     TileOpCode.BROADCAST: VecOpType.VBRCB,
-    TileOpCode.TILE: VecOpType.VBRCB,
     TileOpCode.SELECT: VecOpType.VSEL,
     TileOpCode.NOT_EQUAL: VecOpType.VCMPV_NE,
     TileOpCode.GREATER_EQUAL: VecOpType.VCMPV_GE,
-    TileOpCode.LESS: VecOpType.VCMPV_GE,
     TileOpCode.EQUAL: VecOpType.CMPV_EQ,
+    TileOpCode.GREATER: VecOpType.VCMPV_GE,  # strict-greater 无 VCMPV_GT 数据，用 compare 趟代理（值语义差异不影响成本）
+    TileOpCode.LESS_EQUAL: VecOpType.VCMPV_GE,  # le(x,y) ≡ ge(y,x)：操作数交换后严格等价，非近似
+    TileOpCode.LESS: VecOpType.VCMPV_GE,  # lt(x,y) ≡ gt(y,x)；无 VCMPV_LT 数据，compare 趟代理（严格性同 GREATER 口径）
     TileOpCode.LOG: VecOpType.LOG,
-    TileOpCode.TRANSPOSE: VecOpType.VTRANS,
+    TileOpCode.TRANSPOSE: VecOpType.VTRANS
 }
 
 
-@tile_op_handler(opcode=[TileOpCode.ADD, TileOpCode.SUB, TileOpCode.RSUBS, TileOpCode.MUL, TileOpCode.DIV,
-                         TileOpCode.MAX, TileOpCode.MIN,
-                         TileOpCode.ABS, TileOpCode.EXP, TileOpCode.SQRT, TileOpCode.RSQRT, TileOpCode.RELU,
-                         TileOpCode.LOG,
+@tile_op_handler(opcode=[TileOpCode.ADD, TileOpCode.SUB, TileOpCode.MUL, TileOpCode.BITWISE_AND, TileOpCode.BITWISE_OR, TileOpCode.DIV, TileOpCode.MAX, TileOpCode.MIN,
+                         TileOpCode.BITWISE_NOT, TileOpCode.EXP, TileOpCode.RELU, TileOpCode.LOG,
                          TileOpCode.MULS, TileOpCode.ADDS, TileOpCode.SUBS, TileOpCode.DIVS, TileOpCode.MAXS,
-                         TileOpCode.MINS, TileOpCode.BROADCAST, TileOpCode.TILE, TileOpCode.SELECT,
-                         TileOpCode.NOT_EQUAL,
-                         TileOpCode.EQUAL, TileOpCode.GREATER_EQUAL, TileOpCode.LESS, TileOpCode.TRANSPOSE,
+                         TileOpCode.MINS, TileOpCode.BROADCAST, TileOpCode.SELECT, TileOpCode.NOT_EQUAL,
+                         TileOpCode.EQUAL, TileOpCode.GREATER_EQUAL, TileOpCode.GREATER, TileOpCode.LESS_EQUAL,
+                         TileOpCode.LESS, TileOpCode.TRANSPOSE
                          ],
                  op_type=TileOpType.PLAIN)
 def plain_simple_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
@@ -60,22 +73,66 @@ def plain_simple_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
     if vec_inst is None:
         raise KeyError(f"tile_op {tile_op.opcode} is not supported in plain_simple_op_based_on_cce now")
 
-    input_tile = tile_op.i_operand[0]
-    # Elementwise ops execute over the produced tensor.  Using the first input
-    # underestimates broadcast forms such as bias + x or gamma * normalized_x.
-    workload_tile = tile_op.o_operand[0]
-    # SELECT has a bool/predicate condition as its first input, but the vector
-    # select datapath is sized by the selected data/output dtype.
-    input_d_type = workload_tile.data_type_str if tile_op.opcode == TileOpCode.SELECT else input_tile.data_type_str
+    # A ternary select starts with a boolean predicate, not computation data.
+    # Preserve the legacy two-input estimate; bill ternary work by its result.
+    ternary_select = tile_op.opcode == TileOpCode.SELECT and len(tile_op.i_operand) == 3
+    input_tile = tile_op.o_operand[0] if ternary_select else tile_op.i_operand[0]
+    input_d_type = input_tile.data_type_str
+    profile_dtype = (
+        DType.FP32
+        if tile_op.opcode == TileOpCode.DIVS
+        and input_d_type in {DType.INT8, DType.INT16, DType.INT32, DType.INT64, DType.UINT8, DType.UINT64}
+        else input_d_type
+    )
+    # Binary ADD may broadcast either operand.  The instruction workload is the
+    # materialized output, not necessarily the first input (which can be the
+    # smaller broadcast source).
+    workload_shape = (
+        tile_op.o_operand[0].shape
+        if tile_op.opcode in {TileOpCode.ADD, TileOpCode.MUL, TileOpCode.BITWISE_AND, TileOpCode.BITWISE_OR, TileOpCode.DIV} and tile_op.o_operand
+        else input_tile.shape
+    )
+    if math.prod(workload_shape) == 0:
+        return TileOpLatency(latency=0, unit_latency={}, cycles=0)
     repeats = math.ceil(
-        math.prod(workload_tile.shape) * input_d_type.size / arc_config.vec_config.vec_size_single_repeat[input_d_type])
-    cycles = arc_config.lookup_vec_cycle(vec_inst, input_d_type, CycleType.COMPUTING_CYCLES)
+        math.prod(workload_shape) * profile_dtype.size
+        / arc_config.vec_config.vec_size_single_repeat[profile_dtype])
+    cycles = _vec_cycles(arc_config, vec_inst, profile_dtype, CycleType.COMPUTING_CYCLES, repeat=repeats)
 
-    cycles *= repeats
+    cycles += tile_overhead_cycles(tile_op, vec_inst, profile_dtype)
 
-    cycles += _tile_overhead_cycles(tile_op, vec_inst, input_d_type)
+    latency = cycles / arc_config.aiv_clock_freq
+    metadata = {}
+    if profile_dtype != input_d_type:
+        metadata = {
+            "profile_proxy": f"{vec_inst.value} FP32 for uncalibrated {input_d_type.desc}",
+            "semantic_instruction": "integer scalar division",
+        }
+    return TileOpLatency(
+        latency=latency,
+        unit_latency={CoreUnit.VEC: latency},
+        cycles=cycles,
+        metadata=metadata,
+    )
 
-    latency = cycles / arc_config.clock_freq
+
+@tile_op_handler(opcode=TileOpCode.VEC_DUP, op_type=TileOpType.PLAIN)
+def plain_vec_dup(tile_op: TileOpEntity) -> TileOpLatency:
+    """Model AscendC ``Duplicate`` as the A2/A3 ``VECTOR_DUP`` instruction."""
+    arc_config = tile_op.context.arc_config
+    output_tile = tile_op.o_operand[0]
+    dtype = output_tile.data_type_str
+    if math.prod(output_tile.shape) == 0:
+        return TileOpLatency(latency=0, unit_latency={}, cycles=0)
+    repeats = math.ceil(
+        math.prod(output_tile.shape) * dtype.size
+        / arc_config.vec_config.vec_size_single_repeat[dtype]
+    )
+    cycles = _vec_cycles(
+        arc_config, VecOpType.VECTOR_DUP, dtype, CycleType.COMPUTING_CYCLES, repeat=repeats
+    )
+    cycles += tile_overhead_cycles(tile_op, VecOpType.VECTOR_DUP, dtype)
+    latency = cycles / arc_config.aiv_clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
 
@@ -95,16 +152,21 @@ def plain_reduce_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
         reduce_op = VecOpType.VCGMAX
     elif tile_op.opcode == TileOpCode.REDUCE_MIN:
         basic_op = VecOpType.VMIN
-        reduce_op = VecOpType.VCGMAX
+        reduce_op = VecOpType.VCGMIN
     else:
         raise Exception(f"not support opcode {tile_op.opcode.name}")
 
     # 一次repeat执行多少元素
     elements_single_repeat = arc_config.vec_config.vec_size_single_repeat[input_d_type] / input_d_type.size
+
+    # independent_reductions（移植自 master）：按 reduce_axis 把张量拆成多条独立归约，
+    # 每条长度为 reduce_axis 维大小，计算与同步开销都按独立归约条数放大。
     independent_reductions = 1
     reduce_length = math.prod(input_tile.shape)
-    if tile_op.config and tile_op.config.get("independent_reductions", False):
-        reduce_axis = tile_op.config.get("reduce_axis")
+    attrs = tile_op.attrs or {}
+    if attrs.get("independent_reductions", False):
+        # DSL 链路 attrs 键为 axis，expansions 链路为 reduce_axis，两者兼容
+        reduce_axis = attrs.get("reduce_axis", attrs.get("axis"))
         if not isinstance(reduce_axis, int):
             raise ValueError("independent reductions require an integer reduce_axis")
         reduce_axis %= len(input_tile.shape)
@@ -114,85 +176,55 @@ def plain_reduce_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
     repeats = math.ceil(reduce_length / elements_single_repeat)
 
     cycles = 0
-    compute_cycle_reduce = arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.COMPUTING_CYCLES)
+    compute_cycle_reduce = _vec_cycles(arc_config, reduce_op, input_d_type, CycleType.COMPUTING_CYCLES)
     # 不需要基础操作
     if repeats == 1:
         cycles += compute_cycle_reduce * independent_reductions
         if tile_op.context.barrier:
             cycles += (
-                arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.INTERVAL_CYCLES)
-                * _estimate_tiles_per_core(tile_op)
+                completion_wait_cycles(arc_config, reduce_op, input_d_type)
+                * estimate_tiles_per_core(tile_op)
                 * max(1, tile_op.context.core_num)
             )
     else:
         basic_repeat = 0
         loop = 0
         if tile_op.context.barrier:
-            loop = _estimate_tiles_per_core(tile_op) * max(1, tile_op.context.core_num)
+            loop = estimate_tiles_per_core(tile_op) * max(1, tile_op.context.core_num)
         reduce_levels = 0
         while repeats > 1:
             reduce_levels += 1
             basic_repeat += repeats - 1
             repeats = math.ceil(repeats / elements_single_repeat)
         loop += reduce_levels * independent_reductions
-        compute_cycle_basic = arc_config.lookup_vec_cycle(basic_op, input_d_type, CycleType.COMPUTING_CYCLES)
-        interval_basic_cycle = arc_config.lookup_vec_cycle(basic_op, input_d_type, CycleType.INTERVAL_CYCLES)
-        interval_cycle_reduce = arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.INTERVAL_CYCLES)
+        basic_completion_wait = completion_wait_cycles(arc_config, basic_op, input_d_type)
+        reduce_completion_wait = completion_wait_cycles(arc_config, reduce_op, input_d_type)
 
-        # 基础操作的计算时间
-        cycles += basic_repeat * compute_cycle_basic * independent_reductions
+        # 基础操作的计算时间: startup once + basic_repeat × per_beat.
+        # Must NOT multiply repeat=1 result externally — that would count startup
+        # basic_repeat times instead of once (16× inflation for reduce_max/reduce_sum).
+        cycles += _vec_cycles(
+            arc_config, basic_op, input_d_type, CycleType.COMPUTING_CYCLES, repeat=basic_repeat
+        ) * independent_reductions
         # 每轮内部可以进行并行，但是两轮之间需要同步
-        cycles += loop * interval_basic_cycle
+        cycles += loop * basic_completion_wait
         # 最后一轮的reduce操作
-        cycles += (compute_cycle_reduce + interval_cycle_reduce) * independent_reductions
+        cycles += (compute_cycle_reduce + reduce_completion_wait) * independent_reductions
     if tile_op.context.include_head:
         cycles += (
-            arc_config.lookup_vec_cycle(reduce_op, input_d_type, CycleType.HEAD_CYCLES)
+            _vec_cycles(arc_config, reduce_op, input_d_type, CycleType.HEAD_CYCLES)
             * max(1, tile_op.context.core_num)
         )
-    latency = cycles / arc_config.clock_freq
+    latency = cycles / arc_config.aiv_clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
 
-@tile_op_handler(opcode=TileOpCode.RANGE, op_type=TileOpType.PLAIN)
-def plain_range(tile_op: TileOpEntity) -> TileOpLatency:
-    """Model range generation as one vector pass over the output tensor."""
-    arc_config = tile_op.context.arc_config
-    output_tile = tile_op.o_operand[0]
-    output_dtype = output_tile.data_type_str
-    repeats = math.ceil(
-        math.prod(output_tile.shape) * output_dtype.size /
-        arc_config.vec_config.vec_size_single_repeat[output_dtype]
-    )
-    cycles = arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.COMPUTING_CYCLES) * repeats
-
-    cycles += _tile_overhead_cycles(tile_op, VecOpType.VADDS, output_dtype)
-
-    latency = cycles / arc_config.clock_freq
-    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
-
-
-@tile_op_handler(opcode=TileOpCode.RANDOM_UNIFORM, op_type=TileOpType.PLAIN)
-def plain_random_uniform(tile_op: TileOpEntity) -> TileOpLatency:
-    """Model ideal random generation throughput as one vector pass over the output."""
-    arc_config = tile_op.context.arc_config
-    output_tile = tile_op.o_operand[0]
-    output_dtype = output_tile.data_type_str
-    repeats = math.ceil(
-        math.prod(output_tile.shape) * output_dtype.size /
-        arc_config.vec_config.vec_size_single_repeat[output_dtype]
-    )
-    cycles = arc_config.lookup_vec_cycle(VecOpType.VADDS, output_dtype, CycleType.COMPUTING_CYCLES) * repeats
-
-    cycles += _tile_overhead_cycles(tile_op, VecOpType.VADDS, output_dtype)
-
-    latency = cycles / arc_config.clock_freq
-    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
-
-
-@tile_op_handler(opcode=[TileOpCode.BITSORT, TileOpCode.TOPK, TileOpCode.SORT_INDICES], op_type=TileOpType.PLAIN)
+@tile_op_handler(opcode=TileOpCode.BITSORT, op_type=TileOpType.PLAIN)
 def plain_bitsort(tile_op: TileOpEntity) -> TileOpLatency:
-    """Model topk/sort as 32-element bitonic sorts followed by merge stages."""
+    """Model bitsort as 32-element bitonic sorts followed by merge stages.
+
+    移植自 master（VBS32 双调排序 + VMS4V2 merge），API 适配 dev_zzh。
+    """
     arc_config = tile_op.context.arc_config
     input_tile = tile_op.i_operand[0]
     input_dtype = input_tile.data_type_str
@@ -201,31 +233,80 @@ def plain_bitsort(tile_op: TileOpEntity) -> TileOpLatency:
 
     blocks_per_row = math.ceil(sort_size / 32)
     merge_stages = math.ceil(math.log(blocks_per_row, 4)) if blocks_per_row > 1 else 0
-    bit_sort_cycles = arc_config.lookup_vec_cycle(VecOpType.VBS32, input_dtype, CycleType.COMPUTING_CYCLES)
-    merge_cycles = arc_config.lookup_vec_cycle(VecOpType.VMS4V2, input_dtype, CycleType.COMPUTING_CYCLES)
+    bit_sort_cycles = _vec_cycles(arc_config, VecOpType.VBS32, input_dtype, CycleType.COMPUTING_CYCLES)
+    merge_cycles = _vec_cycles(arc_config, VecOpType.VMS4V2, input_dtype, CycleType.COMPUTING_CYCLES)
     cycles = row_count * blocks_per_row * (bit_sort_cycles + merge_stages * merge_cycles)
 
-    cycles += _tile_overhead_cycles(tile_op, VecOpType.VMS4V2, input_dtype)
+    cycles += tile_overhead_cycles(tile_op, VecOpType.VMS4V2, input_dtype)
 
-    latency = cycles / arc_config.clock_freq
+    latency = cycles / arc_config.aiv_clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
 
-@tile_op_handler(opcode=TileOpCode.VEC_DUP, op_type=TileOpType.PLAIN)
-def plain_vec_dup(tile_op: TileOpEntity) -> TileOpLatency:
-    """Model vector duplicate as filling the output tensor with one scalar value."""
+@tile_op_handler(opcode=TileOpCode.TOPK, op_type=TileOpType.PLAIN)
+def plain_topk(tile_op: TileOpEntity) -> TileOpLatency:
+    """TopK 部分选择代价模型（NPU 实现 TopKV2 radix sort）。
+
+    CANN aclnnTopk 是分发器（ops-math/math/topk/op_api/topk.cpp）：
+      - 910B/910_93 上 FP16/FP32/BF16 → AICore TopKV2；950 上几乎所有 dtype → AICore
+        TopKV2（arch35 kernel：radix_sort_topk_b8/b16/b32/b64.h，每 8bit 一趟
+        Histogram(计数)+前缀和+scatter，趟数 = dtype 字节数；另有 k 胜者 merge/sort 阶段）。
+      - AICPU TopK（topk_aicpu.cpp：k 大小堆）为兜底路径，按决策不建模。
+    tilesim 无 Histogram/Scatter 指令模型：radix 每趟以 VCGADD（count-accumulate）
+    按数据量近似，scatter 搬运未建模（VPLACEHOLDER，需 micro-benchmark）；
+    整体为保守近似。
+
+    k/dim/largest/sorted 由 DIRECT_MAP + DIRECT_OP_ATTRS 显式携带在 TileOp attrs；attrs 缺失时
+    （median/kthvalue 等序统计 DIRECT_MAP 路径）回退输出 shape 推断。
+    """
     arc_config = tile_op.context.arc_config
-    output_tile = tile_op.o_operand[0]
-    output_dtype = output_tile.data_type_str
-    repeats = math.ceil(
-        math.prod(output_tile.shape) * output_dtype.size /
-        arc_config.vec_config.vec_size_single_repeat[output_dtype]
-    )
-    cycles = arc_config.lookup_vec_cycle(VecOpType.VECTOR_DUP, output_dtype, CycleType.COMPUTING_CYCLES) * repeats
+    attrs = tile_op.attrs or {}
+    input_tile = tile_op.i_operand[0]
+    output_tile = tile_op.o_operand[0] if tile_op.o_operand else None
+    in_shape = list(input_tile.shape or [])
+    out_shape = list(output_tile.shape) if output_tile is not None else None
+    input_d_type = input_tile.data_type_str
 
-    cycles += _tile_overhead_cycles(tile_op, VecOpType.VECTOR_DUP, output_dtype)
+    # 归约轴与 k：优先显式 attrs（topk expansion 携带）；缺失时回退 shape 推断
+    ndim = len(in_shape)
+    dim = attrs.get("dim", -1)
+    if dim is None:
+        dim = -1
+    if ndim:
+        dim = int(dim) % ndim
+    inner = in_shape[dim] if in_shape else 1
 
-    latency = cycles / arc_config.clock_freq
+    k = attrs.get("k")
+    if k is None:
+        if out_shape and len(out_shape) == len(in_shape):
+            k = out_shape[dim]
+        else:
+            k = inner
+    if inner <= 0:
+        inner = 1
+    k = max(1, min(int(k), inner))
+    rows = math.prod(in_shape[:dim] + in_shape[dim + 1:]) if len(in_shape) > 1 else 1
+
+    vec_size = arc_config.vec_config.vec_size_single_repeat[input_d_type]
+    cmp_cycle = _vec_cycles(arc_config, VecOpType.VCMPV_GE, DType.FP32, CycleType.COMPUTING_CYCLES)
+    sel_cycle = _vec_cycles(arc_config, VecOpType.VSEL, DType.FP32, CycleType.COMPUTING_CYCLES)
+    vcgadd_cycle = _vec_cycles(arc_config, VecOpType.VCGADD, DType.FP32, CycleType.COMPUTING_CYCLES)
+
+    cycles = 0
+    if inner > 1:
+        # AICore TopKV2 radix sort：趟数 = dtype 字节数（每 8bit 一趟）
+        passes = max(1, int(input_d_type.size))
+        repeats_per_row = math.ceil(inner * input_d_type.size / vec_size)
+        # 每趟 Histogram(计数) 以 VCGADD 近似；桶前缀和与 scatter 搬运未建模
+        cycles += rows * passes * repeats_per_row * vcgadd_cycle
+        if attrs.get("sorted", True) and k > 1:
+            # k 胜者有序化：O(k log k) compare-swap
+            k_repeats = max(1, math.ceil(k * input_d_type.size / vec_size))
+            cycles += rows * max(1, math.ceil(math.log2(k))) * k_repeats * (cmp_cycle + sel_cycle)
+
+    cycles += tile_overhead_cycles(tile_op, VecOpType.VSEL, DType.FP32)
+
+    latency = cycles / arc_config.aiv_clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
 
@@ -233,53 +314,119 @@ def plain_vec_dup(tile_op: TileOpEntity) -> TileOpLatency:
 def plain_cast(tile_op: TileOpEntity) -> TileOpLatency:
     src_tensor = tile_op.i_operand[0]
     dst_tensor = tile_op.o_operand[0]
-    if src_tensor.buffer_type != dst_tensor.buffer_type:
-        raise Exception("cast input and output should in the same mem")
+    # CAST 成本只与转换数据量有关。输入/输出所在内存的搬运由 roofline eval
+    # 的 copy-in/copy-out 负责（如 L0C->L2->UB）；静态 mem 标签只描述数据
+    # 所在层级（cube 输出在 L0C、普通张量在 GM），不代表 vec 处理位置（UB），
+    # 因此不再要求输入输出同 mem（否则 conv 展开 GEMM 后接直接 to 会误杀）。
 
     if src_tensor.data_type_str == dst_tensor.data_type_str:
-        logger.warning("cast instruction with same dtype, skip this instruction")
         return TileOpLatency(latency=0, unit_latency={}, cycles=0)
 
-    # Ascend vconv 转换指令 (src_dtype -> dst_dtype). 对应 vec_cycle_*.csv / 微基准 vconv_*.
-    # 无直接单指令的对用最接近的近似(注释标注), 不再静默降级成 CONV_F322F16.
-    vec_inst = {
-        (DType.FP32, DType.FP16):  VecOpType.CONV_F322F16,
-        (DType.FP32, DType.BF16):  VecOpType.CONV_F322BF16,
-        (DType.FP32, DType.INT32): VecOpType.CONV_F322S32R,
-        (DType.FP32, DType.INT8):  VecOpType.CONV_F322S32R,   # 近似: 无 f322s8, 实为 fp32->fp16->int8 两步
-        (DType.FP16, DType.FP32):  VecOpType.CONV_F162F32,
-        (DType.FP16, DType.INT8):  VecOpType.CONV_F162S8R,
-        (DType.BF16, DType.FP32):  VecOpType.CONV_BF162F32,
-        (DType.INT32, DType.FP32): VecOpType.CONV_S322F32,
-        (DType.INT32, DType.FP16): VecOpType.CONV_DEQ,        # int32->fp16 dequant (fused)
-        (DType.INT8, DType.FP32):  VecOpType.CONV_S322F32,    # 近似: 无 s82f32
-    }.get((src_tensor.data_type_str, dst_tensor.data_type_str))
+    instructions = []
+    if src_tensor.data_type_str == DType.FP32:
+        if dst_tensor.data_type_str == DType.FP16:
+            instructions = [(VecOpType.CONV_F322F16, DType.FP32)]
+        elif dst_tensor.data_type_str == DType.BF16:
+            instructions = [(VecOpType.CONV_F322BF16, DType.FP32)]
+        elif dst_tensor.data_type_str == DType.INT32:
+            instructions = [(VecOpType.CONV_F322S32R, DType.FP32)]
+        elif dst_tensor.data_type_str == DType.INT8:
+            instructions = [
+                (VecOpType.CONV_F322F16, DType.FP32),
+                (VecOpType.CONV_F162S8R, DType.FP16),
+            ]
+    elif src_tensor.data_type_str == DType.FP16:
+        if dst_tensor.data_type_str == DType.FP32:
+            instructions = [(VecOpType.CONV_F162F32, DType.FP16)]
+        elif dst_tensor.data_type_str == DType.BF16:
+            instructions = [
+                (VecOpType.CONV_F162F32, DType.FP16),
+                (VecOpType.CONV_F322BF16, DType.FP32),
+            ]
+        elif dst_tensor.data_type_str == DType.INT32:
+            instructions = [
+                (VecOpType.CONV_F162F32, DType.FP16),
+                (VecOpType.CONV_F322S32R, DType.FP32),
+            ]
+        elif dst_tensor.data_type_str == DType.INT8:
+            instructions = [(VecOpType.CONV_F162S8R, DType.FP16)]
+    elif src_tensor.data_type_str == DType.BF16:
+        if dst_tensor.data_type_str == DType.FP32:
+            instructions = [(VecOpType.CONV_BF162F32, DType.BF16)]
+        elif dst_tensor.data_type_str == DType.FP16:
+            instructions = [
+                (VecOpType.CONV_BF162F32, DType.BF16),
+                (VecOpType.CONV_F322F16, DType.FP32),
+            ]
+        elif dst_tensor.data_type_str == DType.INT32:
+            instructions = [
+                (VecOpType.CONV_BF162F32, DType.BF16),
+                (VecOpType.CONV_F322S32R, DType.FP32),
+            ]
+    elif src_tensor.data_type_str == DType.INT32:
+        if dst_tensor.data_type_str == DType.FP32:
+            instructions = [(VecOpType.CONV_S322F32, DType.INT32)]
+        elif dst_tensor.data_type_str == DType.FP16:
+            instructions = [
+                (VecOpType.CONV_S322F32, DType.INT32),
+                (VecOpType.CONV_F322F16, DType.FP32),
+            ]
+        elif dst_tensor.data_type_str == DType.BF16:
+            instructions = [
+                (VecOpType.CONV_S322F32, DType.INT32),
+                (VecOpType.CONV_F322BF16, DType.FP32),
+            ]
+    elif src_tensor.data_type_str == DType.INT8:
+        dequant = (VecOpType.CONV_DEQ, DType.FP16, DType.INT8)
+        if dst_tensor.data_type_str == DType.FP16:
+            instructions = [dequant]
+        elif dst_tensor.data_type_str == DType.FP32:
+            instructions = [dequant, (VecOpType.CONV_F162F32, DType.FP16)]
+    elif src_tensor.data_type_str == DType.INT64:
+        if dst_tensor.data_type_str in {DType.FP16, DType.FP32, DType.BF16, DType.INT32}:
+            # CANN 910B uses direct cast/round for these routes. TileSim has no
+            # calibrated S64 conversion row, so use the calibrated FP32
+            # CONV_F322F16 row as an explicit proxy while retaining INT64 width.
+            instructions = [(VecOpType.CONV_F322F16, DType.FP32, DType.INT64)]
 
-    if vec_inst is None:
-        # 未覆盖的转换对: 用 CONV_F322F16 作近似 fallback (与 master 行为一致, 保 ST 精度),
-        # 不再返回 0 (会低估累计精度). 上面 dict 已覆盖常见 FP16/BF16/FP32/INT8/INT32 对.
-        logger.warning(f"not support cast from {src_tensor.data_type_str} to {dst_tensor.data_type_str}, "
-                       f"fallback to CONV_F322F16")
-        vec_inst = VecOpType.CONV_F322F16
+    if not instructions:
+        logger.warning(
+            f"cast from {src_tensor.data_type_str} to {dst_tensor.data_type_str} has no dedicated "
+            "plain costmodel; fallback to CONV_F322F16"
+        )
+        instructions = [(VecOpType.CONV_F322F16, DType.FP32)]
 
     arc_config = tile_op.context.arc_config
-    repeats = math.ceil(
-        math.prod(src_tensor.shape) * src_tensor.data_type_str.size / arc_config.vec_config.vec_size_single_repeat.get(
-            src_tensor.data_type_str))
-    cycles = arc_config.lookup_vec_cycle(vec_inst, src_tensor.data_type_str, CycleType.COMPUTING_CYCLES)
+    total_elements = math.prod(src_tensor.shape)
+    cycles = 0
+    for instruction in instructions:
+        vec_inst, instruction_dtype = instruction[:2]
+        workload_dtype = instruction[2] if len(instruction) > 2 else instruction_dtype
+        repeats = math.ceil(
+            total_elements * workload_dtype.size
+            / arc_config.vec_config.vec_size_single_repeat[workload_dtype]
+        )
+        cycles += _vec_cycles(
+            arc_config, vec_inst, instruction_dtype, CycleType.COMPUTING_CYCLES, repeat=repeats
+        )
 
-    cycles *= repeats
+    vec_inst, instruction_dtype = instructions[-1][:2]
+    cycles += tile_overhead_cycles(tile_op, vec_inst, instruction_dtype)
 
-    cycles += _tile_overhead_cycles(tile_op, vec_inst, src_tensor.data_type_str)
+    latency = cycles / arc_config.aiv_clock_freq
+    metadata = {}
+    if src_tensor.data_type_str == DType.INT64:
+        metadata["profile_proxy"] = (
+            f"FP32 CONV_F322F16 profile for uncalibrated INT64->{dst_tensor.data_type_str.desc} CANN cast"
+        )
+    return TileOpLatency(
+        latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles, metadata=metadata,
+    )
 
-    latency = cycles / arc_config.clock_freq
-    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
-
-@tile_op_handler(opcode=[TileOpCode.VIEW, TileOpCode.BARRIER, TileOpCode.NULL_OP, TileOpCode.ALLOC,
-                         TileOpCode.SET_FLAG, TileOpCode.WAIT_FLAG, TileOpCode.TENSOR_MOVE, TileOpCode.AS_STRIDED,
-                         TileOpCode.PACK],
-                 op_type=[TileOpType.PLAIN, TileOpType.PyPTO])
+@tile_op_handler(opcode=[TileOpCode.VIEW, TileOpCode.ASSEMBLE, TileOpCode.BARRIER, TileOpCode.NULL_OP, TileOpCode.ALLOC,
+                         TileOpCode.SET_FLAG, TileOpCode.WAIT_FLAG],
+                 op_type=TileOpType.PLAIN)
 def plain_empty(tile_op: TileOpEntity) -> TileOpLatency:
     return TileOpLatency(latency=0, unit_latency={}, cycles=0)
 
@@ -324,23 +471,63 @@ def plain_round(tile_op: TileOpEntity) -> TileOpLatency:
     if input_d_type == DType.FP32:
         repeats = math.ceil(total_elements * input_d_type.size
                             / arc_config.vec_config.vec_size_single_repeat[input_d_type])
-        cycles = arc_config.lookup_vec_cycle(rint_proxy, input_d_type, CycleType.COMPUTING_CYCLES) * repeats
+        cycles = _vec_cycles(
+            arc_config, rint_proxy, input_d_type, CycleType.COMPUTING_CYCLES, repeat=repeats
+        )
     elif input_d_type == DType.FP16:
         vec_size = arc_config.vec_config.vec_size_single_repeat[input_d_type]
         elements_per_batch = vec_size / 2
         loop_count = math.ceil(total_elements / elements_per_batch)
-        c1 = arc_config.lookup_vec_cycle(VecOpType.CONV_F162F32, input_d_type, CycleType.COMPUTING_CYCLES)
-        c2 = arc_config.lookup_vec_cycle(rint_proxy, DType.FP32, CycleType.COMPUTING_CYCLES)
-        c3 = arc_config.lookup_vec_cycle(VecOpType.CONV_F322F16, DType.FP32, CycleType.COMPUTING_CYCLES)
-        cycles = loop_count * (c1 + c2 + c3)
+        c1 = _vec_cycles(
+            arc_config, VecOpType.CONV_F162F32, input_d_type, CycleType.COMPUTING_CYCLES, repeat=loop_count
+        )
+        c2 = _vec_cycles(
+            arc_config, rint_proxy, DType.FP32, CycleType.COMPUTING_CYCLES, repeat=loop_count
+        )
+        c3 = _vec_cycles(
+            arc_config, VecOpType.CONV_F322F16, DType.FP32, CycleType.COMPUTING_CYCLES, repeat=loop_count
+        )
+        cycles = c1 + c2 + c3
     else:
-        logger.warning(f"round not supported for dtype {input_d_type}")
-        return TileOpLatency(latency=0, unit_latency={}, cycles=0)
+        raise NotImplementedError(f"round for dtype {input_d_type} has no engineering costmodel")
 
-    cycles += _tile_overhead_cycles(tile_op, rint_proxy, input_d_type)
+    cycles += tile_overhead_cycles(tile_op, rint_proxy, input_d_type)
 
-    latency = cycles / arc_config.clock_freq
+    latency = cycles / arc_config.aiv_clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
+
+
+@tile_op_handler(opcode=TileOpCode.FLOOR, op_type=TileOpType.PLAIN)
+def plain_floor(tile_op: TileOpEntity) -> TileOpLatency:
+    """Model A2/A3 Floor as the source-level CAST_FLOOR vector cast chain."""
+    input_dtype = tile_op.i_operand[0].data_type_str
+    if input_dtype in {DType.FP16, DType.FP32}:
+        latency = plain_round(tile_op)
+    else:
+        arc_config = tile_op.context.arc_config
+        elements = math.prod(tile_op.o_operand[0].shape)
+        repeats = math.ceil(
+            elements * DType.FP32.size
+            / arc_config.vec_config.vec_size_single_repeat[DType.FP32]
+        )
+        cycles = _vec_cycles(
+            arc_config, VecOpType.VADD, DType.FP32,
+            CycleType.COMPUTING_CYCLES, repeat=repeats,
+        )
+        cycles += tile_overhead_cycles(tile_op, VecOpType.VADD, DType.FP32)
+        value = cycles / arc_config.aiv_clock_freq
+        latency = TileOpLatency(
+            latency=value, unit_latency={CoreUnit.VEC: value}, cycles=cycles
+        )
+    latency.metadata.update({
+        "semantic_instruction": "CAST_FLOOR",
+        "profile_proxy": (
+            "ROUND cast chain" if input_dtype in {DType.FP16, DType.FP32}
+            else f"FP32 cast proxy for uncalibrated {input_dtype.desc} floor"
+        ),
+        "source_generation": "A2/A3 arch32 (npu_arch_2201)",
+    })
+    return latency
 
 
 @tile_op_handler(opcode=TileOpCode.CUMSUM, op_type=TileOpType.PLAIN)
@@ -369,8 +556,8 @@ def plain_cumsum(tile_op: TileOpEntity) -> TileOpLatency:
     # FP16 → FP32 Cast before compute
     if input_d_type == DType.FP16:
         cast_in_repeats = math.ceil(total_elements * input_d_type.size / vec_size)
-        cycles += cast_in_repeats * arc_config.lookup_vec_cycle(
-            VecOpType.CONV_F162F32, input_d_type, CycleType.COMPUTING_CYCLES)
+        cycles += _vec_cycles(arc_config,
+            VecOpType.CONV_F162F32, input_d_type, CycleType.COMPUTING_CYCLES, repeat=cast_in_repeats)
 
     # Determine inner dimension and row count
     if len(shape) >= 2:
@@ -385,23 +572,23 @@ def plain_cumsum(tile_op: TileOpEntity) -> TileOpLatency:
         repeats_per_row = math.ceil(inner * compute_dtype.size / vec_size_fp32)
 
         # Each iteration: 2×DataCopy(UB→Reg) + VADD + DataCopy(Reg→UB) = 3×MOVEV + 1×VADD
-        movev_cycle = arc_config.lookup_vec_cycle(
-            VecOpType.MOVEV, compute_dtype, CycleType.COMPUTING_CYCLES)
-        vadd_cycle = arc_config.lookup_vec_cycle(
-            VecOpType.VADD, compute_dtype, CycleType.COMPUTING_CYCLES)
+        movev_cycle = _vec_cycles(arc_config,
+            VecOpType.MOVEV, compute_dtype, CycleType.COMPUTING_CYCLES, repeat=repeats_per_row)
+        vadd_cycle = _vec_cycles(arc_config,
+            VecOpType.VADD, compute_dtype, CycleType.COMPUTING_CYCLES, repeat=repeats_per_row)
         per_iter_cost = 3 * movev_cycle + vadd_cycle
 
-        cycles += rows * skylansky_iters * repeats_per_row * per_iter_cost
+        cycles += rows * skylansky_iters * per_iter_cost
 
     # FP32 → FP16 Cast after compute
     if input_d_type == DType.FP16:
         cast_out_repeats = math.ceil(total_elements * compute_dtype.size / vec_size_fp32)
-        cycles += cast_out_repeats * arc_config.lookup_vec_cycle(
-            VecOpType.CONV_F322F16, compute_dtype, CycleType.COMPUTING_CYCLES)
+        cycles += _vec_cycles(arc_config,
+            VecOpType.CONV_F322F16, compute_dtype, CycleType.COMPUTING_CYCLES, repeat=cast_out_repeats)
 
-    cycles += _tile_overhead_cycles(tile_op, VecOpType.VADD, compute_dtype)
+    cycles += tile_overhead_cycles(tile_op, VecOpType.VADD, compute_dtype)
 
-    latency = cycles / arc_config.clock_freq
+    latency = cycles / arc_config.aiv_clock_freq
     return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)
 
 
@@ -414,47 +601,7 @@ def plain_scalar_aiv(tile_op: TileOpEntity) -> TileOpLatency:
     返回1cycle的耗时
     """
     arc_config = tile_op.context.arc_config
-    SCALAR_OP_LATENCY = 1 / arc_config.clock_freq  # 1cycle的耗时
+    SCALAR_OP_LATENCY = 1 / arc_config.aiv_clock_freq  # 1cycle的耗时
     unit_latency = {CoreUnit.AIV_SCALAR: SCALAR_OP_LATENCY}
 
     return TileOpLatency(latency=SCALAR_OP_LATENCY, unit_latency=unit_latency, cycles=1)
-
-
-@tile_op_handler(opcode=TileOpCode.POW, op_type=TileOpType.PLAIN)
-def plain_pow(tile_op: TileOpEntity) -> TileOpLatency:
-    """
-    Pow (base^exp) using VLN + VMUL + VEXP on A2/A3 platform.
-
-    Implements: exp(ln(|base|) * exp)
-
-    A2/A3 source-verified (TPow.hpp):
-      Pass 1 (NeedAbs=true):  VABS → pipe_barrier → VLN → pipe_barrier → VMUL → pipe_barrier → VEXP
-      Pass 2 (NeedAbs=false): VLN → pipe_barrier → VMUL → pipe_barrier → VEXP
-
-    Each pass runs repeats times. Two separate binary passes.
-    Scalar-side special case handling (vcmps/vsel/vneg) is negligible overhead.
-    """
-    arc_config = tile_op.context.arc_config
-    input_tile = tile_op.i_operand[0]  # base
-    input_d_type = input_tile.data_type_str
-    total_elements = math.prod(input_tile.shape)
-
-    repeats = math.ceil(
-        total_elements * input_d_type.size
-        / arc_config.vec_config.vec_size_single_repeat[input_d_type])
-
-    # Per-repeat computing cycles (A2/A3):
-    #   Pass 1: VABS(1) + VLN(2) + VMUL(2) + VEXP = 1+2+2+2(FP32) or 1+2+2+4(FP16)
-    #   Pass 2:         VLN(2) + VMUL(2) + VEXP = 2+2+2(FP32) or 2+2+4(FP16)
-    vabs_c = arc_config.lookup_vec_cycle(VecOpType.VABS, input_d_type, CycleType.COMPUTING_CYCLES)
-    vln_c = arc_config.lookup_vec_cycle(VecOpType.LOG, input_d_type, CycleType.COMPUTING_CYCLES)  # VLN=LOG
-    vmul_c = arc_config.lookup_vec_cycle(VecOpType.VMUL, input_d_type, CycleType.COMPUTING_CYCLES)
-    vexp_c = arc_config.lookup_vec_cycle(VecOpType.VEXP, input_d_type, CycleType.COMPUTING_CYCLES)
-
-    cycles = repeats * (vabs_c + vln_c + vmul_c + vexp_c)  # Pass 1
-    cycles += repeats * (vln_c + vmul_c + vexp_c)          # Pass 2
-
-    cycles += _tile_overhead_cycles(tile_op, VecOpType.VEXP, input_d_type)
-
-    latency = cycles / arc_config.clock_freq
-    return TileOpLatency(latency=latency, unit_latency={CoreUnit.VEC: latency}, cycles=cycles)

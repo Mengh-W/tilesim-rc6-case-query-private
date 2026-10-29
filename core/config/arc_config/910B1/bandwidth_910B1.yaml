@@ -1,0 +1,4454 @@
+# Ascend 910B1 bandwidth model generated from ascend_a2a3_microbench_910B1 full coverage (106361 cases, L2 gate FAIL=0). Source params: output/params/bandwidth_percore_params.json
+bandwidth:
+  model: percore_three_stage_v1
+  paths:
+    L1->GM:
+      source_intrinsic: copy_cbuf_to_gm
+      scenario: MISS
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 194.0
+          k_bytes: 27126.0
+          hill_n: 1.032
+          t0_us: 0.1356
+          linear_slope: 0.007373
+          stage1_q: 7.6e-07
+          stage1_a0: 0.006186
+          t1_bytes: 1565.0
+          t2_knee_bytes: 2326417.0
+        '2':
+          vmax_gbps: 381.0
+          k_bytes: 27044.0
+          hill_n: 1.031
+          t0_us: 0.0692
+          linear_slope: 0.01444
+          stage1_q: 1.41e-06
+          stage1_a0: 0.012237
+          t1_bytes: 1557.0
+          t2_knee_bytes: 2327176.0
+        '3':
+          vmax_gbps: 560.0
+          k_bytes: 26404.0
+          hill_n: 1.037
+          t0_us: 0.0464
+          linear_slope: 0.021569
+          stage1_q: 2.22e-06
+          stage1_a0: 0.018142
+          t1_bytes: 1545.0
+          t2_knee_bytes: 2216579.0
+        '4':
+          vmax_gbps: 747.0
+          k_bytes: 26845.0
+          hill_n: 1.038
+          t0_us: 0.0348
+          linear_slope: 0.02876
+          stage1_q: 3.18e-06
+          stage1_a0: 0.023759
+          t1_bytes: 1572.0
+          t2_knee_bytes: 2249036.0
+        '5':
+          vmax_gbps: 940.0
+          k_bytes: 27088.0
+          hill_n: 1.039
+          t0_us: 0.0277
+          linear_slope: 0.036083
+          stage1_q: 4.13e-06
+          stage1_a0: 0.029502
+          t1_bytes: 1593.0
+          t2_knee_bytes: 2256401.0
+        '6':
+          vmax_gbps: 1115.0
+          k_bytes: 26771.0
+          hill_n: 1.04
+          t0_us: 0.0231
+          linear_slope: 0.043315
+          stage1_q: 5.04e-06
+          stage1_a0: 0.03536
+          t1_bytes: 1577.0
+          t2_knee_bytes: 2222699.0
+        '7':
+          vmax_gbps: 1296.0
+          k_bytes: 26636.0
+          hill_n: 1.04
+          t0_us: 0.0198
+          linear_slope: 0.050555
+          stage1_q: 5.93e-06
+          stage1_a0: 0.041232
+          t1_bytes: 1571.0
+          t2_knee_bytes: 2206621.0
+        '8':
+          vmax_gbps: 1469.0
+          k_bytes: 26306.0
+          hill_n: 1.043
+          t0_us: 0.0173
+          linear_slope: 0.057832
+          stage1_q: 6.91e-06
+          stage1_a0: 0.047038
+          t1_bytes: 1562.0
+          t2_knee_bytes: 2158651.0
+        '9':
+          vmax_gbps: 1622.0
+          k_bytes: 25497.0
+          hill_n: 1.05
+          t0_us: 0.0153
+          linear_slope: 0.065336
+          stage1_q: 8.26e-06
+          stage1_a0: 0.052596
+          t1_bytes: 1542.0
+          t2_knee_bytes: 2031538.0
+        '10':
+          vmax_gbps: 1671.0
+          k_bytes: 21985.0
+          hill_n: 1.091
+          t0_us: 0.0134
+          linear_slope: 0.074402
+          stage1_q: 1.215e-05
+          stage1_a0: 0.056416
+          t1_bytes: 1481.0
+          t2_knee_bytes: 1481534.0
+        '11':
+          vmax_gbps: 1667.0
+          k_bytes: 18584.0
+          hill_n: 1.136
+          t0_us: 0.0119
+          linear_slope: 0.084095
+          stage1_q: 1.741e-05
+          stage1_a0: 0.059863
+          t1_bytes: 1392.0
+          t2_knee_bytes: 1060593.0
+        '12':
+          vmax_gbps: 1658.0
+          k_bytes: 15960.0
+          hill_n: 1.181
+          t0_us: 0.0106
+          linear_slope: 0.094018
+          stage1_q: 2.36e-05
+          stage1_a0: 0.062918
+          t1_bytes: 1318.0
+          t2_knee_bytes: 782556.0
+        '13':
+          vmax_gbps: 1640.0
+          k_bytes: 13861.0
+          hill_n: 1.215
+          t0_us: 0.0099
+          linear_slope: 0.100873
+          stage1_q: 2.778e-05
+          stage1_a0: 0.066741
+          t1_bytes: 1228.0
+          t2_knee_bytes: 608461.0
+        '14':
+          vmax_gbps: 1622.0
+          k_bytes: 12190.0
+          hill_n: 1.253
+          t0_us: 0.0091
+          linear_slope: 0.10976
+          stage1_q: 3.439e-05
+          stage1_a0: 0.06981
+          t1_bytes: 1162.0
+          t2_knee_bytes: 477698.0
+        '15':
+          vmax_gbps: 1606.0
+          k_bytes: 10844.0
+          hill_n: 1.287
+          t0_us: 0.0083
+          linear_slope: 0.119909
+          stage1_q: 4.265e-05
+          stage1_a0: 0.072963
+          t1_bytes: 1101.0
+          t2_knee_bytes: 385196.0
+        '16':
+          vmax_gbps: 1598.0
+          k_bytes: 9884.0
+          hill_n: 1.293
+          t0_us: 0.0079
+          linear_slope: 0.127116
+          stage1_q: 4.763e-05
+          stage1_a0: 0.078841
+          t1_bytes: 1014.0
+          t2_knee_bytes: 345589.0
+        '17':
+          vmax_gbps: 1588.0
+          k_bytes: 9040.0
+          hill_n: 1.314
+          t0_us: 0.0073
+          linear_slope: 0.137916
+          stage1_q: 5.755e-05
+          stage1_a0: 0.082567
+          t1_bytes: 962.0
+          t2_knee_bytes: 298429.0
+        '18':
+          vmax_gbps: 1582.0
+          k_bytes: 8365.0
+          hill_n: 1.332
+          t0_us: 0.0067
+          linear_slope: 0.148718
+          stage1_q: 6.807e-05
+          stage1_a0: 0.086333
+          t1_bytes: 916.0
+          t2_knee_bytes: 263711.0
+        '19':
+          vmax_gbps: 1577.0
+          k_bytes: 7778.0
+          hill_n: 1.349
+          t0_us: 0.0063
+          linear_slope: 0.159573
+          stage1_q: 7.942e-05
+          stage1_a0: 0.089898
+          t1_bytes: 877.0
+          t2_knee_bytes: 234341.0
+        '20':
+          vmax_gbps: 1573.0
+          k_bytes: 7256.0
+          hill_n: 1.368
+          t0_us: 0.0059
+          linear_slope: 0.169556
+          stage1_q: 9.044e-05
+          stage1_a0: 0.093346
+          t1_bytes: 843.0
+          t2_knee_bytes: 208896.0
+        '21':
+          vmax_gbps: 1568.0
+          k_bytes: 6803.0
+          hill_n: 1.384
+          t0_us: 0.0056
+          linear_slope: 0.179512
+          stage1_q: 0.00010214
+          stage1_a0: 0.096801
+          t1_bytes: 810.0
+          t2_knee_bytes: 188417.0
+        '22':
+          vmax_gbps: 1569.0
+          k_bytes: 6431.0
+          hill_n: 1.365
+          t0_us: 0.0054
+          linear_slope: 0.18542
+          stage1_q: 0.00010746
+          stage1_a0: 0.105449
+          t1_bytes: 744.0
+          t2_knee_bytes: 186160.0
+        '23':
+          vmax_gbps: 1566.0
+          k_bytes: 6070.0
+          hill_n: 1.379
+          t0_us: 0.0051
+          linear_slope: 0.197378
+          stage1_q: 0.00012304
+          stage1_a0: 0.109057
+          t1_bytes: 718.0
+          t2_knee_bytes: 169882.0
+        '24':
+          vmax_gbps: 1562.0
+          k_bytes: 5747.0
+          hill_n: 1.392
+          t0_us: 0.0048
+          linear_slope: 0.209762
+          stage1_q: 0.00014006
+          stage1_a0: 0.112626
+          t1_bytes: 694.0
+          t2_knee_bytes: 155858.0
+    L1->L2:
+      source_intrinsic: copy_cbuf_to_gm
+      scenario: HIT
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 208.0
+          k_bytes: 28362.0
+          hill_n: 1.027
+          t0_us: 0.1335
+          linear_slope: 0.00749
+          stage1_q: 6.5e-07
+          stage1_a0: 0.006438
+          t1_bytes: 1614.0
+          t2_knee_bytes: 2486193.0
+        '2':
+          vmax_gbps: 408.0
+          k_bytes: 28056.0
+          hill_n: 1.036
+          t0_us: 0.068
+          linear_slope: 0.014697
+          stage1_q: 1.37e-06
+          stage1_a0: 0.012462
+          t1_bytes: 1638.0
+          t2_knee_bytes: 2363524.0
+        '3':
+          vmax_gbps: 609.0
+          k_bytes: 28374.0
+          hill_n: 1.03
+          t0_us: 0.0457
+          linear_slope: 0.021898
+          stage1_q: 1.96e-06
+          stage1_a0: 0.018707
+          t1_bytes: 1628.0
+          t2_knee_bytes: 2453833.0
+        '4':
+          vmax_gbps: 803.0
+          k_bytes: 28132.0
+          hill_n: 1.04
+          t0_us: 0.036
+          linear_slope: 0.027748
+          stage1_q: 2.15e-06
+          stage1_a0: 0.024181
+          t1_bytes: 1659.0
+          t2_knee_bytes: 2331066.0
+        '5':
+          vmax_gbps: 999.0
+          k_bytes: 28227.0
+          hill_n: 1.041
+          t0_us: 0.0284
+          linear_slope: 0.03523
+          stage1_q: 3.18e-06
+          stage1_a0: 0.029919
+          t1_bytes: 1670.0
+          t2_knee_bytes: 2329015.0
+        '6':
+          vmax_gbps: 1210.0
+          k_bytes: 29134.0
+          hill_n: 1.023
+          t0_us: 0.0249
+          linear_slope: 0.040118
+          stage1_q: 1.93e-06
+          stage1_a0: 0.03695
+          t1_bytes: 1637.0
+          t2_knee_bytes: 2603636.0
+        '7':
+          vmax_gbps: 1397.0
+          k_bytes: 28690.0
+          hill_n: 1.035
+          t0_us: 0.0207
+          linear_slope: 0.048294
+          stage1_q: 3.82e-06
+          stage1_a0: 0.041931
+          t1_bytes: 1666.0
+          t2_knee_bytes: 2435623.0
+        '8':
+          vmax_gbps: 1598.0
+          k_bytes: 28926.0
+          hill_n: 1.033
+          t0_us: 0.0183
+          linear_slope: 0.054681
+          stage1_q: 4.17e-06
+          stage1_a0: 0.047703
+          t1_bytes: 1675.0
+          t2_knee_bytes: 2467996.0
+        '9':
+          vmax_gbps: 1804.0
+          k_bytes: 29272.0
+          hill_n: 1.026
+          t0_us: 0.0166
+          linear_slope: 0.060097
+          stage1_q: 3.42e-06
+          stage1_a0: 0.054422
+          t1_bytes: 1658.0
+          t2_knee_bytes: 2584611.0
+        '10':
+          vmax_gbps: 1991.0
+          k_bytes: 28867.0
+          hill_n: 1.034
+          t0_us: 0.0147
+          linear_slope: 0.068039
+          stage1_q: 5.1e-06
+          stage1_a0: 0.059512
+          t1_bytes: 1673.0
+          t2_knee_bytes: 2459904.0
+        '11':
+          vmax_gbps: 2188.0
+          k_bytes: 28995.0
+          hill_n: 1.03
+          t0_us: 0.0141
+          linear_slope: 0.07077
+          stage1_q: 2.98e-06
+          stage1_a0: 0.065816
+          t1_bytes: 1662.0
+          t2_knee_bytes: 2512150.0
+        '12':
+          vmax_gbps: 2371.0
+          k_bytes: 28714.0
+          hill_n: 1.035
+          t0_us: 0.0123
+          linear_slope: 0.081437
+          stage1_q: 6.24e-06
+          stage1_a0: 0.071021
+          t1_bytes: 1669.0
+          t2_knee_bytes: 2433875.0
+        '13':
+          vmax_gbps: 2550.0
+          k_bytes: 28410.0
+          hill_n: 1.038
+          t0_us: 0.012
+          linear_slope: 0.083344
+          stage1_q: 4.08e-06
+          stage1_a0: 0.07655
+          t1_bytes: 1665.0
+          t2_knee_bytes: 2377294.0
+        '14':
+          vmax_gbps: 2738.0
+          k_bytes: 28375.0
+          hill_n: 1.037
+          t0_us: 0.0113
+          linear_slope: 0.088565
+          stage1_q: 3.68e-06
+          stage1_a0: 0.082462
+          t1_bytes: 1660.0
+          t2_knee_bytes: 2380833.0
+        '15':
+          vmax_gbps: 2926.0
+          k_bytes: 28222.0
+          hill_n: 1.038
+          t0_us: 0.0105
+          linear_slope: 0.095219
+          stage1_q: 4.12e-06
+          stage1_a0: 0.088409
+          t1_bytes: 1655.0
+          t2_knee_bytes: 2360839.0
+        '16':
+          vmax_gbps: 3102.0
+          k_bytes: 28009.0
+          hill_n: 1.044
+          t0_us: 0.0098
+          linear_slope: 0.101979
+          stage1_q: 5.41e-06
+          stage1_a0: 0.092959
+          t1_bytes: 1669.0
+          t2_knee_bytes: 2285533.0
+        '17':
+          vmax_gbps: 3301.0
+          k_bytes: 28199.0
+          hill_n: 1.039
+          t0_us: 0.0093
+          linear_slope: 0.10696
+          stage1_q: 4.48e-06
+          stage1_a0: 0.099533
+          t1_bytes: 1658.0
+          t2_knee_bytes: 2347668.0
+        '18':
+          vmax_gbps: 3476.0
+          k_bytes: 27926.0
+          hill_n: 1.044
+          t0_us: 0.0089
+          linear_slope: 0.11238
+          stage1_q: 4.81e-06
+          stage1_a0: 0.104363
+          t1_bytes: 1665.0
+          t2_knee_bytes: 2275360.0
+        '19':
+          vmax_gbps: 3670.0
+          k_bytes: 28085.0
+          hill_n: 1.042
+          t0_us: 0.0083
+          linear_slope: 0.121205
+          stage1_q: 6.56e-06
+          stage1_a0: 0.110291
+          t1_bytes: 1664.0
+          t2_knee_bytes: 2311298.0
+        '20':
+          vmax_gbps: 3840.0
+          k_bytes: 27771.0
+          hill_n: 1.046
+          t0_us: 0.0079
+          linear_slope: 0.125966
+          stage1_q: 6.29e-06
+          stage1_a0: 0.115505
+          t1_bytes: 1662.0
+          t2_knee_bytes: 2249655.0
+        '21':
+          vmax_gbps: 4030.0
+          k_bytes: 27783.0
+          hill_n: 1.046
+          t0_us: 0.0076
+          linear_slope: 0.131866
+          stage1_q: 6.56e-06
+          stage1_a0: 0.120945
+          t1_bytes: 1666.0
+          t2_knee_bytes: 2243938.0
+        '22':
+          vmax_gbps: 4214.0
+          k_bytes: 27711.0
+          hill_n: 1.046
+          t0_us: 0.0073
+          linear_slope: 0.137421
+          stage1_q: 6.24e-06
+          stage1_a0: 0.127075
+          t1_bytes: 1658.0
+          t2_knee_bytes: 2245976.0
+        '23':
+          vmax_gbps: 4396.0
+          k_bytes: 27686.0
+          hill_n: 1.047
+          t0_us: 0.0069
+          linear_slope: 0.14427
+          stage1_q: 7.32e-06
+          stage1_a0: 0.132083
+          t1_bytes: 1664.0
+          t2_knee_bytes: 2227687.0
+        '24':
+          vmax_gbps: 4579.0
+          k_bytes: 27633.0
+          hill_n: 1.046
+          t0_us: 0.0066
+          linear_slope: 0.152546
+          stage1_q: 8.56e-06
+          stage1_a0: 0.138376
+          t1_bytes: 1654.0
+          t2_knee_bytes: 2237198.0
+    GM->L1:
+      source_intrinsic: copy_gm_to_cbuf
+      scenario: MISS
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 133.0
+          k_bytes: 31323.0
+          hill_n: 1.068
+          t0_us: 0.2008
+          linear_slope: 0.004981
+          stage1_q: 8.3e-07
+          stage1_a0: 0.003338
+          t1_bytes: 1990.0
+          t2_knee_bytes: 2312258.0
+        '2':
+          vmax_gbps: 266.0
+          k_bytes: 33964.0
+          hill_n: 1.047
+          t0_us: 0.101
+          linear_slope: 0.009905
+          stage1_q: 1.66e-06
+          stage1_a0: 0.006508
+          t1_bytes: 2042.0
+          t2_knee_bytes: 2731892.0
+        '3':
+          vmax_gbps: 395.0
+          k_bytes: 33764.0
+          hill_n: 1.048
+          t0_us: 0.0677
+          linear_slope: 0.014774
+          stage1_q: 2.48e-06
+          stage1_a0: 0.009721
+          t1_bytes: 2034.0
+          t2_knee_bytes: 2707871.0
+        '4':
+          vmax_gbps: 522.0
+          k_bytes: 33326.0
+          hill_n: 1.052
+          t0_us: 0.0507
+          linear_slope: 0.019728
+          stage1_q: 3.38e-06
+          stage1_a0: 0.01287
+          t1_bytes: 2026.0
+          t2_knee_bytes: 2633692.0
+        '5':
+          vmax_gbps: 649.0
+          k_bytes: 33183.0
+          hill_n: 1.051
+          t0_us: 0.0407
+          linear_slope: 0.024571
+          stage1_q: 4.2e-06
+          stage1_a0: 0.016111
+          t1_bytes: 2014.0
+          t2_knee_bytes: 2629382.0
+        '6':
+          vmax_gbps: 768.0
+          k_bytes: 32654.0
+          hill_n: 1.055
+          t0_us: 0.0338
+          linear_slope: 0.029617
+          stage1_q: 5.21e-06
+          stage1_a0: 0.019159
+          t1_bytes: 2005.0
+          t2_knee_bytes: 2540926.0
+        '7':
+          vmax_gbps: 889.0
+          k_bytes: 32349.0
+          hill_n: 1.056
+          t0_us: 0.0288
+          linear_slope: 0.034677
+          stage1_q: 6.19e-06
+          stage1_a0: 0.022364
+          t1_bytes: 1988.0
+          t2_knee_bytes: 2514396.0
+        '8':
+          vmax_gbps: 1008.0
+          k_bytes: 32076.0
+          hill_n: 1.056
+          t0_us: 0.0252
+          linear_slope: 0.039674
+          stage1_q: 7.16e-06
+          stage1_a0: 0.02553
+          t1_bytes: 1974.0
+          t2_knee_bytes: 2487347.0
+        '9':
+          vmax_gbps: 1121.0
+          k_bytes: 31623.0
+          hill_n: 1.059
+          t0_us: 0.0224
+          linear_slope: 0.044686
+          stage1_q: 8.21e-06
+          stage1_a0: 0.028589
+          t1_bytes: 1961.0
+          t2_knee_bytes: 2424077.0
+        '10':
+          vmax_gbps: 1232.0
+          k_bytes: 31139.0
+          hill_n: 1.061
+          t0_us: 0.0201
+          linear_slope: 0.049868
+          stage1_q: 9.33e-06
+          stage1_a0: 0.031779
+          t1_bytes: 1939.0
+          t2_knee_bytes: 2371555.0
+        '11':
+          vmax_gbps: 1334.0
+          k_bytes: 30528.0
+          hill_n: 1.064
+          t0_us: 0.0182
+          linear_slope: 0.055031
+          stage1_q: 1.057e-05
+          stage1_a0: 0.034737
+          t1_bytes: 1920.0
+          t2_knee_bytes: 2289697.0
+        '12':
+          vmax_gbps: 1430.0
+          k_bytes: 29847.0
+          hill_n: 1.067
+          t0_us: 0.0166
+          linear_slope: 0.060328
+          stage1_q: 1.19e-05
+          stage1_a0: 0.037831
+          t1_bytes: 1890.0
+          t2_knee_bytes: 2213287.0
+        '13':
+          vmax_gbps: 1516.0
+          k_bytes: 28937.0
+          hill_n: 1.071
+          t0_us: 0.0154
+          linear_slope: 0.064904
+          stage1_q: 1.295e-05
+          stage1_a0: 0.040917
+          t1_bytes: 1852.0
+          t2_knee_bytes: 2110620.0
+        '14':
+          vmax_gbps: 1589.0
+          k_bytes: 27883.0
+          hill_n: 1.078
+          t0_us: 0.0143
+          linear_slope: 0.070043
+          stage1_q: 1.447e-05
+          stage1_a0: 0.043784
+          t1_bytes: 1815.0
+          t2_knee_bytes: 1981702.0
+        '15':
+          vmax_gbps: 1643.0
+          k_bytes: 26435.0
+          hill_n: 1.085
+          t0_us: 0.0132
+          linear_slope: 0.075758
+          stage1_q: 1.647e-05
+          stage1_a0: 0.046913
+          t1_bytes: 1751.0
+          t2_knee_bytes: 1827769.0
+        '16':
+          vmax_gbps: 1683.0
+          k_bytes: 24969.0
+          hill_n: 1.094
+          t0_us: 0.0122
+          linear_slope: 0.081788
+          stage1_q: 1.896e-05
+          stage1_a0: 0.049671
+          t1_bytes: 1694.0
+          t2_knee_bytes: 1663124.0
+        '17':
+          vmax_gbps: 1717.0
+          k_bytes: 23555.0
+          hill_n: 1.104
+          t0_us: 0.0114
+          linear_slope: 0.087889
+          stage1_q: 2.164e-05
+          stage1_a0: 0.052502
+          t1_bytes: 1635.0
+          t2_knee_bytes: 1514081.0
+        '18':
+          vmax_gbps: 1739.0
+          k_bytes: 22104.0
+          hill_n: 1.114
+          t0_us: 0.0106
+          linear_slope: 0.094137
+          stage1_q: 2.469e-05
+          stage1_a0: 0.055319
+          t1_bytes: 1572.0
+          t2_knee_bytes: 1367726.0
+        '19':
+          vmax_gbps: 1747.0
+          k_bytes: 20535.0
+          hill_n: 1.123
+          t0_us: 0.01
+          linear_slope: 0.100321
+          stage1_q: 2.801e-05
+          stage1_a0: 0.058521
+          t1_bytes: 1492.0
+          t2_knee_bytes: 1228632.0
+        '20':
+          vmax_gbps: 1744.0
+          k_bytes: 18930.0
+          hill_n: 1.142
+          t0_us: 0.0093
+          linear_slope: 0.107984
+          stage1_q: 3.293e-05
+          stage1_a0: 0.060639
+          t1_bytes: 1438.0
+          t2_knee_bytes: 1057423.0
+        '21':
+          vmax_gbps: 1740.0
+          k_bytes: 17534.0
+          hill_n: 1.162
+          t0_us: 0.0087
+          linear_slope: 0.115414
+          stage1_q: 3.8e-05
+          stage1_a0: 0.062535
+          t1_bytes: 1392.0
+          t2_knee_bytes: 914439.0
+        '22':
+          vmax_gbps: 1740.0
+          k_bytes: 16324.0
+          hill_n: 1.179
+          t0_us: 0.0082
+          linear_slope: 0.122245
+          stage1_q: 4.278e-05
+          stage1_a0: 0.064797
+          t1_bytes: 1343.0
+          t2_knee_bytes: 804971.0
+        '23':
+          vmax_gbps: 1740.0
+          k_bytes: 15265.0
+          hill_n: 1.199
+          t0_us: 0.0077
+          linear_slope: 0.129669
+          stage1_q: 4.83e-05
+          stage1_a0: 0.06641
+          t1_bytes: 1310.0
+          t2_knee_bytes: 704838.0
+        '24':
+          vmax_gbps: 1740.0
+          k_bytes: 14314.0
+          hill_n: 1.203
+          t0_us: 0.0073
+          linear_slope: 0.136899
+          stage1_q: 5.382e-05
+          stage1_a0: 0.070226
+          t1_bytes: 1239.0
+          t2_knee_bytes: 652078.0
+    L2->L1:
+      source_intrinsic: copy_gm_to_cbuf
+      scenario: HIT
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 293.0
+          k_bytes: 34194.0
+          hill_n: 0.998
+          t0_us: 0.1182
+          linear_slope: 0.008462
+          stage1_q: 1.5e-07
+          stage1_a0: 0.008185
+          t1_bytes: 1788.0
+          t2_knee_bytes: 3420988.0
+        '2':
+          vmax_gbps: 576.0
+          k_bytes: 33335.0
+          hill_n: 1.013
+          t0_us: 0.059
+          linear_slope: 0.016954
+          stage1_q: 6.3e-07
+          stage1_a0: 0.015798
+          t1_bytes: 1823.0
+          t2_knee_bytes: 3108842.0
+        '3':
+          vmax_gbps: 863.0
+          k_bytes: 33600.0
+          hill_n: 1.013
+          t0_us: 0.0394
+          linear_slope: 0.025363
+          stage1_q: 1.01e-06
+          stage1_a0: 0.023509
+          t1_bytes: 1835.0
+          t2_knee_bytes: 3139815.0
+        '4':
+          vmax_gbps: 1140.0
+          k_bytes: 33226.0
+          hill_n: 1.023
+          t0_us: 0.0316
+          linear_slope: 0.031658
+          stage1_q: 6.3e-07
+          stage1_a0: 0.030472
+          t1_bytes: 1870.0
+          t2_knee_bytes: 2962816.0
+        '5':
+          vmax_gbps: 1409.0
+          k_bytes: 32970.0
+          hill_n: 1.026
+          t0_us: 0.0251
+          linear_slope: 0.039904
+          stage1_q: 1.17e-06
+          stage1_a0: 0.037721
+          t1_bytes: 1868.0
+          t2_knee_bytes: 2910019.0
+        '6':
+          vmax_gbps: 1684.0
+          k_bytes: 33111.0
+          hill_n: 1.023
+          t0_us: 0.021
+          linear_slope: 0.047633
+          stage1_q: 1.33e-06
+          stage1_a0: 0.045158
+          t1_bytes: 1864.0
+          t2_knee_bytes: 2950857.0
+        '7':
+          vmax_gbps: 1949.0
+          k_bytes: 32916.0
+          hill_n: 1.023
+          t0_us: 0.0177
+          linear_slope: 0.056639
+          stage1_q: 2.17e-06
+          stage1_a0: 0.052624
+          t1_bytes: 1852.0
+          t2_knee_bytes: 2935955.0
+        '8':
+          vmax_gbps: 2203.0
+          k_bytes: 32537.0
+          hill_n: 1.028
+          t0_us: 0.0165
+          linear_slope: 0.060542
+          stage1_q: 6.2e-07
+          stage1_a0: 0.059393
+          t1_bytes: 1854.0
+          t2_knee_bytes: 2844735.0
+        '9':
+          vmax_gbps: 2468.0
+          k_bytes: 32458.0
+          hill_n: 1.026
+          t0_us: 0.0148
+          linear_slope: 0.067485
+          stage1_q: 2.6e-07
+          stage1_a0: 0.067001
+          t1_bytes: 1841.0
+          t2_knee_bytes: 2858279.0
+        '10':
+          vmax_gbps: 2748.0
+          k_bytes: 32808.0
+          hill_n: 1.024
+          t0_us: 0.0132
+          linear_slope: 0.075664
+          stage1_q: 7.1e-07
+          stage1_a0: 0.074347
+          t1_bytes: 1848.0
+          t2_knee_bytes: 2920983.0
+        '11':
+          vmax_gbps: 3001.0
+          k_bytes: 32460.0
+          hill_n: 1.028
+          t0_us: 0.0121
+          linear_slope: 0.082644
+          stage1_q: 8.0e-07
+          stage1_a0: 0.081161
+          t1_bytes: 1849.0
+          t2_knee_bytes: 2840455.0
+        '12':
+          vmax_gbps: 3268.0
+          k_bytes: 32467.0
+          hill_n: 1.028
+          t0_us: 0.0114
+          linear_slope: 0.088018
+          stage1_q: -1.5e-07
+          stage1_a0: 0.088288
+          t1_bytes: 1851.0
+          t2_knee_bytes: 2837937.0
+        '13':
+          vmax_gbps: 3542.0
+          k_bytes: 32652.0
+          hill_n: 1.027
+          t0_us: 0.0107
+          linear_slope: 0.093365
+          stage1_q: -1.11e-06
+          stage1_a0: 0.09542
+          t1_bytes: 1856.0
+          t2_knee_bytes: 2866103.0
+        '14':
+          vmax_gbps: 3796.0
+          k_bytes: 32453.0
+          hill_n: 1.027
+          t0_us: 0.0098
+          linear_slope: 0.101577
+          stage1_q: -6.1e-07
+          stage1_a0: 0.102704
+          t1_bytes: 1848.0
+          t2_knee_bytes: 2841243.0
+        '15':
+          vmax_gbps: 4044.0
+          k_bytes: 32265.0
+          hill_n: 1.028
+          t0_us: 0.0093
+          linear_slope: 0.106989
+          stage1_q: -1.53e-06
+          stage1_a0: 0.109801
+          t1_bytes: 1842.0
+          t2_knee_bytes: 2814530.0
+        '16':
+          vmax_gbps: 4291.0
+          k_bytes: 32128.0
+          hill_n: 1.029
+          t0_us: 0.0089
+          linear_slope: 0.11242
+          stage1_q: -2.32e-06
+          stage1_a0: 0.116692
+          t1_bytes: 1839.0
+          t2_knee_bytes: 2791204.0
+        '17':
+          vmax_gbps: 4542.0
+          k_bytes: 32290.0
+          hill_n: 1.027
+          t0_us: 0.0082
+          linear_slope: 0.121667
+          stage1_q: -1.17e-06
+          stage1_a0: 0.123808
+          t1_bytes: 1834.0
+          t2_knee_bytes: 2838137.0
+        '18':
+          vmax_gbps: 4794.0
+          k_bytes: 32475.0
+          hill_n: 1.019
+          t0_us: 0.0079
+          linear_slope: 0.126327
+          stage1_q: -3.55e-06
+          stage1_a0: 0.132738
+          t1_bytes: 1806.0
+          t2_knee_bytes: 2950312.0
+        '19':
+          vmax_gbps: 4916.0
+          k_bytes: 31099.0
+          hill_n: 1.027
+          t0_us: 0.0073
+          linear_slope: 0.137171
+          stage1_q: -1.03e-06
+          stage1_a0: 0.138989
+          t1_bytes: 1768.0
+          t2_knee_bytes: 2728926.0
+        '20':
+          vmax_gbps: 4947.0
+          k_bytes: 29320.0
+          hill_n: 1.033
+          t0_us: 0.0072
+          linear_slope: 0.13966
+          stage1_q: -3.59e-06
+          stage1_a0: 0.145747
+          t1_bytes: 1697.0
+          t2_knee_bytes: 2502132.0
+        '21':
+          vmax_gbps: 4682.0
+          k_bytes: 24450.0
+          hill_n: 1.075
+          t0_us: 0.0066
+          linear_slope: 0.152315
+          stage1_q: 2.67e-06
+          stage1_a0: 0.148094
+          t1_bytes: 1581.0
+          t2_knee_bytes: 1755901.0
+        '22':
+          vmax_gbps: 4591.0
+          k_bytes: 21691.0
+          hill_n: 1.101
+          t0_us: 0.0062
+          linear_slope: 0.16041
+          stage1_q: 4.61e-06
+          stage1_a0: 0.153519
+          t1_bytes: 1495.0
+          t2_knee_bytes: 1409164.0
+        '23':
+          vmax_gbps: 4753.0
+          k_bytes: 21445.0
+          hill_n: 1.106
+          t0_us: 0.006
+          linear_slope: 0.16553
+          stage1_q: 4.57e-06
+          stage1_a0: 0.158689
+          t1_bytes: 1498.0
+          t2_knee_bytes: 1365409.0
+        '24':
+          vmax_gbps: 4937.0
+          k_bytes: 21388.0
+          hill_n: 1.105
+          t0_us: 0.0057
+          linear_slope: 0.175352
+          stage1_q: 6.42e-06
+          stage1_a0: 0.165791
+          t1_bytes: 1489.0
+          t2_knee_bytes: 1368763.0
+    GM->UB:
+      source_intrinsic: copy_gm_to_ubuf
+      scenario: MISS
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 142.0
+          k_bytes: 647.0
+          hill_n: 1.664
+          t0_us: 0.0052
+          linear_slope: 0.191782
+          stage1_q: 0.00115293
+          stage1_a0: 0.064546
+          t1_bytes: 110.0
+          t2_knee_bytes: 10240.0
+        '2':
+          vmax_gbps: 198.0
+          k_bytes: 426.0
+          hill_n: 2.03
+          t0_us: 0.0034
+          linear_slope: 0.290268
+          stage1_q: 0.00191336
+          stage1_a0: 0.099198
+          t1_bytes: 100.0
+          t2_knee_bytes: 4096.0
+        '3':
+          vmax_gbps: 206.0
+          k_bytes: 318.0
+          hill_n: 1.834
+          t0_us: 0.0017
+          linear_slope: 0.602677
+          stage1_q: 0.00690632
+          stage1_a0: 0.161613
+          t1_bytes: 64.0
+          t2_knee_bytes: 3898.0
+        '4':
+          vmax_gbps: 274.0
+          k_bytes: 321.0
+          hill_n: 1.763
+          t0_us: 0.0012
+          linear_slope: 0.843185
+          stage1_q: 0.01019658
+          stage1_a0: 0.226181
+          t1_bytes: 61.0
+          t2_knee_bytes: 4352.0
+        '5':
+          vmax_gbps: 341.0
+          k_bytes: 318.0
+          hill_n: 1.756
+          t0_us: 0.0009
+          linear_slope: 1.068464
+          stage1_q: 0.01315107
+          stage1_a0: 0.286492
+          t1_bytes: 59.0
+          t2_knee_bytes: 4352.0
+        '6':
+          vmax_gbps: 406.0
+          k_bytes: 315.0
+          hill_n: 1.831
+          t0_us: 0.0008
+          linear_slope: 1.199689
+          stage1_q: 0.01390184
+          stage1_a0: 0.321378
+          t1_bytes: 63.0
+          t2_knee_bytes: 3879.0
+        '7':
+          vmax_gbps: 472.0
+          k_bytes: 319.0
+          hill_n: 1.759
+          t0_us: 0.0007
+          linear_slope: 1.470607
+          stage1_q: 0.01799437
+          stage1_a0: 0.39421
+          t1_bytes: 60.0
+          t2_knee_bytes: 4352.0
+        '8':
+          vmax_gbps: 535.0
+          k_bytes: 315.0
+          hill_n: 1.808
+          t0_us: 0.0006
+          linear_slope: 1.615595
+          stage1_q: 0.01913005
+          stage1_a0: 0.432933
+          t1_bytes: 62.0
+          t2_knee_bytes: 4002.0
+        '9':
+          vmax_gbps: 599.0
+          k_bytes: 313.0
+          hill_n: 1.83
+          t0_us: 0.0006
+          linear_slope: 1.787042
+          stage1_q: 0.0209017
+          stage1_a0: 0.478244
+          t1_bytes: 63.0
+          t2_knee_bytes: 3858.0
+        '10':
+          vmax_gbps: 662.0
+          k_bytes: 312.0
+          hill_n: 1.743
+          t0_us: 0.0005
+          linear_slope: 2.147045
+          stage1_q: 0.02729195
+          stage1_a0: 0.574309
+          t1_bytes: 58.0
+          t2_knee_bytes: 4352.0
+        '11':
+          vmax_gbps: 723.0
+          k_bytes: 311.0
+          hill_n: 1.81
+          t0_us: 0.0005
+          linear_slope: 2.209551
+          stage1_q: 0.02644136
+          stage1_a0: 0.590736
+          t1_bytes: 61.0
+          t2_knee_bytes: 3944.0
+        '12':
+          vmax_gbps: 784.0
+          k_bytes: 310.0
+          hill_n: 1.807
+          t0_us: 0.0004
+          linear_slope: 2.414968
+          stage1_q: 0.0291164
+          stage1_a0: 0.645398
+          t1_bytes: 61.0
+          t2_knee_bytes: 3941.0
+        '13':
+          vmax_gbps: 844.0
+          k_bytes: 310.0
+          hill_n: 1.804
+          t0_us: 0.0004
+          linear_slope: 2.608354
+          stage1_q: 0.03156175
+          stage1_a0: 0.696803
+          t1_bytes: 61.0
+          t2_knee_bytes: 3959.0
+        '14':
+          vmax_gbps: 902.0
+          k_bytes: 307.0
+          hill_n: 1.82
+          t0_us: 0.0004
+          linear_slope: 2.770539
+          stage1_q: 0.03332133
+          stage1_a0: 0.740029
+          t1_bytes: 61.0
+          t2_knee_bytes: 3840.0
+        '15':
+          vmax_gbps: 959.0
+          k_bytes: 306.0
+          hill_n: 1.817
+          t0_us: 0.0003
+          linear_slope: 2.972795
+          stage1_q: 0.03603749
+          stage1_a0: 0.792303
+          t1_bytes: 61.0
+          t2_knee_bytes: 3840.0
+        '16':
+          vmax_gbps: 1014.0
+          k_bytes: 304.0
+          hill_n: 1.829
+          t0_us: 0.0003
+          linear_slope: 3.126663
+          stage1_q: 0.03769574
+          stage1_a0: 0.83301
+          t1_bytes: 61.0
+          t2_knee_bytes: 3755.0
+        '17':
+          vmax_gbps: 1071.0
+          k_bytes: 302.0
+          hill_n: 1.859
+          t0_us: 0.0003
+          linear_slope: 3.241066
+          stage1_q: 0.03833658
+          stage1_a0: 0.863381
+          t1_bytes: 62.0
+          t2_knee_bytes: 3583.0
+        '18':
+          vmax_gbps: 1124.0
+          k_bytes: 301.0
+          hill_n: 1.824
+          t0_us: 0.0003
+          linear_slope: 3.521409
+          stage1_q: 0.04309893
+          stage1_a0: 0.937453
+          t1_bytes: 60.0
+          t2_knee_bytes: 3738.0
+        '19':
+          vmax_gbps: 1175.0
+          k_bytes: 299.0
+          hill_n: 1.78
+          t0_us: 0.0003
+          linear_slope: 3.858216
+          stage1_q: 0.04948226
+          stage1_a0: 1.027169
+          t1_bytes: 57.0
+          t2_knee_bytes: 3955.0
+        '20':
+          vmax_gbps: 1224.0
+          k_bytes: 301.0
+          hill_n: 1.805
+          t0_us: 0.0003
+          linear_slope: 3.905137
+          stage1_q: 0.04864578
+          stage1_a0: 1.03794
+          t1_bytes: 59.0
+          t2_knee_bytes: 3840.0
+        '21':
+          vmax_gbps: 1267.0
+          k_bytes: 294.0
+          hill_n: 1.837
+          t0_us: 0.0002
+          linear_slope: 4.038463
+          stage1_q: 0.05017882
+          stage1_a0: 1.070852
+          t1_bytes: 59.0
+          t2_knee_bytes: 3584.0
+        '22':
+          vmax_gbps: 1309.0
+          k_bytes: 288.0
+          hill_n: 1.773
+          t0_us: 0.0002
+          linear_slope: 4.519361
+          stage1_q: 0.0607541
+          stage1_a0: 1.196052
+          t1_bytes: 55.0
+          t2_knee_bytes: 3840.0
+        '23':
+          vmax_gbps: 1351.0
+          k_bytes: 287.0
+          hill_n: 1.875
+          t0_us: 0.0002
+          linear_slope: 4.287138
+          stage1_q: 0.0529053
+          stage1_a0: 1.132646
+          t1_bytes: 60.0
+          t2_knee_bytes: 3328.0
+        '24':
+          vmax_gbps: 1387.0
+          k_bytes: 283.0
+          hill_n: 1.89
+          t0_us: 0.0002
+          linear_slope: 4.411821
+          stage1_q: 0.05450204
+          stage1_a0: 1.163208
+          t1_bytes: 60.0
+          t2_knee_bytes: 3218.0
+        '25':
+          vmax_gbps: 1422.0
+          k_bytes: 277.0
+          hill_n: 1.849
+          t0_us: 0.0002
+          linear_slope: 4.802653
+          stage1_q: 0.06282516
+          stage1_a0: 1.261576
+          t1_bytes: 56.0
+          t2_knee_bytes: 3328.0
+        '26':
+          vmax_gbps: 1447.0
+          k_bytes: 274.0
+          hill_n: 1.945
+          t0_us: 0.0002
+          linear_slope: 4.584839
+          stage1_q: 0.05620025
+          stage1_a0: 1.201398
+          t1_bytes: 60.0
+          t2_knee_bytes: 2906.0
+        '27':
+          vmax_gbps: 1473.0
+          k_bytes: 268.0
+          hill_n: 1.953
+          t0_us: 0.0002
+          linear_slope: 4.762342
+          stage1_q: 0.05937596
+          stage1_a0: 1.241892
+          t1_bytes: 59.0
+          t2_knee_bytes: 2816.0
+        '28':
+          vmax_gbps: 1492.0
+          k_bytes: 264.0
+          hill_n: 2.089
+          t0_us: 0.0002
+          linear_slope: 4.44185
+          stage1_q: 0.05089414
+          stage1_a0: 1.155723
+          t1_bytes: 65.0
+          t2_knee_bytes: 2383.0
+        '29':
+          vmax_gbps: 1512.0
+          k_bytes: 259.0
+          hill_n: 2.084
+          t0_us: 0.0002
+          linear_slope: 4.629751
+          stage1_q: 0.0544709
+          stage1_a0: 1.200554
+          t1_bytes: 63.0
+          t2_knee_bytes: 2344.0
+        '30':
+          vmax_gbps: 1522.0
+          k_bytes: 253.0
+          hill_n: 2.213
+          t0_us: 0.0002
+          linear_slope: 4.40011
+          stage1_q: 0.0487607
+          stage1_a0: 1.137261
+          t1_bytes: 67.0
+          t2_knee_bytes: 2019.0
+        '31':
+          vmax_gbps: 1532.0
+          k_bytes: 249.0
+          hill_n: 2.274
+          t0_us: 0.0002
+          linear_slope: 4.370072
+          stage1_q: 0.04763912
+          stage1_a0: 1.124801
+          t1_bytes: 68.0
+          t2_knee_bytes: 1876.0
+        '32':
+          vmax_gbps: 1536.0
+          k_bytes: 241.0
+          hill_n: 2.293
+          t0_us: 0.0002
+          linear_slope: 4.475279
+          stage1_q: 0.04975657
+          stage1_a0: 1.148549
+          t1_bytes: 67.0
+          t2_knee_bytes: 1792.0
+        '33':
+          vmax_gbps: 1538.0
+          k_bytes: 240.0
+          hill_n: 2.548
+          t0_us: 0.0003
+          linear_slope: 3.990171
+          stage1_q: 0.03938285
+          stage1_a0: 1.019751
+          t1_bytes: 75.0
+          t2_knee_bytes: 1454.0
+        '34':
+          vmax_gbps: 1538.0
+          k_bytes: 234.0
+          hill_n: 2.639
+          t0_us: 0.0003
+          linear_slope: 3.933594
+          stage1_q: 0.03819171
+          stage1_a0: 1.002099
+          t1_bytes: 77.0
+          t2_knee_bytes: 1336.0
+        '35':
+          vmax_gbps: 1538.0
+          k_bytes: 231.0
+          hill_n: 2.879
+          t0_us: 0.0003
+          linear_slope: 3.642661
+          stage1_q: 0.0327035
+          stage1_a0: 0.925336
+          t1_bytes: 83.0
+          t2_knee_bytes: 1140.0
+        '36':
+          vmax_gbps: 1538.0
+          k_bytes: 228.0
+          hill_n: 3.024
+          t0_us: 0.0003
+          linear_slope: 3.5209
+          stage1_q: 0.03051765
+          stage1_a0: 0.892749
+          t1_bytes: 86.0
+          t2_knee_bytes: 1042.0
+        '37':
+          vmax_gbps: 1537.0
+          k_bytes: 225.0
+          hill_n: 3.2
+          t0_us: 0.0003
+          linear_slope: 3.384184
+          stage1_q: 0.02817169
+          stage1_a0: 0.856691
+          t1_bytes: 90.0
+          t2_knee_bytes: 946.0
+        '38':
+          vmax_gbps: 1537.0
+          k_bytes: 225.0
+          hill_n: 3.55
+          t0_us: 0.0003
+          linear_slope: 3.094798
+          stage1_q: 0.02354165
+          stage1_a0: 0.782364
+          t1_bytes: 98.0
+          t2_knee_bytes: 822.0
+        '39':
+          vmax_gbps: 1536.0
+          k_bytes: 222.0
+          hill_n: 3.705
+          t0_us: 0.0003
+          linear_slope: 3.032046
+          stage1_q: 0.02258006
+          stage1_a0: 0.76521
+          t1_bytes: 100.0
+          t2_knee_bytes: 768.0
+        '40':
+          vmax_gbps: 1539.0
+          k_bytes: 223.0
+          hill_n: 4.254
+          t0_us: 0.0004
+          linear_slope: 2.729639
+          stage1_q: 0.01825932
+          stage1_a0: 0.688033
+          t1_bytes: 112.0
+          t2_knee_bytes: 658.0
+        '41':
+          vmax_gbps: 1537.0
+          k_bytes: 223.0
+          hill_n: 4.556
+          t0_us: 0.0004
+          linear_slope: 2.616501
+          stage1_q: 0.0167851
+          stage1_a0: 0.658873
+          t1_bytes: 117.0
+          t2_knee_bytes: 610.0
+        '42':
+          vmax_gbps: 1536.0
+          k_bytes: 223.0
+          hill_n: 5.0
+          t0_us: 0.0004
+          linear_slope: 2.472898
+          stage1_q: 0.01499029
+          stage1_a0: 0.621856
+          t1_bytes: 123.0
+          t2_knee_bytes: 558.0
+        '43':
+          vmax_gbps: 1537.0
+          k_bytes: 193.0
+          hill_n: 2.75
+          t0_us: 0.0002
+          linear_slope: 4.632335
+          stage1_q: 0.05252619
+          stage1_a0: 1.164203
+          t1_bytes: 66.0
+          t2_knee_bytes: 1024.0
+        '44':
+          vmax_gbps: 1535.0
+          k_bytes: 218.0
+          hill_n: 5.0
+          t0_us: 0.0004
+          linear_slope: 2.529861
+          stage1_q: 0.01568461
+          stage1_a0: 0.635137
+          t1_bytes: 121.0
+          t2_knee_bytes: 546.0
+        '45':
+          vmax_gbps: 1536.0
+          k_bytes: 215.0
+          hill_n: 5.0
+          t0_us: 0.0004
+          linear_slope: 2.564899
+          stage1_q: 0.01609865
+          stage1_a0: 0.643569
+          t1_bytes: 119.0
+          t2_knee_bytes: 539.0
+        '46':
+          vmax_gbps: 1534.0
+          k_bytes: 212.0
+          hill_n: 5.0
+          t0_us: 0.0004
+          linear_slope: 2.595075
+          stage1_q: 0.01649254
+          stage1_a0: 0.650674
+          t1_bytes: 118.0
+          t2_knee_bytes: 533.0
+        '47':
+          vmax_gbps: 1534.0
+          k_bytes: 210.0
+          hill_n: 5.0
+          t0_us: 0.0004
+          linear_slope: 2.628442
+          stage1_q: 0.01691826
+          stage1_a0: 0.658674
+          t1_bytes: 116.0
+          t2_knee_bytes: 526.0
+        '48':
+          vmax_gbps: 1533.0
+          k_bytes: 208.0
+          hill_n: 5.0
+          t0_us: 0.0004
+          linear_slope: 2.653952
+          stage1_q: 0.01724885
+          stage1_a0: 0.664897
+          t1_bytes: 115.0
+          t2_knee_bytes: 521.0
+    L2->UB:
+      source_intrinsic: copy_gm_to_ubuf
+      scenario: HIT
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 244.0
+          k_bytes: 4763.0
+          hill_n: 1.576
+          t0_us: 0.033
+          linear_slope: 0.030328
+          stage1_q: 1.871e-05
+          stage1_a0: 0.016562
+          t1_bytes: 736.0
+          t2_knee_bytes: 87859.0
+        '2':
+          vmax_gbps: 395.0
+          k_bytes: 4020.0
+          hill_n: 1.6
+          t0_us: 0.0149
+          linear_slope: 0.067021
+          stage1_q: 5.653e-05
+          stage1_a0: 0.030959
+          t1_bytes: 638.0
+          t2_knee_bytes: 71095.0
+        '3':
+          vmax_gbps: 467.0
+          k_bytes: 2988.0
+          hill_n: 1.569
+          t0_us: 0.0115
+          linear_slope: 0.086871
+          stage1_q: 7.826e-05
+          stage1_a0: 0.051046
+          t1_bytes: 458.0
+          t2_knee_bytes: 55848.0
+        '4':
+          vmax_gbps: 620.0
+          k_bytes: 3289.0
+          hill_n: 1.58
+          t0_us: 0.0082
+          linear_slope: 0.121629
+          stage1_q: 0.00011928
+          stage1_a0: 0.060795
+          t1_bytes: 510.0
+          t2_knee_bytes: 60327.0
+        '5':
+          vmax_gbps: 770.0
+          k_bytes: 3113.0
+          hill_n: 1.563
+          t0_us: 0.0066
+          linear_slope: 0.152036
+          stage1_q: 0.00014925
+          stage1_a0: 0.08144
+          t1_bytes: 473.0
+          t2_knee_bytes: 58905.0
+        '6':
+          vmax_gbps: 923.0
+          k_bytes: 3104.0
+          hill_n: 1.535
+          t0_us: 0.0056
+          linear_slope: 0.177552
+          stage1_q: 0.00016729
+          stage1_a0: 0.101319
+          t1_bytes: 456.0
+          t2_knee_bytes: 61991.0
+        '7':
+          vmax_gbps: 1070.0
+          k_bytes: 3140.0
+          hill_n: 1.579
+          t0_us: 0.0042
+          linear_slope: 0.236695
+          stage1_q: 0.00026053
+          stage1_a0: 0.109893
+          t1_bytes: 487.0
+          t2_knee_bytes: 57614.0
+        '8':
+          vmax_gbps: 1217.0
+          k_bytes: 3190.0
+          hill_n: 1.575
+          t0_us: 0.0042
+          linear_slope: 0.23873
+          stage1_q: 0.00023384
+          stage1_a0: 0.123747
+          t1_bytes: 492.0
+          t2_knee_bytes: 59056.0
+        '9':
+          vmax_gbps: 1368.0
+          k_bytes: 3296.0
+          hill_n: 1.56
+          t0_us: 0.0031
+          linear_slope: 0.320186
+          stage1_q: 0.00036697
+          stage1_a0: 0.137006
+          t1_bytes: 499.0
+          t2_knee_bytes: 62720.0
+        '10':
+          vmax_gbps: 1503.0
+          k_bytes: 3091.0
+          hill_n: 1.608
+          t0_us: 0.0038
+          linear_slope: 0.265459
+          stage1_q: 0.00022961
+          stage1_a0: 0.151677
+          t1_bytes: 496.0
+          t2_knee_bytes: 53816.0
+        '11':
+          vmax_gbps: 1652.0
+          k_bytes: 3212.0
+          hill_n: 1.573
+          t0_us: 0.0033
+          linear_slope: 0.30716
+          stage1_q: 0.00028325
+          stage1_a0: 0.167177
+          t1_bytes: 494.0
+          t2_knee_bytes: 59625.0
+        '12':
+          vmax_gbps: 1790.0
+          k_bytes: 3188.0
+          hill_n: 1.567
+          t0_us: 0.0027
+          linear_slope: 0.369589
+          stage1_q: 0.00038154
+          stage1_a0: 0.183726
+          t1_bytes: 487.0
+          t2_knee_bytes: 59789.0
+        '13':
+          vmax_gbps: 1915.0
+          k_bytes: 3176.0
+          hill_n: 1.744
+          t0_us: 0.0027
+          linear_slope: 0.369092
+          stage1_q: 0.00035097
+          stage1_a0: 0.163113
+          t1_bytes: 587.0
+          t2_knee_bytes: 44288.0
+        '14':
+          vmax_gbps: 2069.0
+          k_bytes: 3133.0
+          hill_n: 1.586
+          t0_us: 0.003
+          linear_slope: 0.336592
+          stage1_q: 0.00025585
+          stage1_a0: 0.211331
+          t1_bytes: 490.0
+          t2_knee_bytes: 56741.0
+        '15':
+          vmax_gbps: 2220.0
+          k_bytes: 3286.0
+          hill_n: 1.553
+          t0_us: 0.0028
+          linear_slope: 0.360251
+          stage1_q: 0.00027427
+          stage1_a0: 0.224853
+          t1_bytes: 494.0
+          t2_knee_bytes: 63282.0
+        '16':
+          vmax_gbps: 2334.0
+          k_bytes: 3329.0
+          hill_n: 1.734
+          t0_us: 0.0018
+          linear_slope: 0.543346
+          stage1_q: 0.0005774
+          stage1_a0: 0.19145
+          t1_bytes: 609.0
+          t2_knee_bytes: 47104.0
+        '17':
+          vmax_gbps: 2474.0
+          k_bytes: 3339.0
+          hill_n: 1.719
+          t0_us: 0.0018
+          linear_slope: 0.560692
+          stage1_q: 0.00059002
+          stage1_a0: 0.205421
+          t1_bytes: 602.0
+          t2_knee_bytes: 48384.0
+        '18':
+          vmax_gbps: 2649.0
+          k_bytes: 3416.0
+          hill_n: 1.523
+          t0_us: 0.0023
+          linear_slope: 0.433037
+          stage1_q: 0.00033398
+          stage1_a0: 0.268011
+          t1_bytes: 494.0
+          t2_knee_bytes: 69828.0
+        '19':
+          vmax_gbps: 2784.0
+          k_bytes: 3416.0
+          hill_n: 1.544
+          t0_us: 0.0019
+          linear_slope: 0.527765
+          stage1_q: 0.00049939
+          stage1_a0: 0.274416
+          t1_bytes: 507.0
+          t2_knee_bytes: 67005.0
+        '20':
+          vmax_gbps: 2889.0
+          k_bytes: 3378.0
+          hill_n: 1.713
+          t0_us: 0.0015
+          linear_slope: 0.684132
+          stage1_q: 0.00073594
+          stage1_a0: 0.2386
+          t1_bytes: 605.0
+          t2_knee_bytes: 49408.0
+        '21':
+          vmax_gbps: 3067.0
+          k_bytes: 3381.0
+          hill_n: 1.512
+          t0_us: 0.0021
+          linear_slope: 0.480277
+          stage1_q: 0.00033677
+          stage1_a0: 0.317786
+          t1_bytes: 482.0
+          t2_knee_bytes: 70561.0
+        '22':
+          vmax_gbps: 3171.0
+          k_bytes: 3321.0
+          hill_n: 1.677
+          t0_us: 0.0015
+          linear_slope: 0.662783
+          stage1_q: 0.00067352
+          stage1_a0: 0.276395
+          t1_bytes: 574.0
+          t2_knee_bytes: 51456.0
+        '23':
+          vmax_gbps: 3347.0
+          k_bytes: 3460.0
+          hill_n: 1.514
+          t0_us: 0.0017
+          linear_slope: 0.60373
+          stage1_q: 0.00053673
+          stage1_a0: 0.338065
+          t1_bytes: 495.0
+          t2_knee_bytes: 71971.0
+        '24':
+          vmax_gbps: 3477.0
+          k_bytes: 3381.0
+          hill_n: 1.509
+          t0_us: 0.0016
+          linear_slope: 0.628767
+          stage1_q: 0.00055564
+          stage1_a0: 0.361665
+          t1_bytes: 481.0
+          t2_knee_bytes: 70971.0
+        '25':
+          vmax_gbps: 3562.0
+          k_bytes: 3792.0
+          hill_n: 1.431
+          t0_us: 0.0017
+          linear_slope: 0.572456
+          stage1_q: 0.00042311
+          stage1_a0: 0.367352
+          t1_bytes: 485.0
+          t2_knee_bytes: 93981.0
+        '26':
+          vmax_gbps: 3759.0
+          k_bytes: 3517.0
+          hill_n: 1.495
+          t0_us: 0.0017
+          linear_slope: 0.589311
+          stage1_q: 0.00042013
+          stage1_a0: 0.383252
+          t1_bytes: 490.0
+          t2_knee_bytes: 76102.0
+        '27':
+          vmax_gbps: 3884.0
+          k_bytes: 3732.0
+          hill_n: 1.581
+          t0_us: 0.0013
+          linear_slope: 0.772907
+          stage1_q: 0.00075546
+          stage1_a0: 0.334966
+          t1_bytes: 580.0
+          t2_knee_bytes: 68223.0
+        '28':
+          vmax_gbps: 4010.0
+          k_bytes: 3421.0
+          hill_n: 1.531
+          t0_us: 0.002
+          linear_slope: 0.50431
+          stage1_q: 0.00020635
+          stage1_a0: 0.401181
+          t1_bytes: 500.0
+          t2_knee_bytes: 68865.0
+        '29':
+          vmax_gbps: 4162.0
+          k_bytes: 3766.0
+          hill_n: 1.511
+          t0_us: 0.002
+          linear_slope: 0.50116
+          stage1_q: 0.00021081
+          stage1_a0: 0.388117
+          t1_bytes: 536.0
+          t2_knee_bytes: 78873.0
+        '30':
+          vmax_gbps: 4249.0
+          k_bytes: 3538.0
+          hill_n: 1.509
+          t0_us: 0.0014
+          linear_slope: 0.69262
+          stage1_q: 0.00053697
+          stage1_a0: 0.422794
+          t1_bytes: 502.0
+          t2_knee_bytes: 74407.0
+        '31':
+          vmax_gbps: 4433.0
+          k_bytes: 3938.0
+          hill_n: 1.419
+          t0_us: 0.0019
+          linear_slope: 0.512976
+          stage1_q: 0.00013125
+          stage1_a0: 0.448038
+          t1_bytes: 495.0
+          t2_knee_bytes: 100290.0
+        '32':
+          vmax_gbps: 4498.0
+          k_bytes: 3673.0
+          hill_n: 1.487
+          t0_us: 0.0017
+          linear_slope: 0.577998
+          stage1_q: 0.00026546
+          stage1_a0: 0.443337
+          t1_bytes: 507.0
+          t2_knee_bytes: 80699.0
+        '33':
+          vmax_gbps: 4630.0
+          k_bytes: 3919.0
+          hill_n: 1.437
+          t0_us: 0.0019
+          linear_slope: 0.523374
+          stage1_q: 0.00012854
+          stage1_a0: 0.458464
+          t1_bytes: 505.0
+          t2_knee_bytes: 95940.0
+        '34':
+          vmax_gbps: 4719.0
+          k_bytes: 3752.0
+          hill_n: 1.447
+          t0_us: 0.0018
+          linear_slope: 0.547637
+          stage1_q: 0.00013603
+          stage1_a0: 0.480896
+          t1_bytes: 491.0
+          t2_knee_bytes: 89762.0
+        '35':
+          vmax_gbps: 4802.0
+          k_bytes: 4111.0
+          hill_n: 1.391
+          t0_us: 0.0014
+          linear_slope: 0.695761
+          stage1_q: 0.00042579
+          stage1_a0: 0.484918
+          t1_bytes: 495.0
+          t2_knee_bytes: 111769.0
+        '36':
+          vmax_gbps: 4816.0
+          k_bytes: 3742.0
+          hill_n: 1.423
+          t0_us: 0.0018
+          linear_slope: 0.555404
+          stage1_q: 9.694e-05
+          stage1_a0: 0.509593
+          t1_bytes: 473.0
+          t2_knee_bytes: 94559.0
+        '37':
+          vmax_gbps: 4861.0
+          k_bytes: 3938.0
+          hill_n: 1.418
+          t0_us: 0.0015
+          linear_slope: 0.658206
+          stage1_q: 0.00033616
+          stage1_a0: 0.492231
+          t1_bytes: 494.0
+          t2_knee_bytes: 100576.0
+        '38':
+          vmax_gbps: 4833.0
+          k_bytes: 3486.0
+          hill_n: 1.502
+          t0_us: 0.0016
+          linear_slope: 0.619907
+          stage1_q: 0.00026026
+          stage1_a0: 0.492089
+          t1_bytes: 491.0
+          t2_knee_bytes: 74225.0
+        '39':
+          vmax_gbps: 4928.0
+          k_bytes: 3798.0
+          hill_n: 1.408
+          t0_us: 0.0019
+          linear_slope: 0.531364
+          stage1_q: 1.326e-05
+          stage1_a0: 0.525141
+          t1_bytes: 469.0
+          t2_knee_bytes: 99288.0
+        '40':
+          vmax_gbps: 4880.0
+          k_bytes: 3326.0
+          hill_n: 1.511
+          t0_us: 0.0014
+          linear_slope: 0.735331
+          stage1_q: 0.00046516
+          stage1_a0: 0.514925
+          t1_bytes: 474.0
+          t2_knee_bytes: 69632.0
+        '41':
+          vmax_gbps: 4912.0
+          k_bytes: 3531.0
+          hill_n: 1.455
+          t0_us: 0.0015
+          linear_slope: 0.68459
+          stage1_q: 0.00033958
+          stage1_a0: 0.526062
+          t1_bytes: 467.0
+          t2_knee_bytes: 83059.0
+        '42':
+          vmax_gbps: 4916.0
+          k_bytes: 3344.0
+          hill_n: 1.513
+          t0_us: 0.0016
+          linear_slope: 0.621055
+          stage1_q: 0.00022232
+          stage1_a0: 0.514929
+          t1_bytes: 477.0
+          t2_knee_bytes: 69747.0
+        '43':
+          vmax_gbps: 4889.0
+          k_bytes: 3338.0
+          hill_n: 1.54
+          t0_us: 0.0013
+          linear_slope: 0.772327
+          stage1_q: 0.00056115
+          stage1_a0: 0.495434
+          t1_bytes: 493.0
+          t2_knee_bytes: 65960.0
+        '44':
+          vmax_gbps: 4958.0
+          k_bytes: 3126.0
+          hill_n: 1.502
+          t0_us: 0.0017
+          linear_slope: 0.580506
+          stage1_q: 3.982e-05
+          stage1_a0: 0.562973
+          t1_bytes: 440.0
+          t2_knee_bytes: 66614.0
+        '45':
+          vmax_gbps: 5016.0
+          k_bytes: 3364.0
+          hill_n: 1.523
+          t0_us: 0.0012
+          linear_slope: 0.855324
+          stage1_q: 0.00069859
+          stage1_a0: 0.515437
+          t1_bytes: 487.0
+          t2_knee_bytes: 68791.0
+        '46':
+          vmax_gbps: 5097.0
+          k_bytes: 3253.0
+          hill_n: 1.551
+          t0_us: 0.0013
+          linear_slope: 0.75368
+          stage1_q: 0.00047351
+          stage1_a0: 0.522941
+          t1_bytes: 487.0
+          t2_knee_bytes: 62937.0
+        '47':
+          vmax_gbps: 5204.0
+          k_bytes: 3448.0
+          hill_n: 1.483
+          t0_us: 0.0014
+          linear_slope: 0.732467
+          stage1_q: 0.00038607
+          stage1_a0: 0.549709
+          t1_bytes: 473.0
+          t2_knee_bytes: 76440.0
+        '48':
+          vmax_gbps: 5262.0
+          k_bytes: 3249.0
+          hill_n: 1.512
+          t0_us: 0.0013
+          linear_slope: 0.795023
+          stage1_q: 0.0004902
+          stage1_a0: 0.567925
+          t1_bytes: 463.0
+          t2_knee_bytes: 67880.0
+    L0C->L1:
+      source_intrinsic: copy_matrix_cc_to_cbuf
+      scenario: ONCHIP
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 199.0
+          k_bytes: 12749.0
+          hill_n: 3.354
+          t0_us: 0.5333
+          linear_slope: 0.001875
+          stage1_q: 0.0
+          stage1_a0: 0.001875
+          t1_bytes: 5299.0
+          t2_knee_bytes: 50176.0
+    L0C->GM:
+      source_intrinsic: copy_matrix_cc_to_gm
+      scenario: MISS
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 186.0
+          k_bytes: 27812.0
+          hill_n: 1.097
+          t0_us: 0.2046
+          linear_slope: 0.004887
+          stage1_q: 0.0
+          stage1_a0: 0.004887
+          t1_bytes: 1899.0
+          t2_knee_bytes: 1833485.0
+        '2':
+          vmax_gbps: 385.0
+          k_bytes: 32141.0
+          hill_n: 0.954
+          t0_us: 0.0763
+          linear_slope: 0.01311
+          stage1_q: 0.0
+          stage1_a0: 0.01311
+          t1_bytes: 1467.0
+          t2_knee_bytes: 3973733.0
+        '3':
+          vmax_gbps: 569.0
+          k_bytes: 31883.0
+          hill_n: 0.95
+          t0_us: 0.0505
+          linear_slope: 0.01981
+          stage1_q: 0.0
+          stage1_a0: 0.01981
+          t1_bytes: 1436.0
+          t2_knee_bytes: 4024662.0
+        '4':
+          vmax_gbps: 754.0
+          k_bytes: 31902.0
+          hill_n: 0.954
+          t0_us: 0.0386
+          linear_slope: 0.025892
+          stage1_q: 0.0
+          stage1_a0: 0.025892
+          t1_bytes: 1457.0
+          t2_knee_bytes: 3941583.0
+        '5':
+          vmax_gbps: 945.0
+          k_bytes: 32016.0
+          hill_n: 0.956
+          t0_us: 0.0311
+          linear_slope: 0.032156
+          stage1_q: 0.0
+          stage1_a0: 0.032156
+          t1_bytes: 1470.0
+          t2_knee_bytes: 3923882.0
+        '6':
+          vmax_gbps: 1111.0
+          k_bytes: 31029.0
+          hill_n: 0.967
+          t0_us: 0.0266
+          linear_slope: 0.037555
+          stage1_q: 0.0
+          stage1_a0: 0.037555
+          t1_bytes: 1479.0
+          t2_knee_bytes: 3585741.0
+        '7':
+          vmax_gbps: 1299.0
+          k_bytes: 31338.0
+          hill_n: 0.961
+          t0_us: 0.0226
+          linear_slope: 0.04432
+          stage1_q: 0.0
+          stage1_a0: 0.04432
+          t1_bytes: 1465.0
+          t2_knee_bytes: 3731836.0
+        '8':
+          vmax_gbps: 1489.0
+          k_bytes: 31757.0
+          hill_n: 0.954
+          t0_us: 0.0195
+          linear_slope: 0.05137
+          stage1_q: 0.0
+          stage1_a0: 0.05137
+          t1_bytes: 1449.0
+          t2_knee_bytes: 3927175.0
+        '9':
+          vmax_gbps: 1670.0
+          k_bytes: 31741.0
+          hill_n: 0.952
+          t0_us: 0.0173
+          linear_slope: 0.057943
+          stage1_q: 0.0
+          stage1_a0: 0.057943
+          t1_bytes: 1441.0
+          t2_knee_bytes: 3956328.0
+        '10':
+          vmax_gbps: 1830.0
+          k_bytes: 30823.0
+          hill_n: 0.969
+          t0_us: 0.0161
+          linear_slope: 0.06192
+          stage1_q: 0.0
+          stage1_a0: 0.06192
+          t1_bytes: 1477.0
+          t2_knee_bytes: 3530818.0
+        '11':
+          vmax_gbps: 2005.0
+          k_bytes: 31086.0
+          hill_n: 0.968
+          t0_us: 0.0148
+          linear_slope: 0.067623
+          stage1_q: 0.0
+          stage1_a0: 0.067623
+          t1_bytes: 1483.0
+          t2_knee_bytes: 3588408.0
+        '12':
+          vmax_gbps: 2178.0
+          k_bytes: 31337.0
+          hill_n: 0.97
+          t0_us: 0.0138
+          linear_slope: 0.072226
+          stage1_q: 0.0
+          stage1_a0: 0.072226
+          t1_bytes: 1508.0
+          t2_knee_bytes: 3567743.0
+        '13':
+          vmax_gbps: 2326.0
+          k_bytes: 31129.0
+          hill_n: 0.986
+          t0_us: 0.0135
+          linear_slope: 0.07399
+          stage1_q: 0.0
+          stage1_a0: 0.07399
+          t1_bytes: 1572.0
+          t2_knee_bytes: 3288232.0
+        '14':
+          vmax_gbps: 2308.0
+          k_bytes: 27313.0
+          hill_n: 1.128
+          t0_us: 0.0174
+          linear_slope: 0.057542
+          stage1_q: 0.0
+          stage1_a0: 0.057542
+          t1_bytes: 2006.0
+          t2_knee_bytes: 1607772.0
+        '15':
+          vmax_gbps: 2430.0
+          k_bytes: 27407.0
+          hill_n: 1.206
+          t0_us: 0.0196
+          linear_slope: 0.050989
+          stage1_q: 0.0
+          stage1_a0: 0.050989
+          t1_bytes: 2383.0
+          t2_knee_bytes: 1239311.0
+        '16':
+          vmax_gbps: 2529.0
+          k_bytes: 27202.0
+          hill_n: 1.262
+          t0_us: 0.0209
+          linear_slope: 0.047935
+          stage1_q: 0.0
+          stage1_a0: 0.047935
+          t1_bytes: 2638.0
+          t2_knee_bytes: 1037366.0
+        '17':
+          vmax_gbps: 3016.0
+          k_bytes: 34669.0
+          hill_n: 1.095
+          t0_us: 0.0156
+          linear_slope: 0.064011
+          stage1_q: 0.0
+          stage1_a0: 0.064011
+          t1_bytes: 2356.0
+          t2_knee_bytes: 2303342.0
+        '18':
+          vmax_gbps: 3167.0
+          k_bytes: 35581.0
+          hill_n: 1.099
+          t0_us: 0.0154
+          linear_slope: 0.06479
+          stage1_q: 0.0
+          stage1_a0: 0.06479
+          t1_bytes: 2444.0
+          t2_knee_bytes: 2324929.0
+        '19':
+          vmax_gbps: 3274.0
+          k_bytes: 35789.0
+          hill_n: 1.091
+          t0_us: 0.0147
+          linear_slope: 0.067933
+          stage1_q: 0.0
+          stage1_a0: 0.067933
+          t1_bytes: 2409.0
+          t2_knee_bytes: 2412738.0
+        '20':
+          vmax_gbps: 3353.0
+          k_bytes: 35668.0
+          hill_n: 1.074
+          t0_us: 0.0137
+          linear_slope: 0.072857
+          stage1_q: 0.0
+          stage1_a0: 0.072857
+          t1_bytes: 2301.0
+          t2_knee_bytes: 2570511.0
+        '21':
+          vmax_gbps: 3410.0
+          k_bytes: 35059.0
+          hill_n: 1.055
+          t0_us: 0.0126
+          linear_slope: 0.079165
+          stage1_q: 0.0
+          stage1_a0: 0.079165
+          t1_bytes: 2154.0
+          t2_knee_bytes: 2726545.0
+        '22':
+          vmax_gbps: 3470.0
+          k_bytes: 34620.0
+          hill_n: 1.041
+          t0_us: 0.0118
+          linear_slope: 0.08483
+          stage1_q: 0.0
+          stage1_a0: 0.08483
+          t1_bytes: 2045.0
+          t2_knee_bytes: 2861698.0
+        '23':
+          vmax_gbps: 3526.0
+          k_bytes: 34097.0
+          hill_n: 1.023
+          t0_us: 0.0109
+          linear_slope: 0.091913
+          stage1_q: 0.0
+          stage1_a0: 0.091913
+          t1_bytes: 1918.0
+          t2_knee_bytes: 3041987.0
+        '24':
+          vmax_gbps: 3582.0
+          k_bytes: 33575.0
+          hill_n: 1.003
+          t0_us: 0.01
+          linear_slope: 0.100441
+          stage1_q: 0.0
+          stage1_a0: 0.100441
+          t1_bytes: 1783.0
+          t2_knee_bytes: 3278018.0
+    L0C->L2:
+      source_intrinsic: copy_matrix_cc_to_gm
+      scenario: HIT
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 176.0
+          k_bytes: 25982.0
+          hill_n: 1.105
+          t0_us: 0.2051
+          linear_slope: 0.004876
+          stage1_q: 0.0
+          stage1_a0: 0.004876
+          t1_bytes: 1810.0
+          t2_knee_bytes: 1661364.0
+        '2':
+          vmax_gbps: 356.0
+          k_bytes: 26794.0
+          hill_n: 1.073
+          t0_us: 0.0969
+          linear_slope: 0.010316
+          stage1_q: 0.0
+          stage1_a0: 0.010316
+          t1_bytes: 1724.0
+          t2_knee_bytes: 1939458.0
+        '3':
+          vmax_gbps: 516.0
+          k_bytes: 25698.0
+          hill_n: 1.132
+          t0_us: 0.074
+          linear_slope: 0.013521
+          stage1_q: 0.0
+          stage1_a0: 0.013521
+          t1_bytes: 1908.0
+          t2_knee_bytes: 1486652.0
+        '4':
+          vmax_gbps: 671.0
+          k_bytes: 24977.0
+          hill_n: 1.158
+          t0_us: 0.0585
+          linear_slope: 0.017088
+          stage1_q: 0.0
+          stage1_a0: 0.017088
+          t1_bytes: 1963.0
+          t2_knee_bytes: 1322177.0
+        '5':
+          vmax_gbps: 843.0
+          k_bytes: 25205.0
+          hill_n: 1.12
+          t0_us: 0.0432
+          linear_slope: 0.023153
+          stage1_q: 0.0
+          stage1_a0: 0.023153
+          t1_bytes: 1820.0
+          t2_knee_bytes: 1523648.0
+        '6':
+          vmax_gbps: 1019.0
+          k_bytes: 25881.0
+          hill_n: 1.121
+          t0_us: 0.0367
+          linear_slope: 0.027219
+          stage1_q: 0.0
+          stage1_a0: 0.027219
+          t1_bytes: 1872.0
+          t2_knee_bytes: 1560230.0
+        '7':
+          vmax_gbps: 1182.0
+          k_bytes: 25757.0
+          hill_n: 1.137
+          t0_us: 0.0327
+          linear_slope: 0.030571
+          stage1_q: 0.0
+          stage1_a0: 0.030571
+          t1_bytes: 1933.0
+          t2_knee_bytes: 1465835.0
+        '8':
+          vmax_gbps: 1319.0
+          k_bytes: 24756.0
+          hill_n: 1.171
+          t0_us: 0.0303
+          linear_slope: 0.032955
+          stage1_q: 0.0
+          stage1_a0: 0.032955
+          t1_bytes: 2002.0
+          t2_knee_bytes: 1254137.0
+        '9':
+          vmax_gbps: 1493.0
+          k_bytes: 25170.0
+          hill_n: 1.144
+          t0_us: 0.0257
+          linear_slope: 0.038908
+          stage1_q: 0.0
+          stage1_a0: 0.038908
+          t1_bytes: 1918.0
+          t2_knee_bytes: 1398663.0
+        '10':
+          vmax_gbps: 1648.0
+          k_bytes: 24935.0
+          hill_n: 1.152
+          t0_us: 0.0235
+          linear_slope: 0.04255
+          stage1_q: 0.0
+          stage1_a0: 0.04255
+          t1_bytes: 1936.0
+          t2_knee_bytes: 1345728.0
+        '11':
+          vmax_gbps: 1828.0
+          k_bytes: 25561.0
+          hill_n: 1.155
+          t0_us: 0.0218
+          linear_slope: 0.045788
+          stage1_q: 0.0
+          stage1_a0: 0.045788
+          t1_bytes: 1996.0
+          t2_knee_bytes: 1366937.0
+        '12':
+          vmax_gbps: 2030.0
+          k_bytes: 26558.0
+          hill_n: 1.139
+          t0_us: 0.0197
+          linear_slope: 0.050655
+          stage1_q: 0.0
+          stage1_a0: 0.050655
+          t1_bytes: 2004.0
+          t2_knee_bytes: 1499104.0
+        '13':
+          vmax_gbps: 2163.0
+          k_bytes: 25632.0
+          hill_n: 1.133
+          t0_us: 0.0176
+          linear_slope: 0.056726
+          stage1_q: 0.0
+          stage1_a0: 0.056726
+          t1_bytes: 1906.0
+          t2_knee_bytes: 1479319.0
+        '14':
+          vmax_gbps: 2396.0
+          k_bytes: 27141.0
+          hill_n: 1.094
+          t0_us: 0.0154
+          linear_slope: 0.065053
+          stage1_q: 0.0
+          stage1_a0: 0.065053
+          t1_bytes: 1841.0
+          t2_knee_bytes: 1807866.0
+        '15':
+          vmax_gbps: 2550.0
+          k_bytes: 26931.0
+          hill_n: 1.09
+          t0_us: 0.0142
+          linear_slope: 0.070563
+          stage1_q: 0.0
+          stage1_a0: 0.070563
+          t1_bytes: 1807.0
+          t2_knee_bytes: 1825026.0
+        '16':
+          vmax_gbps: 2593.0
+          k_bytes: 25004.0
+          hill_n: 1.194
+          t0_us: 0.0164
+          linear_slope: 0.061085
+          stage1_q: 0.0
+          stage1_a0: 0.061085
+          t1_bytes: 2122.0
+          t2_knee_bytes: 1174388.0
+        '17':
+          vmax_gbps: 2745.0
+          k_bytes: 24795.0
+          hill_n: 1.203
+          t0_us: 0.0156
+          linear_slope: 0.063975
+          stage1_q: 0.0
+          stage1_a0: 0.063975
+          t1_bytes: 2145.0
+          t2_knee_bytes: 1130311.0
+        '18':
+          vmax_gbps: 2832.0
+          k_bytes: 23743.0
+          hill_n: 1.24
+          t0_us: 0.0156
+          linear_slope: 0.064079
+          stage1_q: 0.0
+          stage1_a0: 0.064079
+          t1_bytes: 2210.0
+          t2_knee_bytes: 965652.0
+        '19':
+          vmax_gbps: 3053.0
+          k_bytes: 24680.0
+          hill_n: 1.185
+          t0_us: 0.0135
+          linear_slope: 0.074133
+          stage1_q: 0.0
+          stage1_a0: 0.074133
+          t1_bytes: 2059.0
+          t2_knee_bytes: 1190573.0
+        '20':
+          vmax_gbps: 3226.0
+          k_bytes: 25157.0
+          hill_n: 1.193
+          t0_us: 0.0132
+          linear_slope: 0.075612
+          stage1_q: 0.0
+          stage1_a0: 0.075612
+          t1_bytes: 2133.0
+          t2_knee_bytes: 1182993.0
+        '21':
+          vmax_gbps: 3438.0
+          k_bytes: 25618.0
+          hill_n: 1.17
+          t0_us: 0.012
+          linear_slope: 0.083104
+          stage1_q: 0.0
+          stage1_a0: 0.083104
+          t1_bytes: 2068.0
+          t2_knee_bytes: 1300593.0
+        '22':
+          vmax_gbps: 3380.0
+          k_bytes: 23151.0
+          hill_n: 1.29
+          t0_us: 0.014
+          linear_slope: 0.071544
+          stage1_q: 0.0
+          stage1_a0: 0.071544
+          t1_bytes: 2362.0
+          t2_knee_bytes: 815868.0
+        '23':
+          vmax_gbps: 3778.0
+          k_bytes: 25977.0
+          hill_n: 1.185
+          t0_us: 0.0114
+          linear_slope: 0.087338
+          stage1_q: 0.0
+          stage1_a0: 0.087338
+          t1_bytes: 2163.0
+          t2_knee_bytes: 1256823.0
+        '24':
+          vmax_gbps: 3751.0
+          k_bytes: 23683.0
+          hill_n: 1.23
+          t0_us: 0.0115
+          linear_slope: 0.086764
+          stage1_q: 0.0
+          stage1_a0: 0.086764
+          t1_bytes: 2161.0
+          t2_knee_bytes: 993160.0
+    UB->GM:
+      source_intrinsic: copy_ubuf_to_gm
+      scenario: MISS
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 180.0
+          k_bytes: 20230.0
+          hill_n: 1.107
+          t0_us: 0.1325
+          linear_slope: 0.007546
+          stage1_q: 8.4e-07
+          stage1_a0: 0.006362
+          t1_bytes: 1416.0
+          t2_knee_bytes: 1283260.0
+        '2':
+          vmax_gbps: 266.0
+          k_bytes: 12790.0
+          hill_n: 1.23
+          t0_us: 0.0622
+          linear_slope: 0.016077
+          stage1_q: 4.02e-06
+          stage1_a0: 0.011385
+          t1_bytes: 1168.0
+          t2_knee_bytes: 535422.0
+        '3':
+          vmax_gbps: 308.0
+          k_bytes: 8481.0
+          hill_n: 1.443
+          t0_us: 0.038
+          linear_slope: 0.026319
+          stage1_q: 1.12e-05
+          stage1_a0: 0.013967
+          t1_bytes: 1102.0
+          t2_knee_bytes: 204800.0
+        '4':
+          vmax_gbps: 408.0
+          k_bytes: 8441.0
+          hill_n: 1.45
+          t0_us: 0.0285
+          linear_slope: 0.035052
+          stage1_q: 1.504e-05
+          stage1_a0: 0.018389
+          t1_bytes: 1108.0
+          t2_knee_bytes: 200704.0
+        '5':
+          vmax_gbps: 508.0
+          k_bytes: 8489.0
+          hill_n: 1.448
+          t0_us: 0.0223
+          linear_slope: 0.044824
+          stage1_q: 1.976e-05
+          stage1_a0: 0.022872
+          t1_bytes: 1111.0
+          t2_knee_bytes: 202780.0
+        '6':
+          vmax_gbps: 603.0
+          k_bytes: 8446.0
+          hill_n: 1.441
+          t0_us: 0.0187
+          linear_slope: 0.053367
+          stage1_q: 2.359e-05
+          stage1_a0: 0.027541
+          t1_bytes: 1095.0
+          t2_knee_bytes: 204800.0
+        '7':
+          vmax_gbps: 701.0
+          k_bytes: 8492.0
+          hill_n: 1.444
+          t0_us: 0.0161
+          linear_slope: 0.061931
+          stage1_q: 2.734e-05
+          stage1_a0: 0.031726
+          t1_bytes: 1105.0
+          t2_knee_bytes: 204800.0
+        '8':
+          vmax_gbps: 796.0
+          k_bytes: 8458.0
+          hill_n: 1.441
+          t0_us: 0.014
+          linear_slope: 0.071252
+          stage1_q: 3.188e-05
+          stage1_a0: 0.036292
+          t1_bytes: 1097.0
+          t2_knee_bytes: 205067.0
+        '9':
+          vmax_gbps: 896.0
+          k_bytes: 8524.0
+          hill_n: 1.435
+          t0_us: 0.0125
+          linear_slope: 0.080186
+          stage1_q: 3.588e-05
+          stage1_a0: 0.040866
+          t1_bytes: 1096.0
+          t2_knee_bytes: 209399.0
+        '10':
+          vmax_gbps: 1000.0
+          k_bytes: 8603.0
+          hill_n: 1.423
+          t0_us: 0.0116
+          linear_slope: 0.086119
+          stage1_q: 3.692e-05
+          stage1_a0: 0.045978
+          t1_bytes: 1087.0
+          t2_knee_bytes: 217088.0
+        '11':
+          vmax_gbps: 1092.0
+          k_bytes: 8620.0
+          hill_n: 1.416
+          t0_us: 0.0104
+          linear_slope: 0.09592
+          stage1_q: 4.198e-05
+          stage1_a0: 0.050681
+          t1_bytes: 1078.0
+          t2_knee_bytes: 221184.0
+        '12':
+          vmax_gbps: 1190.0
+          k_bytes: 8671.0
+          hill_n: 1.377
+          t0_us: 0.0098
+          linear_slope: 0.102489
+          stage1_q: 4.331e-05
+          stage1_a0: 0.058211
+          t1_bytes: 1022.0
+          t2_knee_bytes: 243880.0
+        '13':
+          vmax_gbps: 1285.0
+          k_bytes: 8702.0
+          hill_n: 1.369
+          t0_us: 0.009
+          linear_slope: 0.110926
+          stage1_q: 4.688e-05
+          stage1_a0: 0.063467
+          t1_bytes: 1012.0
+          t2_knee_bytes: 249856.0
+        '14':
+          vmax_gbps: 1373.0
+          k_bytes: 8697.0
+          hill_n: 1.361
+          t0_us: 0.0084
+          linear_slope: 0.119568
+          stage1_q: 5.088e-05
+          stage1_a0: 0.068739
+          t1_bytes: 999.0
+          t2_knee_bytes: 254730.0
+        '15':
+          vmax_gbps: 1461.0
+          k_bytes: 8708.0
+          hill_n: 1.35
+          t0_us: 0.0078
+          linear_slope: 0.128247
+          stage1_q: 5.486e-05
+          stage1_a0: 0.074324
+          t1_bytes: 983.0
+          t2_knee_bytes: 262145.0
+        '16':
+          vmax_gbps: 1506.0
+          k_bytes: 8348.0
+          hill_n: 1.361
+          t0_us: 0.0072
+          linear_slope: 0.138066
+          stage1_q: 6.212e-05
+          stage1_a0: 0.078469
+          t1_bytes: 959.0
+          t2_knee_bytes: 244340.0
+        '17':
+          vmax_gbps: 1545.0
+          k_bytes: 8059.0
+          hill_n: 1.358
+          t0_us: 0.0068
+          linear_slope: 0.147741
+          stage1_q: 6.935e-05
+          stage1_a0: 0.083812
+          t1_bytes: 922.0
+          t2_knee_bytes: 237568.0
+        '18':
+          vmax_gbps: 1542.0
+          k_bytes: 7484.0
+          hill_n: 1.378
+          t0_us: 0.0063
+          linear_slope: 0.15973
+          stage1_q: 8.203e-05
+          stage1_a0: 0.08726
+          t1_bytes: 883.0
+          t2_knee_bytes: 210077.0
+        '19':
+          vmax_gbps: 1544.0
+          k_bytes: 7031.0
+          hill_n: 1.392
+          t0_us: 0.0059
+          linear_slope: 0.170538
+          stage1_q: 9.372e-05
+          stage1_a0: 0.091065
+          t1_bytes: 848.0
+          t2_knee_bytes: 190821.0
+        '20':
+          vmax_gbps: 1547.0
+          k_bytes: 6629.0
+          hill_n: 1.405
+          t0_us: 0.0055
+          linear_slope: 0.180554
+          stage1_q: 0.00010507
+          stage1_a0: 0.094921
+          t1_bytes: 815.0
+          t2_knee_bytes: 174570.0
+        '21':
+          vmax_gbps: 1550.0
+          k_bytes: 6271.0
+          hill_n: 1.379
+          t0_us: 0.0054
+          linear_slope: 0.185548
+          stage1_q: 0.00010931
+          stage1_a0: 0.104484
+          t1_bytes: 742.0
+          t2_knee_bytes: 175487.0
+        '22':
+          vmax_gbps: 1546.0
+          k_bytes: 5938.0
+          hill_n: 1.393
+          t0_us: 0.005
+          linear_slope: 0.198036
+          stage1_q: 0.00012578
+          stage1_a0: 0.107884
+          t1_bytes: 717.0
+          t2_knee_bytes: 160950.0
+        '23':
+          vmax_gbps: 1544.0
+          k_bytes: 5630.0
+          hill_n: 1.399
+          t0_us: 0.0049
+          linear_slope: 0.204351
+          stage1_q: 0.00013384
+          stage1_a0: 0.112525
+          t1_bytes: 686.0
+          t2_knee_bytes: 150338.0
+        '24':
+          vmax_gbps: 1541.0
+          k_bytes: 5368.0
+          hill_n: 1.413
+          t0_us: 0.0046
+          linear_slope: 0.216565
+          stage1_q: 0.0001515
+          stage1_a0: 0.115289
+          t1_bytes: 668.0
+          t2_knee_bytes: 138618.0
+        '25':
+          vmax_gbps: 1539.0
+          k_bytes: 5119.0
+          hill_n: 1.424
+          t0_us: 0.0043
+          linear_slope: 0.23287
+          stage1_q: 0.00017607
+          stage1_a0: 0.118812
+          t1_bytes: 648.0
+          t2_knee_bytes: 128867.0
+        '26':
+          vmax_gbps: 1537.0
+          k_bytes: 4882.0
+          hill_n: 1.437
+          t0_us: 0.004
+          linear_slope: 0.248533
+          stage1_q: 0.00020092
+          stage1_a0: 0.122087
+          t1_bytes: 629.0
+          t2_knee_bytes: 119425.0
+        '27':
+          vmax_gbps: 1533.0
+          k_bytes: 4668.0
+          hill_n: 1.456
+          t0_us: 0.0039
+          linear_slope: 0.257275
+          stage1_q: 0.00021562
+          stage1_a0: 0.12404
+          t1_bytes: 618.0
+          t2_knee_bytes: 109548.0
+        '28':
+          vmax_gbps: 1532.0
+          k_bytes: 4484.0
+          hill_n: 1.466
+          t0_us: 0.0037
+          linear_slope: 0.271005
+          stage1_q: 0.00023885
+          stage1_a0: 0.127256
+          t1_bytes: 602.0
+          t2_knee_bytes: 103005.0
+        '29':
+          vmax_gbps: 1530.0
+          k_bytes: 4302.0
+          hill_n: 1.479
+          t0_us: 0.0035
+          linear_slope: 0.284518
+          stage1_q: 0.00026262
+          stage1_a0: 0.130196
+          t1_bytes: 588.0
+          t2_knee_bytes: 96141.0
+        '30':
+          vmax_gbps: 1529.0
+          k_bytes: 4136.0
+          hill_n: 1.491
+          t0_us: 0.0034
+          linear_slope: 0.297308
+          stage1_q: 0.0002859
+          stage1_a0: 0.133133
+          t1_bytes: 574.0
+          t2_knee_bytes: 90112.0
+        '31':
+          vmax_gbps: 1536.0
+          k_bytes: 3995.0
+          hill_n: 1.423
+          t0_us: 0.0036
+          linear_slope: 0.277557
+          stage1_q: 0.00024848
+          stage1_a0: 0.15218
+          t1_bytes: 505.0
+          t2_knee_bytes: 100915.0
+        '32':
+          vmax_gbps: 1535.0
+          k_bytes: 3848.0
+          hill_n: 1.431
+          t0_us: 0.0034
+          linear_slope: 0.291408
+          stage1_q: 0.00027528
+          stage1_a0: 0.156137
+          t1_bytes: 491.0
+          t2_knee_bytes: 95537.0
+        '33':
+          vmax_gbps: 1533.0
+          k_bytes: 3711.0
+          hill_n: 1.438
+          t0_us: 0.0033
+          linear_slope: 0.305646
+          stage1_q: 0.00030404
+          stage1_a0: 0.159946
+          t1_bytes: 479.0
+          t2_knee_bytes: 90543.0
+        '34':
+          vmax_gbps: 1532.0
+          k_bytes: 3584.0
+          hill_n: 1.446
+          t0_us: 0.0031
+          linear_slope: 0.320843
+          stage1_q: 0.00033588
+          stage1_a0: 0.163725
+          t1_bytes: 468.0
+          t2_knee_bytes: 86017.0
+        '35':
+          vmax_gbps: 1530.0
+          k_bytes: 3460.0
+          hill_n: 1.455
+          t0_us: 0.003
+          linear_slope: 0.335727
+          stage1_q: 0.00036829
+          stage1_a0: 0.167336
+          t1_bytes: 457.0
+          t2_knee_bytes: 81454.0
+        '36':
+          vmax_gbps: 1529.0
+          k_bytes: 3352.0
+          hill_n: 1.461
+          t0_us: 0.0028
+          linear_slope: 0.3516
+          stage1_q: 0.00040389
+          stage1_a0: 0.171142
+          t1_bytes: 447.0
+          t2_knee_bytes: 77833.0
+        '37':
+          vmax_gbps: 1528.0
+          k_bytes: 3251.0
+          hill_n: 1.467
+          t0_us: 0.0027
+          linear_slope: 0.368721
+          stage1_q: 0.00044361
+          stage1_a0: 0.175009
+          t1_bytes: 437.0
+          t2_knee_bytes: 74580.0
+        '38':
+          vmax_gbps: 1527.0
+          k_bytes: 3151.0
+          hill_n: 1.475
+          t0_us: 0.0026
+          linear_slope: 0.386391
+          stage1_q: 0.00048593
+          stage1_a0: 0.17849
+          t1_bytes: 428.0
+          t2_knee_bytes: 71072.0
+        '39':
+          vmax_gbps: 1526.0
+          k_bytes: 3059.0
+          hill_n: 1.481
+          t0_us: 0.0025
+          linear_slope: 0.404668
+          stage1_q: 0.00053108
+          stage1_a0: 0.182157
+          t1_bytes: 419.0
+          t2_knee_bytes: 68103.0
+        '40':
+          vmax_gbps: 1525.0
+          k_bytes: 2969.0
+          hill_n: 1.489
+          t0_us: 0.0024
+          linear_slope: 0.424399
+          stage1_q: 0.00058115
+          stage1_a0: 0.185452
+          t1_bytes: 411.0
+          t2_knee_bytes: 64942.0
+        '41':
+          vmax_gbps: 1523.0
+          k_bytes: 2886.0
+          hill_n: 1.496
+          t0_us: 0.0022
+          linear_slope: 0.444798
+          stage1_q: 0.00063459
+          stage1_a0: 0.188849
+          t1_bytes: 403.0
+          t2_knee_bytes: 62248.0
+        '42':
+          vmax_gbps: 1522.0
+          k_bytes: 2807.0
+          hill_n: 1.503
+          t0_us: 0.0021
+          linear_slope: 0.466287
+          stage1_q: 0.00069225
+          stage1_a0: 0.192174
+          t1_bytes: 396.0
+          t2_knee_bytes: 59648.0
+        '43':
+          vmax_gbps: 1520.0
+          k_bytes: 2727.0
+          hill_n: 1.513
+          t0_us: 0.002
+          linear_slope: 0.489877
+          stage1_q: 0.00075681
+          stage1_a0: 0.195183
+          t1_bytes: 389.0
+          t2_knee_bytes: 56853.0
+        '44':
+          vmax_gbps: 1519.0
+          k_bytes: 2659.0
+          hill_n: 1.518
+          t0_us: 0.0019
+          linear_slope: 0.513875
+          stage1_q: 0.00082446
+          stage1_a0: 0.198627
+          t1_bytes: 382.0
+          t2_knee_bytes: 54827.0
+        '45':
+          vmax_gbps: 1518.0
+          k_bytes: 2591.0
+          hill_n: 1.526
+          t0_us: 0.0019
+          linear_slope: 0.539457
+          stage1_q: 0.00089769
+          stage1_a0: 0.201668
+          t1_bytes: 376.0
+          t2_knee_bytes: 52645.0
+        '46':
+          vmax_gbps: 1517.0
+          k_bytes: 2528.0
+          hill_n: 1.532
+          t0_us: 0.0018
+          linear_slope: 0.566506
+          stage1_q: 0.0009771
+          stage1_a0: 0.20495
+          t1_bytes: 370.0
+          t2_knee_bytes: 50741.0
+        '47':
+          vmax_gbps: 1516.0
+          k_bytes: 2469.0
+          hill_n: 1.538
+          t0_us: 0.0017
+          linear_slope: 0.596221
+          stage1_q: 0.00106617
+          stage1_a0: 0.208322
+          t1_bytes: 364.0
+          t2_knee_bytes: 49005.0
+        '48':
+          vmax_gbps: 1515.0
+          k_bytes: 2412.0
+          hill_n: 1.544
+          t0_us: 0.0016
+          linear_slope: 0.627219
+          stage1_q: 0.00116056
+          stage1_a0: 0.211455
+          t1_bytes: 358.0
+          t2_knee_bytes: 47310.0
+    UB->L2:
+      source_intrinsic: copy_ubuf_to_gm
+      scenario: HIT
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 192.0
+          k_bytes: 20894.0
+          hill_n: 1.102
+          t0_us: 0.1281
+          linear_slope: 0.007805
+          stage1_q: 7.9e-07
+          stage1_a0: 0.006663
+          t1_bytes: 1443.0
+          t2_knee_bytes: 1354345.0
+        '2':
+          vmax_gbps: 275.0
+          k_bytes: 12381.0
+          hill_n: 1.261
+          t0_us: 0.0616
+          linear_slope: 0.016236
+          stage1_q: 3.98e-06
+          stage1_a0: 0.011463
+          t1_bytes: 1200.0
+          t2_knee_bytes: 472860.0
+        '3':
+          vmax_gbps: 330.0
+          k_bytes: 8796.0
+          hill_n: 1.409
+          t0_us: 0.0382
+          linear_slope: 0.026208
+          stage1_q: 1.015e-05
+          stage1_a0: 0.015158
+          t1_bytes: 1088.0
+          t2_knee_bytes: 229376.0
+        '4':
+          vmax_gbps: 436.0
+          k_bytes: 8864.0
+          hill_n: 1.428
+          t0_us: 0.0294
+          linear_slope: 0.03397
+          stage1_q: 1.297e-05
+          stage1_a0: 0.019332
+          t1_bytes: 1128.0
+          t2_knee_bytes: 221184.0
+        '5':
+          vmax_gbps: 542.0
+          k_bytes: 8839.0
+          hill_n: 1.433
+          t0_us: 0.0236
+          linear_slope: 0.042323
+          stage1_q: 1.624e-05
+          stage1_a0: 0.02392
+          t1_bytes: 1133.0
+          t2_knee_bytes: 218115.0
+        '6':
+          vmax_gbps: 646.0
+          k_bytes: 8821.0
+          hill_n: 1.439
+          t0_us: 0.0185
+          linear_slope: 0.054034
+          stage1_q: 2.256e-05
+          stage1_a0: 0.028325
+          t1_bytes: 1140.0
+          t2_knee_bytes: 215031.0
+        '7':
+          vmax_gbps: 750.0
+          k_bytes: 8811.0
+          hill_n: 1.426
+          t0_us: 0.0166
+          linear_slope: 0.060242
+          stage1_q: 2.387e-05
+          stage1_a0: 0.033578
+          t1_bytes: 1117.0
+          t2_knee_bytes: 221184.0
+        '8':
+          vmax_gbps: 856.0
+          k_bytes: 8833.0
+          hill_n: 1.43
+          t0_us: 0.0145
+          linear_slope: 0.068815
+          stage1_q: 2.736e-05
+          stage1_a0: 0.037984
+          t1_bytes: 1127.0
+          t2_knee_bytes: 219581.0
+        '9':
+          vmax_gbps: 958.0
+          k_bytes: 8831.0
+          hill_n: 1.44
+          t0_us: 0.013
+          linear_slope: 0.077202
+          stage1_q: 3.086e-05
+          stage1_a0: 0.041916
+          t1_bytes: 1143.0
+          t2_knee_bytes: 214580.0
+        '10':
+          vmax_gbps: 1064.0
+          k_bytes: 8896.0
+          hill_n: 1.43
+          t0_us: 0.0131
+          linear_slope: 0.076428
+          stage1_q: 2.602e-05
+          stage1_a0: 0.046895
+          t1_bytes: 1135.0
+          t2_knee_bytes: 221184.0
+        '11':
+          vmax_gbps: 1169.0
+          k_bytes: 8852.0
+          hill_n: 1.43
+          t0_us: 0.0108
+          linear_slope: 0.092882
+          stage1_q: 3.643e-05
+          stage1_a0: 0.051735
+          t1_bytes: 1129.0
+          t2_knee_bytes: 219996.0
+        '12':
+          vmax_gbps: 1274.0
+          k_bytes: 8915.0
+          hill_n: 1.433
+          t0_us: 0.0097
+          linear_slope: 0.1028
+          stage1_q: 4.118e-05
+          stage1_a0: 0.055749
+          t1_bytes: 1143.0
+          t2_knee_bytes: 220066.0
+        '13':
+          vmax_gbps: 1376.0
+          k_bytes: 8868.0
+          hill_n: 1.44
+          t0_us: 0.0096
+          linear_slope: 0.104079
+          stage1_q: 3.846e-05
+          stage1_a0: 0.059924
+          t1_bytes: 1148.0
+          t2_knee_bytes: 215479.0
+        '14':
+          vmax_gbps: 1483.0
+          k_bytes: 8936.0
+          hill_n: 1.431
+          t0_us: 0.0089
+          linear_slope: 0.112051
+          stage1_q: 4.124e-05
+          stage1_a0: 0.064978
+          t1_bytes: 1141.0
+          t2_knee_bytes: 221801.0
+        '15':
+          vmax_gbps: 1587.0
+          k_bytes: 8946.0
+          hill_n: 1.433
+          t0_us: 0.0084
+          linear_slope: 0.11866
+          stage1_q: 4.313e-05
+          stage1_a0: 0.069258
+          t1_bytes: 1145.0
+          t2_knee_bytes: 221184.0
+        '16':
+          vmax_gbps: 1692.0
+          k_bytes: 8954.0
+          hill_n: 1.425
+          t0_us: 0.0078
+          linear_slope: 0.1277
+          stage1_q: 4.68e-05
+          stage1_a0: 0.074646
+          t1_bytes: 1134.0
+          t2_knee_bytes: 225280.0
+        '17':
+          vmax_gbps: 1796.0
+          k_bytes: 8960.0
+          hill_n: 1.425
+          t0_us: 0.0074
+          linear_slope: 0.134911
+          stage1_q: 4.917e-05
+          stage1_a0: 0.079114
+          t1_bytes: 1135.0
+          t2_knee_bytes: 225280.0
+        '18':
+          vmax_gbps: 1897.0
+          k_bytes: 8963.0
+          hill_n: 1.433
+          t0_us: 0.007
+          linear_slope: 0.142553
+          stage1_q: 5.22e-05
+          stage1_a0: 0.082576
+          t1_bytes: 1149.0
+          t2_knee_bytes: 221184.0
+        '19':
+          vmax_gbps: 1999.0
+          k_bytes: 8977.0
+          hill_n: 1.437
+          t0_us: 0.0065
+          linear_slope: 0.153216
+          stage1_q: 5.773e-05
+          stage1_a0: 0.086477
+          t1_bytes: 1156.0
+          t2_knee_bytes: 219928.0
+        '20':
+          vmax_gbps: 2104.0
+          k_bytes: 8984.0
+          hill_n: 1.438
+          t0_us: 0.0061
+          linear_slope: 0.162924
+          stage1_q: 6.226e-05
+          stage1_a0: 0.090784
+          t1_bytes: 1159.0
+          t2_knee_bytes: 219594.0
+        '21':
+          vmax_gbps: 2205.0
+          k_bytes: 8953.0
+          hill_n: 1.435
+          t0_us: 0.0062
+          linear_slope: 0.16248
+          stage1_q: 5.793e-05
+          stage1_a0: 0.095811
+          t1_bytes: 1151.0
+          t2_knee_bytes: 219967.0
+        '22':
+          vmax_gbps: 2311.0
+          k_bytes: 9019.0
+          hill_n: 1.426
+          t0_us: 0.006
+          linear_slope: 0.167972
+          stage1_q: 5.853e-05
+          stage1_a0: 0.101023
+          t1_bytes: 1144.0
+          t2_knee_bytes: 226277.0
+        '23':
+          vmax_gbps: 2407.0
+          k_bytes: 8902.0
+          hill_n: 1.439
+          t0_us: 0.0055
+          linear_slope: 0.181276
+          stage1_q: 6.661e-05
+          stage1_a0: 0.104683
+          t1_bytes: 1150.0
+          t2_knee_bytes: 217091.0
+        '24':
+          vmax_gbps: 2504.0
+          k_bytes: 8921.0
+          hill_n: 1.426
+          t0_us: 0.0055
+          linear_slope: 0.183146
+          stage1_q: 6.409e-05
+          stage1_a0: 0.110584
+          t1_bytes: 1132.0
+          t2_knee_bytes: 223638.0
+        '25':
+          vmax_gbps: 2587.0
+          k_bytes: 8850.0
+          hill_n: 1.433
+          t0_us: 0.0052
+          linear_slope: 0.193478
+          stage1_q: 7.005e-05
+          stage1_a0: 0.114028
+          t1_bytes: 1134.0
+          t2_knee_bytes: 218477.0
+        '26':
+          vmax_gbps: 2691.0
+          k_bytes: 8807.0
+          hill_n: 1.434
+          t0_us: 0.005
+          linear_slope: 0.201007
+          stage1_q: 7.252e-05
+          stage1_a0: 0.119084
+          t1_bytes: 1130.0
+          t2_knee_bytes: 217088.0
+        '27':
+          vmax_gbps: 2782.0
+          k_bytes: 8741.0
+          hill_n: 1.445
+          t0_us: 0.0048
+          linear_slope: 0.208334
+          stage1_q: 7.571e-05
+          stage1_a0: 0.122053
+          t1_bytes: 1140.0
+          t2_knee_bytes: 210070.0
+        '28':
+          vmax_gbps: 2877.0
+          k_bytes: 8733.0
+          hill_n: 1.445
+          t0_us: 0.0046
+          linear_slope: 0.219501
+          stage1_q: 8.184e-05
+          stage1_a0: 0.126313
+          t1_bytes: 1139.0
+          t2_knee_bytes: 209848.0
+        '29':
+          vmax_gbps: 2967.0
+          k_bytes: 8649.0
+          hill_n: 1.448
+          t0_us: 0.0045
+          linear_slope: 0.222616
+          stage1_q: 8.085e-05
+          stage1_a0: 0.131162
+          t1_bytes: 1131.0
+          t2_knee_bytes: 206843.0
+        '30':
+          vmax_gbps: 3070.0
+          k_bytes: 8772.0
+          hill_n: 1.437
+          t0_us: 0.0045
+          linear_slope: 0.222711
+          stage1_q: 7.689e-05
+          stage1_a0: 0.135813
+          t1_bytes: 1130.0
+          t2_knee_bytes: 214732.0
+        '31':
+          vmax_gbps: 3163.0
+          k_bytes: 8661.0
+          hill_n: 1.451
+          t0_us: 0.0043
+          linear_slope: 0.234056
+          stage1_q: 8.355e-05
+          stage1_a0: 0.139006
+          t1_bytes: 1138.0
+          t2_knee_bytes: 205743.0
+        '32':
+          vmax_gbps: 3261.0
+          k_bytes: 8631.0
+          hill_n: 1.447
+          t0_us: 0.0041
+          linear_slope: 0.245326
+          stage1_q: 8.935e-05
+          stage1_a0: 0.144502
+          t1_bytes: 1128.0
+          t2_knee_bytes: 206544.0
+        '33':
+          vmax_gbps: 3353.0
+          k_bytes: 8636.0
+          hill_n: 1.455
+          t0_us: 0.004
+          linear_slope: 0.25237
+          stage1_q: 9.243e-05
+          stage1_a0: 0.146889
+          t1_bytes: 1141.0
+          t2_knee_bytes: 203236.0
+        '34':
+          vmax_gbps: 3462.0
+          k_bytes: 8708.0
+          hill_n: 1.433
+          t0_us: 0.0039
+          linear_slope: 0.255361
+          stage1_q: 8.978e-05
+          stage1_a0: 0.155251
+          t1_bytes: 1115.0
+          t2_knee_bytes: 215235.0
+        '35':
+          vmax_gbps: 3556.0
+          k_bytes: 8671.0
+          hill_n: 1.441
+          t0_us: 0.0037
+          linear_slope: 0.269249
+          stage1_q: 9.877e-05
+          stage1_a0: 0.158287
+          t1_bytes: 1123.0
+          t2_knee_bytes: 210449.0
+        '36':
+          vmax_gbps: 3652.0
+          k_bytes: 8651.0
+          hill_n: 1.44
+          t0_us: 0.0037
+          linear_slope: 0.269317
+          stage1_q: 9.486e-05
+          stage1_a0: 0.163162
+          t1_bytes: 1119.0
+          t2_knee_bytes: 210499.0
+        '37':
+          vmax_gbps: 3749.0
+          k_bytes: 8676.0
+          hill_n: 1.443
+          t0_us: 0.0036
+          linear_slope: 0.278783
+          stage1_q: 9.984e-05
+          stage1_a0: 0.16616
+          t1_bytes: 1128.0
+          t2_knee_bytes: 209409.0
+        '38':
+          vmax_gbps: 3845.0
+          k_bytes: 8710.0
+          hill_n: 1.443
+          t0_us: 0.0034
+          linear_slope: 0.291815
+          stage1_q: 0.00010774
+          stage1_a0: 0.169851
+          t1_bytes: 1132.0
+          t2_knee_bytes: 210399.0
+        '39':
+          vmax_gbps: 3942.0
+          k_bytes: 8641.0
+          hill_n: 1.443
+          t0_us: 0.0033
+          linear_slope: 0.299734
+          stage1_q: 0.00011059
+          stage1_a0: 0.175605
+          t1_bytes: 1122.0
+          t2_knee_bytes: 208896.0
+        '40':
+          vmax_gbps: 4049.0
+          k_bytes: 8777.0
+          hill_n: 1.429
+          t0_us: 0.0034
+          linear_slope: 0.291549
+          stage1_q: 9.879e-05
+          stage1_a0: 0.181165
+          t1_bytes: 1117.0
+          t2_knee_bytes: 218943.0
+        '41':
+          vmax_gbps: 4132.0
+          k_bytes: 8623.0
+          hill_n: 1.442
+          t0_us: 0.0033
+          linear_slope: 0.302648
+          stage1_q: 0.00010543
+          stage1_a0: 0.184713
+          t1_bytes: 1119.0
+          t2_knee_bytes: 208896.0
+        '42':
+          vmax_gbps: 4231.0
+          k_bytes: 8665.0
+          hill_n: 1.444
+          t0_us: 0.0032
+          linear_slope: 0.315217
+          stage1_q: 0.00011316
+          stage1_a0: 0.187633
+          t1_bytes: 1127.0
+          t2_knee_bytes: 208896.0
+        '43':
+          vmax_gbps: 4324.0
+          k_bytes: 8633.0
+          hill_n: 1.446
+          t0_us: 0.0031
+          linear_slope: 0.321477
+          stage1_q: 0.00011503
+          stage1_a0: 0.191868
+          t1_bytes: 1127.0
+          t2_knee_bytes: 207136.0
+        '44':
+          vmax_gbps: 4426.0
+          k_bytes: 8676.0
+          hill_n: 1.439
+          t0_us: 0.003
+          linear_slope: 0.328392
+          stage1_q: 0.00011689
+          stage1_a0: 0.19727
+          t1_bytes: 1122.0
+          t2_knee_bytes: 211277.0
+        '45':
+          vmax_gbps: 4521.0
+          k_bytes: 8660.0
+          hill_n: 1.439
+          t0_us: 0.003
+          linear_slope: 0.337653
+          stage1_q: 0.00012121
+          stage1_a0: 0.202052
+          t1_bytes: 1119.0
+          t2_knee_bytes: 211157.0
+        '46':
+          vmax_gbps: 4606.0
+          k_bytes: 8610.0
+          hill_n: 1.447
+          t0_us: 0.003
+          linear_slope: 0.338513
+          stage1_q: 0.00011892
+          stage1_a0: 0.204753
+          t1_bytes: 1125.0
+          t2_knee_bytes: 206258.0
+        '47':
+          vmax_gbps: 4709.0
+          k_bytes: 8674.0
+          hill_n: 1.434
+          t0_us: 0.0029
+          linear_slope: 0.346699
+          stage1_q: 0.00012143
+          stage1_a0: 0.211524
+          t1_bytes: 1113.0
+          t2_knee_bytes: 213644.0
+        '48':
+          vmax_gbps: 4798.0
+          k_bytes: 8693.0
+          hill_n: 1.432
+          t0_us: 0.0028
+          linear_slope: 0.354449
+          stage1_q: 0.00012471
+          stage1_a0: 0.215836
+          t1_bytes: 1111.0
+          t2_knee_bytes: 215407.0
+    UB->UB:
+      source_intrinsic: copy_ubuf_to_ubuf
+      scenario: ONCHIP
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 472.0
+          k_bytes: 9692.0
+          hill_n: 0.979
+          t0_us: 0.0225
+          linear_slope: 0.044458
+          stage1_q: -1.005e-05
+          stage1_a0: 0.049271
+          t1_bytes: 479.0
+          t2_knee_bytes: 1059187.0
+    L1->L0A:
+      source_intrinsic: load_cbuf_to_ca
+      scenario: ONCHIP
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 471.0
+          k_bytes: 9233.0
+          hill_n: 1.032
+          t0_us: 0.0168
+          linear_slope: 0.059394
+          stage1_q: 2.853e-05
+          stage1_a0: 0.04419
+          t1_bytes: 533.0
+          t2_knee_bytes: 791583.0
+    L1->L0B:
+      source_intrinsic: load_cbuf_to_cb
+      scenario: ONCHIP
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 236.0
+          k_bytes: 4645.0
+          hill_n: 1.032
+          t0_us: 0.0148
+          linear_slope: 0.0676
+          stage1_q: 8.803e-05
+          stage1_a0: 0.044051
+          t1_bytes: 268.0
+          t2_knee_bytes: 399544.0
+    GM->L0A:
+      source_intrinsic: load_gm_to_ca
+      scenario: MISS
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 130.0
+          k_bytes: 30401.0
+          hill_n: 1.08
+          t0_us: 0.2312
+          linear_slope: 0.004325
+          stage1_q: 5.3e-07
+          stage1_a0: 0.003276
+          t1_bytes: 1992.0
+          t2_knee_bytes: 2138496.0
+        '2':
+          vmax_gbps: 250.0
+          k_bytes: 30331.0
+          hill_n: 1.077
+          t0_us: 0.1136
+          linear_slope: 0.008804
+          stage1_q: 1.25e-06
+          stage1_a0: 0.006346
+          t1_bytes: 1968.0
+          t2_knee_bytes: 2165523.0
+        '3':
+          vmax_gbps: 373.0
+          k_bytes: 30366.0
+          hill_n: 1.074
+          t0_us: 0.0758
+          linear_slope: 0.013188
+          stage1_q: 1.87e-06
+          stage1_a0: 0.009537
+          t1_bytes: 1957.0
+          t2_knee_bytes: 2192285.0
+        '4':
+          vmax_gbps: 497.0
+          k_bytes: 30545.0
+          hill_n: 1.073
+          t0_us: 0.0572
+          linear_slope: 0.017496
+          stage1_q: 2.47e-06
+          stage1_a0: 0.012642
+          t1_bytes: 1965.0
+          t2_knee_bytes: 2210061.0
+        '5':
+          vmax_gbps: 618.0
+          k_bytes: 30424.0
+          hill_n: 1.076
+          t0_us: 0.0457
+          linear_slope: 0.021896
+          stage1_q: 3.16e-06
+          stage1_a0: 0.015662
+          t1_bytes: 1974.0
+          t2_knee_bytes: 2172893.0
+        '6':
+          vmax_gbps: 734.0
+          k_bytes: 30090.0
+          hill_n: 1.076
+          t0_us: 0.0379
+          linear_slope: 0.026387
+          stage1_q: 3.88e-06
+          stage1_a0: 0.018829
+          t1_bytes: 1950.0
+          t2_knee_bytes: 2152751.0
+        '7':
+          vmax_gbps: 857.0
+          k_bytes: 30320.0
+          hill_n: 1.074
+          t0_us: 0.0326
+          linear_slope: 0.03064
+          stage1_q: 4.46e-06
+          stage1_a0: 0.021908
+          t1_bytes: 1957.0
+          t2_knee_bytes: 2183653.0
+        '8':
+          vmax_gbps: 977.0
+          k_bytes: 30340.0
+          hill_n: 1.071
+          t0_us: 0.0286
+          linear_slope: 0.034979
+          stage1_q: 5.06e-06
+          stage1_a0: 0.025157
+          t1_bytes: 1941.0
+          t2_knee_bytes: 2214671.0
+        '9':
+          vmax_gbps: 1097.0
+          k_bytes: 30498.0
+          hill_n: 1.066
+          t0_us: 0.0255
+          linear_slope: 0.039272
+          stage1_q: 5.6e-06
+          stage1_a0: 0.02847
+          t1_bytes: 1927.0
+          t2_knee_bytes: 2269774.0
+        '10':
+          vmax_gbps: 1213.0
+          k_bytes: 30390.0
+          hill_n: 1.07
+          t0_us: 0.0228
+          linear_slope: 0.043822
+          stage1_q: 6.47e-06
+          stage1_a0: 0.031278
+          t1_bytes: 1939.0
+          t2_knee_bytes: 2227511.0
+        '11':
+          vmax_gbps: 1323.0
+          k_bytes: 30207.0
+          hill_n: 1.067
+          t0_us: 0.0208
+          linear_slope: 0.048095
+          stage1_q: 7.06e-06
+          stage1_a0: 0.034608
+          t1_bytes: 1911.0
+          t2_knee_bytes: 2244577.0
+        '12':
+          vmax_gbps: 1441.0
+          k_bytes: 30421.0
+          hill_n: 1.062
+          t0_us: 0.0192
+          linear_slope: 0.0521
+          stage1_q: 7.46e-06
+          stage1_a0: 0.03793
+          t1_bytes: 1899.0
+          t2_knee_bytes: 2307578.0
+        '13':
+          vmax_gbps: 1545.0
+          k_bytes: 30211.0
+          hill_n: 1.061
+          t0_us: 0.0178
+          linear_slope: 0.05615
+          stage1_q: 8.03e-06
+          stage1_a0: 0.041018
+          t1_bytes: 1884.0
+          t2_knee_bytes: 2296225.0
+        '14':
+          vmax_gbps: 1654.0
+          k_bytes: 30303.0
+          hill_n: 1.053
+          t0_us: 0.0166
+          linear_slope: 0.060209
+          stage1_q: 8.37e-06
+          stage1_a0: 0.044746
+          t1_bytes: 1848.0
+          t2_knee_bytes: 2384084.0
+        '15':
+          vmax_gbps: 1741.0
+          k_bytes: 29800.0
+          hill_n: 1.052
+          t0_us: 0.0155
+          linear_slope: 0.064676
+          stage1_q: 9.2e-06
+          stage1_a0: 0.047967
+          t1_bytes: 1815.0
+          t2_knee_bytes: 2348670.0
+        '16':
+          vmax_gbps: 1822.0
+          k_bytes: 29413.0
+          hill_n: 1.048
+          t0_us: 0.0145
+          linear_slope: 0.069063
+          stage1_q: 9.95e-06
+          stage1_a0: 0.051441
+          t1_bytes: 1771.0
+          t2_knee_bytes: 2359511.0
+        '17':
+          vmax_gbps: 1874.0
+          k_bytes: 28211.0
+          hill_n: 1.049
+          t0_us: 0.0136
+          linear_slope: 0.073318
+          stage1_q: 1.075e-05
+          stage1_a0: 0.055009
+          t1_bytes: 1703.0
+          t2_knee_bytes: 2254252.0
+        '18':
+          vmax_gbps: 1903.0
+          k_bytes: 26615.0
+          hill_n: 1.054
+          t0_us: 0.0128
+          linear_slope: 0.077869
+          stage1_q: 1.192e-05
+          stage1_a0: 0.058464
+          t1_bytes: 1628.0
+          t2_knee_bytes: 2084683.0
+        '19':
+          vmax_gbps: 1936.0
+          k_bytes: 25464.0
+          hill_n: 1.056
+          t0_us: 0.0121
+          linear_slope: 0.082316
+          stage1_q: 1.307e-05
+          stage1_a0: 0.061851
+          t1_bytes: 1565.0
+          t2_knee_bytes: 1978760.0
+        '20':
+          vmax_gbps: 1947.0
+          k_bytes: 23880.0
+          hill_n: 1.064
+          t0_us: 0.0114
+          linear_slope: 0.087353
+          stage1_q: 1.496e-05
+          stage1_a0: 0.06492
+          t1_bytes: 1500.0
+          t2_knee_bytes: 1794503.0
+        '21':
+          vmax_gbps: 1952.0
+          k_bytes: 22295.0
+          hill_n: 1.072
+          t0_us: 0.0108
+          linear_slope: 0.092305
+          stage1_q: 1.681e-05
+          stage1_a0: 0.068268
+          t1_bytes: 1430.0
+          t2_knee_bytes: 1621446.0
+        '22':
+          vmax_gbps: 1959.0
+          k_bytes: 20947.0
+          hill_n: 1.083
+          t0_us: 0.0102
+          linear_slope: 0.098145
+          stage1_q: 1.976e-05
+          stage1_a0: 0.070818
+          t1_bytes: 1383.0
+          t2_knee_bytes: 1455717.0
+        '23':
+          vmax_gbps: 1962.0
+          k_bytes: 19655.0
+          hill_n: 1.092
+          t0_us: 0.0097
+          linear_slope: 0.103567
+          stage1_q: 2.231e-05
+          stage1_a0: 0.073985
+          t1_bytes: 1326.0
+          t2_knee_bytes: 1320617.0
+        '24':
+          vmax_gbps: 1954.0
+          k_bytes: 18311.0
+          hill_n: 1.108
+          t0_us: 0.0091
+          linear_slope: 0.109819
+          stage1_q: 2.625e-05
+          stage1_a0: 0.076134
+          t1_bytes: 1283.0
+          t2_knee_bytes: 1159509.0
+    L2->L0A:
+      source_intrinsic: load_gm_to_ca
+      scenario: HIT
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 254.0
+          k_bytes: 25754.0
+          hill_n: 1.082
+          t0_us: 0.1059
+          linear_slope: 0.009444
+          stage1_q: 1.15e-06
+          stage1_a0: 0.007502
+          t1_bytes: 1694.0
+          t2_knee_bytes: 1799980.0
+        '2':
+          vmax_gbps: 527.0
+          k_bytes: 28257.0
+          hill_n: 1.06
+          t0_us: 0.0597
+          linear_slope: 0.016764
+          stage1_q: 1.02e-06
+          stage1_a0: 0.014972
+          t1_bytes: 1759.0
+          t2_knee_bytes: 2153250.0
+        '3':
+          vmax_gbps: 792.0
+          k_bytes: 28612.0
+          hill_n: 1.06
+          t0_us: 0.0379
+          linear_slope: 0.026386
+          stage1_q: 2.31e-06
+          stage1_a0: 0.022276
+          t1_bytes: 1777.0
+          t2_knee_bytes: 2187438.0
+        '4':
+          vmax_gbps: 1042.0
+          k_bytes: 28252.0
+          hill_n: 1.073
+          t0_us: 0.0305
+          linear_slope: 0.032802
+          stage1_q: 2.28e-06
+          stage1_a0: 0.028651
+          t1_bytes: 1818.0
+          t2_knee_bytes: 2043982.0
+        '5':
+          vmax_gbps: 1276.0
+          k_bytes: 27349.0
+          hill_n: 1.076
+          t0_us: 0.0236
+          linear_slope: 0.042357
+          stage1_q: 3.6e-06
+          stage1_a0: 0.035966
+          t1_bytes: 1774.0
+          t2_knee_bytes: 1953485.0
+        '6':
+          vmax_gbps: 1541.0
+          k_bytes: 28117.0
+          hill_n: 1.06
+          t0_us: 0.021
+          linear_slope: 0.047631
+          stage1_q: 2.04e-06
+          stage1_a0: 0.044068
+          t1_bytes: 1749.0
+          t2_knee_bytes: 2144777.0
+        '7':
+          vmax_gbps: 1766.0
+          k_bytes: 27480.0
+          hill_n: 1.073
+          t0_us: 0.0167
+          linear_slope: 0.059732
+          stage1_q: 5.55e-06
+          stage1_a0: 0.049914
+          t1_bytes: 1769.0
+          t2_knee_bytes: 1986358.0
+        '8':
+          vmax_gbps: 1972.0
+          k_bytes: 26407.0
+          hill_n: 1.092
+          t0_us: 0.0156
+          linear_slope: 0.064178
+          stage1_q: 4.98e-06
+          stage1_a0: 0.055304
+          t1_bytes: 1783.0
+          t2_knee_bytes: 1772184.0
+        '9':
+          vmax_gbps: 2281.0
+          k_bytes: 28143.0
+          hill_n: 1.062
+          t0_us: 0.0149
+          linear_slope: 0.067175
+          stage1_q: 1.29e-06
+          stage1_a0: 0.064916
+          t1_bytes: 1757.0
+          t2_knee_bytes: 2134776.0
+        '10':
+          vmax_gbps: 2510.0
+          k_bytes: 27725.0
+          hill_n: 1.072
+          t0_us: 0.0123
+          linear_slope: 0.081217
+          stage1_q: 5.95e-06
+          stage1_a0: 0.070636
+          t1_bytes: 1777.0
+          t2_knee_bytes: 2018486.0
+        '11':
+          vmax_gbps: 2773.0
+          k_bytes: 28158.0
+          hill_n: 1.06
+          t0_us: 0.0125
+          linear_slope: 0.079842
+          stage1_q: 3.9e-07
+          stage1_a0: 0.079166
+          t1_bytes: 1751.0
+          t2_knee_bytes: 2148543.0
+        '12':
+          vmax_gbps: 2971.0
+          k_bytes: 27187.0
+          hill_n: 1.081
+          t0_us: 0.011
+          linear_slope: 0.090748
+          stage1_q: 4.19e-06
+          stage1_a0: 0.083273
+          t1_bytes: 1784.0
+          t2_knee_bytes: 1908245.0
+        '13':
+          vmax_gbps: 3248.0
+          k_bytes: 27878.0
+          hill_n: 1.068
+          t0_us: 0.0103
+          linear_slope: 0.096953
+          stage1_q: 2.98e-06
+          stage1_a0: 0.091677
+          t1_bytes: 1771.0
+          t2_knee_bytes: 2057018.0
+        '14':
+          vmax_gbps: 3495.0
+          k_bytes: 27831.0
+          hill_n: 1.068
+          t0_us: 0.0102
+          linear_slope: 0.098516
+          stage1_q: -1.9e-07
+          stage1_a0: 0.098848
+          t1_bytes: 1768.0
+          t2_knee_bytes: 2054495.0
+        '15':
+          vmax_gbps: 3723.0
+          k_bytes: 27717.0
+          hill_n: 1.071
+          t0_us: 0.0088
+          linear_slope: 0.11359
+          stage1_q: 4.83e-06
+          stage1_a0: 0.105034
+          t1_bytes: 1772.0
+          t2_knee_bytes: 2025229.0
+        '16':
+          vmax_gbps: 3947.0
+          k_bytes: 27622.0
+          hill_n: 1.077
+          t0_us: 0.0087
+          linear_slope: 0.114439
+          stage1_q: 2.43e-06
+          stage1_a0: 0.110088
+          t1_bytes: 1793.0
+          t2_knee_bytes: 1971493.0
+        '17':
+          vmax_gbps: 4186.0
+          k_bytes: 27731.0
+          hill_n: 1.066
+          t0_us: 0.0083
+          linear_slope: 0.120859
+          stage1_q: 7.2e-07
+          stage1_a0: 0.119592
+          t1_bytes: 1750.0
+          t2_knee_bytes: 2068016.0
+        '18':
+          vmax_gbps: 4345.0
+          k_bytes: 26967.0
+          hill_n: 1.074
+          t0_us: 0.0073
+          linear_slope: 0.136999
+          stage1_q: 6.94e-06
+          stage1_a0: 0.124928
+          t1_bytes: 1739.0
+          t2_knee_bytes: 1944251.0
+        '19':
+          vmax_gbps: 4545.0
+          k_bytes: 26979.0
+          hill_n: 1.062
+          t0_us: 0.0072
+          linear_slope: 0.138599
+          stage1_q: 2.2e-06
+          stage1_a0: 0.13489
+          t1_bytes: 1685.0
+          t2_knee_bytes: 2045359.0
+        '20':
+          vmax_gbps: 4502.0
+          k_bytes: 24593.0
+          hill_n: 1.087
+          t0_us: 0.007
+          linear_slope: 0.142492
+          stage1_q: 3.15e-06
+          stage1_a0: 0.137326
+          t1_bytes: 1639.0
+          t2_knee_bytes: 1684278.0
+        '21':
+          vmax_gbps: 4451.0
+          k_bytes: 22426.0
+          hill_n: 1.093
+          t0_us: 0.0064
+          linear_slope: 0.157369
+          stage1_q: 7.07e-06
+          stage1_a0: 0.146645
+          t1_bytes: 1518.0
+          t2_knee_bytes: 1499722.0
+        '22':
+          vmax_gbps: 4571.0
+          k_bytes: 21723.0
+          hill_n: 1.1
+          t0_us: 0.0064
+          linear_slope: 0.156469
+          stage1_q: 2.45e-06
+          stage1_a0: 0.152799
+          t1_bytes: 1496.0
+          t2_knee_bytes: 1414083.0
+        '23':
+          vmax_gbps: 4693.0
+          k_bytes: 21041.0
+          hill_n: 1.113
+          t0_us: 0.0061
+          linear_slope: 0.164903
+          stage1_q: 5.22e-06
+          stage1_a0: 0.157098
+          t1_bytes: 1494.0
+          t2_knee_bytes: 1305797.0
+        '24':
+          vmax_gbps: 4895.0
+          k_bytes: 21209.0
+          hill_n: 1.107
+          t0_us: 0.0057
+          linear_slope: 0.175099
+          stage1_q: 6.95e-06
+          stage1_a0: 0.16478
+          t1_bytes: 1485.0
+          t2_knee_bytes: 1344603.0
+    GM->L0B:
+      source_intrinsic: load_gm_to_cb
+      scenario: MISS
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 128.0
+          k_bytes: 29644.0
+          hill_n: 1.086
+          t0_us: 0.2299
+          linear_slope: 0.004349
+          stage1_q: 5.6e-07
+          stage1_a0: 0.003239
+          t1_bytes: 1968.0
+          t2_knee_bytes: 2042179.0
+        '2':
+          vmax_gbps: 246.0
+          k_bytes: 29800.0
+          hill_n: 1.08
+          t0_us: 0.1136
+          linear_slope: 0.008804
+          stage1_q: 1.28e-06
+          stage1_a0: 0.006299
+          t1_bytes: 1953.0
+          t2_knee_bytes: 2095414.0
+        '3':
+          vmax_gbps: 368.0
+          k_bytes: 29841.0
+          hill_n: 1.078
+          t0_us: 0.0759
+          linear_slope: 0.013169
+          stage1_q: 1.91e-06
+          stage1_a0: 0.009468
+          t1_bytes: 1942.0
+          t2_knee_bytes: 2121363.0
+        '4':
+          vmax_gbps: 489.0
+          k_bytes: 29923.0
+          hill_n: 1.079
+          t0_us: 0.0573
+          linear_slope: 0.017466
+          stage1_q: 2.53e-06
+          stage1_a0: 0.012527
+          t1_bytes: 1952.0
+          t2_knee_bytes: 2118749.0
+        '5':
+          vmax_gbps: 611.0
+          k_bytes: 30031.0
+          hill_n: 1.076
+          t0_us: 0.0459
+          linear_slope: 0.02179
+          stage1_q: 3.13e-06
+          stage1_a0: 0.015689
+          t1_bytes: 1948.0
+          t2_knee_bytes: 2146184.0
+        '6':
+          vmax_gbps: 730.0
+          k_bytes: 30031.0
+          hill_n: 1.073
+          t0_us: 0.0382
+          linear_slope: 0.026148
+          stage1_q: 3.74e-06
+          stage1_a0: 0.018927
+          t1_bytes: 1929.0
+          t2_knee_bytes: 2178876.0
+        '7':
+          vmax_gbps: 848.0
+          k_bytes: 30029.0
+          hill_n: 1.076
+          t0_us: 0.0327
+          linear_slope: 0.03054
+          stage1_q: 4.49e-06
+          stage1_a0: 0.021819
+          t1_bytes: 1944.0
+          t2_knee_bytes: 2152150.0
+        '8':
+          vmax_gbps: 964.0
+          k_bytes: 29902.0
+          hill_n: 1.074
+          t0_us: 0.0286
+          linear_slope: 0.034973
+          stage1_q: 5.17e-06
+          stage1_a0: 0.024998
+          t1_bytes: 1928.0
+          t2_knee_bytes: 2156052.0
+        '9':
+          vmax_gbps: 1083.0
+          k_bytes: 29972.0
+          hill_n: 1.07
+          t0_us: 0.0255
+          linear_slope: 0.039204
+          stage1_q: 5.69e-06
+          stage1_a0: 0.028311
+          t1_bytes: 1913.0
+          t2_knee_bytes: 2196094.0
+        '10':
+          vmax_gbps: 1200.0
+          k_bytes: 30020.0
+          hill_n: 1.07
+          t0_us: 0.023
+          linear_slope: 0.043542
+          stage1_q: 6.37e-06
+          stage1_a0: 0.031349
+          t1_bytes: 1913.0
+          t2_knee_bytes: 2204503.0
+        '11':
+          vmax_gbps: 1313.0
+          k_bytes: 30044.0
+          hill_n: 1.064
+          t0_us: 0.0209
+          linear_slope: 0.047898
+          stage1_q: 6.96e-06
+          stage1_a0: 0.034746
+          t1_bytes: 1889.0
+          t2_knee_bytes: 2253471.0
+        '12':
+          vmax_gbps: 1424.0
+          k_bytes: 30008.0
+          hill_n: 1.065
+          t0_us: 0.0191
+          linear_slope: 0.052398
+          stage1_q: 7.81e-06
+          stage1_a0: 0.03761
+          t1_bytes: 1893.0
+          t2_knee_bytes: 2240048.0
+        '13':
+          vmax_gbps: 1528.0
+          k_bytes: 29831.0
+          hill_n: 1.063
+          t0_us: 0.0178
+          linear_slope: 0.056077
+          stage1_q: 8.15e-06
+          stage1_a0: 0.040836
+          t1_bytes: 1871.0
+          t2_knee_bytes: 2246650.0
+        '14':
+          vmax_gbps: 1633.0
+          k_bytes: 29787.0
+          hill_n: 1.057
+          t0_us: 0.0166
+          linear_slope: 0.060246
+          stage1_q: 8.6e-06
+          stage1_a0: 0.044449
+          t1_bytes: 1836.0
+          t2_knee_bytes: 2303674.0
+        '15':
+          vmax_gbps: 1729.0
+          k_bytes: 29638.0
+          hill_n: 1.054
+          t0_us: 0.0155
+          linear_slope: 0.064451
+          stage1_q: 9.25e-06
+          stage1_a0: 0.047668
+          t1_bytes: 1814.0
+          t2_knee_bytes: 2318344.0
+        '16':
+          vmax_gbps: 1806.0
+          k_bytes: 29099.0
+          hill_n: 1.048
+          t0_us: 0.0146
+          linear_slope: 0.068587
+          stage1_q: 9.75e-06
+          stage1_a0: 0.051484
+          t1_bytes: 1754.0
+          t2_knee_bytes: 2331980.0
+        '17':
+          vmax_gbps: 1853.0
+          k_bytes: 27833.0
+          hill_n: 1.053
+          t0_us: 0.0136
+          linear_slope: 0.073408
+          stage1_q: 1.11e-05
+          stage1_a0: 0.054553
+          t1_bytes: 1699.0
+          t2_knee_bytes: 2187000.0
+        '18':
+          vmax_gbps: 1880.0
+          k_bytes: 26214.0
+          hill_n: 1.061
+          t0_us: 0.0128
+          linear_slope: 0.078081
+          stage1_q: 1.259e-05
+          stage1_a0: 0.057504
+          t1_bytes: 1635.0
+          t2_knee_bytes: 1991910.0
+        '19':
+          vmax_gbps: 1906.0
+          k_bytes: 24840.0
+          hill_n: 1.063
+          t0_us: 0.0122
+          linear_slope: 0.082067
+          stage1_q: 1.336e-05
+          stage1_a0: 0.061281
+          t1_bytes: 1555.0
+          t2_knee_bytes: 1875231.0
+        '20':
+          vmax_gbps: 1918.0
+          k_bytes: 23290.0
+          hill_n: 1.069
+          t0_us: 0.0115
+          linear_slope: 0.087166
+          stage1_q: 1.52e-05
+          stage1_a0: 0.064606
+          t1_bytes: 1484.0
+          t2_knee_bytes: 1710616.0
+        '21':
+          vmax_gbps: 1934.0
+          k_bytes: 22041.0
+          hill_n: 1.077
+          t0_us: 0.0109
+          linear_slope: 0.092163
+          stage1_q: 1.716e-05
+          stage1_a0: 0.067622
+          t1_bytes: 1430.0
+          t2_knee_bytes: 1573895.0
+        '22':
+          vmax_gbps: 1947.0
+          k_bytes: 20839.0
+          hill_n: 1.085
+          t0_us: 0.0102
+          linear_slope: 0.097574
+          stage1_q: 1.964e-05
+          stage1_a0: 0.070414
+          t1_bytes: 1383.0
+          t2_knee_bytes: 1437043.0
+        '23':
+          vmax_gbps: 1950.0
+          k_bytes: 19497.0
+          hill_n: 1.096
+          t0_us: 0.0097
+          linear_slope: 0.103305
+          stage1_q: 2.251e-05
+          stage1_a0: 0.073407
+          t1_bytes: 1328.0
+          t2_knee_bytes: 1290836.0
+        '24':
+          vmax_gbps: 1946.0
+          k_bytes: 18249.0
+          hill_n: 1.11
+          t0_us: 0.0091
+          linear_slope: 0.109658
+          stage1_q: 2.644e-05
+          stage1_a0: 0.075652
+          t1_bytes: 1286.0
+          t2_knee_bytes: 1145816.0
+    L2->L0B:
+      source_intrinsic: load_gm_to_cb
+      scenario: HIT
+      model: percore_three_stage_v1
+      per_core:
+        '1':
+          vmax_gbps: 202.0
+          k_bytes: 19909.0
+          hill_n: 1.089
+          t0_us: 0.1071
+          linear_slope: 0.009334
+          stage1_q: 1.33e-06
+          stage1_a0: 0.007561
+          t1_bytes: 1334.0
+          t2_knee_bytes: 1352554.0
+        '2':
+          vmax_gbps: 433.0
+          k_bytes: 23083.0
+          hill_n: 1.049
+          t0_us: 0.0607
+          linear_slope: 0.016486
+          stage1_q: 7.0e-07
+          stage1_a0: 0.015514
+          t1_bytes: 1395.0
+          t2_knee_bytes: 1840794.0
+        '3':
+          vmax_gbps: 641.0
+          k_bytes: 22818.0
+          hill_n: 1.053
+          t0_us: 0.0401
+          linear_slope: 0.024952
+          stage1_q: 1.39e-06
+          stage1_a0: 0.023009
+          t1_bytes: 1393.0
+          t2_knee_bytes: 1791364.0
+        '4':
+          vmax_gbps: 839.0
+          k_bytes: 22049.0
+          hill_n: 1.084
+          t0_us: 0.0306
+          linear_slope: 0.032718
+          stage1_q: 2.69e-06
+          stage1_a0: 0.028794
+          t1_bytes: 1457.0
+          t2_knee_bytes: 1530369.0
+        '5':
+          vmax_gbps: 1040.0
+          k_bytes: 21819.0
+          hill_n: 1.083
+          t0_us: 0.0248
+          linear_slope: 0.040324
+          stage1_q: 2.93e-06
+          stage1_a0: 0.036107
+          t1_bytes: 1440.0
+          t2_knee_bytes: 1517694.0
+        '6':
+          vmax_gbps: 1298.0
+          k_bytes: 23912.0
+          hill_n: 1.048
+          t0_us: 0.0201
+          linear_slope: 0.049635
+          stage1_q: 3.16e-06
+          stage1_a0: 0.045089
+          t1_bytes: 1439.0
+          t2_knee_bytes: 1919792.0
+        '7':
+          vmax_gbps: 1471.0
+          k_bytes: 22478.0
+          hill_n: 1.074
+          t0_us: 0.0186
+          linear_slope: 0.053735
+          stage1_q: 2.08e-06
+          stage1_a0: 0.050716
+          t1_bytes: 1450.0
+          t2_knee_bytes: 1620098.0
+        '8':
+          vmax_gbps: 1714.0
+          k_bytes: 23737.0
+          hill_n: 1.062
+          t0_us: 0.0164
+          linear_slope: 0.060993
+          stage1_q: 2.2e-06
+          stage1_a0: 0.057724
+          t1_bytes: 1484.0
+          t2_knee_bytes: 1795842.0
+        '9':
+          vmax_gbps: 1934.0
+          k_bytes: 23978.0
+          hill_n: 1.055
+          t0_us: 0.0139
+          linear_slope: 0.071735
+          stage1_q: 4.14e-06
+          stage1_a0: 0.065634
+          t1_bytes: 1473.0
+          t2_knee_bytes: 1864466.0
+        '10':
+          vmax_gbps: 2127.0
+          k_bytes: 23439.0
+          hill_n: 1.071
+          t0_us: 0.0132
+          linear_slope: 0.075837
+          stage1_q: 3.25e-06
+          stage1_a0: 0.070971
+          t1_bytes: 1499.0
+          t2_knee_bytes: 1712860.0
+        '11':
+          vmax_gbps: 2351.0
+          k_bytes: 23725.0
+          hill_n: 1.059
+          t0_us: 0.0121
+          linear_slope: 0.082673
+          stage1_q: 1.96e-06
+          stage1_a0: 0.079789
+          t1_bytes: 1473.0
+          t2_knee_bytes: 1814769.0
+        '12':
+          vmax_gbps: 2612.0
+          k_bytes: 24864.0
+          hill_n: 1.058
+          t0_us: 0.0116
+          linear_slope: 0.085933
+          stage1_q: 5.9e-07
+          stage1_a0: 0.085027
+          t1_bytes: 1536.0
+          t2_knee_bytes: 1917053.0
+        '13':
+          vmax_gbps: 2798.0
+          k_bytes: 24396.0
+          hill_n: 1.058
+          t0_us: 0.011
+          linear_slope: 0.090904
+          stage1_q: -1.19e-06
+          stage1_a0: 0.092702
+          t1_bytes: 1509.0
+          t2_knee_bytes: 1877331.0
+        '14':
+          vmax_gbps: 3013.0
+          k_bytes: 24331.0
+          hill_n: 1.059
+          t0_us: 0.0099
+          linear_slope: 0.101309
+          stage1_q: 9.7e-07
+          stage1_a0: 0.099844
+          t1_bytes: 1509.0
+          t2_knee_bytes: 1864704.0
+        '15':
+          vmax_gbps: 3236.0
+          k_bytes: 24543.0
+          hill_n: 1.056
+          t0_us: 0.0092
+          linear_slope: 0.108831
+          stage1_q: 1.18e-06
+          stage1_a0: 0.107044
+          t1_bytes: 1512.0
+          t2_knee_bytes: 1901191.0
+        '16':
+          vmax_gbps: 3464.0
+          k_bytes: 24890.0
+          hill_n: 1.058
+          t0_us: 0.0091
+          linear_slope: 0.110165
+          stage1_q: -1.42e-06
+          stage1_a0: 0.112356
+          t1_bytes: 1541.0
+          t2_knee_bytes: 1911477.0
+        '17':
+          vmax_gbps: 3678.0
+          k_bytes: 25051.0
+          hill_n: 1.052
+          t0_us: 0.0081
+          linear_slope: 0.122771
+          stage1_q: 1.52e-06
+          stage1_a0: 0.120444
+          t1_bytes: 1527.0
+          t2_knee_bytes: 1972162.0
+        '18':
+          vmax_gbps: 3917.0
+          k_bytes: 25359.0
+          hill_n: 1.041
+          t0_us: 0.0079
+          linear_slope: 0.12596
+          stage1_q: -3.16e-06
+          stage1_a0: 0.130703
+          t1_bytes: 1499.0
+          t2_knee_bytes: 2095414.0
+        '19':
+          vmax_gbps: 4091.0
+          k_bytes: 24958.0
+          hill_n: 1.051
+          t0_us: 0.0073
+          linear_slope: 0.136247
+          stage1_q: 8.3e-07
+          stage1_a0: 0.134993
+          t1_bytes: 1515.0
+          t2_knee_bytes: 1976908.0
+        '20':
+          vmax_gbps: 4258.0
+          k_bytes: 24425.0
+          hill_n: 1.066
+          t0_us: 0.0072
+          linear_slope: 0.139755
+          stage1_q: 1.17e-06
+          stage1_a0: 0.137949
+          t1_bytes: 1543.0
+          t2_knee_bytes: 1818186.0
+        '21':
+          vmax_gbps: 4535.0
+          k_bytes: 25311.0
+          hill_n: 1.044
+          t0_us: 0.0068
+          linear_slope: 0.147247
+          stage1_q: -2.01e-06
+          stage1_a0: 0.150277
+          t1_bytes: 1509.0
+          t2_knee_bytes: 2063325.0
+        '22':
+          vmax_gbps: 4633.0
+          k_bytes: 23984.0
+          hill_n: 1.064
+          t0_us: 0.0063
+          linear_slope: 0.158699
+          stage1_q: 3.32e-06
+          stage1_a0: 0.153688
+          t1_bytes: 1507.0
+          t2_knee_bytes: 1800362.0
+        '23':
+          vmax_gbps: 4873.0
+          k_bytes: 24362.0
+          hill_n: 1.053
+          t0_us: 0.006
+          linear_slope: 0.16733
+          stage1_q: 2.21e-06
+          stage1_a0: 0.164044
+          t1_bytes: 1485.0
+          t2_knee_bytes: 1917207.0
+        '24':
+          vmax_gbps: 5018.0
+          k_bytes: 23765.0
+          hill_n: 1.069
+          t0_us: 0.006
+          linear_slope: 0.167308
+          stage1_q: 8.8e-07
+          stage1_a0: 0.165979
+          t1_bytes: 1512.0
+          t2_knee_bytes: 1750566.0

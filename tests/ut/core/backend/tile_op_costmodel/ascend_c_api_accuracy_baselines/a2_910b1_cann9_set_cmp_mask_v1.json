@@ -1,0 +1,57 @@
+{
+  "accuracy_gates": {
+    "ape_pct": 5.0,
+    "mape_pct": 3.0
+  },
+  "architecture": "910B1",
+  "baseline_id": "a2_910b1_cann9_set_cmp_mask_v1",
+  "case_count": 1,
+  "cases": [
+    {
+      "api": "SET_CMP_MASK",
+      "case_id": "set_cmp_mask_uint8_n32",
+      "correctness": "PASS",
+      "count": 32,
+      "dtype": "UINT8",
+      "family": "mask_state",
+      "measured_cycles": 16.92807962213244,
+      "model": {
+        "attrs": {},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {
+            "dtype": "UINT8",
+            "mem": "UB",
+            "name": "cmp_mask",
+            "shape": [
+              32
+            ]
+          }
+        ],
+        "opcode": "SET_CMP_MASK",
+        "outputs": []
+      },
+      "structure": "PASS"
+    }
+  ],
+  "description": "A2 910B1 CANN 9.0 completed SET_CMP_MASK contextual-state baseline",
+  "hardware": {
+    "cann_version": "9.0.0",
+    "clock_mhz": 1850,
+    "device_model": "910B1",
+    "driver_version": "25.5.0",
+    "firmware_version": "NA",
+    "physical_aicore": 25,
+    "usable_aic": 24,
+    "usable_aiv": 48
+  },
+  "measurement_contract": "serialized_contextual_state_delta_v1",
+  "schema_version": 1,
+  "source": {
+    "cases_file": "cases.json",
+    "cases_sha256": "59b1bc4b083568956353830d305d45298293cfcb3f15c459db57630ef2cda214",
+    "report_file": "validation_report.json",
+    "report_sha256": "212314812cc9f04d42090412a88d1a71f6095203aa6d79db7f5fdd11c47c048e"
+  }
+}

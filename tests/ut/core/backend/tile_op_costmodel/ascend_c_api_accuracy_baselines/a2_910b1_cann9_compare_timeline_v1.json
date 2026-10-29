@@ -1,0 +1,191 @@
+{
+  "accuracy_gates": {
+    "ape_pct": 5.0,
+    "mape_pct": 3.0
+  },
+  "architecture": "910B1",
+  "baseline_id": "a2_910b1_cann9_compare_timeline_v1",
+  "case_count": 8,
+  "cases": [
+    {
+      "api": "COMPARE",
+      "case_id": "compare_syscnt_fp16_r1",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "compare_timeline",
+      "measured_cycles": 11.923828125,
+      "model": {
+        "attrs": {"compare_mode": "GT", "count": 128},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {"dtype": "FP16", "mem": "UB", "name": "src0", "shape": [128]},
+          {"dtype": "FP16", "mem": "UB", "name": "src1", "shape": [128]}
+        ],
+        "opcode": "COMPARE",
+        "outputs": [{"dtype": "UINT8", "mem": "UB", "name": "dst", "shape": [16]}]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE",
+      "case_id": "compare_syscnt_fp16_r2",
+      "correctness": "PASS",
+      "count": 256,
+      "dtype": "FP16",
+      "family": "compare_timeline",
+      "measured_cycles": 6.9375,
+      "model": {
+        "attrs": {"compare_mode": "GT", "count": 256},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {"dtype": "FP16", "mem": "UB", "name": "src0", "shape": [256]},
+          {"dtype": "FP16", "mem": "UB", "name": "src1", "shape": [256]}
+        ],
+        "opcode": "COMPARE",
+        "outputs": [{"dtype": "UINT8", "mem": "UB", "name": "dst", "shape": [32]}]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE",
+      "case_id": "compare_syscnt_fp32_r1",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "compare_timeline",
+      "measured_cycles": 11.923828125,
+      "model": {
+        "attrs": {"compare_mode": "GT", "count": 64},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {"dtype": "FP32", "mem": "UB", "name": "src0", "shape": [64]},
+          {"dtype": "FP32", "mem": "UB", "name": "src1", "shape": [64]}
+        ],
+        "opcode": "COMPARE",
+        "outputs": [{"dtype": "UINT8", "mem": "UB", "name": "dst", "shape": [8]}]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE",
+      "case_id": "compare_syscnt_fp32_r2",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP32",
+      "family": "compare_timeline",
+      "measured_cycles": 12.935546875,
+      "model": {
+        "attrs": {"compare_mode": "GT", "count": 128},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [
+          {"dtype": "FP32", "mem": "UB", "name": "src0", "shape": [128]},
+          {"dtype": "FP32", "mem": "UB", "name": "src1", "shape": [128]}
+        ],
+        "opcode": "COMPARE",
+        "outputs": [{"dtype": "UINT8", "mem": "UB", "name": "dst", "shape": [16]}]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE_SCALAR",
+      "case_id": "compare_scalar_syscnt_fp16_r1",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP16",
+      "family": "compare_timeline",
+      "measured_cycles": 11.923828125,
+      "model": {
+        "attrs": {"compare_mode": "EQ", "count": 128, "scalar": 1.5},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [{"dtype": "FP16", "mem": "UB", "name": "src0", "shape": [128]}],
+        "opcode": "COMPARE_SCALAR",
+        "outputs": [{"dtype": "UINT8", "mem": "UB", "name": "dst", "shape": [16]}]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE_SCALAR",
+      "case_id": "compare_scalar_syscnt_fp16_r2",
+      "correctness": "PASS",
+      "count": 256,
+      "dtype": "FP16",
+      "family": "compare_timeline",
+      "measured_cycles": 6.9375,
+      "model": {
+        "attrs": {"compare_mode": "EQ", "count": 256, "scalar": 1.5},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [{"dtype": "FP16", "mem": "UB", "name": "src0", "shape": [256]}],
+        "opcode": "COMPARE_SCALAR",
+        "outputs": [{"dtype": "UINT8", "mem": "UB", "name": "dst", "shape": [32]}]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE_SCALAR",
+      "case_id": "compare_scalar_syscnt_fp32_r1",
+      "correctness": "PASS",
+      "count": 64,
+      "dtype": "FP32",
+      "family": "compare_timeline",
+      "measured_cycles": 11.923828125,
+      "model": {
+        "attrs": {"compare_mode": "EQ", "count": 64, "scalar": 1.5},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [{"dtype": "FP32", "mem": "UB", "name": "src0", "shape": [64]}],
+        "opcode": "COMPARE_SCALAR",
+        "outputs": [{"dtype": "UINT8", "mem": "UB", "name": "dst", "shape": [8]}]
+      },
+      "structure": "PASS"
+    },
+    {
+      "api": "COMPARE_SCALAR",
+      "case_id": "compare_scalar_syscnt_fp32_r2",
+      "correctness": "PASS",
+      "count": 128,
+      "dtype": "FP32",
+      "family": "compare_timeline",
+      "measured_cycles": 12.935546875,
+      "model": {
+        "attrs": {"compare_mode": "EQ", "count": 128, "scalar": 1.5},
+        "barrier": true,
+        "core_num": 1,
+        "inputs": [{"dtype": "FP32", "mem": "UB", "name": "src0", "shape": [128]}],
+        "opcode": "COMPARE_SCALAR",
+        "outputs": [{"dtype": "UINT8", "mem": "UB", "name": "dst", "shape": [16]}]
+      },
+      "structure": "PASS"
+    }
+  ],
+  "description": "CANN 9.0 raw/Level-0/Level-2 compare timing under an in-kernel caller-bounded SYS_CNT contract",
+  "hardware": {
+    "cann_version": "9.0.0",
+    "clock_mhz": 1850,
+    "device_model": "910B1",
+    "physical_aicore": 25,
+    "usable_aic": 24,
+    "usable_aiv": 48
+  },
+  "measurement_contract": "caller_bounded_in_kernel_counter_compare_v1",
+  "schema_version": 1,
+  "selection": {
+    "excluded_apis": [],
+    "family": "compare_timeline",
+    "included_apis": ["COMPARE", "COMPARE_SCALAR"],
+    "statuses": ["PASS"]
+  },
+  "source": {
+    "analysis_file": "output/compare_timeline_identification/analysis.json",
+    "analysis_sha256": "0cd3f34516b3a6d482e0ba0cefc159c0defde35ed46747d3c5da9d51246b949c",
+    "kernel_source_sha256": "5c8c3cddabbb6fdfa0172cd263a1d31a51bf89a4ad9a5fa8c84a952a8f7e6eb7",
+    "manifest_sha256": "c57750d345c2fd421f840eb87744bc3e64703d762b28508bca0146b7b8f5df16",
+    "raw_samples_sha256": "d7412778cdf440a53c3e29bfefb1d9d9f4a5febdd8f96e22764d77c6c2240dbd"
+  }
+}

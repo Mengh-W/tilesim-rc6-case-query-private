@@ -1,21 +1,38 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 
+"""提供 kernel_launch 相关实现。"""
 from core.common import BackendType
-from core.common.backend_config import BackendConfig
-from core.config.arc_spec import load_arc_config
+from core.common.backend_config import BackendConfig, ResolvedBackend, resolve_backend
 from core.pipeline.basic_operator import OperatorResult
+
+
+def _backend_parts(backend):
+    """Return (arc_config, aic_core_num, aiv_core_num) from either backend kind.
+
+    新架构传 ResolvedBackend（含 resolved hardware 与核数折算结果）；
+    旧调用传 BackendConfig（target 或 accelerator 路径），统一经
+    resolve_backend 解析出 arc_config 与折算后的核数。
+    """
+    if not hasattr(backend, "hardware"):
+        backend = resolve_backend(backend)
+    hw = backend.hardware
+    return (
+        hw.config,
+        getattr(backend, "aic_core_num", 0) or 0,
+        getattr(backend, "aiv_core_num", 0) or 0,
+    )
 
 
 def record_kernel_launch_overhead(
         result: OperatorResult,
-        backend_config: BackendConfig,
+        backend_config,
         backend_type: BackendType,
 ) -> OperatorResult:
-    """Record configured launch overhead without changing body latency."""
+    """记录kernel launch overhead相关内容。"""
     if backend_type not in (BackendType.ENG, BackendType.THEO):
         return result
 
-    arc_config = load_arc_config(backend_config.accelerator)
+    arc_config, aic_core_num, aiv_core_num = _backend_parts(backend_config)
     launch_config = arc_config.kernel_launch_overhead
     if launch_config is None:
         return result
@@ -34,8 +51,8 @@ def record_kernel_launch_overhead(
         result.aiv_mte3_time,
     ))
 
-    aic_blocks = backend_config.aic_core_num or arc_config.core_config.cube_core_num
-    aiv_blocks = backend_config.aiv_core_num or arc_config.core_config.vec_core_num
+    aic_blocks = aic_core_num or arc_config.core_config.cube_core_num
+    aiv_blocks = aiv_core_num or arc_config.core_config.vec_core_num
     if uses_aic and uses_aiv:
         block_dim = max(aic_blocks, aiv_blocks)
         active_cores = max(
@@ -61,9 +78,15 @@ def finalize_kernel_launch_overhead(
         result: OperatorResult,
         backend_type: BackendType,
 ) -> OperatorResult:
-    """Apply recorded launch overhead after operator-level post processing."""
+    """处理 `finalize_kernel_launch_overhead` 的职责。"""
     if backend_type not in (BackendType.ENG, BackendType.THEO):
+        return result
+    # Direct PyTorch evaluation finalizes before returning, while the legacy
+    # service finalizes every handler at its own boundary.  Charge once in both
+    # routes.
+    if getattr(result, "_kernel_launch_finalized", False):
         return result
     result.kernel_body_latency = result.latency
     result.latency += result.kernel_launch_overhead
+    result._kernel_launch_finalized = True
     return result

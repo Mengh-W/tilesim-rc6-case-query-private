@@ -1,12 +1,15 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 
+"""提供 op_registry 相关实现。"""
 from typing import Dict, Callable, Optional, Union
 
 from core.common.entity import OpType, BackendType
 
 
 class OpRegistry:
+    """处理 `OpRegistry` 的职责。"""
     def __init__(self):
+        """初始化实例。"""
         self._mapping: Dict[OpType, Dict[BackendType, Callable]] = {}
 
     def register(self, op_types: OpType | list[OpType], backend: Union[BackendType, str] = BackendType.THEO):
@@ -17,6 +20,7 @@ class OpRegistry:
             backend = BackendType.from_str(backend)
 
         def decorator(func_or_cls: Callable) -> Callable:
+            """处理 `decorator` 的职责。"""
             if not isinstance(op_types, list):
                 op_type_list = [op_types]
             else:
@@ -47,30 +51,43 @@ class OpRegistry:
 
     @classmethod
     def register_modules(cls):
-        cls._auto_import("ops.theoretical_model.basic_vec_op")
-        cls._auto_import("ops.theoretical_model.cube_op")
-        cls._auto_import("ops.theoretical_model.cv_fused_op")
-        cls._auto_import("ops.theoretical_model.vector_fused_op")
-        cls._auto_import("ops.theoretical_model.ttir_op")
-        cls._auto_import("ops.engineering_model.ttir_op")
-        cls._auto_import("ops.engineering_model.cube_op")
-        cls._auto_import("ops.engineering_model.cv_fused_op")
-        cls._auto_import("ops.engineering_model.vec_op")
-        cls._auto_import("ops.engineering_model.hivm_op")
-        cls._auto_import("ops.custom_op")
+        """注册modules相关内容。"""
+        import importlib
+        import pkgutil
+
+        for root_pkg in ("ops.eng", "ops.theo"):
+            cls._auto_import_tree(root_pkg)
 
     @staticmethod
-    def _auto_import(package_name):
-        import pkgutil
+    def _auto_import_tree(package_name: str):
+        """处理 `_auto_import_tree` 的职责。"""
         import importlib
+        import pkgutil
 
-        package = importlib.import_module(package_name)
+        try:
+            package = importlib.import_module(package_name)
+        except ImportError:
+            return
 
-        for _, module_name, _ in pkgutil.iter_modules(package.__path__):
-            importlib.import_module(f"{package_name}.{module_name}")
+        if not hasattr(package, "__path__"):
+            return
+
+        for _, module_name, is_pkg in pkgutil.iter_modules(package.__path__):
+            if module_name.startswith("_"):
+                continue
+            full_name = f"{package_name}.{module_name}"
+            try:
+                if is_pkg:
+                    OpRegistry._auto_import_tree(full_name)
+                else:
+                    importlib.import_module(full_name)
+            except ImportError:
+                # Skip modules that fail to import (e.g., due to missing optional deps)
+                continue
 
 
 def init_registry():
+    """初始化registry相关内容。"""
     OpRegistry.register_modules()
 
 

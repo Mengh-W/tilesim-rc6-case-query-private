@@ -1,0 +1,98 @@
+# BEGIN CAModel inverse calibration
+# Ascend950PR_9599: globally synchronized single-COPY completion.
+# Decimal GB/s; physical bytes per AIC/AIV; CAModel 1800 MHz, no clock rescaling.
+# Passed original-formula calibration: GM->L1, L1->L0A, L1->L0B, L0C->UB
+# Explicitly selected by validation error: GM->UB, UB->GM
+# Retained existing parameters: none
+# Four L2 curves were not recalibrated; see scripts/calibration/a5_camodel/INVERSE_README.md.
+# END CAModel inverse calibration
+bandwidth:
+  table: bandwidth_950PR_9599.csv
+  paths:
+    GM->UB:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 26.55036951948673
+      core_alpha: 0.002207047564908765
+      d0_bytes: 5907.271342475345
+      data_beta: 1.1045855116944276
+      single_core:
+        b0_gbps_per_core: 53.1136792717685
+        core_alpha: 0.0
+        d0_bytes: 11646.3441456079
+        data_beta: 1.076842441984162
+    UB->GM:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 27.38841610151947
+      core_alpha: 0.007101604996052158
+      d0_bytes: 5337.101633927123
+      data_beta: 1.1719316935442854
+      single_core:
+        b0_gbps_per_core: 54.09292720000484
+        core_alpha: 0.0
+        d0_bytes: 10192.341562048961
+        data_beta: 1.1494960039689097
+    GM->L1:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 53.798911525296724
+      core_alpha: 0.005122797090997387
+      d0_bytes: 12471.401607981421
+      data_beta: 1.0750168430645575
+    L1->L0A:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 460.800018953681
+      core_alpha: 0.0
+      d0_bytes: 7424.000458710697
+      data_beta: 0.9999999846250898
+    L1->L0B:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 460.80000994506
+      core_alpha: 0.0
+      d0_bytes: 7168.000220880125
+      data_beta: 1.0000000115372474
+    L0C->UB:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 460.8000002318715
+      core_alpha: 0.0
+      d0_bytes: 11008.00024619741
+      data_beta: 1.0000000080911688
+    GM->L2:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 1238.599233
+      core_alpha: 0.951737
+      d0_bytes: 0.0
+      data_beta: 1.35
+    L1->L2:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 1238.599233
+      core_alpha: 0.951737
+      d0_bytes: 0.0
+      data_beta: 1.35
+    L2->GM:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 1238.599233
+      core_alpha: 0.951737
+      d0_bytes: 0.0
+      data_beta: 1.35
+    L2->L1:
+      model: percore_inverse_power_saturation_v1
+      b0_gbps_per_core: 1238.599233
+      core_alpha: 0.951737
+      d0_bytes: 0.0
+      data_beta: 1.35
+
+cube:
+  # Ascend950PR_9599 CAModel instruction-trace fit.  For an aligned MMAD:
+  # cycles = 25 + scale * (Tm * Tn * Qk + small_tile_correction), where
+  # Tm/Tn are 16x16 output tiles, Qk is the dtype-specific K work count, and
+  # the correction is Qk (or 2*Qk on a diagonal) for Tm,Tn <= 2.
+  model: a5_pr_mmad_v1
+  startup_cycles: 25
+  dtypes:
+    FP8:  {fractal: [16, 32, 16], work_per_fractal: 1, k_fractals_per_work: 1, work_scale: 1,  small_tile_enabled: true}
+    FP16: {fractal: [16, 16, 16], work_per_fractal: 1, k_fractals_per_work: 1, work_scale: 1,  small_tile_enabled: true}
+    BF16: {fractal: [16, 16, 16], work_per_fractal: 1, k_fractals_per_work: 1, work_scale: 1,  small_tile_enabled: true}
+    INT8: {fractal: [16, 32, 16], work_per_fractal: 1, k_fractals_per_work: 1, work_scale: 1,  small_tile_enabled: true}
+    # Keep K=8 as the public FP32/HF32 fractal, but merge two such fractals
+    # into the calibrated K=16 work unit before applying the x16 rate.
+    HF32: {fractal: [16, 8, 16], work_per_fractal: 1, k_fractals_per_work: 2, work_scale: 16, small_tile_enabled: true}
+    FP32: {fractal: [16, 8, 16], work_per_fractal: 1, k_fractals_per_work: 2, work_scale: 16, small_tile_enabled: true}

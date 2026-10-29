@@ -35,14 +35,22 @@ def _reduction_name(reduce):
 
 
 def _expand_scatter_common(node, inputs, output, dtype_expr, shape_expr, reduce_default=0) -> list:
-    if len(inputs) < 3:
-        raise ValueError("scatter expects self, index, and src tensors")
-
     out_shape = output_shape(node, fallback=shape_expr)
     out_dtype = output_dtype(node, fallback=dtype_expr)
     dim = _arg_or_kwarg(node, ("dim", "axis"), (1, 0), 0)
     reduce = _arg_or_kwarg(node, ("reduce", "reduction"), (4, 1), reduce_default)
     reduction = _reduction_name(reduce)
+
+    if len(inputs) < 3:
+        # src 是标量常量（如 `group_mask.scatter_(1, group_idx, 1)`），不作为张量输入参与
+        # trace，导致 inputs 只有 [self, index]。torch.export 会把 in-place scatter_
+        # 降级为 out-of-place aten.scatter.value，无法可靠区分 in-place/out-of-place。
+        # 写常量的代价相对张量拷贝可忽略，统一降级为 VIEW 零代价别名（注册输出保持数据流）；
+        # 输出 shape 恒等于 self，体量口径正确。
+        return [(TileOpCode.VIEW, output, [inputs[0]],
+                 {"semantic": "scalar-src scatter as zero-cost alias (constant write negligible)",
+                  "_output_shape": out_shape, "_output_dtype": out_dtype}, MemLoc.GM)]
+
     index = inputs[1]
     src = inputs[2]
 

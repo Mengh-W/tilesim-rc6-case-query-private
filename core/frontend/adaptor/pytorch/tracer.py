@@ -14,10 +14,13 @@ from contextlib import contextmanager
 from typing import Optional, Callable
 
 from core.common.entity import DType
+from core.common.log_format import logging
 from core.frontend.adaptor.pytorch.op_mapper import (
     METADATA_OPS, RESOLVE_THROUGH_OPS, ATEN_ALIASES,
     classify_op, normalize_aten_name,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -73,7 +76,12 @@ def trace_model(model_fn: Callable, sample_inputs: list) -> tuple[list[NodeInfo]
         ])
         if is_trace_error or is_caused_by_trace_error or is_trace_compat or is_unsupported_op:
             return _concrete_trace(model, sample_inputs)
-        raise
+        logger.warning(
+            "symbolic trace failed (%s: %s), falling back to concrete trace",
+            type(e).__name__,
+            e,
+        )
+        return _concrete_trace(model, sample_inputs)
 
 
 # ── torch dtype -> DType conversion ──
@@ -87,8 +95,8 @@ def _torch_dtype_to_dtype(torch_dtype, strict=True) -> DType:
         torch.int16: DType.INT16, torch.int8: DType.INT8,
         torch.uint8: DType.INT8, torch.int64: DType.INT64,
         torch.bool: DType.BOOL,
-        torch.complex64: DType.FP32,
-        torch.complex128: DType.FP32,
+        # complex 内部是两路浮点，按 FP32 近似，避免 UNDEFINED(size=0) 污染下游成本计算
+        torch.complex64: DType.FP32, torch.complex128: DType.FP32,
     }
     # tilesim has no FP64 TileOp dtype today. Treat PyTorch fp64 golden cases as
     # FP32 for roofline coverage instead of rejecting the entire case.
@@ -474,6 +482,24 @@ def _concrete_trace(model, sample_inputs):
             "Please upgrade PyTorch or avoid data-dependent control flow in your model."
         )
 
+    # Concrete tracing executes the model with real values to resolve
+    # data-dependent branches (item()/len/if on tensor values). When the caller
+    # only has meta tensors (shape/dtype), materialize real CPU tensors of the
+    # same shape/dtype; only the recorded graph shapes/dtypes are used downstream.
+    # torch.ones avoids zero divisors for patterns like 1 / x.item().
+    def _realize(value):
+        if torch.is_tensor(value):
+            if value.device.type == "meta":
+                return torch.ones(tuple(value.shape), dtype=value.dtype)
+            return value
+        if isinstance(value, list):
+            return [_realize(item) for item in value]
+        if isinstance(value, tuple):
+            return tuple(_realize(item) for item in value)
+        return value
+
+    sample_inputs = [_realize(inp) for inp in sample_inputs]
+
     # Register model parameters by tensor ID
     param_names = {}
     param_nodes = []
@@ -533,6 +559,11 @@ def _concrete_trace(model, sample_inputs):
                 in_shapes.append(tuple(t.shape))
                 in_dtypes.append(_torch_dtype_to_dtype(t.dtype, strict=False))
 
+            # 记录非张量标量参数（如 topk 的 k/dim/largest/sorted），供 expansion
+            # 显式建模接口；位置与原始调用保持一致（张量位置用 None 占位）。
+            scalar_args = [None if isinstance(a, torch.Tensor) else a for a in args]
+            scalar_kwargs = {k_: v for k_, v in kwargs.items() if not isinstance(v, torch.Tensor)}
+
             result = func(*args, **kwargs)
 
             out_ids = []
@@ -559,7 +590,7 @@ def _concrete_trace(model, sample_inputs):
                 'in_ids': list(in_ids), 'out_ids': list(out_ids),
                 'in_shapes': in_shapes, 'out_shapes': out_shapes,
                 'in_dtypes': in_dtypes, 'out_dtypes': out_dtypes,
-                'kwargs': scalar_kwargs,
+                'scalar_args': scalar_args, 'scalar_kwargs': scalar_kwargs,
             })
             return result
 
@@ -613,6 +644,17 @@ def _concrete_trace(model, sample_inputs):
             reachable.add(idx)
             queue.extend(recorded[idx]['in_ids'])
 
+    if not reachable and any(tid in known_ids for tid in final_ids):
+        # 就地写入输入 buffer 模式（如 output_buffer[:] = out; return
+        # output_buffer）：返回的是输入张量，反向可达无法从输入 id 起步；
+        # buffer 内容由整段 forward 写入，按全部记录 op 建模。
+        logger.warning(
+            "concrete trace: final output is an input tensor with no reachable "
+            "ops (in-place output-buffer pattern); including all %d recorded ops",
+            len(recorded),
+        )
+        reachable = set(range(len(recorded)))
+
     if not reachable:
         raise RuntimeError("Concrete trace: no reachable ops from final output.")
 
@@ -641,16 +683,21 @@ def _concrete_trace(model, sample_inputs):
                 name = f"_const_{counter}"
                 tensor_name_map[tid] = name
                 counter += 1
-                const_shape = _find_const_shape(tid, recorded, reachable)
+                const_shape, const_dtype = _find_const_spec(tid, recorded, reachable)
                 node_list.append(NodeInfo(
                     name=name, op="input",
                     input_shapes=[], output_shapes=[const_shape],
-                    input_dtypes=[], output_dtypes=[DType.UNDEFINED],
+                    input_dtypes=[], output_dtypes=[const_dtype],
                     outputs=[name],
                 ))
             input_name_list.append(name)
 
         output_name_list = [tensor_name_map[tid] for tid in rec['out_ids']]
+
+        call_kwargs = dict(rec.get('scalar_kwargs', {}))
+        scalar_args = rec.get('scalar_args') or []
+        if any(a is not None for a in scalar_args):
+            call_kwargs['_args'] = scalar_args
 
         node_list.append(NodeInfo(
             name=f"{norm_op}_{idx}",
@@ -661,7 +708,7 @@ def _concrete_trace(model, sample_inputs):
             output_dtypes=rec['out_dtypes'],
             inputs=input_name_list,
             outputs=output_name_list,
-            kwargs=rec.get('kwargs', {}),
+            kwargs=call_kwargs,
         ))
 
     final_output_names = [tensor_name_map[tid] for tid in final_ids if tid in tensor_name_map]
@@ -669,13 +716,18 @@ def _concrete_trace(model, sample_inputs):
     return node_list, final_output_names
 
 
-def _find_const_shape(tid, recorded, reachable):
-    """Find the shape of a constant tensor by scanning recorded ops."""
+def _find_const_spec(tid, recorded, reachable):
+    """Find (shape, dtype) of a constant tensor by scanning recorded ops."""
     for idx in reachable:
         for i, in_tid in enumerate(recorded[idx]['in_ids']):
             if in_tid == tid:
-                return recorded[idx]['in_shapes'][i]
-    return ()
+                shapes = recorded[idx]['in_shapes']
+                dtypes = recorded[idx]['in_dtypes']
+                return (
+                    shapes[i] if i < len(shapes) else (),
+                    dtypes[i] if i < len(dtypes) else DType.UNDEFINED,
+                )
+    return (), DType.UNDEFINED
 
 
 # ── Helpers ──
@@ -708,4 +760,22 @@ def _get_target(node) -> Optional[str]:
 
 
 def _extract_kwargs(node) -> dict:
-    return dict(node.kwargs) if hasattr(node, "kwargs") and node.kwargs else {}
+    """Capture keyword args, plus positional scalar args as ``_args`` (tensor
+    positions replaced with None) so expansions can model explicit interfaces
+    (e.g. topk 的 k 以位置参数传入时也能读到)."""
+    import torch
+    import torch.fx
+    kwargs = dict(node.kwargs) if hasattr(node, "kwargs") and node.kwargs else {}
+    args = list(node.args) if hasattr(node, "args") and node.args else []
+    if args:
+        scalar_args = []
+        has_scalar = False
+        for a in args:
+            if isinstance(a, (torch.Tensor, torch.fx.Node)):
+                scalar_args.append(None)
+            else:
+                scalar_args.append(a)
+                has_scalar = True
+        if has_scalar:
+            kwargs["_args"] = scalar_args
+    return kwargs

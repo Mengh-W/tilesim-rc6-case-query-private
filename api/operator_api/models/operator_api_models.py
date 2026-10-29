@@ -1,6 +1,48 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 
 from dataclasses import dataclass
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class HardwareTargetSpec:
+    """Serializable hardware target accepted by the operator service API."""
+
+    type: Literal["builtin", "custom"]
+    arch: str | None = None
+    config_path: str | None = None
+    aic_core_num: int | None = None
+    aiv_core_num: int | None = None
+
+    @classmethod
+    def builtin(
+        cls,
+        arch: str,
+        *,
+        aic_core_num: int | None = None,
+        aiv_core_num: int | None = None,
+    ) -> "HardwareTargetSpec":
+        return cls(
+            type="builtin",
+            arch=arch,
+            aic_core_num=aic_core_num,
+            aiv_core_num=aiv_core_num,
+        )
+
+    @classmethod
+    def custom(
+        cls,
+        config_path: str,
+        *,
+        aic_core_num: int | None = None,
+        aiv_core_num: int | None = None,
+    ) -> "HardwareTargetSpec":
+        return cls(
+            type="custom",
+            config_path=config_path,
+            aic_core_num=aic_core_num,
+            aiv_core_num=aiv_core_num,
+        )
 
 
 @dataclass
@@ -10,9 +52,8 @@ class OperatorPredictRequest:
     output_shapes: list
     input_precision: list[str]
     output_precision: list[str]
-    accelerator: str
+    target: HardwareTargetSpec
     backend_type: str = None  # eng 或 theo
-    core_num: int = None
     tiling_config: list = None
     op_state: str = "dynamic"  # dynamic 或 static
     extra_param: dict = None

@@ -1,26 +1,23 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import math
 
+from core.arch.performance import BandwidthRequest, CubeRequest
 from core.backend.theoretical_costmodel.evaluation.snowcat_process.matmul_roofline import MatmulRoofline
 from core.backend.theoretical_costmodel.optimizer_algo.ga_optimizer import Optimizer
-from core.backend.tile_op_costmodel.tile_op_backend_entity import TileOpEntity, TileOpLatency, TileEntity
+from core.backend.tile_op_costmodel.entity import TileOpEntity, TileOpLatency, TileEntity
 from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common import MemLoc
-from core.common.entity import CoreUnit
+from core.common.entity import CoreType, CoreUnit, DType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 
 
-def _calculate_best_k0(cube_m, cube_n):
-    best_k0 = 32
+def _calculate_best_k0(cube_m, cube_n, dtype_size, k):
     tile_limit_size = 32 * 1024
-    if cube_m * 256 * 2 <= tile_limit_size and cube_n * 256 * 2 <= tile_limit_size:
-        best_k0 = 256
-    elif cube_m * 128 * 2 <= tile_limit_size and cube_n * 128 * 2 <= tile_limit_size:
-        best_k0 = 128
-    elif cube_m * 64 * 2 <= tile_limit_size and cube_n * 64 * 2 <= tile_limit_size:
-        best_k0 = 64
-
-    return best_k0
+    for candidate in (256, 128, 64, 32):
+        k0 = min(candidate, k)
+        if cube_m * k0 * dtype_size <= tile_limit_size and cube_n * k0 * dtype_size <= tile_limit_size:
+            return k0
+    return min(32, k)
 
 
 @tile_op_handler(opcode=TileOpCode.GEMM, op_type=TileOpType.PLAIN, version=1)
@@ -50,46 +47,96 @@ def plain_gemm_based_on_l1_pipe(tile_op: TileOpEntity) -> TileOpLatency:
 
     arc_config = tile_op.context.arc_config
 
-    k0 = _calculate_best_k0(m, n)
-    size_a0 = m * k0 * d_type.size
-    size_b0 = k0 * n * d_type.size
+    k0 = _calculate_best_k0(m, n, d_type.size, k)
 
-    # 计算搬运时间
-    l0a_bw, is_small_pkt_a = arc_config.lookup_bw(MemLoc.L1, MemLoc.L0A, pkt_size=size_a0 if tile_op.context.enable_small_pkt_bw else -1)
-    l0b_bw, is_small_pkt_b = arc_config.lookup_bw(MemLoc.L1, MemLoc.L0B, pkt_size=size_b0 if tile_op.context.enable_small_pkt_bw else -1)
-    copy_time = m * k * d_type.size / l0a_bw + n * k * d_type.size / l0b_bw
-
-    # 计算计算时间
-    basic_m, basic_k, basic_n = arc_config.cube_config.cube_throughput.get(d_type)
-    repeat_cycles = arc_config.cube_config.cube_repeat_cycles.get(d_type)
-    repeats = math.ceil(m / basic_m) * math.ceil(k / basic_k) * math.ceil(n / basic_n)
-    compute_time = repeats * repeat_cycles / arc_config.clock_freq
-
-    # 计算首块搬运时间
-    first_tile_copy_time = size_a0 / l0a_bw + size_b0 / l0b_bw
-
+    # L1->L0A/L0B staging is the cube's own per-core local load (each AIC has its
+    # own L1/L0A/L0B); it does not contend across cores. Price it per-core so the
+    # predictor's (bytes_per_core * core_count) does not inflate multi-core matmul.
+    core_count = 1
+    a_full = arc_config.performance.predict_bandwidth(BandwidthRequest(
+        burst=m, burst_len=k * d_type.size, src_mem=MemLoc.L1, dst_mem=MemLoc.L0A,
+        core_type=CoreType.AIC, core_count=core_count,
+    ))
+    b_is_transposed = right_tile.shape == [n, k]
+    b_full_burst, b_full_len = (n, k * d_type.size) if b_is_transposed else (k, n * d_type.size)
+    b_first_burst, b_first_len = (n, k0 * d_type.size) if b_is_transposed else (k0, n * d_type.size)
+    b_full = arc_config.performance.predict_bandwidth(BandwidthRequest(
+        burst=b_full_burst, burst_len=b_full_len, src_mem=MemLoc.L1, dst_mem=MemLoc.L0B,
+        core_type=CoreType.AIC, core_count=core_count,
+    ))
+    a_first = arc_config.performance.predict_bandwidth(BandwidthRequest(
+        burst=m, burst_len=k0 * d_type.size, src_mem=MemLoc.L1, dst_mem=MemLoc.L0A,
+        core_type=CoreType.AIC, core_count=core_count,
+    ))
+    b_first = arc_config.performance.predict_bandwidth(BandwidthRequest(
+        burst=b_first_burst, burst_len=b_first_len, src_mem=MemLoc.L1, dst_mem=MemLoc.L0B,
+        core_type=CoreType.AIC, core_count=core_count,
+    ))
+    copy_time = a_full.latency + b_full.latency
+    first_tile_copy_time = a_first.latency + b_first.latency
+    compute_time = arc_config.performance.predict_cube(CubeRequest(m, k, n, d_type)).latency
     latency = max(copy_time - first_tile_copy_time, compute_time) + first_tile_copy_time
 
     data_transfer = {
         (MemLoc.L1, MemLoc.L0A): m * k * d_type.size,
         (MemLoc.L1, MemLoc.L0B): k * n * d_type.size,
     }
-    small_pkt_transfer = {}
-    if is_small_pkt_a:
-        small_pkt_transfer[(MemLoc.L1, MemLoc.L0A)] = m * k * d_type.size
-    if is_small_pkt_b:
-        small_pkt_transfer[(MemLoc.L1, MemLoc.L0B)] = k * n * d_type.size
     cycles = int(latency * arc_config.clock_freq)
     return TileOpLatency(
         latency=latency,
         unit_latency={CoreUnit.CUBE: compute_time, CoreUnit.AIC_MTE1: copy_time},
         data_transfer=data_transfer,
         cycles=cycles,
-        small_pkt_transfer=small_pkt_transfer
+        small_pkt_transfer={}
     )
 
 
 _OPTIM_ITER_NUM = 100
+_GA_STAGNATION_GENERATIONS = 10
+_GEMM_GA_WARM_START = {}
+_GEMM_GA_CURRENT_CASE = {}
+
+
+def reset_gemm_ga_warm_start():
+    """Clear operator-local GEMM GA seeds before processing a new golden."""
+    _GEMM_GA_WARM_START.clear()
+    _GEMM_GA_CURRENT_CASE.clear()
+
+
+def begin_gemm_ga_case():
+    """Publish the previous case's tilings and start collecting the next set."""
+    _GEMM_GA_WARM_START.clear()
+    _GEMM_GA_WARM_START.update(_GEMM_GA_CURRENT_CASE)
+    _GEMM_GA_CURRENT_CASE.clear()
+
+
+def _gemm_ga_warm_start_key(tile_op, a_matrix, b_matrix):
+    """Match the same logical GEMM position across cases of one operator."""
+    return (
+        str(getattr(tile_op, "magic", "")),
+        str(a_matrix.data_type_str),
+        str(b_matrix.data_type_str),
+        str(a_matrix.buffer_type),
+        str(b_matrix.buffer_type),
+        int(tile_op.context.core_num),
+    )
+
+
+def _dtype_default_tiling(arc_config, dtype):
+    """Non-search default, in tm/tn/tk order, using the predictor's profile.
+
+    A universal tk=8 charges each INT8 K=8 slice as a K=32 fractal, introducing
+    fourfold padding even when the full K dimension is aligned. Use the
+    architecture's actual dtype granularity; do not hard-code an INT8 divisor
+    or change the cost of explicitly requested sub-fractal tiles.
+    """
+    # Keep the predictor's existing INT32-emulation convention consistent.
+    compute_dtype = DType.INT8 if dtype is DType.INT32 else dtype
+    profile = arc_config.performance_models["cube"]["dtypes"][compute_dtype.desc]
+    fm, fk, fn = (int(value) for value in profile["fractal"])
+    if min(fm, fk, fn) <= 0:
+        raise ValueError("Cube fractal dimensions must be positive")
+    return [fm, fn, fk, 2, 1, 1, 1]
 
 
 def _call_matmul_snowcat(tile_op: TileOpEntity, m, k, n, a_matrix, b_matrix):
@@ -104,15 +151,37 @@ def _call_matmul_snowcat(tile_op: TileOpEntity, m, k, n, a_matrix, b_matrix):
     step = 32 / a_matrix.data_type_str.size
     param_range = matmul.get_tiling_range(step)
 
-    optimize = Optimizer(
-        value_func=matmul.get_roofline,
-        params_range=param_range,
-        step=[step],
-        iter_num=_OPTIM_ITER_NUM
-    )
-    optimize.set_constraint(matmul.tiling_valid)
-    best_tiling, _ = optimize.optimize()
-    core_time, cube_time, gm_time, l2_time, gm_l2_data_size, l2_l1_data_size = matmul.get_roofline(best_tiling)
+    enable_ga = bool(tile_op.attrs.get("_enable_gemm_ga", True))
+    warm_start_used = False
+    ga_generations = 0
+    if enable_ga:
+        warm_start_key = _gemm_ga_warm_start_key(tile_op, a_matrix, b_matrix)
+        optimize = Optimizer(
+            value_func=matmul.get_roofline,
+            params_range=param_range,
+            step=[step],
+            iter_num=_OPTIM_ITER_NUM,
+            initial_solution=_GEMM_GA_WARM_START.get(warm_start_key),
+            stagnation_generations=_GA_STAGNATION_GENERATIONS,
+        )
+        optimize.set_constraint(matmul.tiling_valid)
+        best_tiling, _ = optimize.optimize()
+        _GEMM_GA_CURRENT_CASE[warm_start_key] = list(best_tiling)
+        warm_start_used = optimize.warm_start_used
+        ga_generations = optimize.generations_completed
+    else:
+        requested_tiling = tile_op.attrs.get("_gemm_default_tiling")
+        best_tiling = (
+            _dtype_default_tiling(tile_op.context.arc_config, a_matrix.data_type_str)
+            if requested_tiling is None else list(requested_tiling)
+        )
+        if not matmul.tiling_valid(best_tiling):
+            raise ValueError(
+                f"fixed GEMM tiling {best_tiling} exceeds the L1 capacity for "
+                f"shape (M,K,N)=({m},{k},{n})"
+            )
+    core_time, cube_time, gm_time, l2_time, gm_l2_data_size, l2_l1_data_size = \
+        matmul.get_roofline(best_tiling)
 
     data_transfer = {
         (MemLoc.GM, MemLoc.L2): gm_l2_data_size,
@@ -124,7 +193,10 @@ def _call_matmul_snowcat(tile_op: TileOpEntity, m, k, n, a_matrix, b_matrix):
     else:
         copy_time = max(gm_time, l2_time)
 
-    return core_time, cube_time, copy_time, data_transfer
+    return (
+        core_time, cube_time, copy_time, data_transfer, best_tiling, enable_ga,
+        warm_start_used, ga_generations,
+    )
 
 
 @tile_op_handler(opcode=TileOpCode.GEMM, op_type=TileOpType.PLAIN, version=-1)
@@ -159,7 +231,9 @@ def plain_gemm_based_on_snowcat(tile_op: TileOpEntity) -> TileOpLatency:
         )
 
     m, k, n = ma, ka, nb
-    core_time, cube_time, copy_time, data_transfer = _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    core_time, cube_time, copy_time, data_transfer, best_tiling, enable_ga, \
+        warm_start_used, ga_generations = \
+        _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
 
     cycles = int(core_time * tile_op.context.arc_config.clock_freq)
 
@@ -170,7 +244,13 @@ def plain_gemm_based_on_snowcat(tile_op: TileOpEntity) -> TileOpLatency:
             CoreUnit.AIC_MTE2: copy_time,
         },
         data_transfer=data_transfer,
-        cycles=cycles
+        cycles=cycles,
+        metadata={
+            "tiling": list(best_tiling),
+            "ga_enabled": enable_ga,
+            "ga_warm_start_used": warm_start_used,
+            "ga_generations": ga_generations,
+        },
     )
 
 
@@ -197,10 +277,7 @@ def plain_mmad(tile_op: TileOpEntity) -> TileOpLatency:
 
     arc_config = tile_op.context.arc_config
 
-    # 计算计算时间
-    basic_m, basic_k, basic_n = arc_config.cube_config.cube_throughput.get(d_type)
-    repeat_cycles = arc_config.cube_config.cube_repeat_cycles.get(d_type)
-    repeats = math.ceil(m / basic_m) * math.ceil(k / basic_k) * math.ceil(n / basic_n)
-    cycles = int(repeats * repeat_cycles)
-    compute_time = cycles / arc_config.clock_freq
+    prediction = arc_config.performance.predict_cube(CubeRequest(m, k, n, d_type))
+    cycles = prediction.cycles
+    compute_time = prediction.latency
     return TileOpLatency(latency=compute_time, unit_latency={CoreUnit.CUBE: compute_time}, cycles=cycles)
