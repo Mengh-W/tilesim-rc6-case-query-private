@@ -27,7 +27,6 @@ def _implementation(target: HardwareTarget) -> type[EngineeringOperator]:
     except KeyError as exc:
         raise ValueError(f"MatmulL0 does not support architecture family {hardware.family.value!r}") from exc
 
-
 @op_registry.register(OpType.MatMul, BackendType.ENG)
 class EngMatmulL0(EngineeringOperator):
     """Create the architecture-specific MatmulL0 implementation."""

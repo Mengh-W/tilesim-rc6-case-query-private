@@ -180,8 +180,8 @@ class EngRmsNormA5(EngineeringOperator):
             raise ValueError(f"[EngOp.{self.op_name()}]: y dtype must match x dtype")
         if rstd_dtype is not DType.FP32:
             raise ValueError(f"[EngOp.{self.op_name()}]: rstd dtype must be FP32")
-        if epsilon < 0:
-            raise ValueError(f"[EngOp.{self.op_name()}]: epsilon must be non-negative")
+        if not math.isfinite(epsilon) or epsilon < 0:
+            raise ValueError(f"[EngOp.{self.op_name()}]: epsilon must be finite and non-negative")
 
         if not arc_config.core_config.cv_bind:
             raise ValueError(f"[EngOp.{self.op_name()}]: A5 RmsNorm requires CV binding")

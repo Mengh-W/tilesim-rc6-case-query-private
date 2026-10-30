@@ -27,7 +27,6 @@ def _implementation(target: HardwareTarget) -> type[EngineeringOperator]:
     except KeyError as exc:
         raise ValueError(f"RmsNorm does not support architecture family {hardware.family.value!r}") from exc
 
-
 @op_registry.register(OpType.RmsNorm, BackendType.ENG)
 class EngRmsNorm(EngineeringOperator):
     """Create the architecture-specific RmsNorm implementation."""

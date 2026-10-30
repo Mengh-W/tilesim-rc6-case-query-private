@@ -14,8 +14,8 @@ class EngAdd(EngineeringOperator):
 
     operator_dsl = add_l0
 
-
     def _input_check(self):
+        self._check_dense_tensors()
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
@@ -36,6 +36,11 @@ class EngAdd(EngineeringOperator):
             raise ValueError(
                 f"[EngOp.{EngAdd.op_name}]: input shapes {input_shapes[0]} and {input_shapes[1]} must match"
             )
+
+        if self.op_input.input_dtypes[0] != self.op_input.input_dtypes[1]:
+            raise ValueError('Mixed input dtypes are not supported')
+        if output_shapes[0] != input_shapes[0]:
+            raise ValueError('Add output shape must match its inputs')
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         if self.op_input.input_dict:

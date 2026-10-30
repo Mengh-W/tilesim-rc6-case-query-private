@@ -14,8 +14,8 @@ class EngSoftmax(EngineeringOperator):
 
     operator_dsl = softmax_l0
 
-
     def _input_check(self):
+        self._check_dense_tensors()
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:

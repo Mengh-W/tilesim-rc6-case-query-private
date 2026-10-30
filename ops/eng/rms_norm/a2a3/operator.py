@@ -14,6 +14,7 @@ class EngRmsNorm(EngineeringOperator):
     operator_dsl = rms_norm_l0
 
     def _input_check(self):
+        self._check_dense_tensors()
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
@@ -26,8 +27,8 @@ class EngRmsNorm(EngineeringOperator):
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
-        if len(input_shapes) != 5:
-            raise ValueError(f"[EngOp.{EngRmsNorm.op_name}]: inputs len must be 5")
+        if len(input_shapes) not in (2, 5):
+            raise ValueError(f"[EngOp.{EngRmsNorm.op_name}]: inputs len must be 2 or 5")
         if len(output_shapes) != 2:
             raise ValueError(f"[EngOp.{EngRmsNorm.op_name}]: outputs len must be 2")
 
@@ -38,18 +39,19 @@ class EngRmsNorm(EngineeringOperator):
             raise ValueError(
                 f"[EngOp.{EngRmsNorm.op_name}]: gamma shape {input_shapes[1]} is not compatible with input shape {input_shapes[0]}"
             )
-        if input_shapes[2] != [1]:
-            raise ValueError(
-                f"[EngOp.{EngRmsNorm.op_name}]: d_inv shape {input_shapes[2]} must be [1]"
-            )
-        if input_shapes[3] != [1]:
-            raise ValueError(
-                f"[EngOp.{EngRmsNorm.op_name}]: eps shape {input_shapes[3]} must be [1]"
-            )
-        if input_shapes[4] != [1]:
-            raise ValueError(
-                f"[EngOp.{EngRmsNorm.op_name}]: one shape {input_shapes[4]} must be [1]"
-            )
+        if len(input_shapes) == 5:
+            if input_shapes[2] != [1]:
+                raise ValueError(
+                    f"[EngOp.{EngRmsNorm.op_name}]: d_inv shape {input_shapes[2]} must be [1]"
+                )
+            if input_shapes[3] != [1]:
+                raise ValueError(
+                    f"[EngOp.{EngRmsNorm.op_name}]: eps shape {input_shapes[3]} must be [1]"
+                )
+            if input_shapes[4] != [1]:
+                raise ValueError(
+                    f"[EngOp.{EngRmsNorm.op_name}]: one shape {input_shapes[4]} must be [1]"
+                )
 
         if output_shapes[0] != input_shapes[0]:
             raise ValueError(

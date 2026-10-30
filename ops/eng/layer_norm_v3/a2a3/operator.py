@@ -9,15 +9,14 @@ from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.layer_norm_v3.a2a3.dsl import layer_norm_v3_l0
 
 
-
 @op_registry.register(OpType.LayerNorm, BackendType.ENG)
 class EngLayerNormV3(EngineeringOperator):
     """LayerNormV3 算子的工程表示"""
 
     operator_dsl = layer_norm_v3_l0
 
-
     def _input_check(self):
+        self._check_dense_tensors()
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
@@ -30,8 +29,8 @@ class EngLayerNormV3(EngineeringOperator):
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
-        if len(input_shapes) != 6:
-            raise ValueError(f"[EngOp.{EngLayerNormV3.op_name}]: inputs len must be 6")
+        if len(input_shapes) not in (3, 6):
+            raise ValueError(f"[EngOp.{EngLayerNormV3.op_name}]: inputs len must be 3 or 6")
         if len(output_shapes) != 3:
             raise ValueError(f"[EngOp.{EngLayerNormV3.op_name}]: outputs len must be 3")
 
@@ -45,18 +44,19 @@ class EngLayerNormV3(EngineeringOperator):
             raise ValueError(
                 f"[EngOp.{EngLayerNormV3.op_name}]: beta shape {input_shapes[2]} is not compatible with input shape {input_shapes[0]}"
             )
-        if input_shapes[3] != [1]:
-            raise ValueError(
-                f"[EngOp.{EngLayerNormV3.op_name}]: d_inv shape {input_shapes[3]} must be [1]"
-            )
-        if input_shapes[4] != [1]:
-            raise ValueError(
-                f"[EngOp.{EngLayerNormV3.op_name}]: eps shape {input_shapes[4]} must be [1]"
-            )
-        if input_shapes[5] != [1]:
-            raise ValueError(
-                f"[EngOp.{EngLayerNormV3.op_name}]: one shape {input_shapes[5]} must be [1]"
-            )
+        if len(input_shapes) == 6:
+            if input_shapes[3] != [1]:
+                raise ValueError(
+                    f"[EngOp.{EngLayerNormV3.op_name}]: d_inv shape {input_shapes[3]} must be [1]"
+                )
+            if input_shapes[4] != [1]:
+                raise ValueError(
+                    f"[EngOp.{EngLayerNormV3.op_name}]: eps shape {input_shapes[4]} must be [1]"
+                )
+            if input_shapes[5] != [1]:
+                raise ValueError(
+                    f"[EngOp.{EngLayerNormV3.op_name}]: one shape {input_shapes[5]} must be [1]"
+                )
 
         if output_shapes[0] != input_shapes[0]:
             raise ValueError(

@@ -16,12 +16,28 @@ from core.pipeline.tilesim_eng.dsl_to_mir_eng_sim import dsl_to_mir_eng_sim
 class EngineeringOperator(BasicOperator, ABC):
 
     """处理 `EngineeringOperator` 的职责。"""
+
+    def _check_dense_tensors(self):
+        """Validate native dense shape inputs for models that require them."""
+        if self.op_input.input_dict:
+            return
+        inputs, outputs = self.op_input.input_shapes, self.op_input.output_shapes
+        if self.op_input.layout_format not in ('', 'ND'):
+            raise ValueError('This model requires ND layout')
+        if not inputs or not outputs or any(
+            not shape or any(type(dim) is not int or dim <= 0 for dim in shape)
+            for shape in inputs + outputs
+        ):
+            raise ValueError('This model requires non-scalar tensors with positive dimensions')
+        if (len(self.op_input.input_dtypes) != len(inputs) or
+                len(self.op_input.output_dtypes) != len(outputs)):
+            raise ValueError('Each input/output shape requires a dtype')
+
     @property
     @final
     def backend_type(self) -> BackendType:
         """所有继承子类不可重写"""
         return BackendType.ENG
-
 
     @property
     def core_mapping(self) -> CoreMappingFn | None:

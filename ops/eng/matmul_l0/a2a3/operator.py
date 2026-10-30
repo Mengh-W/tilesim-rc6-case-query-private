@@ -12,8 +12,8 @@ from ops.eng.matmul_l0.a2a3.dsl import matmul_l0
 class EngMatmulL0(EngineeringOperator):
     operator_dsl = matmul_l0
 
-
     def _input_check(self):
+        self._check_dense_tensors()
         if self.op_input.input_dict:
             required_dynamic_shape = {'m', 'k', 'n', 'input_dtype', 'output_dtype'}
             for key in required_dynamic_shape:
@@ -27,6 +27,12 @@ class EngMatmulL0(EngineeringOperator):
                 raise ValueError(f"[EngOp.{EngMatmulL0.op_name}]: inputs len must be 2")
             if len(output_shapes) != 1:
                 raise ValueError(f"[EngOp.{EngMatmulL0.op_name}]: outputs len must be 1")
+            if any(len(shape) != 2 for shape in input_shapes + output_shapes):
+                raise ValueError('MatMul requires rank-2 tensors')
+            if output_shapes[0] != [input_shapes[0][0], input_shapes[1][1]]:
+                raise ValueError('MatMul output shape must match M and N')
+            if self.op_input.input_dtypes[0] != self.op_input.input_dtypes[1]:
+                raise ValueError('MatMul mixed input dtypes are not supported')
             if input_shapes[0][1] != input_shapes[1][0]:
                 raise ValueError(f"[EngOp.{EngMatmulL0.op_name}]: K must be equal")
 

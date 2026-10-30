@@ -36,4 +36,14 @@ def hivm_to_eng_sim(
     fast_mode = bool(param is not None and getattr(param, "fast_mode", False))
     tensor_data = getattr(param, "tensor_data", {}) or {}
     symbols = SymbolEnv({"hivm_data_" + name.lstrip('%'): values for name, values in tensor_data.items()})
-    return mir_module_to_eng_sim(module, backend, fast_mode=fast_mode, symbols=symbols)
+    # Honor the same output policy as EngineeringOperator. No output policy
+    # keeps the historical direct-pipeline defaults; explicit export flags may
+    # require collection even when retain flags are disabled.
+    output = getattr(param, "output", None)
+    return mir_module_to_eng_sim(
+        module, backend, symbols=symbols,
+        retain_trace=output.requires_trace() if output is not None else True,
+        collect_pipe_utilization=output.requires_pipe_utilization() if output is not None else True,
+        collect_debug_timeline=output.requires_debug_timeline() if output is not None else True,
+        fast_mode=fast_mode,
+    )

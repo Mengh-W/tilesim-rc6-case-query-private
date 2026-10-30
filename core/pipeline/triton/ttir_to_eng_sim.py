@@ -36,4 +36,13 @@ def ttir_to_eng_sim(mlir, backend: ResolvedBackend, dynamic_shape: dict[str, int
     symbols = SymbolEnv({ttir_symbol_name(name): value for name, value in (dynamic_shape or {}).items()})
     for func in module.funcs:
         _check_loop_bindings(func.body, set(symbols.values))
-    return mir_module_to_eng_sim(module, backend, symbols=symbols)
+    # Honor the same output policy as EngineeringOperator. No output policy
+    # keeps the historical direct-pipeline defaults; explicit export flags may
+    # require collection even when retain flags are disabled.
+    output = getattr(param, "output", None)
+    return mir_module_to_eng_sim(
+        module, backend, symbols=symbols,
+        retain_trace=output.requires_trace() if output is not None else True,
+        collect_pipe_utilization=output.requires_pipe_utilization() if output is not None else True,
+        collect_debug_timeline=output.requires_debug_timeline() if output is not None else True,
+    )

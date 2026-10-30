@@ -9,15 +9,14 @@ from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.concat.a2a3.dsl import concat_l0
 
 
-
 @op_registry.register(OpType.Concat, BackendType.ENG)
 class EngConcat(EngineeringOperator):
     """Concat 算子的工程表示"""
 
     operator_dsl = concat_l0
 
-
     def _input_check(self):
+        self._check_dense_tensors()
         if self.op_input.input_dict:
             required_keys = {"row", "d1", "d2", "input_dtype"}
             for key in required_keys:
@@ -34,6 +33,14 @@ class EngConcat(EngineeringOperator):
             raise ValueError(f"[EngOp.{EngConcat.op_name}]: inputs len must be 2")
         if len(output_shapes) != 1:
             raise ValueError(f"[EngOp.{EngConcat.op_name}]: outputs len must be 1")
+
+        if input_shapes[0][:-1] != input_shapes[1][:-1]:
+            raise ValueError('Concat non-concatenated dimensions must match')
+        if output_shapes[0] != input_shapes[0][:-1] + [input_shapes[0][-1] + input_shapes[1][-1]]:
+            raise ValueError('Concat output shape must match concatenated inputs')
+        if not (self.op_input.input_dtypes[0] == self.op_input.input_dtypes[1] ==
+                self.op_input.output_dtypes[0]):
+            raise ValueError('Concat input/output dtypes must match')
 
         row1 = math.prod(input_shapes[0][:-1])
         row2 = math.prod(input_shapes[1][:-1])

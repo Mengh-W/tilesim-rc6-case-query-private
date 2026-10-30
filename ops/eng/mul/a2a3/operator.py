@@ -14,8 +14,8 @@ class EngMul(EngineeringOperator):
 
     operator_dsl = mul_l0
 
-
     def _input_check(self):
+        self._check_dense_tensors()
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
@@ -40,6 +40,9 @@ class EngMul(EngineeringOperator):
             raise ValueError(
                 f"[EngOp.{EngMul.op_name}]: input shape {input_shapes[0]} must match output shape {output_shapes[0]}"
             )
+
+        if self.op_input.input_dtypes[0] != self.op_input.input_dtypes[1]:
+            raise ValueError('Mixed input dtypes are not supported')
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
