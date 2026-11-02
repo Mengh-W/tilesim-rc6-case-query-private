@@ -139,7 +139,9 @@ def test_a5_add_keeps_aliasing_ub_storage_identity():
     op.i_operand[1] = op.i_operand[0]
     op.o_operand[0] = op.i_operand[0]
     segment = tile_op_dispatch_cce(op, TileOpType.ASCEND_C_API).vf_entity
-    assert {segment.values[v].storage_object_id for v in ("src0", "src1", "dst")} == {"lhs"}
+    program = vf_ir_to_vfsim_program(segment)
+    for values in (segment.values, program.values):
+        assert {values[v].storage_object_id for v in ("src0", "src1", "dst")} == {"lhs"}
 
 
 def test_a5_add_mask_overload_uses_source_level0_template():
@@ -159,3 +161,62 @@ def test_a5_add_zero_count_keeps_vf_call_with_zero_trip_loop():
     assert result.cycles == result.latency == 0
     assert len(result.cce_list) == 1
     assert result.cce_list[0].vf_entity.body[0].count == 0
+
+
+@pytest.mark.parametrize("arch", ["950PR_9599", "950PR_9579"])
+@pytest.mark.parametrize("count, repeats, tail", [
+    pytest.param(0, 0, 0, id="empty"),
+    pytest.param(1, 1, 1, id="single-element"),
+    pytest.param(63, 1, 63, id="below-vector-width"),
+    pytest.param(64, 1, 0, id="full-vector"),
+    pytest.param(65, 2, 1, id="one-element-tail"),
+    pytest.param(129, 3, 1, id="multiple-vectors-and-tail"),
+])
+def test_fp32_add_count_boundaries_reach_vfsim(arch, count, repeats, tail):
+    segment = tile_op_dispatch_cce(_add(count, arch=arch), TileOpType.ASCEND_C_API).vf_entity
+    assert segment.dtype == "fp32"
+    assert segment.attrs["cal_count"] == count
+    assert segment.attrs["repeat_stride"] == 64
+    assert segment.attrs["tail_elements"] == tail
+    assert segment.attrs["scalar_value_sreg"] == count
+    assert segment.body[0].count == repeats
+
+    program = vf_ir_to_vfsim_program(segment)
+    assert program.dtype == "fp32"
+    assert program.config["scalar_value_sreg"] == count
+    if count == 0:
+        assert program.body == []
+    else:
+        assert len(program.body) == 1
+        loop = program.body[0]
+        assert loop.count == repeats
+        # Verify the simulator receives the complete load/compute/store chain;
+        # the preserved UpdateMask placeholder is not an executable instruction.
+        assert [(node.op, node.src, node.dst) for node in loop.body] == [
+            ("VLDS", ["src0"], ["src0_reg"]),
+            ("VLDS", ["src1"], ["src1_reg"]),
+            ("VADD", ["src0_reg", "src1_reg", "mask"], ["dst_reg"]),
+            ("VSTS", ["dst_reg", "mask"], ["dst"]),
+        ]
+
+
+@pytest.mark.parametrize("arch", ["950PR_9599", "950PR_9579"])
+def test_fp32_add_preserves_multidimensional_view_address_in_vfsim(arch):
+    op = _add(65, arch=arch)
+    for tensor in [*op.i_operand, *op.o_operand]:
+        tensor.shape = [1, 65]
+        tensor.raw_shape = [4, 73]
+        tensor.offset = [2, 3]
+        tensor.raw_magic = "shared_allocation"
+        tensor.start_addr = 4096
+    segment = tile_op_dispatch_cce(op, TileOpType.ASCEND_C_API).vf_entity
+    program = vf_ir_to_vfsim_program(segment)
+    # The view starts at element 149 (2 * 73 + 3) of a 292-element
+    # allocation. The VF repeat advances by 64 FP32 elements, not bytes.
+    for values in (segment.values, program.values):
+        for name in ("src0", "src1", "dst"):
+            value = values[name]
+            assert value.storage_object_id == "shared_allocation"
+            assert value.shape == (65,)
+            assert value.storage_shape == (292,)
+            assert value.offsets == ("(149) + AddImpl_repeat * 64",)

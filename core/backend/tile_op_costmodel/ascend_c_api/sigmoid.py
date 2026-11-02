@@ -31,18 +31,20 @@ from core.common.cce_vinst import CcePipe
 from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 @tile_op_handler(TileOpCode.SIGMOID, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_sigmoid(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_sigmoid` 的职责。"""
+    builder = VfSegmentBuilder()
     dtype = require_dtype(tile_op, {DType.FP16, DType.FP32})
     if len(tile_op.i_operand) not in {1, 2} or len(tile_op.o_operand) != 1:
         raise ValueError("Sigmoid requires src, optional workspace, and one dst")
     src, dst = tile_op.i_operand[0], tile_op.o_operand[0]
     if tile_op.context.arc_config.arch_family is ArchFamily.A5:
-        return _lower_a5_sigmoid(tile_op, src, dst)
+        return _lower_a5_sigmoid(tile_op, src, dst, builder=builder)
     if src.buffer_type is not MemLoc.UB or dst.buffer_type is not MemLoc.UB:
         raise ValueError("Sigmoid only supports UB src/dst on A2/A3")
     if src.data_type_str is not dst.data_type_str:
@@ -76,10 +78,14 @@ def ascend_c_api_sigmoid(tile_op: TileOpEntity) -> TileOpLatency:
 
 
 def _lower_a5_sigmoid(
-    tile_op: TileOpEntity, src: TileEntity, dst: TileEntity
+    tile_op: TileOpEntity, src: TileEntity, dst: TileEntity,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Lower dav_c310 ``SigmoidImplVF`` in source order."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     dtype = src.data_type_str
     if dtype not in {DType.FP16, DType.FP32} or dst.data_type_str is not dtype:
         raise NotImplementedError("A5 Sigmoid supports matching FP16/FP32 src and dst")
@@ -93,16 +99,16 @@ def _lower_a5_sigmoid(
         raise ValueError("A5 Sigmoid cal_count exceeds src or dst size")
     repeat_stride, repeat_times = repeat_geometry(tile_op, count, DType.FP32)
 
-    src_mem = indexed_tensor_value(src, f"SigmoidImplVF_repeat * {repeat_stride}")
-    dst_mem = indexed_tensor_value(dst, f"SigmoidImplVF_repeat * {repeat_stride}")
-    preg = mask_value(DType.FP32, "preg")
-    sreg = scalar_value("count", value=count)
-    minus_one = scalar_value("minus_one", dtype=DType.FP32, value=-1.0)
-    one = scalar_value("one", dtype=DType.FP32, value=1.0)
-    src_t = reg_value(dtype, "src_reg")
-    cast_reg = reg_value(DType.FP32, "cast_reg")
-    tmp_reg = reg_value(DType.FP32, "tmp_reg")
-    dst_reg = reg_value(DType.FP32, "dst_reg")
+    src_mem = indexed_tensor_value(src, f"SigmoidImplVF_repeat * {repeat_stride}", builder=builder)
+    dst_mem = indexed_tensor_value(dst, f"SigmoidImplVF_repeat * {repeat_stride}", builder=builder)
+    preg = mask_value(DType.FP32, "preg", builder=builder)
+    sreg = scalar_value("count", value=count, builder=builder)
+    minus_one = scalar_value("minus_one", dtype=DType.FP32, value=-1.0, builder=builder)
+    one = scalar_value("one", dtype=DType.FP32, value=1.0, builder=builder)
+    src_t = reg_value(dtype, "src_reg", builder=builder)
+    cast_reg = reg_value(DType.FP32, "cast_reg", builder=builder)
+    tmp_reg = reg_value(DType.FP32, "tmp_reg", builder=builder)
+    dst_reg = reg_value(DType.FP32, "dst_reg", builder=builder)
 
     body = [lower_reg_update_mask(preg, sreg, DType.FP32)]
     if dtype is DType.FP16:
@@ -135,7 +141,8 @@ def _lower_a5_sigmoid(
         count=count,
         repeat=repeat_times,
         repeat_stride=repeat_stride,
-        body=[VfLoopOp(count=repeat_times, unroll=1, body=body, name="SigmoidImplVF_repeat")],
+        body=[VfLoopEntity(count=repeat_times, unroll=1, body=body, name="SigmoidImplVF_repeat")],
+        builder=builder,
     )
 
 

@@ -12,14 +12,16 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common.entity import DType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
 from .reg_api import (evaluate_structured_segment, lower_reg_create_mask, mask_value, reg_value, require_matching_ub_operands, tensor_value)
 from .reg_api._instruction import lower_source_instruction
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 @tile_op_handler(TileOpCode.BRCB, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_brcb(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_brcb` 的职责。"""
+    builder = VfSegmentBuilder()
     dtype = require_dtype(tile_op, {DType.FP16, DType.FP32})
     repeat = tile_op.attrs.get("repeat_time")
     if repeat is None:
@@ -27,7 +29,7 @@ def ascend_c_api_brcb(tile_op: TileOpEntity) -> TileOpLatency:
     if not isinstance(repeat, int) or repeat < 0:
         raise ValueError("Brcb repeat_time must be a non-negative int")
     if tile_op.context.arc_config.arch_family is ArchFamily.A5:
-        return _a5_brcb(tile_op, dtype, repeat)
+        return _a5_brcb(tile_op, dtype, repeat, builder=builder)
     args = {
         "dstBlockStride": tile_op.attrs.get("dst_block_stride", 1),
         "dstRepeatStride": tile_op.attrs.get("dst_repeat_stride", 8),
@@ -44,8 +46,10 @@ def ascend_c_api_brcb(tile_op: TileOpEntity) -> TileOpLatency:
 __all__ = ["ascend_c_api_brcb"]
 
 
-def _a5_brcb(tile_op, dtype, repeat):
+def _a5_brcb(tile_op, dtype, repeat, *, builder=None):
     # CANN 9.1 dav_3510 BrcbCommonImpl: one E2B load and block store per eight scalars.
+    if builder is None:
+        builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 1 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 Brcb requires one UB source and destination")
     if repeat > 255:
@@ -57,14 +61,13 @@ def _a5_brcb(tile_op, dtype, repeat):
     if any(not isinstance(x, int) or isinstance(x, bool) or not 0 <= x <= 65535 for x in (block, stride)):
         raise ValueError("Brcb strides must be uint16")
     block = block or 1  # SDK explicitly interprets zero as one.
-    source, target = tensor_value(src, dtype, "src"), tensor_value(dst, dtype, "dst")
-    source.attrs.update(shape=[8], storage_shape=[prod(src.shape)], region={"offsets": ["Brcb_repeat * 8"]})
-    target.attrs.update(shape=[256 // dtype.size], storage_shape=[prod(dst.shape)],
-                        region={"offsets": [f"Brcb_repeat * {stride * 32 // dtype.size}"]})
-    full = mask_value(dtype, "full_mask")
-    vector = reg_value(dtype, "broadcast_vector")
+    source, target = tensor_value(src, dtype, "src", builder=builder), tensor_value(dst, dtype, "dst", builder=builder)
+    source = builder.update_operand(source, shape=tuple([8]), storage_shape=tuple([prod(src.shape)]), offsets=tuple(['Brcb_repeat * 8']))
+    target = builder.update_operand(target, shape=tuple([256 // dtype.size]), storage_shape=tuple([prod(dst.shape)]), offsets=tuple([f'Brcb_repeat * {stride * 32 // dtype.size}']))
+    full = mask_value(dtype, "full_mask", builder=builder)
+    vector = reg_value(dtype, "broadcast_vector", builder=builder)
     bits = dtype.size * 8
-    body = [lower_reg_create_mask(full, dtype), VfLoopOp(count=repeat, unroll=1, name="Brcb_repeat", body=[
+    body = [lower_reg_create_mask(full, dtype), VfLoopEntity(count=repeat, unroll=1, name="Brcb_repeat", body=[
         lower_source_instruction("Reg::LoadAlign", f"VLDS_DIST_E2B_B{bits}", src=[source], dst=[vector],
                                  config={"load_dist": f"DIST_E2B_B{bits}", "source_elements": 8},
                                  reason="E2B_distribution_not_supported_by_vfsimulator"),
@@ -76,4 +79,4 @@ def _a5_brcb(tile_op, dtype, repeat):
         raise NotImplementedError("A5 Brcb E2B distributed load/block store is not an executable VFSim program; VBRCB proxy removed")
     return evaluate_structured_segment(tile_op, api_name="Brcb", source_impl="BrcbCommonImpl",
         terminal=VInst.VPLACEHOLDER, dtype=dtype, count=repeat * 8, repeat=repeat,
-        repeat_stride=8, body=body, config={"dst_block_stride": block, "dst_repeat_stride": stride})
+        repeat_stride=8, body=body, config={"dst_block_stride": block, "dst_repeat_stride": stride}, builder=builder)

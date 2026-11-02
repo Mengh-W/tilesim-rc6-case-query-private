@@ -2,20 +2,20 @@
 """Lower dav_c310 ``Reg::DataCopyUnAlignPost`` store finalization."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import _B8_B16_B32_B64_DTYPES, lower_placeholder_instruction, require_dtype
 
 
 def lower_reg_data_copy_un_align_post(
-    dst: Value,
-    unalign: Value,
+    dst: VfValueEntity,
+    unalign: VfValueEntity,
     dtype: DType,
     *,
-    addr_reg: Value | None = None,
+    addr_reg: VfValueEntity | None = None,
     post_update_stride: int | None = None,
-) -> VfInstOp:
+) -> VfInstEntity:
     require_dtype("Reg::DataCopyUnAlignPost", dtype, _B8_B16_B32_B64_DTYPES)
     if addr_reg is not None and post_update_stride is not None:
         raise ValueError("Reg::DataCopyUnAlignPost accepts either AddrReg or post-update stride")

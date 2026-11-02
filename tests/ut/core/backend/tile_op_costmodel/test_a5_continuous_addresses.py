@@ -4,13 +4,12 @@ import pytest
 from core.arch.loader import load_arc_config
 from core.backend.tile_op_costmodel.entity import TileEntity, TileOpContext, TileOpEntity
 from core.backend.tile_op_costmodel.tile_op_registry import tile_op_dispatch_cce
-from core.backend.tile_op_costmodel.ascend_c_api.reg_api.continuous import tensor_value
-from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import lower_segment
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api.continuous import tensor_value, reg_value
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api.load_align import lower_reg_load_align
 from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp, VfSegment
 
 
 @pytest.mark.parametrize('dtype,lanes', [(DType.FP16, 128), (DType.FP32, 64)])
@@ -42,13 +41,13 @@ def test_loop_address_and_mask_count(api, dtype, lanes):
 
 @pytest.mark.parametrize('second_storage,second_base', [('b', 0), ('a', 256)])
 def test_same_named_views_do_not_merge_storage_or_base(second_storage, second_base):
-    a = tensor_value(TileEntity('a', DType.FP32, MemLoc.UB, [64], start_addr=0), fallback_name='view')
-    b = tensor_value(TileEntity(second_storage, DType.FP32, MemLoc.UB, [64], start_addr=second_base), fallback_name='view')
-    reg0 = Value('r0', attrs={'dtype': DType.FP32, 'mem_loc': MemLoc.REG})
-    reg1 = Value('r1', attrs={'dtype': DType.FP32, 'mem_loc': MemLoc.REG})
-    vf = lower_segment(VfSegment(body=[VfInstOp(VInst.VLDS, [a], [reg0]),
-                                      VfInstOp(VInst.VLDS, [b], [reg1])], config={}), DType.FP32)
+    builder = VfSegmentBuilder()
+    a = tensor_value(TileEntity('a', DType.FP32, MemLoc.UB, [64], start_addr=0), fallback_name='view', builder=builder)
+    b = tensor_value(TileEntity(second_storage, DType.FP32, MemLoc.UB, [64], start_addr=second_base), fallback_name='view', builder=builder)
+    reg0 = reg_value(DType.FP32, 'r0', builder=builder)
+    reg1 = reg_value(DType.FP32, 'r1', builder=builder)
+    vf = builder.build([lower_reg_load_align(reg0, a), lower_reg_load_align(reg1, b)], dtype='fp32')
     x, y = (vf.values[node.src[0]] for node in vf.body)
     assert x.value_id != y.value_id
     assert (x.storage_object_id, y.storage_object_id) == ('a', second_storage)
-    assert (a.attrs['byte_base'], b.attrs['byte_base']) == (0, second_base)
+    assert (builder.byte_base(a), builder.byte_base(b)) == (0, second_base)

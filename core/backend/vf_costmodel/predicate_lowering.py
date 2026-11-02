@@ -1,12 +1,16 @@
 """Complete the FP16/FP32 Ascend C Compare predicate chain for VFSim."""
 from copy import deepcopy
+from dataclasses import replace
 
 from core.common.entity import DType, VfMemoryAccess
 from core.common.vinst import VInst
 from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity, VfSegmentEntity, VfStorageKind
 
 
 def lower_compare_predicates(segment):
+    if isinstance(segment, VfSegmentEntity):
+        return _lower_entity_compare_predicates(segment)
     if (segment.config or {}).get('source_api') not in {'Compare', 'CompareScalar'}:
         return segment
 
@@ -64,4 +68,70 @@ def lower_compare_predicates(segment):
             continue
         cfg.pop('reason', None)
         node.config = cfg
+    return segment
+
+
+def _lower_entity_compare_predicates(segment):
+    if segment.attrs.get('source_api') not in {'Compare', 'CompareScalar'}:
+        return segment
+
+    def walk(nodes, loop=None):
+        for node in nodes:
+            if isinstance(node, VfLoopEntity):
+                yield from walk(node.body, node)
+            else:
+                yield node, loop
+
+    comparisons = [node for node, _ in walk(segment.body)
+                   if node.attrs.get('source_api') in {'Reg::Compare', 'Reg::CompareScalar'}]
+    if not comparisons or any(segment.values[node.src[0]].dtype not in {'fp16', 'fp32'}
+                              for node in comparisons):
+        return segment
+    segment = deepcopy(segment)
+    bits = 16 if segment.values[comparisons[0].src[0]].dtype == 'fp16' else 32
+    form = f'b{bits}'
+    size = bits // 8
+    delta = 16 if bits == 16 else 8
+    for node, loop in walk(segment.body):
+        cfg = node.attrs
+        api = cfg.get('source_api')
+        for value_id in node.src + node.dst:
+            value = segment.values[value_id]
+            if value.storage is VfStorageKind.REGISTER and value.dtype == 'bool':
+                segment.values[value_id] = replace(value, storage=VfStorageKind.PREDICATE_REGISTER)
+        if api == 'Reg::UpdateMask':
+            node.name = VInst.PLT.mnemonic
+            cfg.update(form=form)
+        elif api == 'Reg::CreateMask':
+            node.name = VInst.from_str(f'PSET_B{bits}').mnemonic
+            cfg.update(form=form, pattern='PAT_' + cfg.get('mask_pattern', 'ALL'))
+        elif api in {'Reg::Compare', 'Reg::CompareScalar'}:
+            node.name = VInst.from_str(('VCMPS_' if api.endswith('Scalar') else 'VCMP_') + cfg['compare_mode']).mnemonic
+            cfg['form'] = 'fp16' if bits == 16 else 'fp32'
+        elif cfg.get('source_op') == 'PSTU':
+            memory, predicate, state, address = node.src
+            segment.values[memory] = replace(
+                segment.values[memory], dtype=f'uint{bits}',
+                shape=(max(1, int(segment.attrs['cal_count']) // 8 // size),),
+            )
+            node.name, node.src, node.dst = VInst.PSTU.mnemonic, [predicate], [memory]
+            cfg.update(form=form, align_state_id=state, align_state_operation='append')
+            offset = f'{loop.name} * {delta // size}' if loop is not None else 0
+            node.memory_accesses = (VfMemoryAccess(
+                memory, 'write', offset=offset, span=delta // size,
+                address_state_id=address, update_mode='post_update', post_update_delta_bytes=delta,
+            ),)
+        elif cfg.get('source_op') == 'VSTAS':
+            memory, state = node.src[:2]
+            node.name, node.src, node.dst = VInst.VSTAS.mnemonic, [], [memory]
+            cfg.update(form=form, align_state_id=state, align_state_operation='consume')
+        else:
+            continue
+        cfg.pop('reason', None)
+    used = {value_id for node, _ in walk(segment.body) for value_id in node.src + node.dst}
+    unused = segment.values.keys() - used
+    segment.values = {key: value for key, value in segment.values.items() if key in used}
+    for name in unused:
+        for prefix in ('scalar_value_', 'value_initializer_'):
+            segment.attrs.pop(prefix + name, None)
     return segment

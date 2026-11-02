@@ -2,22 +2,22 @@
 """Lower the stateful dav_c310 ``Reg::DataCopyUnAlign`` operation."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import _B8_B16_B32_B64_DTYPES, lower_placeholder_instruction, require_dtype
 
 
 def lower_reg_data_copy_un_align(
-    memory: Value,
-    reg: Value,
-    unalign: Value,
+    memory: VfValueEntity,
+    reg: VfValueEntity,
+    unalign: VfValueEntity,
     dtype: DType,
     *,
     direction: str,
-    addr_reg: Value | None = None,
+    addr_reg: VfValueEntity | None = None,
     post_update_stride: int | None = None,
-) -> VfInstOp:
+) -> VfInstEntity:
     require_dtype("Reg::DataCopyUnAlign", dtype, _B8_B16_B32_B64_DTYPES)
     if direction not in {"load", "store"}:
         raise NotImplementedError(f"Reg::DataCopyUnAlign direction {direction!r} is not modeled")

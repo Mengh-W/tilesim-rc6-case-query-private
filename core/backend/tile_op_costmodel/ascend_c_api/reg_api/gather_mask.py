@@ -2,8 +2,8 @@
 """Lower ``Reg::GatherMask`` to the dav_c310 ``vsqz`` leaf."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_placeholder_instruction, require_dtype
 
@@ -18,8 +18,8 @@ _SUPPORTED_DTYPES = {
 
 
 def lower_reg_gather_mask(
-    dst: Value, src: Value, mask: Value, dtype: DType
-) -> VfInstOp:
+    dst: VfValueEntity, src: VfValueEntity, mask: VfValueEntity, dtype: DType
+) -> VfInstEntity:
     require_dtype("Reg::GatherMask", dtype, _SUPPORTED_DTYPES)
     return lower_placeholder_instruction(
         "Reg::GatherMask",

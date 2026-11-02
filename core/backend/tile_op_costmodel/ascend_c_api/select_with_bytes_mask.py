@@ -28,7 +28,8 @@ from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import CcePipe
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 @tile_op_handler(
@@ -40,6 +41,7 @@ from core.frontend.ir.vf.vf_ir import VfLoopOp
 def ascend_c_api_select_with_bytes_mask(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_select_with_bytes_mask` 的职责。"""
 
+    builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 3 or len(tile_op.o_operand) != 1:
         raise ValueError("SelectWithBytesMask requires src, mask, workspace, and one output")
     src, mask, workspace = tile_op.i_operand
@@ -84,6 +86,7 @@ def ascend_c_api_select_with_bytes_mask(tile_op: TileOpEntity) -> TileOpLatency:
             first_axis=first_axis,
             src_last_axis=src_last_axis,
             mask_last_axis=mask_last_axis,
+            builder=builder,
         )
 
     if src_last_axis != mask_last_axis:
@@ -213,9 +216,12 @@ def _lower_a5_select_with_bytes_mask(
     first_axis: int,
     src_last_axis: int,
     mask_last_axis: int,
+    builder=None,
 ) -> TileOpLatency:
     """Lower dav_c310 ``SelectWithBytesMaskPerAxisImpl`` as one nested VF."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     require_ub_operands([src, mask_tensor, dst], "SelectWithBytesMask")
     dtype = src.data_type_str
     mask_dtype = mask_tensor.data_type_str
@@ -225,21 +231,21 @@ def _lower_a5_select_with_bytes_mask(
         raise NotImplementedError("A5 SelectWithBytesMask supports 1/2/4-byte masks")
     count = first_axis * src_last_axis
     repeat_stride, repeat_times = repeat_geometry(tile_op, src_last_axis, dtype)
-    src_mem = indexed_tensor_value(src, f"first_axis * {src_last_axis} + last_axis * {repeat_stride}")
-    mask_mem = indexed_tensor_value(mask_tensor, f"first_axis * {mask_last_axis} + last_axis * {repeat_stride}")
-    dst_mem = indexed_tensor_value(dst, f"first_axis * {src_last_axis} + last_axis * {repeat_stride}")
+    src_mem = indexed_tensor_value(src, f"first_axis * {src_last_axis} + last_axis * {repeat_stride}", builder=builder)
+    mask_mem = indexed_tensor_value(mask_tensor, f"first_axis * {mask_last_axis} + last_axis * {repeat_stride}", builder=builder)
+    dst_mem = indexed_tensor_value(dst, f"first_axis * {src_last_axis} + last_axis * {repeat_stride}", builder=builder)
 
-    src0_reg = reg_value(dtype, "src0_reg")
-    src1_reg = reg_value(dtype, "src1_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    mask_reg0 = reg_value(mask_dtype, "mask_reg0")
-    mask_reg1 = reg_value(mask_dtype, "mask_reg1")
-    active = mask_value(dtype, "active_mask")
-    select_mask = mask_value(dtype, "select_mask")
-    select_mask1 = mask_value(dtype, "select_mask1")
-    unpacked_mask = mask_value(dtype, "unpacked_mask")
-    sreg = scalar_value("src_last_axis", value=src_last_axis)
-    scalar_arg = scalar_value("src1", dtype=dtype, value=scalar_value_arg)
+    src0_reg = reg_value(dtype, "src0_reg", builder=builder)
+    src1_reg = reg_value(dtype, "src1_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    mask_reg0 = reg_value(mask_dtype, "mask_reg0", builder=builder)
+    mask_reg1 = reg_value(mask_dtype, "mask_reg1", builder=builder)
+    active = mask_value(dtype, "active_mask", builder=builder)
+    select_mask = mask_value(dtype, "select_mask", builder=builder)
+    select_mask1 = mask_value(dtype, "select_mask1", builder=builder)
+    unpacked_mask = mask_value(dtype, "unpacked_mask", builder=builder)
+    sreg = scalar_value("src_last_axis", value=src_last_axis, builder=builder)
+    scalar_arg = scalar_value("src1", dtype=dtype, value=scalar_value_arg, builder=builder)
 
     prefix = [lower_source_instruction(
         "Reg::Duplicate", "VBR", src=[scalar_arg], dst=[src1_reg], inst=VInst.VBR,
@@ -257,11 +263,11 @@ def _lower_a5_select_with_bytes_mask(
             lower_reg_load_align(mask_reg1, mask_mem),
             lower_reg_mask_un_pack(unpacked_mask, active),
             lower_reg_compare_scalar(
-                select_mask, mask_reg0, scalar_value("mask_zero", dtype=mask_dtype, value=0),
+                select_mask, mask_reg0, scalar_value("mask_zero", dtype=mask_dtype, value=0, builder=builder),
                 unpacked_mask, mask_dtype, mode="NE" if reverse else "EQ",
             ),
             lower_reg_compare_scalar(
-                select_mask1, mask_reg1, scalar_value("mask_zero", dtype=mask_dtype, value=0),
+                select_mask1, mask_reg1, scalar_value("mask_zero", dtype=mask_dtype, value=0, builder=builder),
                 unpacked_mask, mask_dtype, mode="NE" if reverse else "EQ",
             ),
             lower_reg_mask_de_interleave(
@@ -278,7 +284,7 @@ def _lower_a5_select_with_bytes_mask(
         inner.append(lower_reg_compare_scalar(
             select_mask,
             mask_reg0,
-            scalar_value("mask_zero", dtype=mask_dtype, value=0),
+            scalar_value("mask_zero", dtype=mask_dtype, value=0, builder=builder),
             active,
             mask_dtype,
             mode="NE" if reverse else "EQ",
@@ -287,14 +293,14 @@ def _lower_a5_select_with_bytes_mask(
         lower_reg_select(dst_reg, src0_reg, src1_reg, select_mask, dtype),
         lower_reg_store_align(dst_mem, dst_reg, active),
     ])
-    nested = VfLoopOp(
+    nested = VfLoopEntity(
         count=first_axis,
         unroll=1,
         name="first_axis",
         body=[lower_source_instruction("SelectWithBytesMask", "MOV",
-              src=[scalar_value("row_length", value=src_last_axis)], dst=[sreg],
+              src=[scalar_value("row_length", value=src_last_axis, builder=builder)], dst=[sreg],
               reason="scalar_mask_count_reset"),
-              VfLoopOp(count=repeat_times, unroll=1, name="last_axis", body=inner)],
+              VfLoopEntity(count=repeat_times, unroll=1, name="last_axis", body=inner)],
     )
     return evaluate_structured_segment(
         tile_op,
@@ -313,6 +319,7 @@ def _lower_a5_select_with_bytes_mask(
             "mask_last_axis": mask_last_axis,
             "mask_dtype": mask_dtype.name,
         },
+        builder=builder,
     )
 
 

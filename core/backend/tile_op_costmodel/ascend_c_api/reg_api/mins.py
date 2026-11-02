@@ -3,8 +3,8 @@
 
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_masked_instruction, lower_placeholder_instruction, require_dtype
 
@@ -22,8 +22,8 @@ _SUPPORTED_DTYPES = {
 
 
 def lower_reg_mins(
-    dst: Value, src: Value, scalar: Value, mask: Value, dtype: DType
-) -> VfInstOp:
+    dst: VfValueEntity, src: VfValueEntity, scalar: VfValueEntity, mask: VfValueEntity, dtype: DType
+) -> VfInstEntity:
     require_dtype("Reg::Mins", dtype, _SUPPORTED_DTYPES)
     if dtype in {DType.INT64, DType.UINT64}:
         return lower_placeholder_instruction(

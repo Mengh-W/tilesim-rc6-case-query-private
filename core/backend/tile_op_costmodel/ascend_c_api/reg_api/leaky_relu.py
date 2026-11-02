@@ -6,13 +6,13 @@ from core.backend.tile_op_costmodel.ascend_c_api.reg_api._instruction import (
 )
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 
 def lower_reg_leaky_relu(
-    dst: Value, src: Value, scalar: Value, mask: Value, dtype: DType
-) -> VfInstOp:
+    dst: VfValueEntity, src: VfValueEntity, scalar: VfValueEntity, mask: VfValueEntity, dtype: DType
+) -> VfInstEntity:
     return lower_masked_instruction(
         "Reg::LeakyRelu",
         VInst.VLRELU,

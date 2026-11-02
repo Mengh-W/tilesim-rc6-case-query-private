@@ -103,6 +103,8 @@ def test_radix_sort_has_twiddle_and_closed_unsigned_histogram_bodies(count):
     )
     segments = [x.vf_entity for x in result.cce_list]
     assert len(segments) == 18
+    assert [s.attrs["scalar_value_byte_shift"] for s in segments
+            if s.attrs["source_impl"] == "GetExclusiveSum"] == [0, 8, 16, 24]
     assert segments[0].attrs["source_impl"] == "TwiddleInData"
     assert segments[-1].attrs["source_impl"] == "TwiddleOutData"
     histogram = segments[1]
@@ -147,6 +149,8 @@ def test_topk_histogram_passes_are_guarded_and_index_workspace_is_not_input_inde
     assert segments[0].values["generated_index"].storage_object_id == "work"
     histograms = [s for s in segments if s.attrs["source_impl"] == "GenerateAccumulateData"]
     assert len(histograms) == 4 and all("execution_condition" in s.attrs for s in histograms)
+    assert [s.attrs["scalar_value_byte_shift"] for s in histograms] == [24, 16, 8, 0]
+    assert [s.attrs["scalar_value_mask_shift"] for s in histograms] == [32, 24, 16, 8]
     gather = next(s for s in segments if s.attrs["source_impl"] == "GatherGreaterAndEqualKData")
     assert [n.count for n in gather.body if hasattr(n, "body")] == [4, 4]
     assert result.metadata["scalar_control"]

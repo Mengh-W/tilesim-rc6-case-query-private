@@ -2,15 +2,14 @@
 """Lower ``Reg::LoadAlign`` from dav_c310 ``kernel_reg_compute_datacopy_impl.h``."""
 
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfInstEntity, VfValueEntity
 from ._instruction import lower_source_instruction
 
 
 def lower_reg_load_align_data_block(
-    dst: Value, src: Value, address: Value, mask: Value, *,
+    dst: VfValueEntity, src: VfValueEntity, address: VfValueEntity, mask: VfValueEntity, *,
     block_stride: int, repeat_stride: int,
-) -> VfInstOp:
+) -> VfInstEntity:
     """dav_3510 DATA_BLOCK_COPY/POST_MODE_UPDATE uses VSLDB, not VLDS.
 
     The address is a mutable byte offset relative to the UB source. Both
@@ -23,21 +22,21 @@ def lower_reg_load_align_data_block(
         config={"data_copy_mode": "DATA_BLOCK_COPY", "address_mode": "post_update",
                 "src_block_stride": block_stride, "src_repeat_stride": repeat_stride,
                 "stride_unit_bytes": 32, "packed_stride": (block_stride << 16) | repeat_stride,
-                "post_update_bytes": repeat_stride * 32, "address_base": src.name},
+                "post_update_bytes": repeat_stride * 32, "address_base": src.value_id},
     )
 
 
 def lower_reg_load_align(
-    dst: Value,
-    src: Value,
+    dst: VfValueEntity,
+    src: VfValueEntity,
     *,
-    mask: Value | None = None,
+    mask: VfValueEntity | None = None,
     load_dist: str = "DIST_NORM",
     data_copy_mode: str | None = None,
     block_stride: int | None = None,
     post_update_stride: int | None = None,
-    dependencies: list[Value] | None = None,
-) -> VfInstOp:
+    dependencies: list[VfValueEntity] | None = None,
+) -> VfInstEntity:
     """Lower aligned, distributed, data-block and post-update load overloads."""
 
     if data_copy_mode is not None and mask is None:
@@ -45,11 +44,11 @@ def lower_reg_load_align(
     if block_stride is not None and data_copy_mode is None:
         raise ValueError("Reg::LoadAlign block_stride requires data_copy_mode")
 
-    return VfInstOp(
-        VInst.VLDS,
-        src=[src, *([mask] if mask is not None else []), *(dependencies or [])],
-        dst=[dst],
-        config={
+    return VfInstEntity(
+        VInst.VLDS.mnemonic,
+        src=[v.value_id for v in [src, *([mask] if mask is not None else []), *(dependencies or [])]],
+        dst=[dst.value_id],
+        attrs={
             "source_api": "Reg::LoadAlign",
             "load_dist": load_dist,
             "data_copy_mode": data_copy_mode,

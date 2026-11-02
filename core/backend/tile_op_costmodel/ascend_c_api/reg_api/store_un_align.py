@@ -2,8 +2,8 @@
 """Lower ``Reg::StoreUnAlign`` to the selected dav_c310 unaligned-store leaf."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import _B8_B16_B32_B64_DTYPES, lower_placeholder_instruction, require_dtype
 
@@ -11,15 +11,15 @@ _SOURCE_OP = {"post_update": "VSTUS", "addr_reg": "VSTU", "fixed": "VSTUR"}
 
 
 def lower_reg_store_un_align(
-    dst: Value,
-    src: Value,
-    unalign: Value,
+    dst: VfValueEntity,
+    src: VfValueEntity,
+    unalign: VfValueEntity,
     dtype: DType,
     *,
     address_mode: str = "post_update",
     post_update_stride: int | None = None,
-    addr_reg: Value | None = None,
-) -> VfInstOp:
+    addr_reg: VfValueEntity | None = None,
+) -> VfInstEntity:
     require_dtype("Reg::StoreUnAlign", dtype, _B8_B16_B32_B64_DTYPES)
     if address_mode not in _SOURCE_OP:
         raise NotImplementedError(f"Reg::StoreUnAlign address mode {address_mode!r} is not modeled")

@@ -56,6 +56,7 @@ def _op_input(
         output_shapes=output_shapes,
         input_dtypes=input_dtypes,
         output_dtypes=output_dtypes,
+        layout_format="ND",
         param=OperatorExtraParam(),
         input_dict=input_dict or {},
     )

@@ -8,6 +8,7 @@ scalar inputs before it can select a dynamic VF trace.
 
 from ._scalar import scalar as _scalar, event_allocate, event_sync
 from core.common.entity import DType
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 def scalar(op, dst=None, *src, **attrs):
@@ -87,15 +88,17 @@ def search_byte(histogram, byte_index, done_label):
     ]
 
 
-def attach_search(candidates, k, histogram, prefix):
+def attach_search(candidates, k, histogram, prefix, *, builder=None):
     """Turn the four candidate VF bodies into conditional byte passes."""
+    if builder is None:
+        builder = VfSegmentBuilder()
     output = []
     allocated = False
     done = f"{prefix}:gather"
     hist_mem = {
-        "storage_object_id": histogram.attrs["storage_object_id"],
-        "byte_base": histogram.attrs["byte_base"],
-        "offset_elements": histogram.attrs["region"]["offsets"][0],
+        "storage_object_id": histogram.storage_object_id,
+        "byte_base": builder.byte_base(histogram),
+        "offset_elements": histogram.offsets[0],
     }
     skip = 0
     for item in candidates:

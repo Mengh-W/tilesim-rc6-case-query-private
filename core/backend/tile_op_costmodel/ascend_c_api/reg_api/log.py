@@ -3,8 +3,8 @@
 
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_masked_instruction
 
@@ -12,13 +12,13 @@ _SUPPORTED_DTYPES = {DType.FP16, DType.FP32}
 
 
 def lower_reg_log(
-    dst: Value,
-    src: Value,
-    mask: Value,
+    dst: VfValueEntity,
+    src: VfValueEntity,
+    mask: VfValueEntity,
     dtype: DType,
     *,
     algo: str = "INTRINSIC",
-) -> VfInstOp:
+) -> VfInstEntity:
     if algo != "INTRINSIC":
         raise NotImplementedError(f"Reg::Log algorithm {algo!r} requires compound sequence lowering")
     return lower_masked_instruction(

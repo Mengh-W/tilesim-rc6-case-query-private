@@ -2,22 +2,22 @@
 """Lower ``Reg::LoadUnAlign`` to dav_c310 ``vldus``/``vldu``."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import _B8_B16_B32_B64_DTYPES, lower_placeholder_instruction, require_dtype
 
 
 def lower_reg_load_un_align(
-    dst: Value,
-    unalign: Value,
-    src: Value,
+    dst: VfValueEntity,
+    unalign: VfValueEntity,
+    src: VfValueEntity,
     dtype: DType,
     *,
     post_update_stride: int | None = None,
-    addr_reg: Value | None = None,
+    addr_reg: VfValueEntity | None = None,
     address_increment: int | None = None,
-) -> VfInstOp:
+) -> VfInstEntity:
     require_dtype("Reg::LoadUnAlign", dtype, _B8_B16_B32_B64_DTYPES)
     if addr_reg is not None and address_increment is None:
         raise ValueError("Reg::LoadUnAlign AddrReg overload requires address_increment")

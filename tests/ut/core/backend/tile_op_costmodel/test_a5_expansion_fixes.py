@@ -6,6 +6,7 @@ from collections import Counter
 import pytest
 from core.backend.tile_op_costmodel.entity import TileEntity
 from core.backend.tile_op_costmodel.ascend_c_api.reg_api.continuous import indexed_tensor_value
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode
 from core.arch.loader import load_arc_config
@@ -49,11 +50,12 @@ def test_reinterpreted_workspace_preserves_byte_origin_and_element_stride():
         raw_shape=[8192],
         start_addr=114688,
     )
-    value = indexed_tensor_value(raw, "row * 64", DType.FP32)
-    assert value.attrs["storage_object_id"] == "allocation"
-    assert value.attrs["byte_base"] == 114688
-    assert value.attrs["region"]["offsets"] == ["(32) + row * 64"]
-    assert value.attrs["storage_shape"] == [2048]
+    builder = VfSegmentBuilder()
+    value = indexed_tensor_value(raw, "row * 64", DType.FP32, builder=builder)
+    assert value.storage_object_id == "allocation"
+    assert builder.byte_base(value) == 114688
+    assert value.offsets == ("(32) + row * 64",)
+    assert value.storage_shape == (2048,)
 
 
 @pytest.mark.parametrize("code", [TileOpCode.SIGMOID, TileOpCode.SWISH, TileOpCode.TANH])

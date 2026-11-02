@@ -6,11 +6,11 @@ from core.backend.tile_op_costmodel.ascend_c_api.reg_api._instruction import (
 )
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 
-def lower_reg_min(dst: Value, src0: Value, src1: Value, mask: Value, dtype: DType) -> VfInstOp:
+def lower_reg_min(dst: VfValueEntity, src0: VfValueEntity, src1: VfValueEntity, mask: VfValueEntity, dtype: DType) -> VfInstEntity:
     return lower_masked_instruction(
         "Reg::Min", VInst.VMIN, dst, [src0, src1], mask, dtype,
         supported={

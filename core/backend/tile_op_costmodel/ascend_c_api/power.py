@@ -33,7 +33,8 @@ from core.common.cce_vinst import CcePipe
 from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp
+from core.backend.vf_costmodel.entity import VfInstEntity, VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 def _api_count(tile_op: TileOpEntity) -> int:
@@ -123,10 +124,11 @@ def _lower_scalar(
     arch=ArchFamily.A5,
 )
 def ascend_c_api_power(tile_op: TileOpEntity) -> TileOpLatency:
+    builder = VfSegmentBuilder()
     if not tile_op.i_operand or len(tile_op.o_operand) != 1:
         raise ValueError("Power requires tensor operands and one output")
     if tile_op.context.arc_config.arch_family is ArchFamily.A5:
-        return _lower_a5_power(tile_op)
+        return _lower_a5_power(tile_op, builder=builder)
 
     dst = tile_op.o_operand[0]
     count = _api_count(tile_op)
@@ -165,7 +167,9 @@ def ascend_c_api_power(tile_op: TileOpEntity) -> TileOpLatency:
     return evaluate_cce_latency(tile_op, cce_list)
 
 
-def _lower_a5_power(tile_op: TileOpEntity) -> TileOpLatency:
+def _lower_a5_power(tile_op: TileOpEntity, *, builder=None) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     dst = tile_op.o_operand[0]
     dtype = dst.data_type_str
     scalar_side = tile_op.attrs.get("scalar_side")
@@ -195,6 +199,7 @@ def _lower_a5_power(tile_op: TileOpEntity) -> TileOpLatency:
     if algo == "DOUBLE_FLOAT_TECH":
         return _lower_a5_power_double_float(
             tile_op, data_inputs, dst, workspace, dtype, scalar_side, scalar_arg, count
+        ,    builder=builder,
         )
 
     calc_dtype = DType.FP32 if dtype in {DType.FP16, DType.FP32} else dtype
@@ -210,55 +215,55 @@ def _lower_a5_power(tile_op: TileOpEntity) -> TileOpLatency:
             "bitcast operands and predicate/VLN/VTRC leaves cannot yet execute in VFSim"
         )
 
-    dst_mem = tensor_value(dst)
-    base_mem = tensor_value(data_inputs[0]) if scalar_side != "base" else None
-    exp_mem = tensor_value(data_inputs[-1]) if scalar_side != "exponent" else None
-    active = mask_value(calc_dtype, "mask")
-    sreg = scalar_value("cal_count", value=count)
-    base = reg_value(calc_dtype, "base")
-    exponent = reg_value(calc_dtype, "exponent")
-    result = reg_value(calc_dtype, "result")
-    r10 = reg_value(DType.INT32, "r10")
-    r12 = reg_value(DType.INT32, "r12")
-    two = reg_value(DType.FP32, "two")
+    dst_mem = tensor_value(dst, builder=builder)
+    base_mem = tensor_value(data_inputs[0], builder=builder) if scalar_side != "base" else None
+    exp_mem = tensor_value(data_inputs[-1], builder=builder) if scalar_side != "exponent" else None
+    active = mask_value(calc_dtype, "mask", builder=builder)
+    sreg = scalar_value("cal_count", value=count, builder=builder)
+    base = reg_value(calc_dtype, "base", builder=builder)
+    exponent = reg_value(calc_dtype, "exponent", builder=builder)
+    result = reg_value(calc_dtype, "result", builder=builder)
+    r10 = reg_value(DType.INT32, "r10", builder=builder)
+    r12 = reg_value(DType.INT32, "r12", builder=builder)
+    two = reg_value(DType.FP32, "two", builder=builder)
 
     def broadcast(dst, scalar, broadcast_dtype):
         if dtype not in {DType.FP16, DType.FP32}:
             return lower_reg_duplicate(dst, scalar, None, broadcast_dtype, source_kind="Scalar")
-        return VfInstOp(VInst.VBR, src=[scalar], dst=[dst], config={
+        return VfInstEntity(VInst.VBR.mnemonic, src=[value.value_id for value in [scalar]], dst=[value.value_id for value in [dst]], attrs={
             "source_api": "Reg::Duplicate", "source_op": "VBR",
             "form": "b32" if broadcast_dtype is DType.INT32 else "fp32",
         })
 
     prefix = [
         broadcast(
-            r10, scalar_value("r10_coeff", dtype=DType.INT32, value=0x7f800000),
+            r10, scalar_value("r10_coeff", dtype=DType.INT32, value=0x7f800000, builder=builder),
             DType.INT32,
         ),
         broadcast(
-            r12, scalar_value("r12_coeff", dtype=DType.INT32, value=0x7fffffff),
+            r12, scalar_value("r12_coeff", dtype=DType.INT32, value=0x7fffffff, builder=builder),
             DType.INT32,
         ),
         broadcast(
-            two, scalar_value("minus_two", dtype=DType.FP32, value=-2.0),
+            two, scalar_value("minus_two", dtype=DType.FP32, value=-2.0, builder=builder),
             DType.FP32,
         ),
     ]
     if scalar_side == "base":
         prefix.append(broadcast(
-            base, scalar_value("base_scalar", dtype=calc_dtype, value=scalar_arg),
+            base, scalar_value("base_scalar", dtype=calc_dtype, value=scalar_arg, builder=builder),
             calc_dtype,
         ))
     elif scalar_side == "exponent":
         prefix.append(broadcast(
-            exponent, scalar_value("exp_scalar", dtype=calc_dtype, value=scalar_arg),
+            exponent, scalar_value("exp_scalar", dtype=calc_dtype, value=scalar_arg, builder=builder),
             calc_dtype,
         ))
 
     loop = [lower_reg_update_mask(active, sreg, calc_dtype)]
     if base_mem is not None:
         if dtype is DType.FP16:
-            base_t = reg_value(dtype, "base_t")
+            base_t = reg_value(dtype, "base_t", builder=builder)
             loop.extend([
                 lower_reg_load_align(base_t, base_mem, load_dist="DIST_UNPACK_B16"),
                 lower_reg_cast(base, base_t, active, DType.FP16, DType.FP32),
@@ -267,7 +272,7 @@ def _lower_a5_power(tile_op: TileOpEntity) -> TileOpLatency:
             loop.append(lower_reg_load_align(base, base_mem))
     if exp_mem is not None:
         if dtype is DType.FP16:
-            exp_t = reg_value(dtype, "exp_t")
+            exp_t = reg_value(dtype, "exp_t", builder=builder)
             loop.extend([
                 lower_reg_load_align(exp_t, exp_mem, load_dist="DIST_UNPACK_B16"),
                 lower_reg_cast(exponent, exp_t, active, DType.FP16, DType.FP32),
@@ -276,13 +281,13 @@ def _lower_a5_power(tile_op: TileOpEntity) -> TileOpLatency:
             loop.append(lower_reg_load_align(exponent, exp_mem))
 
     if dtype in {DType.FP16, DType.FP32}:
-        tmp = reg_value(DType.FP32, "abs_log_base")
+        tmp = reg_value(DType.FP32, "abs_log_base", builder=builder)
         loop.extend([
             lower_reg_abs(tmp, base, active, DType.FP32),
             lower_reg_ln(tmp, tmp, active, DType.FP32),
             lower_reg_mul(result, exponent, tmp, active, DType.FP32),
             lower_reg_exp(result, result, active, DType.FP32),
-            *power_special_cases(result, base, exponent, r10, r12, two, active),
+            *power_special_cases(result, base, exponent, r10, r12, two, active, builder=builder),
         ])
         source_impl = {
             None: "PowFIntrinsicTensorTensorImpl",
@@ -299,7 +304,7 @@ def _lower_a5_power(tile_op: TileOpEntity) -> TileOpLatency:
         terminal = VInst.VPLACEHOLDER
 
     if dtype is DType.FP16:
-        dst_t = reg_value(dtype, "dst_t")
+        dst_t = reg_value(dtype, "dst_t", builder=builder)
         loop.extend([
             lower_reg_cast(dst_t, result, active, DType.FP32, DType.FP16),
             lower_reg_store_align(dst_mem, dst_t, active, store_dist="DIST_PACK_B32"),
@@ -311,8 +316,7 @@ def _lower_a5_power(tile_op: TileOpEntity) -> TileOpLatency:
     loop_name = f"{source_impl}_repeat"
     for memory in (base_mem, exp_mem, dst_mem):
         if memory is not None:
-            memory.attrs.update(region={"offsets": [f"{loop_name} * {repeat_stride}"]},
-                                storage_shape=list(memory.attrs["shape"]))
+            memory = builder.update_operand(memory, offsets=tuple([f'{loop_name} * {repeat_stride}']), storage_shape=tuple(list(memory.shape)))
     return evaluate_structured_segment(
         tile_op,
         api_name="Power",
@@ -322,8 +326,9 @@ def _lower_a5_power(tile_op: TileOpEntity) -> TileOpLatency:
         count=count,
         repeat=repeat_times,
         repeat_stride=repeat_stride,
-        body=[*prefix, VfLoopOp(count=repeat_times, unroll=1, body=loop, name=loop_name)],
+        body=[*prefix, VfLoopEntity(count=repeat_times, unroll=1, body=loop, name=loop_name)],
         config={"algo": algo, "scalar_side": scalar_side},
+        builder=builder,
     )
 
 
@@ -336,9 +341,13 @@ def _lower_a5_power_double_float(
     scalar_side: str | None,
     scalar_arg,
     count: int,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Preserve the four dav_c310 double-float VF calls per workspace chunk."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     if dtype not in {DType.FP16, DType.BF16, DType.FP32}:
         raise NotImplementedError(
             f"A5 Power DOUBLE_FLOAT_TECH does not support {dtype.name}"
@@ -354,21 +363,21 @@ def _lower_a5_power_double_float(
     chunk_count = math.ceil(count / chunk_size)
 
     base = (
-        scalar_value("base_scalar", dtype=dtype, value=scalar_arg)
+        scalar_value("base_scalar", dtype=dtype, value=scalar_arg, builder=builder)
         if scalar_side == "base"
-        else tensor_value(data_inputs[0])
+        else tensor_value(data_inputs[0], builder=builder)
     )
     exponent = (
-        scalar_value("exp_scalar", dtype=dtype, value=scalar_arg)
+        scalar_value("exp_scalar", dtype=dtype, value=scalar_arg, builder=builder)
         if scalar_side == "exponent"
-        else tensor_value(data_inputs[-1])
+        else tensor_value(data_inputs[-1], builder=builder)
     )
-    dst_mem = tensor_value(dst)
-    tmp_mem = tensor_value(workspace)
-    tmp_high = reg_value(DType.FP32, "tmp_high")
-    tmp_low = reg_value(DType.FP32, "tmp_low")
-    tmp_log = reg_value(DType.FP32, "tmp_log")
-    tmp_exp = reg_value(DType.FP32, "tmp_exp")
+    dst_mem = tensor_value(dst, builder=builder)
+    tmp_mem = tensor_value(workspace, builder=builder)
+    tmp_high = reg_value(DType.FP32, "tmp_high", builder=builder)
+    tmp_low = reg_value(DType.FP32, "tmp_low", builder=builder)
+    tmp_log = reg_value(DType.FP32, "tmp_log", builder=builder)
+    tmp_exp = reg_value(DType.FP32, "tmp_exp", builder=builder)
     body = [
         lower_source_instruction(
             "Power", "ComputePowFBaseLogStepOneImpl",
@@ -405,7 +414,7 @@ def _lower_a5_power_double_float(
         count=count,
         repeat=chunk_count * 4,
         repeat_stride=chunk_size,
-        body=[VfLoopOp(count=chunk_count, unroll=1, body=body, name="PowFComputeImpl_chunks")],
+        body=[VfLoopEntity(count=chunk_count, unroll=1, body=body, name="PowFComputeImpl_chunks")],
         config={
             "algo": "DOUBLE_FLOAT_TECH",
             "scalar_side": scalar_side,
@@ -414,6 +423,7 @@ def _lower_a5_power_double_float(
             "source_vf_count_per_chunk": 4,
             "structure_only": True,
         },
+        builder=builder,
     )
     result.metadata["model_status"] = "structural_vf"
     return result

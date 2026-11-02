@@ -3,25 +3,25 @@
 
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import _B8_B16_B32_B64_DTYPES, lower_source_instruction, require_dtype
 
 
 def lower_reg_data_copy(
-    dst: Value,
-    src: Value,
+    dst: VfValueEntity,
+    src: VfValueEntity,
     dtype: DType,
     *,
     direction: str,
-    mask: Value | None = None,
-    second_reg: Value | None = None,
-    addr_reg: Value | None = None,
+    mask: VfValueEntity | None = None,
+    second_reg: VfValueEntity | None = None,
+    addr_reg: VfValueEntity | None = None,
     post_update_stride: int | None = None,
     data_block_stride: int | None = None,
     load_dist: str = "DIST_NORM",
-) -> VfInstOp:
+) -> VfInstEntity:
     require_dtype("Reg::DataCopy", dtype, _B8_B16_B32_B64_DTYPES)
     if direction not in {"load", "store"}:
         raise NotImplementedError(f"Reg::DataCopy direction {direction!r} is not modeled")

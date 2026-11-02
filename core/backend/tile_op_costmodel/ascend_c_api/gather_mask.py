@@ -25,7 +25,8 @@ from core.arch.names import ArchFamily
 from core.common.entity import DType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 _SUPPORTED = {DType.FP16, DType.BF16, DType.INT16, DType.FP32, DType.INT32}
 
@@ -33,6 +34,7 @@ _SUPPORTED = {DType.FP16, DType.BF16, DType.INT16, DType.FP32, DType.INT32}
 @tile_op_handler(TileOpCode.GATHER_MASK, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_gather_mask(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_gather_mask` 的职责。"""
+    builder = VfSegmentBuilder()
     operands = tile_op.i_operand
     if not operands or not tile_op.o_operand:
         raise ValueError("GatherMask requires src0 and one dst output")
@@ -76,6 +78,7 @@ def ascend_c_api_gather_mask(tile_op: TileOpEntity) -> TileOpLatency:
             src0_block_stride,
             src0_repeat_stride,
             src1_repeat_stride,
+            builder=builder,
         )
 
     cce_list = []
@@ -113,7 +116,11 @@ def _lower_a5_gather_mask(
     src0_block_stride: int,
     src0_repeat_stride: int,
     src1_repeat_stride: int,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 1 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 GatherMask immediate-pattern overload requires one input and one output")
     src, dst = tile_op.i_operand[0], tile_op.o_operand[0]
@@ -122,17 +129,17 @@ def _lower_a5_gather_mask(
     require_ub_operands([src, dst], "GatherMask")
 
     repeat_stride = 256 // dtype.size
-    src_mem = tensor_value(src, dtype, "src")
-    dst_mem = tensor_value(dst, dtype, "dst")
-    src_reg = reg_value(dtype, "src_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    load_mask = mask_value(dtype, "load_mask")
-    pattern_mask = mask_value(dtype, "pattern_mask")
-    unalign = reg_value(dtype, "unalign", reg_kind="UnalignReg")
+    src_mem = tensor_value(src, dtype, "src", builder=builder)
+    dst_mem = tensor_value(dst, dtype, "dst", builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    load_mask = mask_value(dtype, "load_mask", builder=builder)
+    pattern_mask = mask_value(dtype, "pattern_mask", builder=builder)
+    unalign = reg_value(dtype, "unalign", reg_kind="UnalignReg", builder=builder)
     prefix = []
     if not reduce_mode:
         prefix.append(lower_reg_create_mask(load_mask, dtype))
-    ar = scalar_value("gather_reserved_bytes")
+    ar = scalar_value("gather_reserved_bytes", builder=builder)
     if pattern != 7 or reduce_mode:
         prefix.append(lower_source_instruction("Reg::ClearSpr", "SPRCLR", dst=[ar],
             config={"special_register": "AR", "value": 0},
@@ -152,21 +159,21 @@ def _lower_a5_gather_mask(
 
     def squeeze(mask):
         node = lower_reg_gather_mask(dst_reg, src_reg, mask, dtype)
-        node.src.append(ar)
-        node.dst.append(ar)
-        node.config.update(gather_mode="STORE_REG", special_register="AR")
+        node.src.append(ar.value_id)
+        node.dst.append(ar.value_id)
+        node.attrs.update(gather_mode="STORE_REG", special_register="AR")
         return node
 
     def compressed_store(value):
         node = lower_reg_store_un_align(dst_mem, value, unalign, dtype, address_mode="fixed")
-        node.src.append(ar)
-        node.config.update(length_source="AR", gather_mode="STORE_REG")
+        node.src.append(ar.value_id)
+        node.attrs.update(length_source="AR", gather_mode="STORE_REG")
         return node
 
     if reduce_mode:
         inner_repeat = (mask_count + repeat_stride - 1) // repeat_stride
-        remaining = scalar_value("mask_remaining", value=mask_count)
-        execute_mask = load_mask if pattern == 7 else mask_value(dtype, "execute_mask")
+        remaining = scalar_value("mask_remaining", value=mask_count, builder=builder)
+        execute_mask = load_mask if pattern == 7 else mask_value(dtype, "execute_mask", builder=builder)
         inner_body = [
             lower_reg_update_mask(load_mask, remaining, dtype),
             block_load(False),
@@ -187,13 +194,13 @@ def _lower_a5_gather_mask(
                 compressed_store(dst_reg),
             ]
         )
-        inner_loop = VfLoopOp(
+        inner_loop = VfLoopEntity(
             count=inner_repeat,
             unroll=1,
             body=inner_body,
             name="GatherMask_inner_repeat",
         )
-        loop = VfLoopOp(
+        loop = VfLoopEntity(
             count=repeat,
             unroll=1,
             body=[inner_loop],
@@ -213,7 +220,7 @@ def _lower_a5_gather_mask(
         loop_body.append(compressed_store(store_reg) if pattern != 7 else
             lower_reg_store_un_align(dst_mem, store_reg, unalign, dtype,
                                      address_mode="post_update", post_update_stride=repeat_stride))
-        loop = VfLoopOp(
+        loop = VfLoopEntity(
             count=repeat,
             unroll=1,
             body=loop_body,
@@ -227,7 +234,7 @@ def _lower_a5_gather_mask(
         f"GatherMask_outer_repeat * {src0_repeat_stride * 32 // dtype.size} + GatherMask_inner_repeat * {8 * src0_block_stride * 32 // dtype.size}"
         if reduce_mode else f"GatherMask_repeat * {src0_repeat_stride * 32 // dtype.size}"
     )
-    src_mem.attrs["region"] = {"offsets": [0] * (len(src_mem.attrs["shape"]) - 1) + [source_offset]}
+    src_mem = builder.update_operand(src_mem, offsets=tuple([0] * (len(src_mem.shape) - 1) + [source_offset]))
     post = lower_reg_store_un_align_post(
         dst_mem,
         unalign,
@@ -258,6 +265,7 @@ def _lower_a5_gather_mask(
             "reserved_count_source": "AR",
             "structure_only": True,
         },
+        builder=builder,
     )
     if pattern != 7 and dtype in {DType.FP16, DType.FP32}:
         byte = {1: 0x55, 2: 0xaa, 3: 0x11, 4: 0x22, 5: 0x44, 6: 0x88}[pattern]

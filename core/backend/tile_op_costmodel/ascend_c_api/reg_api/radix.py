@@ -5,6 +5,7 @@ These leaves retain exact unsigned operand widths. The current TileSim adapter
 does not execute this unsigned/AR program; do not substitute signed timing.
 """
 from core.common.entity import DType
+from core.backend.vf_costmodel.entity import VfStorageKind, VfValueEntity
 from .continuous import reg_value, scalar_value, mask_value
 from ._instruction import lower_source_instruction
 
@@ -22,28 +23,30 @@ APIS = {
 
 
 class RadixRegisters:
-    def __init__(self):
+    def __init__(self, *, builder):
         self.values = {}
+        self.builder = builder
 
     def reg(self, name, bits=32):
         if name not in self.values:
             if name == "UST":
-                value = reg_value(DType.UINT8, name, reg_kind="UnalignReg")
+                value = reg_value(DType.UINT8, name, reg_kind="UnalignReg", builder=self.builder)
                 self.values[name] = value
                 return value
-            value = reg_value({8: DType.UINT8, 16: DType.INT16, 32: DType.INT32}[bits], name)
-            value.attrs.update(vf_dtype=f"uint{bits}", shape=[256 // (bits // 8)])
+            value = self.builder.operand(VfValueEntity(
+                name, VfStorageKind.REGISTER, f"uint{bits}", (256 // (bits // 8),),
+            ))
             self.values[name] = value
         return self.values[name]
 
     def mask(self, name, bits=32):
         if name not in self.values:
-            self.values[name] = mask_value({8: DType.UINT8, 16: DType.INT16, 32: DType.INT32}[bits], name)
+            self.values[name] = mask_value({8: DType.UINT8, 16: DType.INT16, 32: DType.INT32}[bits], name, builder=self.builder)
         return self.values[name]
 
     def scalar(self, name, value=None):
         if name not in self.values:
-            self.values[name] = scalar_value(name, value=value)
+            self.values[name] = scalar_value(name, value=value, builder=self.builder)
         return self.values[name]
 
     def leaf(self, op, dst=(), src=(), **attrs):
@@ -71,11 +74,11 @@ class RadixRegisters:
 
     def load(self, dst, memory, offset):
         return self.leaf("VLDS", [dst], [memory], offset_elements=offset,
-                         element_dtype=dst.attrs["vf_dtype"])
+                         element_dtype=dst.dtype)
 
     def store(self, memory, src, mask, offset):
         return self.leaf("VSTS", [memory], [src, mask], offset_elements=offset,
-                         element_dtype=src.attrs["vf_dtype"])
+                         element_dtype=src.dtype)
 
     def hist(self, dst, src, mask, bin_index, cumulative=False):
         return self.leaf("CHISTV2" if cumulative else "DHISTV2", [dst], [dst, src, mask], bin=bin_index)

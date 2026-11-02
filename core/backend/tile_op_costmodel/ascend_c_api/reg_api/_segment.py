@@ -1,75 +1,132 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
-"""Finalize source-level Reg API templates as typed backend VF programs."""
+"""Build backend VF segments without importing frontend IR.
+
+Operand naming follows the Reg API finalizer: identical views share an ID,
+while different views with the same requested name receive distinct IDs.
+"""
+from dataclasses import replace
+from typing import Any
+from core.backend.vf_costmodel.predicate_lowering import lower_compare_predicates
 
 from core.backend.vf_costmodel.entity import (
-    VfInstEntity, VfLoopEntity, VfMembarEntity, VfSegmentEntity, VfStorageKind, VfValueEntity,
+    VfInstEntity, VfLoopEntity, VfMembarEntity, VfNodeEntity,
+    VfSegmentEntity, VfStorageKind, VfValueEntity,
 )
-from core.common.entity import DType, MemLoc
-from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp, VfMembarOp, VfSegment
+
+_UNSET = object()
 
 
-def lower_segment(segment: VfSegment, dtype: DType) -> VfSegmentEntity:
-    from core.backend.vf_costmodel.predicate_lowering import lower_compare_predicates
-    segment = lower_compare_predicates(segment)
-    values = {}
-    scalar_values = {}
-    initializers = {}
-    identities = {}
+class VfSegmentBuilder:
+    """Own operand registration and metadata for one complete VF segment."""
 
-    def operand(value):
-        attrs = value.attrs
-        mask = attrs.get("reg_kind") == "MaskReg"
-        scalar = attrs.get("storage") == "Scalar" or attrs.get("reg_kind") == "ScalarReg"
-        storage = (VfStorageKind.PREDICATE_REGISTER if attrs.get("storage") == "PredicateRegister" else
-                   VfStorageKind.SCALAR if scalar else
-                   VfStorageKind.UB if attrs.get("mem_loc") is MemLoc.UB else
-                   VfStorageKind.REGISTER)
-        value_dtype = "bool" if mask else attrs.get("vf_dtype", attrs["dtype"].desc.lower())
-        shape = tuple(attrs.get("shape", ()))
-        offsets = tuple((attrs.get("region") or {}).get("offsets") or ()) if storage is VfStorageKind.UB else ()
-        storage_shape = tuple(attrs.get("storage_shape") or ()) if storage is VfStorageKind.UB else ()
-        storage_id = attrs.get("storage_object_id", value.name) if storage is VfStorageKind.UB else None
-        byte_base = attrs.get("byte_base") if storage is VfStorageKind.UB else None
-        key = (value.name, storage, value_dtype, shape, offsets, storage_shape, storage_id, byte_base)
-        if key in identities:
-            return identities[key]
-        name = value.name
-        if name in values:
-            name = f"{name}_{storage.value.lower()}_{value_dtype}"
-        if name in values:
-            name = f"{name}_{len(values)}"
-        identities[key] = name
-        values[name] = VfValueEntity(
-            name, storage, value_dtype, shape,
-            storage_object_id=storage_id,
-            offsets=offsets,
-            storage_shape=storage_shape,
-        )
-        if scalar and "value" in attrs:
-            scalar_values[name] = attrs["value"]
-        if "initializer" in attrs:
-            initializers[name] = attrs["initializer"]
-        return name
+    def __init__(self):
+        self._values: dict[str, VfValueEntity] = {}
+        self._identities: dict[tuple, str] = {}
+        self._metadata: dict[str, Any] = {}
+        self._byte_bases: dict[str, Any] = {}
+        self._requested_names: dict[str, str] = {}
 
-    def lower(node):
-        if isinstance(node, VfMembarOp):
-            return VfMembarEntity(node.barrier)
-        if isinstance(node, VfLoopOp):
-            return VfLoopEntity(node.count, node.unroll, [lower(child) for child in node.body], node.name)
-        if not isinstance(node, VfInstOp):
-            raise TypeError(f"Unsupported Reg API node: {type(node).__name__}")
-        config = dict(node.config or {})
-        from dataclasses import replace
-        src = [operand(v) for v in node.src]
-        dst = [operand(v) for v in node.dst]
-        names = {v.name: name for v, name in zip(node.src + node.dst, src + dst)}
-        accesses = tuple(replace(a, value_id=names[a.value_id]) for a in node.memory_accesses)
-        return VfInstEntity(node.inst.mnemonic, src, dst, config, memory_accesses=accesses)
+    def operand(
+        self, value: VfValueEntity, *, byte_base=None,
+        scalar_value=_UNSET, initializer=_UNSET,
+    ) -> VfValueEntity:
+        if scalar_value is not _UNSET and value.storage is not VfStorageKind.SCALAR:
+            raise ValueError("Only scalar operands may have a scalar initial value")
+        # byte_base participates in view identity even though the VFSim value
+        # contract represents addresses using storage identity and offsets.
+        key = (value.value_id, value.storage, value.dtype, value.shape,
+               value.offsets, value.storage_shape, value.storage_object_id, byte_base,
+               repr(scalar_value) if scalar_value is not _UNSET else None,
+               repr(initializer) if initializer is not _UNSET else None)
+        if key in self._identities:
+            return self._values[self._identities[key]]
+        name = value.value_id
+        if name in self._values:
+            name = f"{name}_{value.storage.value.lower()}_{value.dtype}"
+        if name in self._values:
+            name = f"{name}_{len(self._values)}"
+        self._identities[key] = name
+        self._values[name] = replace(value, value_id=name)
+        self._byte_bases[name] = byte_base
+        self._requested_names[name] = value.value_id
+        if scalar_value is not _UNSET:
+            self._metadata[f"scalar_value_{name}"] = scalar_value
+        if initializer is not _UNSET:
+            self._metadata[f"value_initializer_{name}"] = initializer
+        return self._values[name]
 
-    body = [lower(node) for node in segment.body]
-    attrs = dict(segment.config)
-    if initializers:
-        attrs.update({f"value_initializer_{name}": value for name, value in initializers.items()})
-    if scalar_values:
-        attrs.update({f"scalar_value_{name}": value for name, value in scalar_values.items()})
-    return VfSegmentEntity(body=body, attrs=attrs, dtype=dtype.desc.lower(), values=values)
+    def byte_base(self, value: VfValueEntity):
+        return self._byte_bases[value.value_id]
+
+    def update_operand(self, value: VfValueEntity, **fields) -> VfValueEntity:
+        """Apply the existing templates' view/type adjustments to a registered operand."""
+        updated = replace(self._values[value.value_id], **fields)
+        self._values[value.value_id] = updated
+        for key in [key for key, name in self._identities.items() if name == value.value_id]:
+            del self._identities[key]
+        key = (self._requested_names[value.value_id], updated.storage, updated.dtype,
+               updated.shape, updated.offsets, updated.storage_shape,
+               updated.storage_object_id, self._byte_bases[value.value_id],
+               repr(self._metadata["scalar_value_" + value.value_id])
+               if "scalar_value_" + value.value_id in self._metadata else None,
+               repr(self._metadata["value_initializer_" + value.value_id])
+               if "value_initializer_" + value.value_id in self._metadata else None)
+        self._identities[key] = value.value_id
+        return updated
+
+    def build(self, body: list[VfNodeEntity], *, dtype: str, attrs=None) -> VfSegmentEntity:
+        self._validate_operands(body)
+        values = {}
+        names = {}
+        identities = {}
+        metadata = {}
+
+        def operand(value_id):
+            if value_id in names:
+                return names[value_id]
+            value = self._values[value_id]
+            requested = self._requested_names[value_id]
+            key = (requested, value.storage, value.dtype, value.shape, value.offsets,
+                   value.storage_shape, value.storage_object_id, self._byte_bases[value_id])
+            if key in identities:
+                names[value_id] = identities[key]
+                return names[value_id]
+            name = requested
+            if name in values:
+                name = f"{name}_{value.storage.value.lower()}_{value.dtype}"
+            if name in values:
+                name = f"{name}_{len(values)}"
+            names[value_id] = identities[key] = name
+            values[name] = replace(value, value_id=name)
+            for prefix in ("scalar_value_", "value_initializer_"):
+                if prefix + value_id in self._metadata:
+                    metadata[prefix + name] = self._metadata[prefix + value_id]
+            return name
+
+        def lower(node):
+            if isinstance(node, VfLoopEntity):
+                return replace(node, body=[lower(child) for child in node.body])
+            if isinstance(node, VfMembarEntity):
+                return node
+            src = [operand(value_id) for value_id in node.src]
+            dst = [operand(value_id) for value_id in node.dst]
+            accesses = tuple(replace(access, value_id=names[access.value_id])
+                             for access in node.memory_accesses)
+            return replace(node, src=src, dst=dst, attrs=dict(node.attrs), memory_accesses=accesses)
+
+        lowered = [lower(node) for node in body]
+        return lower_compare_predicates(VfSegmentEntity(
+            body=lowered, dtype=dtype, values=values,
+            attrs={**(attrs or {}), **metadata},
+        ))
+
+    def _validate_operands(self, nodes: list[VfNodeEntity]) -> None:
+        for node in nodes:
+            if isinstance(node, VfLoopEntity):
+                self._validate_operands(node.body)
+            elif isinstance(node, VfInstEntity):
+                for value_id in (*node.src, *node.dst):
+                    if value_id not in self._values:
+                        raise ValueError(f"VF operand {value_id!r} has not been registered")
+            elif not isinstance(node, VfMembarEntity):
+                raise TypeError(f"Expected a backend VF node, got {type(node).__name__}")

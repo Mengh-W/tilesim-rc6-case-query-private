@@ -33,7 +33,8 @@ from core.common.entity import DType, MemLoc, VfMembarType
 from core.common.cce_vinst import CcePipe
 from core.common.tile_op_enum import TileOpCode
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfLoopOp, VfMembarOp
+from core.backend.vf_costmodel.entity import VfLoopEntity, VfMembarEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 def _temp_tensor(
@@ -162,7 +163,9 @@ def _softmax_shape(src: TileEntity) -> tuple[int, int]:
     return int(math.prod(int(dim) for dim in src.shape[:-1])), int(src.shape[-1])
 
 
-def lower_a5_softmax(tile_op: TileOpEntity, *, flash: bool, update: bool) -> TileOpLatency:
+def lower_a5_softmax(tile_op: TileOpEntity, *, flash: bool, update: bool, builder=None) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     if not tile_op.i_operand or not tile_op.o_operand:
         raise ValueError(f"A5 {tile_op.opcode.value} requires src and dst operands")
     src = tile_op.i_operand[0]
@@ -195,6 +198,7 @@ def lower_a5_softmax(tile_op: TileOpEntity, *, flash: bool, update: bool) -> Til
         if not is_nz and rows == 1 and last <= repeat_stride:
             return _lower_a5_flash_update(
                 tile_op, src, dst, sum_tensor, max_tensor, rows, last, src_k, repeat_stride
+            ,    builder=builder,
             )
         source_impl = _select_a5_update_impl(
             is_nz=is_nz, is_basic_block=is_basic_block, has_tail=src_k != last
@@ -203,6 +207,7 @@ def lower_a5_softmax(tile_op: TileOpEntity, *, flash: bool, update: bool) -> Til
             tile_op, source_impl, dtype, rows, last, src_k, repeat_stride,
             config={"is_update": True, "is_data_format_nz": is_nz,
                     "is_basic_block": is_basic_block},
+            builder=builder,
         )
     if is_nz or is_basic_block or src_k != last or last > repeat_stride:
         source_impl = _select_a5_no_update_impl(
@@ -217,6 +222,7 @@ def lower_a5_softmax(tile_op: TileOpEntity, *, flash: bool, update: bool) -> Til
             tile_op, source_impl, dtype, rows, last, src_k, repeat_stride,
             config={"is_flash_v2": flash, "is_update": False,
                     "is_data_format_nz": is_nz, "is_basic_block": is_basic_block},
+            builder=builder,
         )
     return _lower_a5_single_nd(
         tile_op,
@@ -228,6 +234,7 @@ def lower_a5_softmax(tile_op: TileOpEntity, *, flash: bool, update: bool) -> Til
         last,
         repeat_stride,
         flash=flash,
+        builder=builder,
     )
 
 
@@ -270,11 +277,14 @@ def _lower_a5_structural_softmax(
     repeat_stride: int,
     *,
     config: dict,
+    builder=None,
 ) -> TileOpLatency:
     """Keep a source-selected dav_c310 VF whose leaves exceed simulator coverage."""
 
-    inputs = [tensor_value(item) for item in tile_op.i_operand]
-    outputs = [tensor_value(item) for item in tile_op.o_operand]
+    if builder is None:
+        builder = VfSegmentBuilder()
+    inputs = [tensor_value(item, builder=builder) for item in tile_op.i_operand]
+    outputs = [tensor_value(item, builder=builder) for item in tile_op.o_operand]
     repeat = rows * max(1, math.ceil(origin_k / repeat_stride))
     body = [lower_source_instruction(
         tile_op.opcode.value,
@@ -296,6 +306,7 @@ def _lower_a5_structural_softmax(
         body=body,
         config={**config, "rows": rows, "origin_k": origin_k, "src_k": src_k,
                 "structure_only": True},
+        builder=builder,
     )
 
 
@@ -310,30 +321,33 @@ def _lower_a5_single_nd(
     repeat_stride: int,
     *,
     flash: bool,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     dtype = src.data_type_str
     sum_dtype = sum_tensor.data_type_str
     broadcast_stats = not flash or bool(tile_op.attrs.get("output_broadcast", True))
     stats_stride = (16 if sum_dtype is DType.FP16 else 8) if broadcast_stats else 1
-    src_mem = indexed_tensor_value(src, f"rows_compute * {last}")
-    dst_mem = indexed_tensor_value(dst, f"rows_compute * {last}")
-    sum_mem = indexed_tensor_value(sum_tensor, f"rows_compute * {stats_stride}")
-    max_mem = indexed_tensor_value(max_tensor, f"rows_compute * {stats_stride}")
+    src_mem = indexed_tensor_value(src, f"rows_compute * {last}", builder=builder)
+    dst_mem = indexed_tensor_value(dst, f"rows_compute * {last}", builder=builder)
+    sum_mem = indexed_tensor_value(sum_tensor, f"rows_compute * {stats_stride}", builder=builder)
+    max_mem = indexed_tensor_value(max_tensor, f"rows_compute * {stats_stride}", builder=builder)
     workspace = (tile_op.i_operand[-1] if len(tile_op.i_operand) > 1 else
                  TileEntity(f"{tile_op.magic}:work", DType.UINT8, MemLoc.UB, [rows * (32 + last * 4)]))
     # The first rows*32 bytes are reserved for scalar reduction scratch.
-    work = indexed_tensor_value(workspace, f"{rows * 8} + rows_compute * {last}", DType.FP32)
-    active = mask_value(DType.FP32, "preg_count")
-    full = mask_value(DType.FP32, "preg_full")
-    one = mask_value(DType.FP32, "preg_one")
-    block = mask_value(DType.FP32, "preg_block")
+    work = indexed_tensor_value(workspace, f"{rows * 8} + rows_compute * {last}", DType.FP32, builder=builder)
+    active = mask_value(DType.FP32, "preg_count", builder=builder)
+    full = mask_value(DType.FP32, "preg_full", builder=builder)
+    one = mask_value(DType.FP32, "preg_one", builder=builder)
+    block = mask_value(DType.FP32, "preg_block", builder=builder)
     broadcast_stats = not flash or bool(tile_op.attrs.get("output_broadcast", True))
-    sreg = scalar_value("origin_k", value=last)
-    src_reg = reg_value(DType.FP32, "src")
-    max_reg = reg_value(DType.FP32, "max")
-    sum_reg = reg_value(DType.FP32, "sum")
-    tmp_reg = reg_value(DType.FP32, "tmp")
-    dst_reg = reg_value(DType.FP32, "dst")
+    sreg = scalar_value("origin_k", value=last, builder=builder)
+    src_reg = reg_value(DType.FP32, "src", builder=builder)
+    max_reg = reg_value(DType.FP32, "max", builder=builder)
+    sum_reg = reg_value(DType.FP32, "sum", builder=builder)
+    tmp_reg = reg_value(DType.FP32, "tmp", builder=builder)
+    dst_reg = reg_value(DType.FP32, "dst", builder=builder)
     def store_stat(memory, register):
         if broadcast_stats:
             return [
@@ -358,13 +372,13 @@ def _lower_a5_single_nd(
         lower_reg_create_mask(full, DType.FP32),
         (lower_reg_create_mask(block, DType.FP32, pattern="VL16" if sum_dtype is DType.FP16 else "VL8")
          if broadcast_stats else lower_reg_create_mask(one, DType.FP32, pattern="VL1")),
-        VfLoopOp(count=rows, unroll=1, body=row_body, name="rows_compute"),
+        VfLoopEntity(count=rows, unroll=1, body=row_body, name="rows_compute"),
     ]
     if not flash:
-        sum_mem = indexed_tensor_value(sum_tensor, f"rows_normalize * {stats_stride}")
-        dst_mem = indexed_tensor_value(dst, f"rows_normalize * {last}")
-        work = indexed_tensor_value(workspace, f"{rows * 8} + rows_normalize * {last}", DType.FP32)
-        body.append(VfMembarOp(VfMembarType.VST_VLD))
+        sum_mem = indexed_tensor_value(sum_tensor, f"rows_normalize * {stats_stride}", builder=builder)
+        dst_mem = indexed_tensor_value(dst, f"rows_normalize * {last}", builder=builder)
+        work = indexed_tensor_value(workspace, f"{rows * 8} + rows_normalize * {last}", DType.FP32, builder=builder)
+        body.append(VfMembarEntity(VfMembarType.VST_VLD))
         normalize_row = [
             _load_float(sum_reg, sum_mem, full, sum_dtype),
             lower_reg_duplicate(sum_reg, sum_reg, full, DType.FP32, source_kind="RegTensor"),
@@ -372,7 +386,7 @@ def _lower_a5_single_nd(
             lower_reg_div(dst_reg, tmp_reg, sum_reg, active, DType.FP32),
             _store_float(dst_mem, dst_reg, active, dtype),
         ]
-        body.append(VfLoopOp(count=rows, unroll=1, body=normalize_row, name="rows_normalize"))
+        body.append(VfLoopEntity(count=rows, unroll=1, body=normalize_row, name="rows_normalize"))
     source_impl = "SingleSoftMaxGenericNDVFImpl"
     return evaluate_structured_segment(
         tile_op,
@@ -387,6 +401,7 @@ def _lower_a5_single_nd(
         config={"is_flash_v2": flash, "output_broadcast": broadcast_stats,
                 "stats_stride": (16 if sum_dtype is DType.FP16 else 8) if broadcast_stats else 1,
                 "rows": rows, "last": last},
+        builder=builder,
     )
 
 
@@ -400,7 +415,11 @@ def _lower_a5_flash_update(
     last: int,
     src_k: int,
     repeat_stride: int,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     if len(tile_op.i_operand) < 3:
         raise ValueError("A5 SoftmaxFlashV2 update requires src, in_exp_sum, and in_max")
     if len(tile_op.o_operand) < 4:
@@ -409,17 +428,17 @@ def _lower_a5_flash_update(
     exp_max = tile_op.o_operand[3]
     dtype = src.data_type_str
     sum_dtype = sum_tensor.data_type_str
-    src_mem, dst_mem = tensor_value(src), tensor_value(dst)
-    sum_mem, max_mem = tensor_value(sum_tensor), tensor_value(max_tensor)
-    in_sum_mem, in_max_mem, exp_max_mem = tensor_value(in_sum), tensor_value(in_max), tensor_value(exp_max)
-    full = mask_value(DType.FP32, "preg_full")
-    active = mask_value(DType.FP32, "preg_count")
-    one = mask_value(DType.FP32, "preg_one")
-    sreg = scalar_value("origin_k", value=last)
+    src_mem, dst_mem = tensor_value(src, builder=builder), tensor_value(dst, builder=builder)
+    sum_mem, max_mem = tensor_value(sum_tensor, builder=builder), tensor_value(max_tensor, builder=builder)
+    in_sum_mem, in_max_mem, exp_max_mem = tensor_value(in_sum, builder=builder), tensor_value(in_max, builder=builder), tensor_value(exp_max, builder=builder)
+    full = mask_value(DType.FP32, "preg_full", builder=builder)
+    active = mask_value(DType.FP32, "preg_count", builder=builder)
+    one = mask_value(DType.FP32, "preg_one", builder=builder)
+    sreg = scalar_value("origin_k", value=last, builder=builder)
     compute_mask = full if last == repeat_stride else active
-    src_reg, max_reg = reg_value(DType.FP32, "src"), reg_value(DType.FP32, "max")
-    old_max, exp_max_reg = reg_value(DType.FP32, "old_max"), reg_value(DType.FP32, "exp_max")
-    sum_reg, tmp_reg = reg_value(DType.FP32, "sum"), reg_value(DType.FP32, "tmp")
+    src_reg, max_reg = reg_value(DType.FP32, "src", builder=builder), reg_value(DType.FP32, "max", builder=builder)
+    old_max, exp_max_reg = reg_value(DType.FP32, "old_max", builder=builder), reg_value(DType.FP32, "exp_max", builder=builder)
+    sum_reg, tmp_reg = reg_value(DType.FP32, "sum", builder=builder), reg_value(DType.FP32, "tmp", builder=builder)
     row_body = []
     if compute_mask is active:
         row_body.append(lower_reg_update_mask(active, sreg, DType.FP32))
@@ -435,7 +454,7 @@ def _lower_a5_flash_update(
             reason="store_depends_on_vfsimulator_unsupported_fused_exp_sub",
         ),
         lower_reg_duplicate(
-            sum_reg, scalar_value("zero", dtype=DType.FP32, value=0.0), full,
+            sum_reg, scalar_value("zero", dtype=DType.FP32, value=0.0, builder=builder), full,
             DType.FP32, source_kind="Scalar",
         ),
         lower_reg_duplicate(max_reg, max_reg, compute_mask, DType.FP32, source_kind="RegTensor"),
@@ -465,7 +484,7 @@ def _lower_a5_flash_update(
     body = [
         lower_reg_create_mask(full, DType.FP32),
         lower_reg_create_mask(one, DType.FP32, pattern="VL1"),
-        VfLoopOp(count=rows, unroll=1, body=row_body, name="rows_update"),
+        VfLoopEntity(count=rows, unroll=1, body=row_body, name="rows_update"),
     ]
     return evaluate_structured_segment(
         tile_op,
@@ -481,6 +500,7 @@ def _lower_a5_flash_update(
         repeat_stride=repeat_stride,
         body=body,
         config={"is_update": True, "rows": rows, "last": last, "src_k": src_k},
+        builder=builder,
     )
 
 

@@ -2,8 +2,8 @@
 """Lower ``Reg::MaskGenWithRegTensor`` to the dav_c310 ``movvp`` leaf."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_placeholder_instruction, require_dtype
 
@@ -11,8 +11,8 @@ _SUPPORTED_DTYPES = {DType.FP16, DType.BF16, DType.INT16, DType.FP32, DType.INT3
 
 
 def lower_reg_mask_gen_with_reg_tensor(
-    dst: Value, src: Value, dtype: DType, *, offset: int = 0
-) -> VfInstOp:
+    dst: VfValueEntity, src: VfValueEntity, dtype: DType, *, offset: int = 0
+) -> VfInstEntity:
     require_dtype("Reg::MaskGenWithRegTensor", dtype, _SUPPORTED_DTYPES)
     max_offset = 15 if dtype.size == 2 else 31
     if not isinstance(offset, int) or not 0 <= offset <= max_offset:

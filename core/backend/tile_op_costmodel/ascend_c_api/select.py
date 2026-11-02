@@ -1,6 +1,8 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 """提供当前模块的相关实现。"""
 
+from core.backend.vf_costmodel.entity import VfStorageKind
+from dataclasses import replace
 from core.arch.names import ArchFamily
 from core.backend.tile_op_costmodel.ascend_c_api._common import element_count, lower_child, require_dtype
 from core.backend.tile_op_costmodel.ascend_c_api.cce_costmodel import evaluate_cce_latency
@@ -35,12 +37,14 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import CcePipe, VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 @tile_op_handler(TileOpCode.SELECT, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_select(tile_op: TileOpEntity) -> TileOpLatency:
+    builder = VfSegmentBuilder()
     if tile_op.attrs.get("condition_explicit"):
         raise NotImplementedError(
             "MIR ternary SELECT uses a boolean condition; ASCEND_C_API requires "
@@ -54,7 +58,7 @@ def ascend_c_api_select(tile_op: TileOpEntity) -> TileOpLatency:
     )
     dtype = require_dtype(tile_op, supported)
     if arch is ArchFamily.A5:
-        return _lower_a5_select(tile_op, dtype)
+        return _lower_a5_select(tile_op, dtype, builder=builder)
 
     # dav_c220/A2A3
     args = {
@@ -110,13 +114,15 @@ def ascend_c_api_select(tile_op: TileOpEntity) -> TileOpLatency:
     )
 
 
-def _lower_a5_select(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
+def _lower_a5_select(tile_op: TileOpEntity, dtype: DType, *, builder=None) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     require_count_overload(tile_op, "Select")
     sel_mode = tile_op.attrs.get("sel_mode", "VSEL_CMPMASK_SPR")
     if sel_mode == "VSEL_TENSOR_SCALAR_MODE":
-        return _lower_a5_select_mode1(tile_op, dtype)
+        return _lower_a5_select_mode1(tile_op, dtype, builder=builder)
     if sel_mode == "VSEL_TENSOR_TENSOR_MODE":
-        return _lower_a5_select_mode2(tile_op, dtype)
+        return _lower_a5_select_mode2(tile_op, dtype, builder=builder)
     if sel_mode != "VSEL_CMPMASK_SPR":
         raise NotImplementedError(f"A5 Select sel_mode {sel_mode!r} is not modeled")
     if len(tile_op.i_operand) != 2 or len(tile_op.o_operand) != 1:
@@ -127,31 +133,31 @@ def _lower_a5_select(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
     vector_bytes = int(tile_op.context.arc_config.vec_config.vec_size_single_repeat[dtype])
     repeat_stride = vector_bytes // dtype.size
     repeat_time = (count + repeat_stride - 1) // repeat_stride
-    src0_mem = tensor_value(tile_op.i_operand[0], dtype, "src0")
-    src1_mem = tensor_value(tile_op.i_operand[1], dtype, "src1")
-    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst")
-    temp_mem = Value("select_mask_temp", attrs={"dtype": DType.UINT64, "mem_loc": MemLoc.UB})
-    src0_reg = reg_value(dtype, "src0_reg")
-    src1_reg = reg_value(dtype, "src1_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    select_mask = mask_value(dtype, "select_mask")
-    execute_mask = mask_value(dtype, "execute_mask")
-    count_scalar = scalar_value("sreg")
+    src0_mem = tensor_value(tile_op.i_operand[0], dtype, "src0", builder=builder)
+    src1_mem = tensor_value(tile_op.i_operand[1], dtype, "src1", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
+    temp_mem = builder.operand(VfValueEntity('select_mask_temp', VfStorageKind.UB, DType.UINT64.desc.lower(), storage_object_id='select_mask_temp'))
+    src0_reg = reg_value(dtype, "src0_reg", builder=builder)
+    src1_reg = reg_value(dtype, "src1_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    select_mask = mask_value(dtype, "select_mask", builder=builder)
+    execute_mask = mask_value(dtype, "execute_mask", builder=builder)
+    count_scalar = scalar_value("sreg", builder=builder)
 
     if dtype.size == 2:
         prefix = [
             lower_reg_load_align(select_mask, temp_mem, load_dist="DIST_US"),
         ]
     else:
-        unalign = reg_value(DType.UINT8, "select_unalign", reg_kind="UnalignReg")
-        select_reg = reg_value(DType.UINT8, "select_reg")
+        unalign = reg_value(DType.UINT8, "select_unalign", reg_kind="UnalignReg", builder=builder)
+        select_reg = reg_value(DType.UINT8, "select_reg", builder=builder)
         prefix = [
             lower_reg_load_un_align_pre(unalign, temp_mem, DType.UINT8),
             lower_reg_load_un_align(select_reg, unalign, temp_mem, DType.UINT8),
             lower_reg_mask_gen_with_reg_tensor(select_mask, select_reg, DType.INT32),
         ]
 
-    prefix.extend(_counter_mode_prefix(temp_mem, execute_mask, count_scalar, "SelectWithoutMaskMode0ImplVF"))
+    prefix.extend(_counter_mode_prefix(temp_mem, execute_mask, count_scalar, "SelectWithoutMaskMode0ImplVF", builder=builder))
     loop_body = [
         lower_reg_update_mask(execute_mask, count_scalar, dtype),
         lower_reg_load_align(
@@ -177,7 +183,7 @@ def _lower_a5_select(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
             block_stride=tile_op.attrs.get("dst_block_stride", 1),
         ),
     ]
-    loop = VfLoopOp(
+    loop = VfLoopEntity(
         count=repeat_time,
         unroll=1,
         body=loop_body,
@@ -206,6 +212,7 @@ def _lower_a5_select(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
                 "src1_repeat_stride": tile_op.attrs.get("src1_repeat_stride", 8),
             },
         },
+        builder=builder,
     )
     return evaluate_cce_latency(
         tile_op,
@@ -217,9 +224,11 @@ def _lower_a5_select(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
     )
 
 
-def _lower_a5_select_mode1(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
+def _lower_a5_select_mode1(tile_op: TileOpEntity, dtype: DType, *, builder=None) -> TileOpLatency:
     """Lower dav_c310 ``SelectWithoutMaskMode1ImplVF`` (tensor/scalar)."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 2 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 Select VSEL_TENSOR_SCALAR_MODE requires selector, source, and output")
     if "scalar" not in tile_op.attrs:
@@ -232,28 +241,28 @@ def _lower_a5_select_mode1(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency
         raise NotImplementedError("A5 Select mode1 selector must be a B8/B16/B32/B64 UB tensor")
 
     count, repeat_stride, repeat_time = _a5_select_geometry(tile_op, dtype)
-    selector_mem = tensor_value(selector, selector.data_type_str, "selector")
-    src_mem = tensor_value(src, dtype, "src0")
-    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst")
-    temp_mem = Value("select_count_temp", attrs={"dtype": DType.UINT64, "mem_loc": MemLoc.UB})
-    src_reg = reg_value(dtype, "src0_reg")
-    scalar_reg = reg_value(dtype, "scalar_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    select_mask = mask_value(dtype, "select_mask")
-    execute_mask = mask_value(dtype, "execute_mask")
-    count_scalar = scalar_value("sreg")
-    scalar_arg = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"])
+    selector_mem = tensor_value(selector, selector.data_type_str, "selector", builder=builder)
+    src_mem = tensor_value(src, dtype, "src0", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
+    temp_mem = builder.operand(VfValueEntity('select_count_temp', VfStorageKind.UB, DType.UINT64.desc.lower(), storage_object_id='select_count_temp'))
+    src_reg = reg_value(dtype, "src0_reg", builder=builder)
+    scalar_reg = reg_value(dtype, "scalar_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    select_mask = mask_value(dtype, "select_mask", builder=builder)
+    execute_mask = mask_value(dtype, "execute_mask", builder=builder)
+    count_scalar = scalar_value("sreg", builder=builder)
+    scalar_arg = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"], builder=builder)
     prefix = [
-        *_counter_mode_prefix(temp_mem, execute_mask, count_scalar, "SelectWithoutMaskMode1ImplVF"),
+        *_counter_mode_prefix(temp_mem, execute_mask, count_scalar, "SelectWithoutMaskMode1ImplVF", builder=builder),
         lower_reg_duplicate(scalar_reg, scalar_arg, None, dtype, source_kind="scalar"),
     ]
-    loop = VfLoopOp(
+    loop = VfLoopEntity(
         count=repeat_time,
         unroll=1,
         name="SelectWithoutMaskMode1ImplVF_repeat",
         body=[
             lower_reg_update_mask(execute_mask, count_scalar, dtype),
-            *_selector_mask_load(dtype, selector_mem, select_mask),
+            *_selector_mask_load(dtype, selector_mem, select_mask, builder=builder),
             lower_reg_load_align(
                 src_reg, src_mem, mask=execute_mask, data_copy_mode="DATA_BLOCK_COPY",
                 block_stride=tile_op.attrs.get("src0_block_stride", 1),
@@ -270,14 +279,17 @@ def _lower_a5_select_mode1(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency
         "SelectWithoutMaskMode1ImplVF", [*prefix, loop],
         [*_flag_pair(CcePipe.PIPE_S, CcePipe.PIPE_V)],
         "VSEL_TENSOR_SCALAR_MODE",
+        builder=builder,
     )
 
 
-def _lower_a5_select_mode2(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
+def _lower_a5_select_mode2(tile_op: TileOpEntity, dtype: DType, *, builder=None) -> TileOpLatency:
     """Lower dav_c310 ``SelectWithoutMaskMode2ImplVF`` (tensor/tensor)."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     if dtype in {DType.FP16, DType.FP32}:
-        return _lower_a5_select_mode2_count(tile_op, dtype)
+        return _lower_a5_select_mode2_count(tile_op, dtype, builder=builder)
 
     if len(tile_op.i_operand) != 3 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 Select VSEL_TENSOR_TENSOR_MODE requires two sources, selector, and output")
@@ -287,27 +299,28 @@ def _lower_a5_select_mode2(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency
         raise NotImplementedError("A5 Select mode2 selector must be a UB tensor")
 
     count, repeat_stride, repeat_time = _a5_select_geometry(tile_op, dtype)
-    selector_mem = tensor_value(selector, selector.data_type_str, "selector")
-    src0_mem = tensor_value(src0, dtype, "src0")
-    src1_mem = tensor_value(src1, dtype, "src1")
-    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst")
-    temp_mem = Value("select_count_temp", attrs={"dtype": DType.UINT64, "mem_loc": MemLoc.UB})
-    src0_reg = reg_value(dtype, "src0_reg")
-    src1_reg = reg_value(dtype, "src1_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    select_mask = mask_value(dtype, "select_mask")
-    execute_mask = mask_value(dtype, "execute_mask")
-    count_scalar = scalar_value("sreg")
+    selector_mem = tensor_value(selector, selector.data_type_str, "selector", builder=builder)
+    src0_mem = tensor_value(src0, dtype, "src0", builder=builder)
+    src1_mem = tensor_value(src1, dtype, "src1", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
+    temp_mem = builder.operand(VfValueEntity('select_count_temp', VfStorageKind.UB, DType.UINT64.desc.lower(), storage_object_id='select_count_temp'))
+    src0_reg = reg_value(dtype, "src0_reg", builder=builder)
+    src1_reg = reg_value(dtype, "src1_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    select_mask = mask_value(dtype, "select_mask", builder=builder)
+    execute_mask = mask_value(dtype, "execute_mask", builder=builder)
+    count_scalar = scalar_value("sreg", builder=builder)
     prefix = _counter_mode_prefix(
         temp_mem, execute_mask, count_scalar, "SelectWithoutMaskMode2ImplVF"
+    ,    builder=builder,
     )
-    loop = VfLoopOp(
+    loop = VfLoopEntity(
         count=repeat_time,
         unroll=1,
         name="SelectWithoutMaskMode2ImplVF_repeat",
         body=[
             lower_reg_update_mask(execute_mask, count_scalar, dtype),
-            *_selector_mask_load(dtype, selector_mem, select_mask),
+            *_selector_mask_load(dtype, selector_mem, select_mask, builder=builder),
             lower_reg_load_align(
                 src0_reg, src0_mem, mask=execute_mask, data_copy_mode="DATA_BLOCK_COPY",
                 block_stride=tile_op.attrs.get("src0_block_stride", 1),
@@ -328,10 +341,11 @@ def _lower_a5_select_mode2(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency
         "SelectWithoutMaskMode2ImplVF", [*prefix, loop],
         [*_flag_pair(CcePipe.PIPE_V, CcePipe.PIPE_S), *_flag_pair(CcePipe.PIPE_S, CcePipe.PIPE_V)],
         "VSEL_TENSOR_TENSOR_MODE",
+        builder=builder,
     )
 
 
-def _lower_a5_select_mode2_count(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
+def _lower_a5_select_mode2_count(tile_op: TileOpEntity, dtype: DType, *, builder=None) -> TileOpLatency:
     """CANN 9.1 SelectMode2Level2 count overload, with actual UB views.
 
     FP32 pairs two vectors per selector load, while FP16 consumes one vector.
@@ -339,6 +353,8 @@ def _lower_a5_select_mode2_count(tile_op: TileOpEntity, dtype: DType) -> TileOpL
     the addresses therefore advance in the submitted program, not only in
     descriptive instruction attributes.
     """
+    if builder is None:
+        builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 3 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 Select VSEL_TENSOR_TENSOR_MODE requires two sources, selector, and output")
     src0, src1, selector = tile_op.i_operand
@@ -353,18 +369,15 @@ def _lower_a5_select_mode2_count(tile_op: TileOpEntity, dtype: DType) -> TileOpL
         return evaluate_cce_latency(tile_op, [])
 
     def view(tensor, label, element_offset, *, byte_view=False, width=stride):
-        base = tensor_value(tensor, DType.UINT8 if byte_view else dtype, label)
+        base = tensor_value(tensor, DType.UINT8 if byte_view else dtype, label, builder=builder)
         elements = 1
         for dim in tensor.shape:
             elements *= int(dim)
         extent = elements * tensor.data_type_str.size if byte_view else elements
-        return Value(label, attrs={
-            **base.attrs, "shape": [width], "storage_shape": [extent],
-            "region": {"offsets": [element_offset]},
-        })
+        return builder.operand(replace(base, value_id=label, shape=tuple([width]), storage_shape=tuple([extent]), offsets=tuple([element_offset])), byte_base=builder.byte_base(base))
 
-    remaining = scalar_value("select_remaining", value=count)
-    execute = mask_value(dtype, "execute_mask")
+    remaining = scalar_value("select_remaining", value=count, builder=builder)
+    execute = mask_value(dtype, "execute_mask", builder=builder)
 
     def load_selector(mask, offset, label):
         memory = view(selector, label, offset, byte_view=True, width=16)
@@ -377,9 +390,9 @@ def _lower_a5_select_mode2_count(tile_op: TileOpEntity, dtype: DType) -> TileOpL
         )
 
     def vector(mask, offset, label):
-        lhs = reg_value(dtype, label + "_lhs")
-        rhs = reg_value(dtype, label + "_rhs")
-        result = reg_value(dtype, label + "_result")
+        lhs = reg_value(dtype, label + "_lhs", builder=builder)
+        rhs = reg_value(dtype, label + "_rhs", builder=builder)
+        result = reg_value(dtype, label + "_result", builder=builder)
         return [
             lower_reg_update_mask(execute, remaining, dtype),
             lower_reg_load_align(lhs, view(src0, label + "_src0", offset)),
@@ -391,29 +404,29 @@ def _lower_a5_select_mode2_count(tile_op: TileOpEntity, dtype: DType) -> TileOpL
     body = []
     pairs, tail = (repeats // 2, repeats % 2) if dtype is DType.FP32 else (0, 0)
     if dtype is DType.FP32:
-        full = mask_value(DType.UINT8, "select_full_b8")
+        full = mask_value(DType.UINT8, "select_full_b8", builder=builder)
         body.append(lower_reg_create_mask(full, DType.UINT8))
         if pairs:
             iv = "select_pair_i"
-            packed = mask_value(DType.UINT8, "select_packed")
-            mask0, mask1 = mask_value(dtype, "select_mask0"), mask_value(dtype, "select_mask1")
-            body.append(VfLoopOp(count=pairs, unroll=1, name=iv, body=[
+            packed = mask_value(DType.UINT8, "select_packed", builder=builder)
+            mask0, mask1 = mask_value(dtype, "select_mask0", builder=builder), mask_value(dtype, "select_mask1", builder=builder)
+            body.append(VfLoopEntity(count=pairs, unroll=1, name=iv, body=[
                 load_selector(packed, f"{iv} * 16", "pair_selector"),
                 lower_reg_mask_interleave(mask0, mask1, packed, full, DType.INT16),
                 *vector(mask0, f"{iv} * {2 * stride}", "pair0"),
                 *vector(mask1, f"{iv} * {2 * stride} + {stride}", "pair1"),
             ]))
         if tail:
-            mask = mask_value(dtype, "select_tail_mask")
-            body.append(VfLoopOp(count=1, unroll=1, name="select_tail_i", body=[
+            mask = mask_value(dtype, "select_tail_mask", builder=builder)
+            body.append(VfLoopEntity(count=1, unroll=1, name="select_tail_i", body=[
                 load_selector(mask, pairs * 16, "tail_selector"),
                 lower_reg_mask_un_pack(mask, mask),
                 *vector(mask, pairs * 2 * stride, "tail"),
             ]))
     else:
         iv = "select_vector_i"
-        mask = mask_value(dtype, "select_mask")
-        body.append(VfLoopOp(count=repeats, unroll=1, name=iv, body=[
+        mask = mask_value(dtype, "select_mask", builder=builder)
+        body.append(VfLoopEntity(count=repeats, unroll=1, name=iv, body=[
             load_selector(mask, f"{iv} * 16", "vector_selector"),
             *vector(mask, f"{iv} * {stride}", "vector"),
         ]))
@@ -422,6 +435,7 @@ def _lower_a5_select_mode2_count(tile_op: TileOpEntity, dtype: DType) -> TileOpL
         dtype=dtype, count=count, repeat=repeats, repeat_stride=stride,
         body=body, config={"sel_mode": "VSEL_TENSOR_TENSOR_MODE",
                            "counter_mode": False, "pair_loops": pairs, "tail_vectors": tail},
+        builder=builder,
     )
     return evaluate_cce_latency(tile_op, [vf_call])
 
@@ -434,9 +448,13 @@ def _a5_select_geometry(tile_op: TileOpEntity, dtype: DType) -> tuple[int, int, 
 
 
 def _counter_mode_prefix(
-    temp_mem: Value, execute_mask: Value, count_scalar: Value, source_impl: str
+    temp_mem: VfValueEntity, execute_mask: VfValueEntity, count_scalar: VfValueEntity, source_impl: str,
+    *,
+    builder=None,
 ) -> list:
-    barrier_token = scalar_value("select_mask_barrier")
+    if builder is None:
+        builder = VfSegmentBuilder()
+    barrier_token = scalar_value("select_mask_barrier", builder=builder)
     return [
         lower_reg_move_mask(execute_mask, DType.INT16),
         lower_reg_store_align(temp_mem, execute_mask, store_dist="DIST_PACK"),
@@ -450,11 +468,13 @@ def _counter_mode_prefix(
     ]
 
 
-def _selector_mask_load(dtype: DType, selector_mem: Value, select_mask: Value) -> list:
+def _selector_mask_load(dtype: DType, selector_mem: VfValueEntity, select_mask: VfValueEntity, *, builder=None) -> list:
+    if builder is None:
+        builder = VfSegmentBuilder()
     if dtype.size == 2:
         return [lower_reg_load_align(select_mask, selector_mem, load_dist="DIST_US")]
-    selector_unalign = reg_value(DType.UINT8, "selector_unalign", reg_kind="UnalignReg")
-    selector_reg = reg_value(DType.UINT8, "selector_reg")
+    selector_unalign = reg_value(DType.UINT8, "selector_unalign", reg_kind="UnalignReg", builder=builder)
+    selector_reg = reg_value(DType.UINT8, "selector_reg", builder=builder)
     return [
         lower_reg_load_un_align_pre(selector_unalign, selector_mem, DType.UINT8),
         lower_reg_load_un_align(selector_reg, selector_unalign, selector_mem, DType.UINT8),
@@ -472,13 +492,18 @@ def _evaluate_a5_select(
     body: list,
     prefix_cce: list[CceInst],
     sel_mode: str,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     if count == 0:
         return evaluate_cce_latency(tile_op, [])
     vf_call = build_structured_cce_inst(
         api_name="Select", source_impl=source_impl, terminal=VInst.VSEL,
         dtype=dtype, count=count, repeat=repeat_time, repeat_stride=repeat_stride,
         body=body, config={"sel_mode": sel_mode, "counter_mode": True},
+        builder=builder,
     )
     return evaluate_cce_latency(tile_op, [*prefix_cce, vf_call])
 

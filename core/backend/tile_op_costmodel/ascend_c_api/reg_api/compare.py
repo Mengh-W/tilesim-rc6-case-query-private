@@ -3,8 +3,8 @@
 
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_source_instruction, require_dtype
 
@@ -31,8 +31,8 @@ _MODE_TO_INST = {
 
 
 def lower_reg_compare(
-    dst: Value, src0: Value, src1: Value, mask: Value, dtype: DType, *, mode: str
-) -> VfInstOp:
+    dst: VfValueEntity, src0: VfValueEntity, src1: VfValueEntity, mask: VfValueEntity, dtype: DType, *, mode: str
+) -> VfInstEntity:
     require_dtype("Reg::Compare", dtype, _SUPPORTED_DTYPES)
     if mode not in _MODE_TO_INST:
         raise NotImplementedError(f"Reg::Compare mode {mode!r} is not modeled")

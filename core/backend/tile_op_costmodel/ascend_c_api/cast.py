@@ -23,6 +23,7 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common.entity import DType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 _A5_CAST_PAIRS = {
@@ -59,6 +60,7 @@ _A5_CAST_PAIRS = {
 @tile_op_handler(TileOpCode.CAST, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_cast(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_cast` 的职责。"""
+    builder = VfSegmentBuilder()
     if not tile_op.i_operand or not tile_op.o_operand:
         raise ValueError("Cast requires one input and one output tensor")
     src_dtype = tile_op.i_operand[0].data_type_str
@@ -70,7 +72,7 @@ def ascend_c_api_cast(tile_op: TileOpEntity) -> TileOpLatency:
         raise TypeError(f"Cast round_mode must be str, got {type(round_mode).__name__}")
     arch = getattr(tile_op.context.arc_config, "arch_family", ArchFamily.A2_A3)
     if arch is ArchFamily.A5:
-        return _lower_a5_cast(tile_op, src_dtype, dst_dtype, round_mode)
+        return _lower_a5_cast(tile_op, src_dtype, dst_dtype, round_mode, builder=builder)
 
     # dav_c220/A2A3
     if src_dtype is dst_dtype and round_mode == "CAST_NONE":
@@ -119,8 +121,12 @@ def ascend_c_api_cast(tile_op: TileOpEntity) -> TileOpLatency:
 
 
 def _lower_a5_cast(
-    tile_op: TileOpEntity, src_dtype: DType, dst_dtype: DType, round_mode: str
+    tile_op: TileOpEntity, src_dtype: DType, dst_dtype: DType, round_mode: str,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     require_count_overload(tile_op, "Cast")
     require_matching_ub_operands(tile_op.i_operand, src_dtype, "Cast")
     require_matching_ub_operands(tile_op.o_operand, dst_dtype, "Cast")
@@ -134,14 +140,14 @@ def _lower_a5_cast(
     vector_bytes = int(tile_op.context.arc_config.vec_config.vec_size_single_repeat[DType.FP32])
     repeat_stride = vector_bytes // max(src_dtype.size, dst_dtype.size)
     repeat_time = (count + repeat_stride - 1) // repeat_stride
-    src_mem = continuous_tensor_value(tile_op.i_operand[0], src_dtype, "src", "Cast", repeat_stride)
-    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dst_dtype, "dst", "Cast", repeat_stride)
-    src_reg = reg_value(src_dtype, "src_reg")
-    dst_reg = reg_value(dst_dtype, "dst_reg")
-    count_scalar = scalar_value("sreg", value=count)
+    src_mem = continuous_tensor_value(tile_op.i_operand[0], src_dtype, "src", "Cast", repeat_stride, builder=builder)
+    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dst_dtype, "dst", "Cast", repeat_stride, builder=builder)
+    src_reg = reg_value(src_dtype, "src_reg", builder=builder)
+    dst_reg = reg_value(dst_dtype, "dst_reg", builder=builder)
+    count_scalar = scalar_value("sreg", value=count, builder=builder)
 
     mask_dtype = dst_dtype if src_dtype.size < dst_dtype.size else src_dtype
-    execute_mask = mask_value(mask_dtype, "mask")
+    execute_mask = mask_value(mask_dtype, "mask", builder=builder)
     body = [
         lower_reg_update_mask(execute_mask, count_scalar, mask_dtype),
         lower_reg_load_align(src_reg, src_mem, load_dist=_a5_load_dist(src_dtype, dst_dtype)),
@@ -173,12 +179,13 @@ def _lower_a5_cast(
         tile_op,
         "Cast",
         "CastIntrinsicsImplVF",
-        compute.inst,
+        VInst.from_str(compute.name),
         dst_dtype,
         count,
         repeat_stride,
         repeat_time,
         body,
+        builder=builder,
     )
 
 

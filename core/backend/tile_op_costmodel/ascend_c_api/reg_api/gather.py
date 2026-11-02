@@ -2,21 +2,21 @@
 """Lower memory and register overloads of dav_c310 ``Reg::Gather``."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import _B8_B16_B32_DTYPES, lower_placeholder_instruction, require_dtype
 
 
 def lower_reg_gather(
-    dst: Value,
-    src: Value,
-    index: Value,
+    dst: VfValueEntity,
+    src: VfValueEntity,
+    index: VfValueEntity,
     dtype: DType,
     *,
-    mask: Value | None = None,
+    mask: VfValueEntity | None = None,
     mode: str = "memory",
-) -> VfInstOp:
+) -> VfInstEntity:
     require_dtype("Reg::Gather", dtype, _B8_B16_B32_DTYPES)
     if mode not in {"memory", "memory_b", "register"}:
         raise NotImplementedError(f"Reg::Gather mode {mode!r} is not modeled")

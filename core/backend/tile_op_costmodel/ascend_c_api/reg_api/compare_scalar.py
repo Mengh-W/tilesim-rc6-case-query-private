@@ -3,8 +3,8 @@
 
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_source_instruction, require_dtype
 
@@ -24,8 +24,8 @@ _MODES = {"EQ", "NE", "GT", "GE", "LT", "LE"}
 
 
 def lower_reg_compare_scalar(
-    dst: Value, src: Value, scalar: Value, mask: Value, dtype: DType, *, mode: str
-) -> VfInstOp:
+    dst: VfValueEntity, src: VfValueEntity, scalar: VfValueEntity, mask: VfValueEntity, dtype: DType, *, mode: str
+) -> VfInstEntity:
     require_dtype("Reg::CompareScalar", dtype, _SUPPORTED_DTYPES)
     if mode not in _MODES:
         raise NotImplementedError(f"Reg::CompareScalar mode {mode!r} is not modeled")

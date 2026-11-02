@@ -41,7 +41,8 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_dispatch_cce
 from core.common.entity import DType, MemLoc, VfMembarType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import CcePipe, VInst
-from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp, VfMembarOp
+from core.backend.vf_costmodel.entity import VfInstEntity, VfLoopEntity, VfMembarEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 @tile_op_handler(TileOpCode.EXP, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
@@ -86,6 +87,7 @@ def ascend_c_api_exp(tile_op: TileOpEntity) -> TileOpLatency:
 def ascend_c_api_exp_high_level(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_exp_high_level` 的职责。"""
 
+    builder = VfSegmentBuilder()
     level = tile_op.attrs.get("taylor_expand_level", 0)
     if not isinstance(level, int) or isinstance(level, bool) or not 0 <= level <= 255:
         raise ValueError("Exp taylor_expand_level must be an int in [0, 255]")
@@ -120,7 +122,7 @@ def ascend_c_api_exp_high_level(tile_op: TileOpEntity) -> TileOpLatency:
 
     if tile_op.context.arc_config.arch_family is ArchFamily.A5:
         _workspace_bytes(tile_op)
-        return _lower_a5_exp_high_level(tile_op, src, dst, count, level)
+        return _lower_a5_exp_high_level(tile_op, src, dst, count, level, builder=builder)
 
     is_reuse_source = tile_op.attrs.get("is_reuse_source", False)
     if not isinstance(is_reuse_source, bool):
@@ -155,59 +157,63 @@ def _lower_a5_exp_high_level(
     dst: TileEntity,
     count: int,
     level: int,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Lower dav_c310 ``ExpCompute`` as its single source VF segment."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     dtype = src.data_type_str
     repeat_stride, repeat_times = repeat_geometry(tile_op, count, DType.FP32)
-    src_mem = indexed_tensor_value(src, f"ExpCompute_repeat * {repeat_stride}")
-    dst_mem = indexed_tensor_value(dst, f"ExpCompute_repeat * {repeat_stride}")
+    src_mem = indexed_tensor_value(src, f"ExpCompute_repeat * {repeat_stride}", builder=builder)
+    dst_mem = indexed_tensor_value(dst, f"ExpCompute_repeat * {repeat_stride}", builder=builder)
     workspace = (tile_op.i_operand[1] if len(tile_op.i_operand) > 1 else
                  TileEntity(f"{tile_op.magic}:taylor_tmp", DType.FP32, MemLoc.UB, [repeat_stride]))
-    workspace_mem = indexed_tensor_value(workspace, 0, DType.FP32)
+    workspace_mem = indexed_tensor_value(workspace, 0, DType.FP32, builder=builder)
 
-    preg = mask_value(DType.FP32, "mask")
-    cmp_inf = mask_value(DType.FP32, "cmp_inf")
-    cmp_ninf = mask_value(DType.FP32, "cmp_ninf")
-    sreg = scalar_value("cal_count", value=count)
-    full_mask = mask_value(DType.FP32, "full_mask")
-    zero = scalar_value("zero", dtype=DType.FP32, value=0.0)
-    one = scalar_value("one", dtype=DType.FP32, value=1.0)
-    two = scalar_value("two", dtype=DType.FP32, value=2.0)
-    pos_inf = scalar_value("pos_inf_bits", dtype=DType.INT32, value=2139095040)
-    neg_inf = scalar_value("neg_inf_bits", dtype=DType.INT32, value=-8388608)
+    preg = mask_value(DType.FP32, "mask", builder=builder)
+    cmp_inf = mask_value(DType.FP32, "cmp_inf", builder=builder)
+    cmp_ninf = mask_value(DType.FP32, "cmp_ninf", builder=builder)
+    sreg = scalar_value("cal_count", value=count, builder=builder)
+    full_mask = mask_value(DType.FP32, "full_mask", builder=builder)
+    zero = scalar_value("zero", dtype=DType.FP32, value=0.0, builder=builder)
+    one = scalar_value("one", dtype=DType.FP32, value=1.0, builder=builder)
+    two = scalar_value("two", dtype=DType.FP32, value=2.0, builder=builder)
+    pos_inf = scalar_value("pos_inf_bits", dtype=DType.INT32, value=2139095040, builder=builder)
+    neg_inf = scalar_value("neg_inf_bits", dtype=DType.INT32, value=-8388608, builder=builder)
 
-    vreg0 = reg_value(DType.FP32, "vreg0")
-    vreg1 = reg_value(DType.FP32, "vreg1")
-    tmp = reg_value(DType.FP32, "tmp")
-    factorial = reg_value(DType.FP32, "factorial")
+    vreg0 = reg_value(DType.FP32, "vreg0", builder=builder)
+    vreg1 = reg_value(DType.FP32, "vreg1", builder=builder)
+    tmp = reg_value(DType.FP32, "tmp", builder=builder)
+    factorial = reg_value(DType.FP32, "factorial", builder=builder)
     prefix = [
-        VfInstOp(VInst.VBR, src=[zero], dst=[vreg0],
-                 config={"source_api": "Reg::Duplicate", "source_op": "VBR"}),
-        VfInstOp(VInst.VBR, src=[pos_inf], dst=[vreg1],
-                 config={"source_api": "Reg::Duplicate", "source_op": "VBR", "form": "b32"}),
+        VfInstEntity(VInst.VBR.mnemonic, src=[value.value_id for value in [zero]], dst=[value.value_id for value in [vreg0]],
+                 attrs={"source_api": "Reg::Duplicate", "source_op": "VBR"}),
+        VfInstEntity(VInst.VBR.mnemonic, src=[value.value_id for value in [pos_inf]], dst=[value.value_id for value in [vreg1]],
+                 attrs={"source_api": "Reg::Duplicate", "source_op": "VBR", "form": "b32"}),
         lower_reg_create_mask(full_mask, DType.FP32),
-        VfInstOp(VInst.VBR, src=[one], dst=[tmp],
-                 config={"source_api": "Reg::Duplicate", "source_op": "VBR"}),
+        VfInstEntity(VInst.VBR.mnemonic, src=[value.value_id for value in [one]], dst=[value.value_id for value in [tmp]],
+                 attrs={"source_api": "Reg::Duplicate", "source_op": "VBR"}),
         lower_reg_arange(factorial, two, DType.FP32),
         lower_reg_div(factorial, tmp, factorial, full_mask, DType.FP32),
         lower_reg_store_align(workspace_mem, factorial, full_mask),
         # The compiled ExpCompute contains MEM_BAR.VST_VLD here.  Preserve
         # it as a supported scheduling barrier so Taylor loads cannot run
         # before the reciprocal-table store completes.
-        VfMembarOp(VfMembarType.VST_VLD),
+        VfMembarEntity(VfMembarType.VST_VLD),
     ]
 
-    src_t = reg_value(dtype, "src_t")
-    src_f = reg_value(DType.FP32, "src_f")
-    int_x = reg_value(DType.FP32, "int_x")
-    decimal_x = reg_value(DType.FP32, "decimal_x")
-    exp_int = reg_value(DType.FP32, "exp_int")
-    exp_decimal = reg_value(DType.FP32, "exp_decimal")
-    pow_reg = reg_value(DType.FP32, "pow")
-    denominator = reg_value(DType.FP32, "denominator")
-    result = reg_value(DType.FP32, "result")
-    dst_t = reg_value(dtype, "dst_t")
+    src_t = reg_value(dtype, "src_t", builder=builder)
+    src_f = reg_value(DType.FP32, "src_f", builder=builder)
+    int_x = reg_value(DType.FP32, "int_x", builder=builder)
+    decimal_x = reg_value(DType.FP32, "decimal_x", builder=builder)
+    exp_int = reg_value(DType.FP32, "exp_int", builder=builder)
+    exp_decimal = reg_value(DType.FP32, "exp_decimal", builder=builder)
+    pow_reg = reg_value(DType.FP32, "pow", builder=builder)
+    denominator = reg_value(DType.FP32, "denominator", builder=builder)
+    result = reg_value(DType.FP32, "result", builder=builder)
+    dst_t = reg_value(dtype, "dst_t", builder=builder)
 
     loop_body = [lower_reg_update_mask(preg, sreg, DType.FP32)]
     if dtype is DType.FP16:
@@ -228,12 +234,12 @@ def _lower_a5_exp_high_level(
         lower_reg_adds(exp_decimal, decimal_x, one, preg, DType.FP32),
     ])
     for node in loop_body:
-        if getattr(node, "config", {}).get("source_op") == "VCMPS_EQ":
-            node.config.update(operand_dtype="uint32", reinterpret_src0=True, form="u32")
+        if node.attrs.get("source_op") == "VCMPS_EQ":
+            node.attrs.update(operand_dtype="uint32", reinterpret_src0=True, form="u32")
     # Taylor level is a template constant. CANN unrolls these terms; the
     # first power reads decimal_x directly (the source assignment is an alias).
     for term in range(level - 1):
-        coefficient = indexed_tensor_value(workspace, term, DType.FP32, f"taylor_{term}")
+        coefficient = indexed_tensor_value(workspace, term, DType.FP32, f"taylor_{term}", builder=builder)
         loop_body.extend([
             lower_reg_load_align(denominator, coefficient, load_dist="DIST_BRC_B32"),
             lower_reg_mul(pow_reg, decimal_x if term == 0 else pow_reg, decimal_x, preg, DType.FP32),
@@ -262,8 +268,9 @@ def _lower_a5_exp_high_level(
         count=count,
         repeat=repeat_times,
         repeat_stride=repeat_stride,
-        body=[*prefix, VfLoopOp(count=repeat_times, unroll=1, body=loop_body, name="ExpCompute_repeat")],
+        body=[*prefix, VfLoopEntity(count=repeat_times, unroll=1, body=loop_body, name="ExpCompute_repeat")],
         config={"taylor_expand_level": level},
+        builder=builder,
     )
 
 

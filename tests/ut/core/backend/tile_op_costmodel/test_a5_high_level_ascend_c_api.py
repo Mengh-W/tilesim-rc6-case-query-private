@@ -45,6 +45,13 @@ def test_a5_exp_high_level_builds_exp_compute_vf():
     assert VInst.VPLACEHOLDER in insts  # Reg::Truncate/CreateMask are retained diagnostically.
     assert VInst.VEXP in insts
     assert VInst.VMUL in insts
+    bit_comparisons = [item for item in _instructions(segment.body)
+                       if item.attrs.get("source_op") == "VCMPS_EQ"]
+    assert bit_comparisons
+    for item in bit_comparisons:
+        assert item.attrs["operand_dtype"] == "uint32"
+        assert item.attrs["reinterpret_src0"] is True
+        assert item.attrs["form"] == "u32"
     program = vf_ir_to_vfsim_program(segment)
     barrier_index = next(i for i, node in enumerate(program.body)
                          if getattr(node, "barrier", None) == "VST_VLD")

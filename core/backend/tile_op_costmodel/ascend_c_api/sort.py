@@ -20,6 +20,7 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import CcePipe, VInst
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 def _cal_count(tile_op: TileOpEntity, tensor: TileEntity) -> int:
@@ -44,10 +45,11 @@ def _temp_tensor(tile_op: TileOpEntity, name: str, like: TileEntity) -> TileEnti
     arch=ArchFamily.A5,
 )
 def ascend_c_api_sort(tile_op: TileOpEntity) -> TileOpLatency:
+    builder = VfSegmentBuilder()
     if len(tile_op.i_operand) < 2 or len(tile_op.o_operand) < 2:
         raise ValueError("Sort requires value/index inputs and value/index outputs")
     if tile_op.context.arc_config.arch_family is ArchFamily.A5:
-        return _lower_a5_sort(tile_op)
+        return _lower_a5_sort(tile_op, builder=builder)
     return _lower_a2_sort(tile_op)
 
 
@@ -89,7 +91,9 @@ def _lower_a2_sort(tile_op: TileOpEntity) -> TileOpLatency:
     return evaluate_cce_latency(tile_op, cce_list)
 
 
-def _lower_a5_sort(tile_op: TileOpEntity) -> TileOpLatency:
+def _lower_a5_sort(tile_op: TileOpEntity, *, builder=None) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     src, src_index = tile_op.i_operand[:2]
     dst, dst_index = tile_op.o_operand[:2]
     workspace = tile_op.i_operand[2] if len(tile_op.i_operand) > 2 else TileEntity(
@@ -105,6 +109,7 @@ def _lower_a5_sort(tile_op: TileOpEntity) -> TileOpLatency:
     if sort_type == "MERGE_SORT":
         return _lower_a5_merge_sort(
             tile_op, src, src_index, workspace, dst, dst_index, count
+        ,    builder=builder,
         )
     if sort_type != "RADIX_SORT":
         raise NotImplementedError(f"A5 Sort type {sort_type!r} is not modeled")
@@ -112,40 +117,40 @@ def _lower_a5_sort(tile_op: TileOpEntity) -> TileOpLatency:
     dtype = src.data_type_str
     if dtype is DType.FP32 and src_index.data_type_str is DType.INT32:
         from ._radix_vf import lower_sort_fp32
-        return lower_sort_fp32(tile_op, src, src_index, workspace, dst, dst_index, count)
+        return lower_sort_fp32(tile_op, src, src_index, workspace, dst, dst_index, count, builder=builder)
     if dtype not in {DType.INT8, DType.UINT8, DType.INT16, DType.FP16, DType.BF16,
                      DType.INT32, DType.FP32, DType.INT64, DType.UINT64}:
         raise NotImplementedError(f"A5 radix Sort is not modeled for {dtype.name}")
     repeat_stride, repeat = repeat_geometry(tile_op, count, DType.FP32)
-    src_mem, src_index_mem = tensor_value(src), tensor_value(src_index)
-    dst_mem, dst_index_mem = tensor_value(dst), tensor_value(dst_index)
-    workspace_mem = tensor_value(workspace)
+    src_mem, src_index_mem = tensor_value(src, builder=builder), tensor_value(src_index, builder=builder)
+    dst_mem, dst_index_mem = tensor_value(dst, builder=builder), tensor_value(dst_index, builder=builder)
+    workspace_mem = tensor_value(workspace, builder=builder)
     rounds = dtype.size
     cce_list: list[CceInst] = []
     current_values, current_indices = src_mem, src_index_mem
     for round_index in range(rounds):
         histogram = tensor_value(TileEntity(
             f"{tile_op.magic}:exclusive_sum_{round_index}", DType.INT16, MemLoc.UB, [256]
-        ))
+        ), builder=builder)
         byte_keys = tensor_value(TileEntity(
             f"{tile_op.magic}:byte_keys_{round_index}", DType.UINT8, MemLoc.UB, [count]
-        ))
+        ), builder=builder)
         local_index = tensor_value(TileEntity(
             f"{tile_op.magic}:local_index_{round_index}", DType.INT32, MemLoc.UB, [count]
-        ))
+        ), builder=builder)
         next_values = dst_mem if round_index == rounds - 1 else tensor_value(TileEntity(
             f"{tile_op.magic}:values_{round_index}", dtype, MemLoc.UB, [count]
-        ))
+        ), builder=builder)
         next_indices = dst_index_mem if round_index == rounds - 1 else tensor_value(TileEntity(
             f"{tile_op.magic}:indices_{round_index}", DType.INT32, MemLoc.UB, [count]
-        ))
+        ), builder=builder)
         cce_list.extend([
             _source_vf(tile_op, "GetExclusiveSum", dtype, count, repeat, repeat_stride,
-                       [current_values, workspace_mem], [histogram, byte_keys], round_index),
+                       [current_values, workspace_mem], [histogram, byte_keys], round_index, builder=builder),
             _source_vf(tile_op, "EightBitsSort", dtype, count, repeat, repeat_stride,
-                       [byte_keys, histogram], [local_index], round_index),
+                       [byte_keys, histogram], [local_index], round_index, builder=builder),
             _source_vf(tile_op, "LocalSort", dtype, count, repeat, repeat_stride,
-                       [byte_keys, histogram, local_index], [local_index], round_index),
+                       [byte_keys, histogram, local_index], [local_index], round_index, builder=builder),
             _source_vf(
                 tile_op,
                 "UpdateValueByLocalIndex" if round_index == 0 else "UpdateValueAndIndexByLocalIndex",
@@ -156,6 +161,7 @@ def _lower_a5_sort(tile_op: TileOpEntity) -> TileOpLatency:
                 [current_values, current_indices, local_index],
                 [next_values, next_indices],
                 round_index,
+                builder=builder,
             ),
         ])
         current_values, current_indices = next_values, next_indices
@@ -178,8 +184,12 @@ def _source_vf(
     inputs,
     outputs,
     round_index: int,
+    *,
+    builder=None,
 ) -> CceInst:
-    loaded = [reg_value(value.attrs.get("dtype", dtype), f"{source_impl}_src_{index}")
+    if builder is None:
+        builder = VfSegmentBuilder()
+    loaded = [reg_value(DType[value.dtype.upper()], f'{source_impl}_src_{index}', builder=builder)
               for index, value in enumerate(inputs)]
     body = [
         *(lower_reg_load_align(dst_reg, src_mem) for dst_reg, src_mem in zip(loaded, inputs)),
@@ -202,6 +212,7 @@ def _source_vf(
         repeat_stride=repeat_stride,
         body=body,
         config={"arch": "dav_c310", "radix_round": round_index},
+        builder=builder,
     )
 
 
@@ -213,9 +224,13 @@ def _lower_a5_merge_sort(
     dst: TileEntity,
     dst_index: TileEntity,
     count: int,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Lower the dav_c310 ``SortImpl<MERGE_SORT>`` and ``DoFullSort`` chain."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     if src.data_type_str not in {DType.FP16, DType.FP32} or count % 32:
         raise NotImplementedError("A5 MERGE_SORT requires FP16/FP32 and count aligned to 32")
     if len(tile_op.i_operand) < 3:
@@ -255,9 +270,10 @@ def _lower_a5_merge_sort(
                 count,
                 vf_repeat,
                 repeat_stride,
-                [tensor_value(src)],
-                [tensor_value(src)],
+                [tensor_value(src, builder=builder)],
+                [tensor_value(src, builder=builder)],
                 0,
+                builder=builder,
             )
         )
 
@@ -333,9 +349,10 @@ def _lower_a5_merge_sort(
                 count,
                 vf_repeat,
                 repeat_stride,
-                [tensor_value(dst)],
-                [tensor_value(dst)],
+                [tensor_value(dst, builder=builder)],
+                [tensor_value(dst, builder=builder)],
                 1,
+                builder=builder,
             )
         )
 

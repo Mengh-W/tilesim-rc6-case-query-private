@@ -3,8 +3,8 @@
 
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_placeholder_instruction, require_dtype
 
@@ -23,13 +23,13 @@ _SUPPORTED_DTYPES = {
 
 
 def lower_reg_duplicate(
-    dst: Value,
-    source: Value,
-    mask: Value | None,
+    dst: VfValueEntity,
+    source: VfValueEntity,
+    mask: VfValueEntity | None,
     dtype: DType,
     *,
     source_kind: str,
-) -> VfInstOp:
+) -> VfInstEntity:
     require_dtype("Reg::Duplicate", dtype, _SUPPORTED_DTYPES)
     operands = [source, *([mask] if mask is not None else [])]
     config = {
@@ -47,11 +47,11 @@ def lower_reg_duplicate(
             config=config,
             reason="compound_reg_api_requires_sequence_lowering",
         )
-    return VfInstOp(
-        VInst.VDUP,
-        src=operands,
-        dst=[dst],
-        config=config,
+    return VfInstEntity(
+        VInst.VDUP.mnemonic,
+        src=[value.value_id for value in operands],
+        dst=[value.value_id for value in [dst]],
+        attrs=config,
     )
 
 

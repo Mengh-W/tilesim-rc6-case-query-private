@@ -6,7 +6,7 @@ import pytest
 from core.backend.tile_op_costmodel.ascend_c_api import reg_api
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
+from core.backend.vf_costmodel.entity import VfStorageKind, VfValueEntity
 
 
 _LOWERERS = [
@@ -45,8 +45,8 @@ _LOWERERS = [
 ]
 
 
-def _value(name: str) -> Value:
-    return Value(name, attrs={"reg_kind": "RegTensor"})
+def _value(name: str) -> VfValueEntity:
+    return VfValueEntity(name, VfStorageKind.REGISTER, "fp32")
 
 
 @pytest.mark.parametrize("name", _LOWERERS)
@@ -98,8 +98,8 @@ def test_supported_leaves_use_real_vf_instructions():
     ]
 
     for node, expected in cases:
-        assert node.inst is expected
-        assert node.config["source_api"].startswith("Reg::")
+        assert node.name == expected.mnemonic
+        assert node.attrs["source_api"].startswith("Reg::")
 
 
 def test_unsupported_source_leaves_preserve_operation_and_dependencies():
@@ -151,11 +151,11 @@ def test_unsupported_source_leaves_preserve_operation_and_dependencies():
     ]
 
     for node, source_op in cases:
-        assert node.inst is VInst.VPLACEHOLDER
-        assert node.config["source_op"] == source_op
+        assert node.name == VInst.VPLACEHOLDER.mnemonic
+        assert node.attrs["source_op"] == source_op
         assert node.src or node.dst
 
-    assert cases[0][0].src == [dst, src0, scalar, mask]
+    assert cases[0][0].src == [dst.value_id, src0.value_id, scalar.value_id, mask.value_id]
 
 
 def test_mask_layout_and_pack_overloads_keep_all_outputs_and_config():
@@ -176,11 +176,11 @@ def test_mask_layout_and_pack_overloads_keep_all_outputs_and_config():
         part="LOWEST",
     )
 
-    assert interleave.dst == de_interleave.dst == [dst0, dst1]
-    assert interleave.config["source_op"] == "PINTLV_B16"
-    assert de_interleave.config["source_op"] == "PDINTLV_B16"
-    assert unpack.config["part"] == "HIGHEST"
-    assert pack.config["source_op"] == "VPACK"
+    assert interleave.dst == de_interleave.dst == [dst0.value_id, dst1.value_id]
+    assert interleave.attrs["source_op"] == "PINTLV_B16"
+    assert de_interleave.attrs["source_op"] == "PDINTLV_B16"
+    assert unpack.attrs["part"] == "HIGHEST"
+    assert pack.attrs["source_op"] == "VPACK"
 
 
 def test_unsupported_branches_fail_explicitly():

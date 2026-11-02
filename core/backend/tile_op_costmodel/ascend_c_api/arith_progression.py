@@ -27,7 +27,8 @@ from core.arch.names import ArchFamily
 from core.common.entity import DType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import CceHardEvent, CcePipe, VInst
-from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp
+from core.backend.vf_costmodel.entity import VfInstEntity, VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 _ONE_BLK_BYTES = 32
 _ONE_REPEAT_BYTES = 256
@@ -37,6 +38,7 @@ _DEFAULT_BLK_NUM = 8  # blocks covered by one full repeat
 @tile_op_handler(TileOpCode.ARITH_PROGRESSION, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_arith_progression(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_arith_progression` 的职责。"""
+    builder = VfSegmentBuilder()
     if not tile_op.o_operand:
         raise ValueError("ArithProgression requires one dst output")
     dst = tile_op.o_operand[0]
@@ -66,7 +68,7 @@ def ascend_c_api_arith_progression(tile_op: TileOpEntity) -> TileOpLatency:
     if isinstance(common_diff, (int, float)) and common_diff < 0:
         raise ValueError("A5 ArithProgression common_diff must be non-negative")
     if arch is ArchFamily.A5:
-        return _lower_a5_arith_progression(tile_op, dst, dtype, count, common_diff)
+        return _lower_a5_arith_progression(tile_op, dst, dtype, count, common_diff, builder=builder)
 
     block_num = _ONE_BLK_BYTES // dtype.size
     repeat_num = _ONE_REPEAT_BYTES // dtype.size
@@ -157,14 +159,18 @@ def _lower_a5_arith_progression(
     dtype: DType,
     count: int,
     common_diff,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Lower dav_c310 ``VfCallArithProgression`` from its complete Reg body."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     require_ub_operands([dst], "ArithProgression")
     first_value = tile_op.attrs.get("first_value", 0)
     repeat_stride = (2 if dtype.size == 8 else 1) * 256 // dtype.size
     repeat = (count + repeat_stride - 1) // repeat_stride
-    dst_mem = indexed_tensor_value(dst, f"VfCallArithProgression_repeat * {repeat_stride}", dtype, "dst")
+    dst_mem = indexed_tensor_value(dst, f"VfCallArithProgression_repeat * {repeat_stride}", dtype, "dst", builder=builder)
     if dtype.size == 8:
         body = [
             lower_source_instruction(
@@ -186,23 +192,24 @@ def _lower_a5_arith_progression(
             repeat_stride=repeat_stride,
             body=body,
             config={"reg_trait": "RegTraitNumTwo", "structure_only": True},
+            builder=builder,
         )
 
-    tmp_reg = reg_value(dtype, "tmp_reg")
-    step_reg = reg_value(dtype, "step_reg")
-    full_mask = mask_value(dtype, "full_mask")
+    tmp_reg = reg_value(dtype, "tmp_reg", builder=builder)
+    step_reg = reg_value(dtype, "step_reg", builder=builder)
+    full_mask = mask_value(dtype, "full_mask", builder=builder)
     # GetBaseArithProgression creates its own all-byte predicate.  It is
     # distinct from the dtype-width predicate used by the recurrence below.
-    base_mask = mask_value(DType.UINT8, "base_mask")
-    active_mask = mask_value(dtype, "active_mask")
-    zero = scalar_value("zero", dtype=dtype, value=0)
-    first = scalar_value("first_value", dtype=dtype, value=first_value)
-    diff = scalar_value("diff_value", dtype=dtype, value=common_diff)
-    step = scalar_value("step", dtype=dtype, value=repeat_stride)
-    remaining = scalar_value("count", value=count)
+    base_mask = mask_value(DType.UINT8, "base_mask", builder=builder)
+    active_mask = mask_value(dtype, "active_mask", builder=builder)
+    zero = scalar_value("zero", dtype=dtype, value=0, builder=builder)
+    first = scalar_value("first_value", dtype=dtype, value=first_value, builder=builder)
+    diff = scalar_value("diff_value", dtype=dtype, value=common_diff, builder=builder)
+    step = scalar_value("step", dtype=dtype, value=repeat_stride, builder=builder)
+    remaining = scalar_value("count", value=count, builder=builder)
     step_broadcast = (
-        VfInstOp(VInst.VBR, src=[step], dst=[step_reg],
-                 config={"source_api": "Reg::Duplicate", "source_op": "VBR"})
+        VfInstEntity(VInst.VBR.mnemonic, src=[value.value_id for value in [step]], dst=[value.value_id for value in [step_reg]],
+                 attrs={"source_api": "Reg::Duplicate", "source_op": "VBR"})
         if dtype in {DType.FP16, DType.FP32}
         else lower_reg_duplicate(step_reg, step, None, dtype, source_kind="scalar")
     )
@@ -215,7 +222,7 @@ def _lower_a5_arith_progression(
         step_broadcast,
         lower_reg_muls(step_reg, step_reg, diff, full_mask, dtype),
     ]
-    loop = VfLoopOp(
+    loop = VfLoopEntity(
         count=repeat,
         unroll=1,
         name="VfCallArithProgression_repeat",
@@ -240,6 +247,7 @@ def _lower_a5_arith_progression(
             "first_value": first_value,
             "diff_value": common_diff,
         },
+        builder=builder,
     )
 
 

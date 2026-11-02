@@ -2,6 +2,7 @@
 """Compose dav_c310 Reg APIs used by public Tensor Reduce APIs."""
 
 import math
+from dataclasses import replace
 from collections.abc import Callable
 
 from core.backend.tile_op_costmodel.ascend_c_api._common import element_count, require_dtype
@@ -9,8 +10,8 @@ from core.backend.tile_op_costmodel.ascend_c_api.cce_costmodel import evaluate_c
 from core.backend.tile_op_costmodel.entity import TileOpEntity, TileOpLatency
 from core.common.entity import DType, MemLoc, VfMembarType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp, VfMembarOp, VfNode
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity, VfLoopEntity, VfMembarEntity, VfNodeEntity
 
 from .continuous import (
     build_structured_cce_inst,
@@ -30,9 +31,10 @@ from .store_un_align import lower_reg_store_un_align
 from .store_un_align_post import lower_reg_store_un_align_post
 from .store_align import lower_reg_store_align
 from .update_mask import lower_reg_update_mask
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
-ElementwiseReduceLowerer = Callable[[Value, Value, Value, Value, DType], VfInstOp]
-RegisterReduceLowerer = Callable[[Value, Value, Value, DType], VfInstOp]
+ElementwiseReduceLowerer = Callable[[VfValueEntity, VfValueEntity, VfValueEntity, VfValueEntity, DType], VfInstEntity]
+RegisterReduceLowerer = Callable[[VfValueEntity, VfValueEntity, VfValueEntity, DType], VfInstEntity]
 
 _COUNT_DTYPES = {
     "ReduceSum": {DType.FP16, DType.FP32, DType.INT64, DType.UINT64},
@@ -74,9 +76,12 @@ def lower_tensor_reduce(
     terminal: VInst,
     elementwise_lowerer: ElementwiseReduceLowerer | None = None,
     register_lowerer: RegisterReduceLowerer | None = None,
+    builder=None,
 ) -> TileOpLatency:
     """Lower source-closed public dav_c310 Reduce branches without value-index output."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     overload = tile_op.attrs.get("overload", "count")
     if overload not in {"count", "high_level"}:
         raise NotImplementedError(
@@ -98,6 +103,7 @@ def lower_tensor_reduce(
             terminal,
             register_lowerer,
             dtype,
+            builder=builder,
         )
 
     if len(tile_op.i_operand) == 2:
@@ -108,14 +114,15 @@ def lower_tensor_reduce(
         dtype not in _EXECUTABLE_COUNT_DTYPES[api_name]
         or bool(tile_op.attrs.get("cal_index", False))
     ):
-        return _lower_structural_count_reduce(tile_op, api_name, dtype, count)
+        return _lower_structural_count_reduce(tile_op, api_name, dtype, count, builder=builder)
     vector_bytes = int(tile_op.context.arc_config.vec_config.vec_size_single_repeat[dtype])
     repeat_stride = vector_bytes // dtype.size
-    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src")
-    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst")
+    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
     if api_name == "ReduceSum":
         return _lower_reduce_sum(
             tile_op, src_mem, dst_mem, dtype, count, repeat_stride, terminal
+        ,    builder=builder,
         )
     if elementwise_lowerer is None or register_lowerer is None:
         raise ValueError(f"A5 {api_name} requires elementwise and register reduce lowerers")
@@ -130,6 +137,7 @@ def lower_tensor_reduce(
         dtype,
         count,
         repeat_stride,
+        builder=builder,
     )
 
 
@@ -139,7 +147,11 @@ def _lower_high_level_ar(
     terminal: VInst,
     register_lowerer: RegisterReduceLowerer | None,
     dtype: DType,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     pattern = tile_op.attrs.get("pattern", "AR")
     if pattern == "DEFAULT":
         pattern = "AR"
@@ -155,7 +167,7 @@ def _lower_high_level_ar(
     vector_elements = vector_bytes // dtype.size
     block_elements = 32 // dtype.size
     if pattern == "AR" and dim_r == 1:
-        return _lower_reduce_copy_out(tile_op, api_name, terminal, dtype, dim_a)
+        return _lower_reduce_copy_out(tile_op, api_name, terminal, dtype, dim_a, builder=builder)
     executable_ar = (
         pattern == "AR"
         and dtype is DType.FP32
@@ -167,6 +179,7 @@ def _lower_high_level_ar(
     if not executable_ar:
         return _lower_structural_high_level_reduce(
             tile_op, api_name, dtype, dim_a, dim_r, pattern
+        ,    builder=builder,
         )
 
     selected_register_lowerer = register_lowerer
@@ -175,15 +188,15 @@ def _lower_high_level_ar(
     if selected_register_lowerer is None:
         raise ValueError(f"A5 {api_name} requires a register reduce lowerer")
     count = dim_a * dim_r
-    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src")
-    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst")
-    mask = mask_value(dtype, "row_mask")
-    dim_r_scalar = scalar_value("dim_r", value=dim_r)
-    src_reg = reg_value(dtype, "src_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    unalign = reg_value(dtype, "dst_unalign", reg_kind="UnalignReg")
+    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
+    mask = mask_value(dtype, "row_mask", builder=builder)
+    dim_r_scalar = scalar_value("dim_r", value=dim_r, builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    unalign = reg_value(dtype, "dst_unalign", reg_kind="UnalignReg", builder=builder)
     prefix = [lower_reg_update_mask(mask, dim_r_scalar, dtype)]
-    loop = VfLoopOp(
+    loop = VfLoopEntity(
         count=dim_a,
         unroll=1,
         name=f"{api_name}ARLessThanVL_rows",
@@ -214,14 +227,19 @@ def _lower_high_level_ar(
             "dim_r": dim_r,
             "is_reuse_source": bool(tile_op.attrs.get("is_reuse_source", False)),
         },
+        builder=builder,
     )
 
 
 def _lower_structural_count_reduce(
-    tile_op: TileOpEntity, api_name: str, dtype: DType, count: int
+    tile_op: TileOpEntity, api_name: str, dtype: DType, count: int,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Preserve source-selected count/index/B64 helpers lacking simulator leaves."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     cal_index = bool(tile_op.attrs.get("cal_index", False))
     if api_name == "ReduceSum":
         source_impl = "ReduceB64SumImpl"
@@ -229,8 +247,8 @@ def _lower_structural_count_reduce(
         source_impl = "ReduceB64IndexTemplate" if cal_index else "ReduceB64NoIndexTemplate"
     else:
         source_impl = "ReduceIndexTemplate"
-    inputs = [tensor_value(item) for item in tile_op.i_operand]
-    outputs = [tensor_value(item) for item in tile_op.o_operand]
+    inputs = [tensor_value(item, builder=builder) for item in tile_op.i_operand]
+    outputs = [tensor_value(item, builder=builder) for item in tile_op.o_operand]
     body = [
         lower_source_instruction(
             api_name,
@@ -254,6 +272,7 @@ def _lower_structural_count_reduce(
         repeat_stride=repeat_stride,
         body=body,
         config={"overload": "count", "cal_index": cal_index, "structure_only": True},
+        builder=builder,
     )
 
 
@@ -264,13 +283,17 @@ def _lower_structural_high_level_reduce(
     dim_a: int,
     dim_r: int,
     pattern: str,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Preserve the exact dav_c310 high-level AR/RA dispatcher selection."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     b64 = "B64" if dtype.size == 8 else ""
     source_impl = f"{api_name}{pattern}{b64}ReuseSourceCompute"
-    inputs = [tensor_value(item) for item in tile_op.i_operand]
-    outputs = [tensor_value(item) for item in tile_op.o_operand]
+    inputs = [tensor_value(item, builder=builder) for item in tile_op.i_operand]
+    outputs = [tensor_value(item, builder=builder) for item in tile_op.o_operand]
     body = [
         lower_source_instruction(
             api_name,
@@ -306,6 +329,7 @@ def _lower_structural_high_level_reduce(
             "is_reuse_source": bool(tile_op.attrs.get("is_reuse_source", False)),
             "structure_only": True,
         },
+        builder=builder,
     )
 
 
@@ -315,20 +339,24 @@ def _lower_reduce_copy_out(
     terminal: VInst,
     dtype: DType,
     dim_a: int,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Lower the source ``ReduceCopyOutImpl`` byte-copy branch for ``dimR == 1``."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     byte_count = dim_a * dtype.size
     if byte_count == 0:
         return evaluate_cce_latency(tile_op, [])
     vector_bytes = int(tile_op.context.arc_config.vec_config.vec_size_single_repeat[DType.UINT8])
     repeat = math.ceil(byte_count / vector_bytes)
-    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src")
-    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst")
-    active = mask_value(DType.UINT8, "copy_mask")
-    remaining = scalar_value("copy_bytes", value=byte_count)
-    src_reg = reg_value(DType.UINT8, "copy_reg")
-    loop = VfLoopOp(
+    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
+    active = mask_value(DType.UINT8, "copy_mask", builder=builder)
+    remaining = scalar_value("copy_bytes", value=byte_count, builder=builder)
+    src_reg = reg_value(DType.UINT8, "copy_reg", builder=builder)
+    loop = VfLoopEntity(
         count=repeat,
         unroll=1,
         name="ReduceCopyOutImpl_repeat",
@@ -349,22 +377,28 @@ def _lower_reduce_copy_out(
         repeat_stride=vector_bytes,
         body=[loop],
         config={"pattern": "AR", "dim_a": dim_a, "dim_r": 1, "copy_bytes": byte_count},
+        builder=builder,
     )
 
 
 def _lower_reduce_sum(
     tile_op: TileOpEntity,
-    src_mem: Value,
-    dst_mem: Value,
+    src_mem: VfValueEntity,
+    dst_mem: VfValueEntity,
     dtype: DType,
     count: int,
     repeat_stride: int,
     terminal: VInst,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     # CANN 9.1 specializes up to four vectors entirely in registers.
+    if builder is None:
+        builder = VfSegmentBuilder()
     if repeat_stride < count <= 4 * repeat_stride:
         return _lower_small_reduce_sum(
             tile_op, src_mem, dst_mem, dtype, count, repeat_stride, terminal
+        ,    builder=builder,
         )
     stage_counts = [count]
     while stage_counts[-1] > repeat_stride:
@@ -372,7 +406,7 @@ def _lower_reduce_sum(
     if len(stage_counts) > 1 and len(tile_op.i_operand) != 2:
         raise ValueError("A5 ReduceSum count larger than four vectors requires a workspace operand")
     work_mem = (
-        tensor_value(tile_op.i_operand[1], dtype, "workspace")
+        tensor_value(tile_op.i_operand[1], dtype, "workspace", builder=builder)
         if len(tile_op.i_operand) == 2
         else None
     )
@@ -380,7 +414,7 @@ def _lower_reduce_sum(
     if not isinstance(src_repeat_stride, int) or src_repeat_stride < 0:
         raise ValueError("A5 ReduceSum src_repeat_stride must be a non-negative int")
 
-    body: list[VfNode] = []
+    body: list[VfNodeEntity] = []
     total_repeat = 0
     for index, stage_count in enumerate(stage_counts):
         stage_repeat = 1 if index == len(stage_counts) - 1 else stage_counts[index + 1]
@@ -398,11 +432,12 @@ def _lower_reduce_sum(
             stage_count,
             stage_repeat,
             post_update_stride,
+            builder=builder,
         )
         body.extend([loop, post])
         total_repeat += stage_repeat
         if index != len(stage_counts) - 1:
-            body.append(VfMembarOp(VfMembarType.VST_VLD))
+            body.append(VfMembarEntity(VfMembarType.VST_VLD))
     if count == 0:
         return evaluate_cce_latency(tile_op, [])
     vf_call = build_structured_cce_inst(
@@ -419,6 +454,7 @@ def _lower_reduce_sum(
             **{f"stage_count_{i}": n for i, n in enumerate(stage_counts)},
             "post_v_s_scalar_extract": True,
         },
+        builder=builder,
     )
     from .._scalar import event_allocate, event_sync, event_release
     event = f"{tile_op.magic}:reduce_v_s"
@@ -428,17 +464,21 @@ def _lower_reduce_sum(
 
 
 def _lower_small_reduce_sum(
-    tile_op: TileOpEntity, src_mem: Value, dst_mem: Value, dtype: DType,
+    tile_op: TileOpEntity, src_mem: VfValueEntity, dst_mem: VfValueEntity, dtype: DType,
     count: int, repeat_stride: int, terminal: VInst,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """CANN ReduceSumCounterMode shapeScope 2/3/4, including MERGING Add."""
+    if builder is None:
+        builder = VfSegmentBuilder()
     vectors = math.ceil(count / repeat_stride)
-    full = mask_value(dtype, "full_mask")
-    tail = mask_value(dtype, "tail_mask")
-    one = mask_value(dtype, "one_mask")
-    remaining = scalar_value("tail_count", value=count - (vectors - 1) * repeat_stride)
-    regs = [reg_value(dtype, f"src_reg_{i}") for i in range(vectors)]
-    body: list[VfNode] = [
+    full = mask_value(dtype, "full_mask", builder=builder)
+    tail = mask_value(dtype, "tail_mask", builder=builder)
+    one = mask_value(dtype, "one_mask", builder=builder)
+    remaining = scalar_value("tail_count", value=count - (vectors - 1) * repeat_stride, builder=builder)
+    regs = [reg_value(dtype, f"src_reg_{i}", builder=builder) for i in range(vectors)]
+    body: list[VfNodeEntity] = [
         lower_reg_create_mask(full, dtype),
         lower_reg_update_mask(tail, remaining, dtype),
         lower_reg_create_mask(one, dtype, pattern="VL1"),
@@ -447,16 +487,12 @@ def _lower_small_reduce_sum(
     if not isinstance(stride, int) or stride < 0:
         raise ValueError("A5 ReduceSum src_repeat_stride must be a non-negative int")
     for i, reg in enumerate(regs):
-        source = Value(f"src_vector_{i}", attrs={
-            **src_mem.attrs, "shape": [repeat_stride],
-            "storage_shape": [max(count, (vectors - 1) * stride * 32 // dtype.size + repeat_stride)],
-            "region": {"offsets": [i * stride * 32 // dtype.size]},
-        })
+        source = builder.operand(replace(src_mem, value_id=f'src_vector_{i}', shape=tuple([repeat_stride]), storage_shape=tuple([max(count, (vectors - 1) * stride * 32 // dtype.size + repeat_stride)]), offsets=tuple([i * stride * 32 // dtype.size])), byte_base=builder.byte_base(src_mem))
         body.append(lower_reg_load_align(reg, source))
 
     def add(dst, lhs, rhs, mask, merging=False):
-        target = reg_value(dtype, "merge_add_result") if merging else dst
-        nodes = [VfInstOp(VInst.VADD, src=[lhs, rhs, mask], dst=[target], config={
+        target = reg_value(dtype, "merge_add_result", builder=builder) if merging else dst
+        nodes = [VfInstEntity(VInst.VADD.mnemonic, src=[value.value_id for value in [lhs, rhs, mask]], dst=[value.value_id for value in [target]], attrs={
             "source_api": "Reg::Add",
             "mask_merge_mode": "ZEROING",
             "reg_trait": "RegTraitNumOne",
@@ -488,6 +524,7 @@ def _lower_small_reduce_sum(
         dtype=dtype, count=count, repeat=1, repeat_stride=repeat_stride, body=body,
         config={"shape_scope": vectors, "register_vectors": vectors,
                 "post_v_s_scalar_extract": True},
+        builder=builder,
     )
     from .._scalar import event_allocate, event_sync, event_release
     event = f"{tile_op.magic}:reduce_v_s"
@@ -498,18 +535,22 @@ def _lower_small_reduce_sum(
 
 def _sum_stage(
     index: int,
-    src_mem: Value,
-    dst_mem: Value,
+    src_mem: VfValueEntity,
+    dst_mem: VfValueEntity,
     dtype: DType,
     count: int,
     repeat: int,
     post_update_stride: int,
-) -> tuple[VfLoopOp, VfInstOp]:
-    mask = mask_value(dtype, f"stage{index}_mask")
-    scalar = scalar_value(f"stage{index}_count", value=count)
-    src_reg = reg_value(dtype, f"stage{index}_src_reg")
-    dst_reg = reg_value(dtype, f"stage{index}_dst_reg")
-    unalign = reg_value(dtype, f"stage{index}_unalign", reg_kind="UnalignReg")
+    *,
+    builder=None,
+) -> tuple[VfLoopEntity, VfInstEntity]:
+    if builder is None:
+        builder = VfSegmentBuilder()
+    mask = mask_value(dtype, f"stage{index}_mask", builder=builder)
+    scalar = scalar_value(f"stage{index}_count", value=count, builder=builder)
+    src_reg = reg_value(dtype, f"stage{index}_src_reg", builder=builder)
+    dst_reg = reg_value(dtype, f"stage{index}_dst_reg", builder=builder)
+    unalign = reg_value(dtype, f"stage{index}_unalign", reg_kind="UnalignReg", builder=builder)
     loop_body = [
         lower_reg_update_mask(mask, scalar, dtype),
         lower_reg_load_align(
@@ -521,7 +562,7 @@ def _sum_stage(
         ),
     ]
     return (
-        VfLoopOp(count=repeat, unroll=1, body=loop_body, name=f"ReduceSumCount_stage{index}"),
+        VfLoopEntity(count=repeat, unroll=1, body=loop_body, name=f"ReduceSumCount_stage{index}"),
         lower_reg_store_un_align_post(
             dst_mem, unalign, dtype, post_update_stride=0
         ),
@@ -534,30 +575,34 @@ def _lower_reduce_max_min(
     terminal: VInst,
     elementwise_lowerer: ElementwiseReduceLowerer,
     register_lowerer: RegisterReduceLowerer,
-    src_mem: Value,
-    dst_mem: Value,
+    src_mem: VfValueEntity,
+    dst_mem: VfValueEntity,
     dtype: DType,
     count: int,
     repeat_stride: int,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     repeat = math.ceil(count / repeat_stride) if count else 0
     src_repeat_stride = tile_op.attrs.get("src_repeat_stride", 8)
     if not isinstance(src_repeat_stride, int) or src_repeat_stride < 0:
         raise ValueError(f"A5 {api_name} src_repeat_stride must be a non-negative int")
     post_update_stride = src_repeat_stride * 32 // dtype.size
-    full_mask = mask_value(dtype, "full_mask")
-    active_mask = mask_value(dtype, "active_mask")
-    count_scalar = scalar_value("count", value=count)
-    init_scalar = scalar_value("init_value", dtype=dtype, value=_INIT_VALUES[(api_name, dtype)])
-    src_reg = reg_value(dtype, "src_reg")
-    accumulator = reg_value(dtype, "accumulator")
-    tmp_reg = reg_value(dtype, "tmp_reg")
-    unalign = reg_value(dtype, "unalign", reg_kind="UnalignReg")
+    full_mask = mask_value(dtype, "full_mask", builder=builder)
+    active_mask = mask_value(dtype, "active_mask", builder=builder)
+    count_scalar = scalar_value("count", value=count, builder=builder)
+    init_scalar = scalar_value("init_value", dtype=dtype, value=_INIT_VALUES[(api_name, dtype)], builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    accumulator = reg_value(dtype, "accumulator", builder=builder)
+    tmp_reg = reg_value(dtype, "tmp_reg", builder=builder)
+    unalign = reg_value(dtype, "unalign", reg_kind="UnalignReg", builder=builder)
     prefix = [
         lower_reg_create_mask(full_mask, dtype),
-        VfInstOp(
-            VInst.VBR, src=[init_scalar], dst=[accumulator],
-            config={"source_api": "Reg::Duplicate", "mask_merge_mode": "IMPLICIT_ALL"},
+        VfInstEntity(
+            VInst.VBR.mnemonic, src=[value.value_id for value in [init_scalar]], dst=[value.value_id for value in [accumulator]],
+            attrs={"source_api": "Reg::Duplicate", "mask_merge_mode": "IMPLICIT_ALL"},
         ),
     ]
     loop_body = [
@@ -568,7 +613,7 @@ def _lower_reduce_max_min(
         elementwise_lowerer(tmp_reg, accumulator, src_reg, active_mask, dtype),
         lower_reg_select(accumulator, tmp_reg, accumulator, active_mask, dtype),
     ]
-    loop = VfLoopOp(count=repeat, unroll=1, body=loop_body, name=f"{api_name}NoIndex_repeat")
+    loop = VfLoopEntity(count=repeat, unroll=1, body=loop_body, name=f"{api_name}NoIndex_repeat")
     suffix = [
         register_lowerer(accumulator, accumulator, full_mask, dtype),
         lower_reg_store_un_align(
@@ -589,6 +634,7 @@ def _lower_reduce_max_min(
         repeat_stride=repeat_stride,
         body=[*prefix, loop, *suffix],
         config={"cal_index": False},
+        builder=builder,
     )
 
 

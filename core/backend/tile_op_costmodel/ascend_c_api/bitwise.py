@@ -8,7 +8,7 @@ from math import prod
 from core.common.entity import DType
 from core.common.tile_op_enum import TileOpCode
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
 from ._common import element_count, require_dtype
 from .reg_api import (
     evaluate_structured_segment, lower_reg_load_align, lower_reg_store_align,
@@ -18,9 +18,12 @@ from .reg_api import (
 from .reg_api.bitwise_and import lower_reg_and
 from .reg_api.bitwise_or import lower_reg_or
 from .reg_api.bitwise_not import lower_reg_not
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
-def lower_a5_bitwise(tile_op):
+def lower_a5_bitwise(tile_op, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
     api, lowerer, arity = {
         TileOpCode.BITWISE_AND: ("And", lower_reg_and, 2),
         TileOpCode.BITWISE_OR: ("Or", lower_reg_or, 2),
@@ -44,13 +47,12 @@ def lower_a5_bitwise(tile_op):
     loop_name = f"{api}_repeat"
     memories = []
     for i, tensor in enumerate(tensors):
-        memory = tensor_value(tensor, dtype, f"ub_{i}")
-        memory.attrs.update(shape=[lanes], storage_shape=[prod(tensor.shape)],
-                            region={"offsets": [f"{loop_name} * {lanes}"]})
+        memory = tensor_value(tensor, dtype, f"ub_{i}", builder=builder)
+        memory = builder.update_operand(memory, shape=tuple([lanes]), storage_shape=tuple([prod(tensor.shape)]), offsets=tuple([f'{loop_name} * {lanes}']))
         memories.append(memory)
-    sources = [reg_value(dtype, f"src_{i}") for i in range(arity)]
-    target, mask = reg_value(dtype, "dst"), mask_value(dtype)
-    remaining = scalar_value("remaining", value=count)
+    sources = [reg_value(dtype, f"src_{i}", builder=builder) for i in range(arity)]
+    target, mask = reg_value(dtype, "dst", builder=builder), mask_value(dtype, builder=builder)
+    remaining = scalar_value("remaining", value=count, builder=builder)
     body = [lower_reg_update_mask(mask, remaining, dtype)]
     body.extend(lower_reg_load_align(reg, mem) for reg, mem in zip(sources, memories))
     body.append(lowerer(target, *sources, mask, dtype))
@@ -58,7 +60,7 @@ def lower_a5_bitwise(tile_op):
     # These instructions operate on b16/b32 bit patterns. Keep INT16/INT32
     # values, but select the actual machine form (no floating-point bitcast).
     for instruction in body[1:]:
-        instruction.config["form"] = f"b{dtype.size * 8}"
+        instruction.attrs["form"] = f"b{dtype.size * 8}"
     if tile_op.context.evaluate_cce:
         missing = "PLT and integer VAND timing" if api == "And" else f"PLT and V{api.upper()}"
         raise NotImplementedError(
@@ -69,6 +71,7 @@ def lower_a5_bitwise(tile_op):
         source_impl="BinaryContinuousImplTemplate" if arity == 2 else "VecUnaryLevel2VFImpl",
         terminal=VInst.VAND if api == "And" else VInst.VPLACEHOLDER,
         dtype=dtype, count=count, repeat=repeat, repeat_stride=lanes,
-        body=[VfLoopOp(count=repeat, unroll=1, name=loop_name, body=body)],
+        body=[VfLoopEntity(count=repeat, unroll=1, name=loop_name, body=body)],
         config={"timing_status": "unsupported_complete_api", "calibrated_overload": "count"},
+        builder=builder,
     )

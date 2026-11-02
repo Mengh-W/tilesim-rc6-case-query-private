@@ -6,6 +6,7 @@ from core.backend.tile_op_costmodel.entity import CceInst, TileOpEntity, TileOpL
 from core.common.vinst import VInst
 from core.arch.names import ArchFamily
 from core.common.entity import DType
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 def lower_direct_state(
@@ -65,11 +66,13 @@ def lower_descriptor_state(tile_op: TileOpEntity, state: str) -> TileOpLatency:
 __all__ = ["lower_descriptor_state", "lower_direct_state"]
 
 
-def memory_operand(tensor):
+def memory_operand(tensor, *, builder=None):
     """Bind a CCE pointer to storage plus an element offset; no object-name arithmetic."""
+    if builder is None:
+        builder = VfSegmentBuilder()
     from .reg_api.continuous import indexed_tensor_value
-    value = indexed_tensor_value(tensor, 0)
-    return {"storage_object_id": value.attrs["storage_object_id"],
-            "byte_base": tensor.start_addr, "offsets": value.attrs["region"]["offsets"],
+    value = indexed_tensor_value(tensor, 0, builder=builder)
+    return {"storage_object_id": value.storage_object_id,
+            "byte_base": tensor.start_addr, "offsets": list(value.offsets),
             "dtype": tensor.data_type_str, "mem_loc": tensor.buffer_type,
-            "shape": list(tensor.shape), "storage_shape": value.attrs["storage_shape"]}
+            "shape": list(tensor.shape), "storage_shape": list(value.storage_shape)}

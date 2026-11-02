@@ -3,8 +3,8 @@
 
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import (
     _B8_B16_B32_B64_DTYPES,
@@ -50,16 +50,16 @@ _SUPPORTED_CASTS = {
 
 
 def lower_reg_cast(
-    dst: Value,
-    src: Value,
-    mask: Value,
+    dst: VfValueEntity,
+    src: VfValueEntity,
+    mask: VfValueEntity,
     src_dtype: DType,
     dst_dtype: DType,
     *,
     round_mode: str = "CAST_NONE",
     sat_mode: str = "NO_SAT",
     layout: str = "ZERO",
-) -> VfInstOp:
+) -> VfInstEntity:
     require_dtype("Reg::Cast source", src_dtype, _B8_B16_B32_B64_DTYPES)
     require_dtype("Reg::Cast destination", dst_dtype, _B8_B16_B32_B64_DTYPES)
     if (src_dtype, dst_dtype) not in _SUPPORTED_CASTS:
@@ -77,7 +77,7 @@ def lower_reg_cast(
     }
     inst = _VFSIM_CASTS.get((src_dtype, dst_dtype))
     if inst is not None:
-        return VfInstOp(inst, src=[src, mask], dst=[dst], config=config)
+        return VfInstEntity(inst.mnemonic, src=[value.value_id for value in [src, mask]], dst=[value.value_id for value in [dst]], attrs=config)
     return lower_placeholder_instruction(
         "Reg::Cast", "VCVT", src=[src, mask], dst=[dst], config=config
     )

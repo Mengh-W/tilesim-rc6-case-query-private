@@ -2,8 +2,8 @@
 """Lower ``Reg::MulAddDst`` while preserving its in-place dependency."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_placeholder_instruction, require_dtype
 
@@ -21,8 +21,8 @@ _SUPPORTED_DTYPES = {
 
 
 def lower_reg_mul_add_dst(
-    dst: Value, src0: Value, src1: Value, mask: Value, dtype: DType
-) -> VfInstOp:
+    dst: VfValueEntity, src0: VfValueEntity, src1: VfValueEntity, mask: VfValueEntity, dtype: DType
+) -> VfInstEntity:
     require_dtype("Reg::MulAddDst", dtype, _SUPPORTED_DTYPES)
     is_b64 = dtype in {DType.INT64, DType.UINT64}
     return lower_placeholder_instruction(

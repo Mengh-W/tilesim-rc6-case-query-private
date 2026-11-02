@@ -46,10 +46,10 @@ def test_a5_count_submits_real_memory_flow(opcode, compute, dtype, geometry, tmp
 @pytest.mark.parametrize('dtype,source', [(DType.UINT8,'PSET_B8'),(DType.FP16,'PSET_B16'),(DType.FP32,'PSET_B32')])
 def test_create_mask_is_pset_not_updating_plt(dtype, source):
     from core.backend.tile_op_costmodel.ascend_c_api.reg_api import lower_reg_create_mask
-    from core.frontend.ir.mir.core import Value
-    mask=Value('mask',attrs={'storage':'Mask','dtype':dtype})
+    from core.backend.vf_costmodel.entity import VfStorageKind, VfValueEntity
+    mask=VfValueEntity('mask', VfStorageKind.REGISTER, 'bool')
     node=lower_reg_create_mask(mask,dtype,pattern='ALL')
-    assert node.config['source_op']==source
-    assert node.config['source_api']=='Reg::CreateMask'
+    assert node.attrs['source_op']==source
+    assert node.attrs['source_api']=='Reg::CreateMask'
     assert not node.src and len(node.dst)==1
-    assert not node.config.get('updates_scalar',False)
+    assert not node.attrs.get('updates_scalar',False)

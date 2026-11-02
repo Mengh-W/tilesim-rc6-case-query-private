@@ -2,22 +2,21 @@
 """Lower ``Reg::StoreAlign`` from dav_c310 ``kernel_reg_compute_datacopy_impl.h``."""
 
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfInstEntity, VfValueEntity
 
 from ._instruction import lower_placeholder_instruction
 
 
 def lower_reg_store_align(
-    dst: Value,
-    src: Value,
-    mask: Value | None = None,
+    dst: VfValueEntity,
+    src: VfValueEntity,
+    mask: VfValueEntity | None = None,
     *,
     store_dist: str = "DIST_NORM",
     data_copy_mode: str | None = None,
     block_stride: int | None = None,
     post_update_stride: int | None = None,
-) -> VfInstOp:
+) -> VfInstEntity:
     """Lower aligned, distributed and data-block store overloads."""
 
     if data_copy_mode is not None and mask is None:
@@ -40,11 +39,11 @@ def lower_reg_store_align(
             dst=[dst],
             config=config,
         )
-    return VfInstOp(
-        VInst.VSTS,
-        src=[src, *([mask] if mask is not None else [])],
-        dst=[dst],
-        config=config,
+    return VfInstEntity(
+        VInst.VSTS.mnemonic,
+        src=[v.value_id for v in [src, *([mask] if mask is not None else [])]],
+        dst=[dst.value_id],
+        attrs=config,
     )
 
 

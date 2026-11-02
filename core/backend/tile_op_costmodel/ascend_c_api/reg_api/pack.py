@@ -2,8 +2,8 @@
 """Lower the RegTensor and MaskReg overloads of dav_c310 ``Reg::Pack``."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_placeholder_instruction
 
@@ -15,14 +15,14 @@ _TENSOR_PAIRS = {
 
 
 def lower_reg_pack(
-    dst: Value,
-    src: Value,
+    dst: VfValueEntity,
+    src: VfValueEntity,
     *,
     src_dtype: DType | None = None,
     dst_dtype: DType | None = None,
     part: str = "LOWEST",
     operand_kind: str = "RegTensor",
-) -> VfInstOp:
+) -> VfInstEntity:
     if part not in {"LOWEST", "HIGHEST"}:
         raise NotImplementedError(f"Reg::Pack part {part!r} is not modeled")
     if operand_kind == "MaskReg":

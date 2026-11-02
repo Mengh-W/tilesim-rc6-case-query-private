@@ -24,7 +24,8 @@ from core.common.cce_vinst import CceHardEvent, CcePipe
 from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 def _events(tile_op: TileOpEntity, event: CceHardEvent) -> list[CceInst]:
@@ -207,6 +208,7 @@ def _layer_norm_reduce_sum_impl(tile_op: TileOpEntity, *, bs_length: int, h_leng
 @tile_op_handler(TileOpCode.LAYER_NORM, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_layer_norm(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_layer_norm` 的职责。"""
+    builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 4 or len(tile_op.o_operand) != 3:
         raise ValueError("LayerNorm requires x, gamma, beta, workspace and output, mean, rstd")
     src, gamma, beta, workspace = tile_op.i_operand
@@ -215,9 +217,11 @@ def ascend_c_api_layer_norm(tile_op: TileOpEntity) -> TileOpLatency:
         if tile_op.attrs.get("output_mode", "rstd") == "variance":
             return _lower_a5_layer_norm_variance(
                 tile_op, src, gamma, beta, workspace, output, output_mean, output_rstd
+            ,    builder=builder,
             )
         return _lower_a5_layer_norm_rstd(
             tile_op, src, gamma, beta, workspace, output, output_mean, output_rstd
+        ,    builder=builder,
         )
     if src.data_type_str not in {DType.FP16, DType.FP32}:
         raise NotImplementedError("A2/A3 LayerNorm supports FP16/FP32 input")
@@ -316,6 +320,8 @@ def _lower_a5_layer_norm_rstd(
     output: TileEntity,
     output_mean: TileEntity,
     output_rstd: TileEntity,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Lower the dav_c310 ``LayerNormSeparate`` rstd overload.
 
@@ -324,6 +330,8 @@ def _lower_a5_layer_norm_rstd(
     retain explicit diagnostics and must not be treated as source-closed.
     """
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     dtype = src.data_type_str
     if dtype not in {DType.FP16, DType.FP32} or output.data_type_str is not dtype:
         raise NotImplementedError("A5 LayerNorm rstd overload supports matching FP16/FP32 input/output")
@@ -371,8 +379,8 @@ def _lower_a5_layer_norm_rstd(
             lower_source_instruction(
                 "LayerNorm",
                 "ComputeMeanVariance",
-                src=[tensor_value(src)],
-                dst=[tensor_value(output_mean), tensor_value(variance), tensor_value(output)],
+                src=[tensor_value(src, builder=builder)],
+                dst=[tensor_value(output_mean, builder=builder), tensor_value(variance, builder=builder), tensor_value(output, builder=builder)],
                 config={
                     "a_length": a,
                     "r_length": r,
@@ -389,12 +397,13 @@ def _lower_a5_layer_norm_rstd(
             "r_length_with_padding": rwp,
             "structure_only": True,
         },
+        builder=builder,
     )
 
     source_closed = dtype is DType.FP32 and r <= 64
     if source_closed:
         from ._normalization_vf import mean_variance_64
-        mean_variance = mean_variance_64(tile_op, src, output_mean, variance, a, r, rwp)
+        mean_variance = mean_variance_64(tile_op, src, output_mean, variance, a, r, rwp, builder=builder)
     if tile_op.context.evaluate_cce and source_closed:
         raise NotImplementedError("A5 LayerNorm expanded mean/variance and Normalize VFs require predicate/fused arithmetic backend support")
 
@@ -434,9 +443,13 @@ def _lower_a5_layer_norm_variance(
     output: TileEntity,
     output_mean: TileEntity,
     output_variance: TileEntity,
+    *,
+    builder=None,
 ) -> TileOpLatency:
     """Lower the legacy dav_c310 ``LayerNormImplVf`` variance overload."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     dtype = src.data_type_str
     tensors = [src, gamma, beta, workspace, output, output_mean, output_variance]
     require_ub_operands(tensors, "LayerNorm")
@@ -450,13 +463,13 @@ def _lower_a5_layer_norm_variance(
     if not all(isinstance(value, int) and value > 0 for value in (b, s, h)):
         raise ValueError("A5 LayerNorm variance overload requires positive B/S/H lengths")
     repeat_stride, repeat_times = repeat_geometry(tile_op, h, DType.FP32)
-    src_mem, gamma_mem, beta_mem = tensor_value(src), tensor_value(gamma), tensor_value(beta)
-    output_mem = tensor_value(output)
-    mean_mem, variance_mem = tensor_value(output_mean), tensor_value(output_variance)
-    full = mask_value(DType.FP32, "full")
-    one = mask_value(DType.FP32, "one")
-    mean_reg, variance_reg = reg_value(DType.FP32, "mean"), reg_value(DType.FP32, "variance")
-    mean_brc, variance_brc = reg_value(DType.FP32, "mean_brc"), reg_value(DType.FP32, "variance_brc")
+    src_mem, gamma_mem, beta_mem = tensor_value(src, builder=builder), tensor_value(gamma, builder=builder), tensor_value(beta, builder=builder)
+    output_mem = tensor_value(output, builder=builder)
+    mean_mem, variance_mem = tensor_value(output_mean, builder=builder), tensor_value(output_variance, builder=builder)
+    full = mask_value(DType.FP32, "full", builder=builder)
+    one = mask_value(DType.FP32, "one", builder=builder)
+    mean_reg, variance_reg = reg_value(DType.FP32, "mean", builder=builder), reg_value(DType.FP32, "variance", builder=builder)
+    mean_brc, variance_brc = reg_value(DType.FP32, "mean_brc", builder=builder), reg_value(DType.FP32, "variance_brc", builder=builder)
     row = [
         lower_source_instruction(
             "LayerNorm", "CalcHMean", src=[src_mem, full], dst=[mean_reg],
@@ -498,11 +511,12 @@ def _lower_a5_layer_norm_variance(
         body=[
             lower_reg_create_mask(full, DType.FP32),
             lower_reg_create_mask(one, DType.FP32, pattern="VL1"),
-            VfLoopOp(count=b, unroll=1, body=[
-                VfLoopOp(count=s, unroll=1, body=row, name="s_rows")
+            VfLoopEntity(count=b, unroll=1, body=[
+                VfLoopEntity(count=s, unroll=1, body=row, name="s_rows")
             ], name="b_batches"),
         ],
         config={"output_mode": "variance", "b_length": b, "s_length": s, "h_length": h},
+        builder=builder,
     )
 
 

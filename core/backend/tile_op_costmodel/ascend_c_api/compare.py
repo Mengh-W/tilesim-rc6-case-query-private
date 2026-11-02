@@ -26,7 +26,8 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common.entity import DType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 _A2A3_COMPARE_INST = {
     "EQ": VInst.VCMP_EQ,
@@ -52,6 +53,7 @@ _A5_COMPARE_DTYPES = {DType.INT16, DType.FP16, DType.BF16, DType.INT32, DType.FP
 @tile_op_handler(TileOpCode.COMPARE, TileOpType.ASCEND_C_API, version=1,
                  arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_compare(tile_op: TileOpEntity) -> TileOpLatency:
+    builder = VfSegmentBuilder()
     mode = str(
         tile_op.attrs.get("compare_mode", tile_op.attrs.get("mode", "EQ"))
     ).removeprefix("CMPMODE_")
@@ -62,7 +64,7 @@ def ascend_c_api_compare(tile_op: TileOpEntity) -> TileOpLatency:
     if inst is None:
         raise NotImplementedError(f"Compare compare_mode {mode!r} is not modeled on {arch.value}")
     if arch is ArchFamily.A5:
-        return _lower_a5_compare(tile_op, mode, inst)
+        return _lower_a5_compare(tile_op, mode, inst, builder=builder)
     if tile_op.attrs.get("overload") == "mask":
         return lower_mask_mode(
             tile_op,
@@ -103,7 +105,9 @@ def _compare_inst(inst: VInst, dtype: DType, repeat: int) -> CceInst:
     })
 
 
-def _lower_a5_compare(tile_op: TileOpEntity, mode: str, terminal: VInst) -> TileOpLatency:
+def _lower_a5_compare(tile_op: TileOpEntity, mode: str, terminal: VInst, *, builder=None) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 2 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 Compare requires two inputs and one packed-mask output")
     src0, src1 = tile_op.i_operand
@@ -119,23 +123,28 @@ def _lower_a5_compare(tile_op: TileOpEntity, mode: str, terminal: VInst) -> Tile
 
     overload = tile_op.attrs.get("overload", "count")
     if overload in {None, "count"}:
-        return _lower_a5_compare_count(tile_op, mode, terminal, dtype)
+        return _lower_a5_compare_count(tile_op, mode, terminal, dtype, builder=builder)
     if overload in {"mask", "mask_array", "mask_scalar"}:
-        return _lower_a5_compare_mask(tile_op, mode, terminal, dtype)
+        return _lower_a5_compare_mask(tile_op, mode, terminal, dtype, builder=builder)
     raise NotImplementedError(f"A5 Compare overload {overload!r} is not modeled")
 
 
 def _lower_a5_compare_count(
-    tile_op: TileOpEntity, mode: str, terminal: VInst, dtype: DType
+    tile_op: TileOpEntity, mode: str, terminal: VInst, dtype: DType,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     count = element_count(tile_op)
     if count * dtype.size % 256:
         raise ValueError("A5 Compare count byte size must be an integer multiple of 256")
     repeat_stride, repeat = repeat_geometry(tile_op, count, dtype)
-    mask = mask_value(dtype)
-    remaining = scalar_value("remaining", value=count)
+    mask = mask_value(dtype, builder=builder)
+    remaining = scalar_value("remaining", value=count, builder=builder)
     loop, post = _a5_compare_body(
         tile_op, mode, dtype, mask, remaining, repeat, repeat_stride, update_mask=True
+    ,    builder=builder,
     )
     return evaluate_structured_segment(
         tile_op,
@@ -148,12 +157,17 @@ def _lower_a5_compare_count(
         repeat_stride=repeat_stride,
         body=[loop, post],
         config={"overload": "count", "compare_mode": mode, "packed_output": True},
+        builder=builder,
     )
 
 
 def _lower_a5_compare_mask(
-    tile_op: TileOpEntity, mode: str, terminal: VInst, dtype: DType
+    tile_op: TileOpEntity, mode: str, terminal: VInst, dtype: DType,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     repeat = tile_op.attrs.get("repeat_time", 1)
     if not isinstance(repeat, int) or isinstance(repeat, bool) or not 0 <= repeat <= 255:
         raise ValueError("A5 Compare repeat_time must be an int in [0, 255]")
@@ -163,8 +177,8 @@ def _lower_a5_compare_mask(
         isinstance(mask_arg, (list, tuple)) and len(mask_arg) == 2
     ):
         raise TypeError("A5 Compare mask must be int or a two-item sequence")
-    mask = mask_value(dtype)
-    remaining = scalar_value("mask_count", value=repeat_stride)
+    mask = mask_value(dtype, builder=builder)
+    remaining = scalar_value("mask_count", value=repeat_stride, builder=builder)
     prefix = [
         lower_source_instruction(
             "Compare",
@@ -180,6 +194,7 @@ def _lower_a5_compare_mask(
     ]
     loop, post = _a5_compare_body(
         tile_op, mode, dtype, mask, remaining, repeat, repeat_stride, update_mask=False
+    ,    builder=builder,
     )
     return evaluate_structured_segment(
         tile_op,
@@ -192,6 +207,7 @@ def _lower_a5_compare_mask(
         repeat_stride=repeat_stride,
         body=[*prefix, loop, post],
         config={"overload": "mask", "compare_mode": mode, "packed_output": True},
+        builder=builder,
     )
 
 
@@ -205,15 +221,18 @@ def _a5_compare_body(
     repeat_stride: int,
     *,
     update_mask: bool,
+    builder=None,
 ):
-    src0_mem = tensor_value(tile_op.i_operand[0], dtype, "src0")
-    src1_mem = tensor_value(tile_op.i_operand[1], dtype, "src1")
-    dst_mem = tensor_value(tile_op.o_operand[0], tile_op.o_operand[0].data_type_str, "dst")
-    src0_reg = reg_value(dtype, "src0_reg")
-    src1_reg = reg_value(dtype, "src1_reg")
-    result_mask = mask_value(dtype, "result_mask")
-    unalign = reg_value(dtype, "unalign", reg_kind="UnalignReg")
-    dst_address = scalar_value("dst_address", value=0)
+    if builder is None:
+        builder = VfSegmentBuilder()
+    src0_mem = tensor_value(tile_op.i_operand[0], dtype, "src0", builder=builder)
+    src1_mem = tensor_value(tile_op.i_operand[1], dtype, "src1", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], tile_op.o_operand[0].data_type_str, "dst", builder=builder)
+    src0_reg = reg_value(dtype, "src0_reg", builder=builder)
+    src1_reg = reg_value(dtype, "src1_reg", builder=builder)
+    result_mask = mask_value(dtype, "result_mask", builder=builder)
+    unalign = reg_value(dtype, "unalign", reg_kind="UnalignReg", builder=builder)
+    dst_address = scalar_value("dst_address", value=0, builder=builder)
     src0_stride = _repeat_stride(tile_op, "src0_repeat_stride", repeat_stride)
     src1_stride = _repeat_stride(tile_op, "src1_repeat_stride", repeat_stride)
     loop_body = []
@@ -226,11 +245,8 @@ def _a5_compare_body(
         # VFSim treats load config as annotations. The affine UB view, not
         # post_update_stride, makes each iteration read the next vector.
         for source in (src0_mem, src1_mem):
-            source.attrs["shape"] = source.attrs["shape"] or [repeat_stride]
-            source.attrs["region"] = {
-                "offsets": [0] * (len(source.attrs["shape"]) - 1)
-                + [f"CompareImpl_repeat * {repeat_stride}"]
-            }
+            source = builder.update_operand(source, shape=tuple(source.shape or [repeat_stride]))
+            source = builder.update_operand(source, offsets=tuple([0] * (len(source.shape) - 1) + [f'CompareImpl_repeat * {repeat_stride}']))
     src0_load_args = (
         {"post_update_stride": repeat_stride} if contiguous_count else
         {"mask": mask, "data_copy_mode": "DATA_BLOCK_COPY",
@@ -254,17 +270,17 @@ def _a5_compare_body(
                 src=[dst_mem, result_mask, unalign, dst_address],
                 dst=[dst_mem, unalign, dst_address],
                 config={"form": f"b{dtype.size * 8}", "post_update_bytes": repeat_stride // 8,
-                        "address_mode": "post_update", "address_base": dst_mem.name},
+                        "address_mode": "post_update", "address_base": dst_mem.value_id},
                 reason="predicate_unaligned_store_not_supported_by_vfsimulator",
             ),
         ]
     )
-    loop = VfLoopOp(count=repeat, unroll=1, body=loop_body, name="CompareImpl_repeat")
+    loop = VfLoopEntity(count=repeat, unroll=1, body=loop_body, name="CompareImpl_repeat")
     post = lower_reg_store_un_align_post(
         dst_mem, unalign, DType.UINT8,
         address_mode="post_update", post_update_stride=0,
     )
-    post.src.append(dst_address)
+    post.src.append(dst_address.value_id)
     return loop, post
 
 

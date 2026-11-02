@@ -3,24 +3,23 @@
 
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfInstEntity, VfValueEntity
 
 _PREDICATE_INST_BY_BYTES = {1: "PLT_B8", 2: "PLT_B16", 4: "PLT_B32"}
 
 
-def lower_reg_update_mask(mask: Value, scalar: Value, dtype: DType) -> VfInstOp:
+def lower_reg_update_mask(mask: VfValueEntity, scalar: VfValueEntity, dtype: DType) -> VfInstEntity:
     """Preserve UpdateMask and its scalar update until vfsimulator supports PLT."""
 
     try:
         source_cce = _PREDICATE_INST_BY_BYTES[dtype.size]
     except KeyError as exc:
         raise NotImplementedError(f"Reg::UpdateMask is not modeled for {dtype.name}") from exc
-    return VfInstOp(
-        VInst.VPLACEHOLDER,
-        src=[scalar],
-        dst=[mask, scalar],
-        config={
+    return VfInstEntity(
+        VInst.VPLACEHOLDER.mnemonic,
+        src=[scalar.value_id],
+        dst=[mask.value_id, scalar.value_id],
+        attrs={
             "source_op": source_cce,
             "source_api": "Reg::UpdateMask",
             "reason": "predicate_instruction_not_supported_by_vfsimulator",

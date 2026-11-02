@@ -29,6 +29,7 @@ def _op_input(input_count: int, row: int = 130, col: int = 64) -> OperatorInput:
         output_shapes=[[row, col]],
         input_dtypes=[DType.FP16] * input_count,
         output_dtypes=[DType.FP16],
+        layout_format="ND",
         param=OperatorExtraParam(),
     )
 

@@ -9,7 +9,7 @@ from core.common.tile_op_enum import TileOpCode
 from core.common.vinst import VInst
 
 from core.common.entity import DType
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
 from .reg_api.continuous import (
     evaluate_structured_segment, mask_value, reg_value, scalar_value,
     require_matching_ub_operands, tensor_value,
@@ -28,12 +28,15 @@ from .reg_api.reduce_min import lower_reg_reduce_min
 from .reg_api.de_interleave import lower_reg_de_interleave
 from .reg_api.interleave import lower_reg_interleave
 from .reg_api.duplicate import lower_reg_duplicate
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
-def lower_fixed_reduce(tile_op: TileOpEntity, inst: VInst) -> TileOpLatency:
+def lower_fixed_reduce(tile_op: TileOpEntity, inst: VInst, *, builder=None) -> TileOpLatency:
     """下沉fixed reduce相关内容。"""
+    if builder is None:
+        builder = VfSegmentBuilder()
     if getattr(tile_op.context.arc_config, "arch_family", ArchFamily.A2_A3) is ArchFamily.A5:
-        return _lower_a5_fixed_reduce(tile_op)
+        return _lower_a5_fixed_reduce(tile_op, builder=builder)
     dtype = require_dtype(tile_op, {DType.FP16, DType.FP32})
     repeat = tile_op.attrs.get("repeat_time", 1)
     if not isinstance(repeat, int) or not 0 <= repeat <= 255:
@@ -66,13 +69,15 @@ def lower_fixed_reduce(tile_op: TileOpEntity, inst: VInst) -> TileOpLatency:
     return evaluate_cce_latency(tile_op, cce_list)
 
 
-def _lower_a5_fixed_reduce(tile_op: TileOpEntity) -> TileOpLatency:
+def _lower_a5_fixed_reduce(tile_op: TileOpEntity, *, builder=None) -> TileOpLatency:
     """CANN 9.1 dav_3510 ReduceUnalignCall, normal contiguous-mask branch.
 
     Mask production is outside the repeat loop. Store alignment state and both
     post-update addresses are loop-carried, including the final store flush.
     Individual unsupported leaves remain visible; they cannot yield timing.
     """
+    if builder is None:
+        builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 1 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 fixed reduction requires one input and one output")
     src, dst = tile_op.i_operand[0], tile_op.o_operand[0]
@@ -124,14 +129,14 @@ def _lower_a5_fixed_reduce(tile_op: TileOpEntity) -> TileOpLatency:
     # With dst stride zero, the SDK loads only the last input repeat.
     loop_count = 1 if dst_stride == 0 else repeat
     src_offset_bytes = (repeat - 1) * src_stride * 32 if dst_stride == 0 else 0
-    source, target = tensor_value(src, dtype, "src"), tensor_value(dst, dtype, "dst")
-    src_address = scalar_value("src_address_offset_bytes", dtype=DType.UINT64, value=src_offset_bytes)
-    dst_address = scalar_value("dst_address_offset_bytes", dtype=DType.UINT64, value=0)
-    predicate = mask_value(dtype)
-    remaining = scalar_value("mask_count", value=mask_count)
-    loaded, reduced = reg_value(dtype, "loaded"), reg_value(dtype, "reduced")
-    align = reg_value(DType.UINT8, "store_alignment", reg_kind="UnalignReg")
-    align.attrs["shape"] = [32]
+    source, target = tensor_value(src, dtype, "src", builder=builder), tensor_value(dst, dtype, "dst", builder=builder)
+    src_address = scalar_value("src_address_offset_bytes", dtype=DType.UINT64, value=src_offset_bytes, builder=builder)
+    dst_address = scalar_value("dst_address_offset_bytes", dtype=DType.UINT64, value=0, builder=builder)
+    predicate = mask_value(dtype, builder=builder)
+    remaining = scalar_value("mask_count", value=mask_count, builder=builder)
+    loaded, reduced = reg_value(dtype, "loaded", builder=builder), reg_value(dtype, "reduced", builder=builder)
+    align = reg_value(DType.UINT8, "store_alignment", reg_kind="UnalignReg", builder=builder)
+    align = builder.update_operand(align, shape=tuple([32]))
     load = lower_reg_load_align_data_block(
         loaded, source, src_address, predicate, block_stride=block_stride, repeat_stride=src_stride,
     )
@@ -140,16 +145,16 @@ def _lower_a5_fixed_reduce(tile_op: TileOpEntity) -> TileOpLatency:
     flush = lower_reg_store_un_align_post(target, align, dtype, post_update_stride=post_stride)
     # llvm.hivm.vstas.post consumes UST and returns only the updated pointer.
     for node, stride in ((store, output_count), (flush, post_stride)):
-        node.src.append(dst_address)
-        node.dst.append(dst_address)
-        node.config.update(reason="tilesim_unaligned_store_state_adapter_not_implemented",
+        node.src.append(dst_address.value_id)
+        node.dst.append(dst_address.value_id)
+        node.attrs.update(reason="tilesim_unaligned_store_state_adapter_not_implemented",
                            post_update_bytes=stride * dtype.size, address_base="dst")
     reduction = [reducer(reduced, loaded, predicate, dtype)]
     if ordered and order in {"ORDER_INDEX_VALUE", "ORDER_ONLY_INDEX"}:
-        zeros = reg_value(dtype, "zeros")
-        even, odd, unused = (reg_value(dtype, name) for name in ("even", "odd", "unused"))
+        zeros = reg_value(dtype, "zeros", builder=builder)
+        even, odd, unused = (reg_value(dtype, name, builder=builder) for name in ("even", "odd", "unused"))
         reduction.extend([
-            lower_reg_duplicate(zeros, scalar_value("zero", dtype=dtype, value=0), predicate, dtype, source_kind="scalar"),
+            lower_reg_duplicate(zeros, scalar_value("zero", dtype=dtype, value=0, builder=builder), predicate, dtype, source_kind="scalar"),
             lower_reg_de_interleave(even, odd, reduced, zeros, dtype),
             lower_reg_interleave(reduced, unused, odd, even, dtype),
         ])
@@ -159,7 +164,7 @@ def _lower_a5_fixed_reduce(tile_op: TileOpEntity) -> TileOpLatency:
     if dst_stride != 1:
         loop_body.append(flush)
     body = [lower_reg_update_mask(predicate, remaining, dtype),
-            VfLoopOp(count=loop_count, body=loop_body, name="block_reduce_repeat")]
+            VfLoopEntity(count=loop_count, body=loop_body, name="block_reduce_repeat")]
     if dst_stride == 1:
         body.append(flush)
     if tile_op.context.evaluate_cce:
@@ -178,6 +183,7 @@ def _lower_a5_fixed_reduce(tile_op: TileOpEntity) -> TileOpLatency:
                 "dst_repeat_stride": dst_stride, "structure_only": True,
                 "alignment_initialization": "llvm.hivm.init.vector.align.data",
                 "alignment_state": "store_alignment", "alignment_state_bytes": 32},
+        builder=builder,
     )
     from ._scalar import scalar
     from ._state import memory_operand
@@ -191,7 +197,7 @@ def _lower_a5_fixed_reduce(tile_op: TileOpEntity) -> TileOpLatency:
                         scalar("SUB", stack, 253952, stack)])
         parity = 124 if tile_op.opcode is TileOpCode.WHOLE_REDUCE_MAX else 123
         words = [(parity << 48) | (111 << 32) | (1 << 16) | repeat,
-                 {"op": "ADDRESS", "operand": memory_operand(src)},
+                 {"op": "ADDRESS", "operand": memory_operand(src, builder=builder)},
                  (src_stride << 32) | block_stride, mask_count]
         outside.extend(CceInst(VInst.SCALAR_UB_STORE, dtype=DType.UINT64,
             args={"src": word, "dst": stack, "byte_offset": i * 8, "bytes": 8})

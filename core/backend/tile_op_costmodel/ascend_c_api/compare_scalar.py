@@ -25,8 +25,9 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common.entity import DType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 _A5_DTYPES = {
     DType.UINT8,
@@ -45,8 +46,9 @@ _MODES = {"EQ", "NE", "GT", "GE", "LT", "LE"}
 @tile_op_handler(TileOpCode.COMPARE_SCALAR, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_compare_scalar(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_compare_scalar` 的职责。"""
+    builder = VfSegmentBuilder()
     if tile_op.context.arc_config.arch_family is ArchFamily.A5:
-        return _lower_a5_compare_scalar(tile_op)
+        return _lower_a5_compare_scalar(tile_op, builder=builder)
     if not tile_op.i_operand:
         raise ValueError("CompareScalar requires one input tensor")
     dtype = tile_op.i_operand[0].data_type_str
@@ -89,7 +91,9 @@ def ascend_c_api_compare_scalar(tile_op: TileOpEntity) -> TileOpLatency:
     return evaluate_cce_latency(tile_op, cce_list)
 
 
-def _lower_a5_compare_scalar(tile_op: TileOpEntity) -> TileOpLatency:
+def _lower_a5_compare_scalar(tile_op: TileOpEntity, *, builder=None) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 1 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 CompareScalar requires one input and one packed-mask output")
     src, dst = tile_op.i_operand[0], tile_op.o_operand[0]
@@ -106,25 +110,30 @@ def _lower_a5_compare_scalar(tile_op: TileOpEntity) -> TileOpLatency:
         raise ValueError("A5 CompareScalar requires attrs['scalar']")
     overload = tile_op.attrs.get("overload", "count" if "count" in tile_op.attrs else "mask")
     if overload in {None, "count"}:
-        return _lower_a5_compare_scalar_count(tile_op, dtype, mode)
+        return _lower_a5_compare_scalar_count(tile_op, dtype, mode, builder=builder)
     if overload in {"mask", "mask_array", "mask_scalar"}:
-        return _lower_a5_compare_scalar_mask(tile_op, dtype, mode)
+        return _lower_a5_compare_scalar_mask(tile_op, dtype, mode, builder=builder)
     raise NotImplementedError(f"A5 CompareScalar overload {overload!r} is not modeled")
 
 
 def _lower_a5_compare_scalar_count(
-    tile_op: TileOpEntity, dtype: DType, mode: str
+    tile_op: TileOpEntity, dtype: DType, mode: str,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     count = element_count(tile_op)
     repeat_stride, repeat = repeat_geometry(tile_op, count, dtype)
     if dtype.size == 8:
         repeat_stride *= 2
         repeat = (count + repeat_stride - 1) // repeat_stride
-        return _a5_compare_scalar_b64(tile_op, dtype, mode, count, repeat_stride, repeat)
-    mask = mask_value(dtype)
-    remaining = scalar_value("remaining", value=count)
+        return _a5_compare_scalar_b64(tile_op, dtype, mode, count, repeat_stride, repeat, builder=builder)
+    mask = mask_value(dtype, builder=builder)
+    remaining = scalar_value("remaining", value=count, builder=builder)
     loop, post = _a5_compare_scalar_body(
         tile_op, dtype, mode, mask, remaining, repeat, repeat_stride, update_mask=True
+    ,    builder=builder,
     )
     body = [loop, *([post] if post is not None else [])]
     return evaluate_structured_segment(
@@ -138,12 +147,17 @@ def _lower_a5_compare_scalar_count(
         repeat_stride=repeat_stride,
         body=body,
         config={"overload": "count", "compare_mode": mode, "packed_output": True},
+        builder=builder,
     )
 
 
 def _lower_a5_compare_scalar_mask(
-    tile_op: TileOpEntity, dtype: DType, mode: str
+    tile_op: TileOpEntity, dtype: DType, mode: str,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     if dtype.size not in {2, 4}:
         raise NotImplementedError("A5 CompareScalar mask overload supports B16/B32 only")
     repeat = tile_op.attrs.get("repeat_time", 1)
@@ -155,7 +169,7 @@ def _lower_a5_compare_scalar_mask(
         isinstance(mask_arg, (list, tuple)) and len(mask_arg) == 2
     ):
         raise TypeError("A5 CompareScalar mask must be int or a two-item sequence")
-    mask = mask_value(dtype)
+    mask = mask_value(dtype, builder=builder)
     prefix = [
         lower_source_instruction(
             "CompareScalar",
@@ -174,10 +188,11 @@ def _lower_a5_compare_scalar_mask(
         dtype,
         mode,
         mask,
-        scalar_value("mask_count", value=repeat_stride),
+        scalar_value("mask_count", value=repeat_stride, builder=builder),
         repeat,
         repeat_stride,
         update_mask=False,
+        builder=builder,
     )
     return evaluate_structured_segment(
         tile_op,
@@ -190,6 +205,7 @@ def _lower_a5_compare_scalar_mask(
         repeat_stride=repeat_stride,
         body=[*prefix, loop, post],
         config={"overload": "mask", "compare_mode": mode, "packed_output": True},
+        builder=builder,
     )
 
 
@@ -197,20 +213,23 @@ def _a5_compare_scalar_body(
     tile_op: TileOpEntity,
     dtype: DType,
     mode: str,
-    mask: Value,
-    remaining: Value,
+    mask: VfValueEntity,
+    remaining: VfValueEntity,
     repeat: int,
     repeat_stride: int,
     *,
     update_mask: bool,
+    builder=None,
 ):
-    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src")
-    dst_mem = tensor_value(tile_op.o_operand[0], DType.UINT8, "dst")
-    src_reg = reg_value(dtype, "src_reg")
-    result_mask = mask_value(dtype, "result_mask")
-    scalar = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"])
-    unalign = reg_value(dtype, "unalign", reg_kind="UnalignReg")
-    dst_address = scalar_value("dst_address", value=0)
+    if builder is None:
+        builder = VfSegmentBuilder()
+    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], DType.UINT8, "dst", builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    result_mask = mask_value(dtype, "result_mask", builder=builder)
+    scalar = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"], builder=builder)
+    unalign = reg_value(dtype, "unalign", reg_kind="UnalignReg", builder=builder)
+    dst_address = scalar_value("dst_address", value=0, builder=builder)
     loop_body = []
     if update_mask:
         loop_body.append(lower_reg_update_mask(mask, remaining, dtype))
@@ -220,11 +239,8 @@ def _a5_compare_scalar_body(
     if contiguous_count:
         # The adapter does not execute post_update_stride config: bind the
         # source address to the real VF loop induction variable explicitly.
-        src_mem.attrs["shape"] = src_mem.attrs["shape"] or [repeat_stride]
-        src_mem.attrs["region"] = {
-            "offsets": [0] * (len(src_mem.attrs["shape"]) - 1)
-            + [f"CompareScalarImpl_repeat * {repeat_stride}"]
-        }
+        src_mem = builder.update_operand(src_mem, shape=tuple(src_mem.shape or [repeat_stride]))
+        src_mem = builder.update_operand(src_mem, offsets=tuple([0] * (len(src_mem.shape) - 1) + [f'CompareScalarImpl_repeat * {repeat_stride}']))
     load_args = (
         {"post_update_stride": repeat_stride} if contiguous_count else
         {"mask": mask, "data_copy_mode": "DATA_BLOCK_COPY",
@@ -256,7 +272,7 @@ def _a5_compare_scalar_body(
                 src=[dst_mem, result_mask, unalign, dst_address],
                 dst=[dst_mem, unalign, dst_address],
                 config={"form": f"b{dtype.size * 8}", "post_update_bytes": repeat_stride // 8,
-                        "address_mode": "post_update", "address_base": dst_mem.name},
+                        "address_mode": "post_update", "address_base": dst_mem.value_id},
                 reason="predicate_unaligned_store_not_supported_by_vfsimulator",
             )
         )
@@ -265,8 +281,8 @@ def _a5_compare_scalar_body(
             address_mode="post_update", post_update_stride=0,
         )
     if post is not None:
-        post.src.append(dst_address)
-    return VfLoopOp(
+        post.src.append(dst_address.value_id)
+    return VfLoopEntity(
         count=repeat, unroll=1, body=loop_body, name="CompareScalarImpl_repeat"
     ), post
 
@@ -278,13 +294,17 @@ def _a5_compare_scalar_b64(
     count: int,
     repeat_stride: int,
     repeat: int,
+    *,
+    builder=None,
 ) -> TileOpLatency:
-    dst_mem = tensor_value(tile_op.o_operand[0], DType.UINT8, "dst")
+    if builder is None:
+        builder = VfSegmentBuilder()
+    dst_mem = tensor_value(tile_op.o_operand[0], DType.UINT8, "dst", builder=builder)
     body = [
         lower_source_instruction(
             "CompareScalar",
             "CompareScalarLevel2B64",
-            src=[tensor_value(tile_op.i_operand[0], dtype, "src")],
+            src=[tensor_value(tile_op.i_operand[0], dtype, "src", builder=builder)],
             dst=[dst_mem],
             config={"compare_mode": mode, "scalar": tile_op.attrs["scalar"]},
             reason="b64_compound_vf_not_supported_by_vfsimulator",
@@ -306,6 +326,7 @@ def _a5_compare_scalar_b64(
             "packed_output": True,
             "structure_only": True,
         },
+        builder=builder,
     )
 
 

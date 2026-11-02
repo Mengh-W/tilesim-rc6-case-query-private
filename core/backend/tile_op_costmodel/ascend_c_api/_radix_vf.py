@@ -4,18 +4,21 @@
 from core.common.entity import DType
 import math
 from core.common.vinst import VInst
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
 from .reg_api.radix import RadixRegisters
 from .reg_api.continuous import build_structured_cce_inst, tensor_value
 from .reg_api.local_mem_bar import lower_reg_local_mem_bar
 from .cce_costmodel import evaluate_cce_latency
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 def barrier():
     return lower_reg_local_mem_bar("VEC_STORE", "VEC_LOAD")
 
 
-def segment(name, count, body, **attrs):
+def segment(name, count, body, *, builder=None, **attrs):
+    if builder is None:
+        builder = VfSegmentBuilder()
     return build_structured_cce_inst(
         api_name="Sort",
         source_impl=name,
@@ -26,11 +29,14 @@ def segment(name, count, body, **attrs):
         repeat_stride=64,
         body=body,
         config={"source_vf_body_expanded": True, **attrs},
+        builder=builder,
     )
 
 
-def twiddle(src, dst, count, *, inverse=False, descending=False):
-    p = RadixRegisters()
+def twiddle(src, dst, count, *, inverse=False, descending=False, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
+    p = RadixRegisters( builder=builder)
     r, f = p.reg, p.leaf
     m, full = p.mask("mask"), p.mask("full")
     x, tmp, sign, all_bits = [r(n) for n in ("x", "tmp", "sign", "all_bits")]
@@ -54,8 +60,9 @@ def twiddle(src, dst, count, *, inverse=False, descending=False):
             p.full("full", 32),
             p.duplicate(sign, 0x80000000, full),
             p.duplicate(all_bits, 0xFFFFFFFF, full),
-            VfLoopOp((count + 63) // 64, body=loop, name="i"),
+            VfLoopEntity((count + 63) // 64, body=loop, name="i"),
         ],
+        builder=builder,
     )
 
 
@@ -77,8 +84,10 @@ def extract_byte(p, src, output, round_index, loop_name="i"):
     ]
 
 
-def exclusive_sum(src, keys, keys_copy, hist, count, round_index):
-    p = RadixRegisters()
+def exclusive_sum(src, keys, keys_copy, hist, count, round_index, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
+    p = RadixRegisters( builder=builder)
     r, f = p.reg, p.leaf
     full, mask = p.mask("full", 16), p.mask("mask", 8)
     key = r("key", 8)
@@ -98,14 +107,16 @@ def exclusive_sum(src, keys, keys_copy, hist, count, round_index):
     ]
     loop += [p.hist(distribution[j], key, mask, j) for j in range(2)]
     loop += [p.hist(cumulative[j], key, mask, j, True) for j in range(2)]
-    body += [VfLoopOp((count + 255) // 256, body=loop, name="i")]
+    body += [VfLoopEntity((count + 255) // 256, body=loop, name="i")]
     body += [f("VSUB", [sums[j]], [cumulative[j], distribution[j], full]) for j in range(2)]
     body += [p.store(hist, sums[j], full, j * 128) for j in range(2)]
-    return segment("GetExclusiveSum", count, body, radix_round=round_index)
+    return segment("GetExclusiveSum", count, body, radix_round=round_index, builder=builder)
 
 
-def eight_bits_sort(keys, keys_copy, index8, index16, count):
-    p = RadixRegisters()
+def eight_bits_sort(keys, keys_copy, index8, index16, count, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
+    p = RadixRegisters( builder=builder)
     r, f = p.reg, p.leaf
     full, mask = p.mask("full", 8), p.mask("mask", 8)
     index, key, bucket, shift, last, shifted = [
@@ -117,7 +128,7 @@ def eight_bits_sort(keys, keys_copy, index8, index16, count):
     body = [
         p.full("full", 8),
         f("VCI", [bucket], [p.scalar("zero", 0)], operand_dtype="int8"),
-        VfLoopOp(repeat, body=init, name="j"),
+        VfLoopEntity(repeat, body=init, name="j"),
         barrier(),
         f("SPRCLR", [ar], spr="AR"),
         p.duplicate(shift, 0, full),
@@ -146,7 +157,7 @@ def eight_bits_sort(keys, keys_copy, index8, index16, count):
         ]
     passes += [
         p.move_count("pass_count", count),
-        VfLoopOp(repeat, body=loop, name="j"),
+        VfLoopEntity(repeat, body=loop, name="j"),
         f("VSTAR", [index8, ar], [index8, ust, ar], address_mode="AR"),
         barrier(),
     ]
@@ -160,12 +171,12 @@ def eight_bits_sort(keys, keys_copy, index8, index16, count):
     ]
     passes += [
         p.move_count("refill_count", count),
-        VfLoopOp(repeat, body=refill, name="j"),
+        VfLoopEntity(repeat, body=refill, name="j"),
         barrier(),
         f("SPRCLR", [ar], spr="AR"),
         f("VADDS", [shift], [shift, p.scalar("two", 2), full]),
     ]
-    body += [VfLoopOp(4, body=passes, name="two_bit_pass")]
+    body += [VfLoopEntity(4, body=passes, name="two_bit_pass")]
     full16 = p.mask("full16", 16)
     zero = r("zero8", 8)
     offset = r("offset", 16)
@@ -182,12 +193,14 @@ def eight_bits_sort(keys, keys_copy, index8, index16, count):
     widen += [f("VADD", [values[j]], [parts[j], offset, full16], operand_dtype="uint16") for j in range(2)]
     widen += [p.store(index16, values[j], p.mask(f"mask{j}", 16), f"j * 256 + {j * 128}") for j in range(2)]
     widen += [f("VADDS", [offset], [offset, p.scalar("vector_bytes", 256), full16])]
-    body += [VfLoopOp(repeat, body=widen, name="j")]
-    return segment("EightBitsSort", count, body, bit_passes=4)
+    body += [VfLoopEntity(repeat, body=widen, name="j")]
+    return segment("EightBitsSort", count, body, bit_passes=4, builder=builder)
 
 
-def local_sort(keys, index16, hist, local_index, count):
-    p = RadixRegisters()
+def local_sort(keys, index16, hist, local_index, count, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
+    p = RadixRegisters( builder=builder)
     r, f = p.reg, p.leaf
     full16, full8, mask8 = p.mask("full16", 16), p.mask("full8", 8), p.mask("mask8", 8)
     key, zero = r("key", 8), r("zero", 8)
@@ -248,11 +261,13 @@ def local_sort(keys, index16, hist, local_index, count):
             ),
         ]
     loop += [f("VADD", [offsets[j]], [offsets[j], dist[j], full16]) for j in range(2)]
-    return segment("LocalSort", count, body + [VfLoopOp((count + 255) // 256, body=loop, name="i")])
+    return segment("LocalSort", count, body + [VfLoopEntity((count + 255) // 256, body=loop, name="i")], builder=builder)
 
 
-def update_values(src, src_index, local_index, dst, dst_index, count):
-    p = RadixRegisters()
+def update_values(src, src_index, local_index, dst, dst_index, count, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
+    p = RadixRegisters( builder=builder)
     r, f = p.reg, p.leaf
     mask, offset, value, index = p.mask("mask"), r("offset"), r("value"), r("index")
     loop = [
@@ -264,11 +279,14 @@ def update_values(src, src_index, local_index, dst, dst_index, count):
         p.store(dst_index, index, mask, "i * 64"),
     ]
     return segment(
-        "UpdateValueAndIndexByLocalIndex", count, [VfLoopOp((count + 63) // 64, body=loop, name="i")]
+        "UpdateValueAndIndexByLocalIndex", count, [VfLoopEntity((count + 63) // 64, body=loop, name="i")]
+    ,    builder=builder,
     )
 
 
-def lower_sort_fp32(tile_op, src, src_index, workspace, dst, dst_index, count):
+def lower_sort_fp32(tile_op, src, src_index, workspace, dst, dst_index, count, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
     if tile_op.attrs.get("is_reuse_source", False):
         raise NotImplementedError("A5 radix Sort source reuse requires its own buffer schedule")
     if count <= 0 or count > 65535:
@@ -279,10 +297,10 @@ def lower_sort_fp32(tile_op, src, src_index, workspace, dst, dst_index, count):
         raise ValueError(f"A5 FP32 radix Sort requires at least {required_bytes} workspace bytes")
 
     def memory(tensor, name, bits, offset=0, size=None):
-        value = tensor_value(tensor, {8: DType.UINT8, 16: DType.INT16, 32: DType.INT32}[bits], name)
-        value.attrs.update(vf_dtype=f"uint{bits}", region={"offsets": [offset // (bits // 8)]})
+        value = tensor_value(tensor, {8: DType.UINT8, 16: DType.INT16, 32: DType.INT32}[bits], name, builder=builder)
+        value = builder.update_operand(value, dtype=f'uint{bits}', offsets=tuple([offset // (bits // 8)]))
         if size is not None:
-            value.attrs["shape"] = [size]
+            value = builder.update_operand(value, shape=tuple([size]))
         return value
 
     source, target = memory(src, "src", 32), memory(dst, "dst", 32)
@@ -297,18 +315,18 @@ def lower_sort_fp32(tile_op, src, src_index, workspace, dst, dst_index, count):
     temp_index = memory(workspace, "temp_index", 32, local_offset + 4 * aligned, aligned)
     temp_values = memory(workspace, "temp_values", 32, local_offset + 8 * aligned, aligned)
     descending = tile_op.attrs.get("is_descend", False)
-    cce = [twiddle(source, target, count, descending=descending)]
+    cce = [twiddle(source, target, count, descending=descending, builder=builder)]
     current, current_index = target, source_index
     for round_index in range(4):
         output, output_index = (temp_values, temp_index) if round_index % 2 == 0 else (target, target_index)
         cce += [
-            exclusive_sum(current, keys, keys_copy, hist, count, round_index),
-            eight_bits_sort(keys, keys_copy, index8, index16, count),
-            local_sort(keys, index16, hist, local_index, count),
-            update_values(current, current_index, local_index, output, output_index, count),
+            exclusive_sum(current, keys, keys_copy, hist, count, round_index, builder=builder),
+            eight_bits_sort(keys, keys_copy, index8, index16, count, builder=builder),
+            local_sort(keys, index16, hist, local_index, count, builder=builder),
+            update_values(current, current_index, local_index, output, output_index, count, builder=builder),
         ]
         current, current_index = output, output_index
-    cce += [twiddle(target, target, count, inverse=True, descending=descending)]
+    cce += [twiddle(target, target, count, inverse=True, descending=descending, builder=builder)]
     if tile_op.context.evaluate_cce:
         raise NotImplementedError(
             "A5 Sort radix VFs expanded; unsigned histogram/gather/scatter/AR adapter is not executable"

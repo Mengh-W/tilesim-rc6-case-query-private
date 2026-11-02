@@ -2,15 +2,15 @@
 """Lower RegTensor ``Reg::Interleave`` to the dav_c310 ``vintlv`` leaf."""
 
 from core.common.entity import DType
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import _B8_B16_B32_DTYPES, lower_placeholder_instruction, require_dtype
 
 
 def lower_reg_interleave(
-    dst0: Value, dst1: Value, src0: Value, src1: Value, dtype: DType
-) -> VfInstOp:
+    dst0: VfValueEntity, dst1: VfValueEntity, src0: VfValueEntity, src1: VfValueEntity, dtype: DType
+) -> VfInstEntity:
     require_dtype("Reg::Interleave", dtype, _B8_B16_B32_DTYPES)
     return lower_placeholder_instruction(
         "Reg::Interleave", "VINTLV", src=[src0, src1], dst=[dst0, dst1]

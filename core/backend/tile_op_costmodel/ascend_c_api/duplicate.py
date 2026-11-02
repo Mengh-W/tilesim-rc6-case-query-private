@@ -16,14 +16,16 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common.entity import DType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
 @tile_op_handler(TileOpCode.DUPLICATE, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_duplicate(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_duplicate` 的职责。"""
+    builder = VfSegmentBuilder()
     if getattr(tile_op.context.arc_config, "arch_family", ArchFamily.A2_A3) is ArchFamily.A5:
         if tile_op.attrs.get("overload") in {"mask", "mask_array", "mask_scalar"}:
-            return _lower_a5_mask_duplicate(tile_op)
+            return _lower_a5_mask_duplicate(tile_op, builder=builder)
         return lower_continuous_duplicate(
             tile_op,
             supported={
@@ -48,9 +50,11 @@ def ascend_c_api_duplicate(tile_op: TileOpEntity) -> TileOpLatency:
     )
 
 
-def _lower_a5_mask_duplicate(tile_op: TileOpEntity) -> TileOpLatency:
+def _lower_a5_mask_duplicate(tile_op: TileOpEntity, *, builder=None) -> TileOpLatency:
     """Preserve the dav_c310 level-0 duplicate branch whose template body is unavailable."""
 
+    if builder is None:
+        builder = VfSegmentBuilder()
     if tile_op.i_operand or len(tile_op.o_operand) != 1:
         raise ValueError("A5 Duplicate mask overload requires no input and one output")
     if "scalar" not in tile_op.attrs:
@@ -67,8 +71,8 @@ def _lower_a5_mask_duplicate(tile_op: TileOpEntity) -> TileOpLatency:
         isinstance(mask, (list, tuple)) and len(mask) == 2
     ):
         raise TypeError("A5 Duplicate mask must be int or a two-item sequence")
-    dst = tensor_value(tile_op.o_operand[0], dtype, "dst")
-    scalar = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"])
+    dst = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
+    scalar = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"], builder=builder)
     body = [
         lower_source_instruction(
             "Duplicate",
@@ -97,6 +101,7 @@ def _lower_a5_mask_duplicate(tile_op: TileOpEntity) -> TileOpLatency:
         repeat_stride=repeat_stride,
         body=body,
         config={"overload": "mask", "structure_only": True},
+        builder=builder,
     )
 
 

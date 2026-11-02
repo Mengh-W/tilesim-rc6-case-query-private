@@ -1,16 +1,30 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 """Structure tests for dav_c310 Reg APIs directly used by Tensor APIs."""
 
+import ast
+from pathlib import Path
+
 import pytest
 
 from core.backend.tile_op_costmodel.ascend_c_api import reg_api
 from core.common.entity import DType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
+from core.backend.vf_costmodel.entity import VfStorageKind, VfValueEntity
 
 
-def _value(name: str) -> Value:
-    return Value(name, attrs={"reg_kind": "RegTensor"})
+def _value(name: str) -> VfValueEntity:
+    return VfValueEntity(name, VfStorageKind.REGISTER, "fp32")
+
+
+def test_ascend_c_api_models_do_not_import_frontend():
+    violations = []
+    for path in Path(reg_api.__file__).parent.parent.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_bytes())):
+            modules = ([node.module or ""] if isinstance(node, ast.ImportFrom) else
+                       [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
+            if any(module == "core.frontend" or module.startswith("core.frontend.") for module in modules):
+                violations.append(f"{path.name}:{node.lineno}")
+    assert violations == []
 
 
 def test_supported_instruction_lowerers_keep_source_dependencies():
@@ -28,9 +42,9 @@ def test_supported_instruction_lowerers_keep_source_dependencies():
     ]
 
     for node, expected in cases:
-        assert node.inst is expected
-        assert node.dst == [dst]
-        assert node.src[-1] is mask
+        assert node.name == expected.mnemonic
+        assert node.dst == [dst.value_id]
+        assert node.src[-1] == mask.value_id
 
 
 def test_unsupported_vfsimulator_leaves_remain_diagnostic_placeholders():
@@ -65,10 +79,10 @@ def test_unsupported_vfsimulator_leaves_remain_diagnostic_placeholders():
     ]
 
     for node, source_op in cases:
-        assert node.inst is VInst.VPLACEHOLDER
-        assert node.config["source_op"] == source_op
-        assert node.config["source_api"].startswith("Reg::")
-        assert node.config["reason"] == "instruction_not_supported_by_vfsimulator"
+        assert node.name == VInst.VPLACEHOLDER.mnemonic
+        assert node.attrs["source_op"] == source_op
+        assert node.attrs["source_api"].startswith("Reg::")
+        assert node.attrs["reason"] == "instruction_not_supported_by_vfsimulator"
 
 
 def test_cast_uses_supported_vfsimulator_variant_and_preserves_generic_vcvt():
@@ -81,11 +95,11 @@ def test_cast_uses_supported_vfsimulator_variant_and_preserves_generic_vcvt():
         dst, src, mask, DType.INT16, DType.FP16, round_mode="CAST_RINT"
     )
 
-    assert supported.inst is VInst.VCVT_F16_TO_F32
-    assert supported.src == [src, mask]
-    assert generic.inst is VInst.VPLACEHOLDER
-    assert generic.config["source_op"] == "VCVT"
-    assert generic.config["round_mode"] == "CAST_RINT"
+    assert supported.name == VInst.VCVT_F16_TO_F32.mnemonic
+    assert supported.src == [src.value_id, mask.value_id]
+    assert generic.name == VInst.VPLACEHOLDER.mnemonic
+    assert generic.attrs["source_op"] == "VCVT"
+    assert generic.attrs["round_mode"] == "CAST_RINT"
 
 
 def test_unaligned_load_and_store_preserve_address_and_state_values():
@@ -104,15 +118,15 @@ def test_unaligned_load_and_store_preserve_address_and_state_values():
         memory, unalign, DType.FP32, post_update_stride=0
     )
 
-    assert pre.config["source_op"] == "VLDA"
-    assert pre.dst == [unalign]
-    assert load.config["source_op"] == "VLDU"
-    assert load.dst == [reg, unalign, memory]
-    assert store.config["source_op"] == "VSTUS"
-    assert store.src[:3] == [memory, reg, unalign]
-    assert post.config["source_op"] == "VSTAS"
-    assert post.src == [memory, unalign]
-    assert post.dst == [memory]  # VSTAS consumes UST; it does not redefine it.
+    assert pre.attrs["source_op"] == "VLDA"
+    assert pre.dst == [unalign.value_id]
+    assert load.attrs["source_op"] == "VLDU"
+    assert load.dst == [reg.value_id, unalign.value_id, memory.value_id]
+    assert store.attrs["source_op"] == "VSTUS"
+    assert store.src[:3] == [memory.value_id, reg.value_id, unalign.value_id]
+    assert post.attrs["source_op"] == "VSTAS"
+    assert post.src == [memory.value_id, unalign.value_id]
+    assert post.dst == [memory.value_id]  # VSTAS consumes UST; it does not redefine it.
 
 
 def test_local_mem_bar_keeps_barrier_mode_and_explicit_dependency_token():
@@ -121,12 +135,12 @@ def test_local_mem_bar_keeps_barrier_mode_and_explicit_dependency_token():
         "VEC_STORE", "SCALAR_LOAD", dependencies=[before], tokens=[after]
     )
 
-    assert node.inst is VInst.VPLACEHOLDER
-    assert node.src == [before]
-    assert node.dst == [after]
-    assert node.config["source_op"] == "MEM_BAR"
-    assert node.config["barrier_mode"] == "VST_LD"
-    assert node.config["reason"] == "barrier_instruction_not_supported_by_vfsimulator"
+    assert node.name == VInst.VPLACEHOLDER.mnemonic
+    assert node.src == [before.value_id]
+    assert node.dst == [after.value_id]
+    assert node.attrs["source_op"] == "MEM_BAR"
+    assert node.attrs["barrier_mode"] == "VST_LD"
+    assert node.attrs["reason"] == "barrier_instruction_not_supported_by_vfsimulator"
 
 
 def test_create_mask_preserves_width_and_source_pattern():
@@ -134,9 +148,9 @@ def test_create_mask_preserves_width_and_source_pattern():
 
     node = reg_api.lower_reg_create_mask(mask, DType.INT16, pattern="VL1")
 
-    assert node.inst is VInst.VPLACEHOLDER
-    assert node.config["source_op"] == "PSET_B16"
-    assert node.config["mask_pattern"] == "VL1"
+    assert node.name == VInst.VPLACEHOLDER.mnemonic
+    assert node.attrs["source_op"] == "PSET_B16"
+    assert node.attrs["mask_pattern"] == "VL1"
 
 
 @pytest.mark.parametrize(

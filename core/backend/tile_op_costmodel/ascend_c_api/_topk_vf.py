@@ -5,13 +5,16 @@ The scalar histogram search remains a data-dependent dispatcher. These are
 potential VF bodies, with explicit execution guards, not a fixed four-pass cost.
 """
 
-from core.frontend.ir.vf.vf_ir import VfLoopOp
+from core.backend.vf_costmodel.entity import VfLoopEntity
 from .reg_api.radix import RadixRegisters
 from ._radix_vf import segment, twiddle
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
-def accumulate(src, hist, count, byte_num):
-    p = RadixRegisters()
+def accumulate(src, hist, count, byte_num, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
+    p = RadixRegisters( builder=builder)
     r, f = p.reg, p.leaf
     full16, full32, mask = p.mask("full16", 16), p.mask("full32"), p.mask("mask", 8)
     histograms = [r(f"hist_{j}", 16) for j in range(2)]
@@ -53,7 +56,7 @@ def accumulate(src, hist, count, byte_num):
         f("PAND", [filter_mask], [mask, merged, mask]),
     ]
     loop += [p.hist(histograms[j], key, filter_mask, j, True) for j in range(2)]
-    body += [VfLoopOp((count + 255) // 256, body=loop, name="i")]
+    body += [VfLoopEntity((count + 255) // 256, body=loop, name="i")]
     body += [p.store(hist, histograms[j], full16, j * 128) for j in range(2)]
     return segment(
         "GenerateAccumulateData",
@@ -62,11 +65,14 @@ def accumulate(src, hist, count, byte_num):
         byte_index=byte_num,
         execution_condition=f"remainK_before_byte_{byte_num} > 0",
         scalar_result_consumer="histogram binary search updates kthValue/remainK",
+        builder=builder,
     )
 
 
-def gather_selected(src, dst, count, index_src=None):
-    p = RadixRegisters()
+def gather_selected(src, dst, count, index_src=None, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
+    p = RadixRegisters( builder=builder)
     r, f = p.reg, p.leaf
     ar, ust = p.scalar("AR"), r("UST", 8)
     x, index, gathered = r("x"), r("index"), r("gathered")
@@ -90,15 +96,18 @@ def gather_selected(src, dst, count, index_src=None):
             ),
             f("VSTUR", [dst, ust, ar], [dst, gathered, ust, ar], address_mode="AR"),
         ]
-        body += [VfLoopOp((count + 63) // 64, body=loop, name="i")]
+        body += [VfLoopEntity((count + 63) // 64, body=loop, name="i")]
     body += [f("VSTAR", [dst, ar], [dst, ust, ar], address_mode="AR"), f("SPRCLR", [ar], spr="AR")]
     return segment(
         "GatherGreaterAndEqualKIndex" if index_src is not None else "GatherGreaterAndEqualKData", count, body
+    ,    builder=builder,
     )
 
 
-def save_data(src, src_index, dst, dst_index, count):
-    p = RadixRegisters()
+def save_data(src, src_index, dst, dst_index, count, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
+    p = RadixRegisters( builder=builder)
     r = p.reg
     # CANN inlines the compile-time single-vector K copy into the following
     # twiddle VF and shares one PLT between values and indexes.
@@ -122,8 +131,8 @@ def save_data(src, src_index, dst, dst_index, count):
                 p.load(value, source, "i * 64"),
                 p.store(target, value, mask, "i * 64"),
             ]
-            body += [VfLoopOp((count + 63) // 64, body=loop, name="i")]
-    return segment("SaveData", count, body)
+            body += [VfLoopEntity((count + 63) // 64, body=loop, name="i")]
+    return segment("SaveData", count, body, builder=builder)
 
 
 def fuse_save_twiddle(save, twiddle):
@@ -151,14 +160,16 @@ def fuse_save_twiddle(save, twiddle):
     return replace(save, vf_entity=merged)
 
 
-def lower_helper(name, inputs, outputs, count, config):
+def lower_helper(name, inputs, outputs, count, config, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
     if name == "CreateVecIndex":
-        p = RadixRegisters()
+        p = RadixRegisters( builder=builder)
         mask = p.mask("mask")
         index = p.reg("index")
         body = [
             p.leaf("VCI", [index], [p.scalar("first", 0)], operand_dtype="int32"),
-            VfLoopOp(
+            VfLoopEntity(
                 (count + 63) // 64,
                 body=[
                     p.update("mask", p.scalar("count", count), 32),
@@ -168,7 +179,7 @@ def lower_helper(name, inputs, outputs, count, config):
                 name="i",
             ),
         ]
-        return segment("CreateVecIndexCalcVci2", count, body)
+        return segment("CreateVecIndexCalcVci2", count, body, builder=builder)
     if name in {"TwiddleInData", "TwiddleOutData"}:
         return twiddle(
             inputs[0],
@@ -176,13 +187,14 @@ def lower_helper(name, inputs, outputs, count, config):
             count,
             inverse=name == "TwiddleOutData",
             descending=config.get("reverse", False),
+            builder=builder,
         )
     if name == "GenerateAccumulateData":
-        return accumulate(inputs[0], outputs[0], count, config["byte_index"])
+        return accumulate(inputs[0], outputs[0], count, config["byte_index"], builder=builder)
     if name == "GatherGreaterAndEqualKData":
-        return gather_selected(inputs[0], outputs[0], count)
+        return gather_selected(inputs[0], outputs[0], count, builder=builder)
     if name == "GatherGreaterAndEqualKIndex":
-        return gather_selected(inputs[0], outputs[0], count, inputs[1])
+        return gather_selected(inputs[0], outputs[0], count, inputs[1], builder=builder)
     if name == "SaveData":
-        return save_data(inputs[0], inputs[1], outputs[0], outputs[1], count)
+        return save_data(inputs[0], inputs[1], outputs[0], outputs[1], count, builder=builder)
     return None

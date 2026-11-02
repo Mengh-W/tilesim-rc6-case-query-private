@@ -21,26 +21,29 @@ from .reg_api import (
     lower_reg_fused_mul_dst_add,
     lower_reg_neg,
 )
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 
-def power_special_cases(dst, base, exponent, r10, r12, two, mask):
+def power_special_cases(dst, base, exponent, r10, r12, two, mask, *, builder=None):
+    if builder is None:
+        builder = VfSegmentBuilder()
     f, i = DType.FP32, DType.INT32
-    p, q, cur = [mask_value(f, name) for name in ("special_p", "special_q", "special_active")]
+    p, q, cur = [mask_value(f, name, builder=builder) for name in ("special_p", "special_q", "special_active")]
     t, u, odd, abs_bits = [
-        reg_value(f, name) for name in ("special_t", "special_u", "odd_exponent", "absolute_bits")
+        reg_value(f, name, builder=builder) for name in ("special_t", "special_u", "odd_exponent", "absolute_bits")
     ]
 
     def scalar(value, dtype=f):
-        return scalar_value(f"power_constant_{dtype.name}_{value}", dtype=dtype, value=value)
+        return scalar_value(f"power_constant_{dtype.name}_{value}", dtype=dtype, value=value, builder=builder)
 
     def cmp(target, source, value, predicate, mode="EQ", dtype=f):
         return lower_reg_compare_scalar(target, source, scalar(value, dtype), predicate, dtype, mode=mode)
 
     def merging_dup(target, value, predicate, dtype=f):
         node = lower_reg_duplicate(target, scalar(value, dtype), predicate, dtype, source_kind="Scalar")
-        node.src.insert(0, target)
-        node.inst = VInst.VPLACEHOLDER
-        node.config.update(
+        node.src.insert(0, target.value_id)
+        node.name = VInst.VPLACEHOLDER.mnemonic
+        node.attrs.update(
             source_op="VDUP",
             mask_merge_mode="MERGING",
             operand_dtype=dtype.name,
@@ -50,7 +53,7 @@ def power_special_cases(dst, base, exponent, r10, r12, two, mask):
 
     # Integer operations reinterpret FP32 bits; preserve the same register IDs.
     def bits(node):
-        node.config.update(operand_dtype="INT32", bitcast_operands=True)
+        node.attrs.update(operand_dtype="INT32", bitcast_operands=True)
         return node
 
     return [

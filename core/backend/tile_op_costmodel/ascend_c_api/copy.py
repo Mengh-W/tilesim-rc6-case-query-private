@@ -21,8 +21,9 @@ from core.backend.tile_op_costmodel.tile_op_registry import tile_op_handler
 from core.common.entity import DType
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity, VfLoopEntity
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
 
 _COPY_DTYPES = {
     DType.FP8,
@@ -40,27 +41,30 @@ _COPY_DTYPES = {
 
 @tile_op_handler(TileOpCode.COPY, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A5])
 def ascend_c_api_copy(tile_op: TileOpEntity) -> TileOpLatency:
+    builder = VfSegmentBuilder()
     if len(tile_op.i_operand) != 1 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 Copy requires one input and one output tensor")
     dtype = require_dtype(tile_op, _COPY_DTYPES)
     require_matching_ub_operands([*tile_op.i_operand, *tile_op.o_operand], dtype, "Copy")
     overload = tile_op.attrs.get("overload", "count")
     if overload == "count":
-        return _lower_count_copy(tile_op, dtype)
+        return _lower_count_copy(tile_op, dtype, builder=builder)
     if overload in {"mask", "mask_count", "mask_bit"}:
-        return _lower_level0_copy(tile_op, dtype, overload)
+        return _lower_level0_copy(tile_op, dtype, overload, builder=builder)
     raise NotImplementedError(f"A5 Copy overload {overload!r} is not modeled")
 
 
-def _lower_count_copy(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
+def _lower_count_copy(tile_op: TileOpEntity, dtype: DType, *, builder=None) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     count = element_count(tile_op)
     repeat_stride, repeat_time = repeat_geometry(tile_op, count, dtype)
-    src_mem = tensor_value(tile_op.i_operand[0])
-    dst_mem = tensor_value(tile_op.o_operand[0])
+    src_mem = tensor_value(tile_op.i_operand[0], builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], builder=builder)
     register_dtype = DType.INT32 if dtype.size == 8 else dtype
-    src_reg = reg_value(register_dtype, "src_reg")
-    mask = mask_value(register_dtype)
-    remaining = scalar_value("sreg", value=count * (2 if dtype.size == 8 else 1))
+    src_reg = reg_value(register_dtype, "src_reg", builder=builder)
+    mask = mask_value(register_dtype, builder=builder)
+    remaining = scalar_value("sreg", value=count * (2 if dtype.size == 8 else 1), builder=builder)
     body = [
         _lower_update_mask(mask, remaining, register_dtype),
         lower_reg_load_align(src_reg, src_mem),
@@ -75,26 +79,32 @@ def _lower_count_copy(tile_op: TileOpEntity, dtype: DType) -> TileOpLatency:
         count=count,
         repeat=repeat_time,
         repeat_stride=repeat_stride,
-        body=[VfLoopOp(count=repeat_time, unroll=1, body=body, name="CopyImpl_repeat")],
+        body=[VfLoopEntity(count=repeat_time, unroll=1, body=body, name="CopyImpl_repeat")],
         config={"b64_reinterpret_as_b32": dtype.size == 8},
+        builder=builder,
     )
 
 
 def _lower_level0_copy(
-    tile_op: TileOpEntity, dtype: DType, overload: str
+    tile_op: TileOpEntity, dtype: DType, overload: str,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     if dtype.size not in {2, 4}:
         raise NotImplementedError("A5 Copy mask overload supports only B16/B32 source types")
     repeat_time = _positive_int(tile_op, "repeat_time", 1)
     count = element_count(tile_op)
-    src_mem = tensor_value(tile_op.i_operand[0])
-    dst_mem = tensor_value(tile_op.o_operand[0])
-    src_reg = reg_value(dtype, "src_reg")
-    mask = mask_value(dtype)
-    barrier_token = reg_value(DType.INT32, "store_to_load_barrier", reg_kind="BarrierToken")
+    src_mem = tensor_value(tile_op.i_operand[0], builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    mask = mask_value(dtype, builder=builder)
+    barrier_token = reg_value(DType.INT32, "store_to_load_barrier", reg_kind="BarrierToken", builder=builder)
     if tile_op.attrs.get("counter_mode", False):
         return _lower_counter_mode_copy(
             tile_op, dtype, count, repeat_time, src_mem, dst_mem, src_reg, mask, barrier_token
+        ,    builder=builder,
         )
     prefix = [_lower_level0_mask(mask, overload, dtype)]
     body = [
@@ -127,13 +137,14 @@ def _lower_level0_copy(
         count=count,
         repeat=repeat_time,
         repeat_stride=repeat_stride,
-        body=[*prefix, VfLoopOp(count=repeat_time, unroll=1, body=body, name="CopyLevel0_repeat")],
+        body=[*prefix, VfLoopEntity(count=repeat_time, unroll=1, body=body, name="CopyLevel0_repeat")],
         config={
             "has_barrier": True,
             "mask_mode": "bit" if overload == "mask_bit" else "count",
             "src_repeat_size": _non_negative_int(tile_op, "src_repeat_size", 1),
             "dst_repeat_size": _non_negative_int(tile_op, "dst_repeat_size", 1),
         },
+        builder=builder,
     )
 
 
@@ -142,17 +153,21 @@ def _lower_counter_mode_copy(
     dtype: DType,
     count: int,
     repeat_time: int,
-    src_mem: Value,
-    dst_mem: Value,
-    src_reg: Value,
-    mask: Value,
-    barrier_token: Value,
+    src_mem: VfValueEntity,
+    dst_mem: VfValueEntity,
+    src_reg: VfValueEntity,
+    mask: VfValueEntity,
+    barrier_token: VfValueEntity,
+    *,
+    builder=None,
 ) -> TileOpLatency:
+    if builder is None:
+        builder = VfSegmentBuilder()
     block_count = (count * dtype.size + 31) // 32
     inner_repeat_count = (block_count + 7) // 8 + 1
     src_stride = _non_negative_int(tile_op, "src_stride", 1)
     dst_stride = _non_negative_int(tile_op, "dst_stride", 1)
-    remaining = scalar_value("sreg", value=count)
+    remaining = scalar_value("sreg", value=count, builder=builder)
     inner_body = [
         _lower_update_mask(mask, remaining, dtype),
         lower_reg_local_mem_bar(
@@ -177,10 +192,10 @@ def _lower_counter_mode_copy(
         ),
     ]
     repeat_stride, _ = repeat_geometry(tile_op, count, dtype)
-    inner = VfLoopOp(
+    inner = VfLoopEntity(
         count=inner_repeat_count, unroll=1, body=inner_body, name="CopyLevel0_inner_repeat"
     )
-    outer = VfLoopOp(
+    outer = VfLoopEntity(
         count=repeat_time, unroll=1, body=[inner], name="CopyLevel0_outer_repeat"
     )
     return evaluate_structured_segment(
@@ -200,10 +215,11 @@ def _lower_counter_mode_copy(
             "src_repeat_stride": src_stride * 8,
             "dst_repeat_stride": dst_stride * 8,
         },
+        builder=builder,
     )
 
 
-def _lower_update_mask(mask: Value, remaining: Value, dtype: DType) -> VfInstOp:
+def _lower_update_mask(mask: VfValueEntity, remaining: VfValueEntity, dtype: DType) -> VfInstEntity:
     source_op = {1: "PLT_B8", 2: "PLT_B16", 4: "PLT_B32"}[dtype.size]
     return lower_source_instruction(
         "Reg::UpdateMask",
@@ -215,7 +231,7 @@ def _lower_update_mask(mask: Value, remaining: Value, dtype: DType) -> VfInstOp:
     )
 
 
-def _lower_level0_mask(mask: Value, overload: str, dtype: DType) -> VfInstOp:
+def _lower_level0_mask(mask: VfValueEntity, overload: str, dtype: DType) -> VfInstEntity:
     return lower_source_instruction(
         "Copy",
         "VecMicroGetMaskReg",

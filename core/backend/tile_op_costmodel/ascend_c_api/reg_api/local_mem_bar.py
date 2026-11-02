@@ -1,8 +1,8 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 """Lower ``Reg::LocalMemBar`` from dav_c310 membar implementation."""
 
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
 
 from ._instruction import lower_placeholder_instruction
 
@@ -26,9 +26,9 @@ def lower_reg_local_mem_bar(
     src_mem_type: str,
     dst_mem_type: str,
     *,
-    dependencies: list[Value] | None = None,
-    tokens: list[Value] | None = None,
-) -> VfInstOp:
+    dependencies: list[VfValueEntity] | None = None,
+    tokens: list[VfValueEntity] | None = None,
+) -> VfInstEntity:
     try:
         barrier_mode = _BARRIER_MODES[(src_mem_type, dst_mem_type)]
     except KeyError as exc:

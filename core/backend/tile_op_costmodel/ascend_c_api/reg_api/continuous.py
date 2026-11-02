@@ -1,7 +1,12 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
-"""Source templates that compose dav_c310 Reg APIs into complete VF segments."""
+"""Source templates that compose dav_c310 Reg APIs into complete VF segments.
+
+Reg API templates build backend entities directly, using a segment-local
+operand registry.
+"""
 
 from collections.abc import Callable
+from dataclasses import replace
 import math
 
 from core.backend.tile_op_costmodel.ascend_c_api._common import element_count, require_dtype
@@ -15,14 +20,15 @@ from core.backend.tile_op_costmodel.ascend_c_api.reg_api.store_align import lowe
 from core.backend.tile_op_costmodel.ascend_c_api.reg_api.update_mask import lower_reg_update_mask
 from core.backend.tile_op_costmodel.entity import CceInst, TileEntity, TileOpEntity, TileOpLatency
 from core.common.entity import DType, MemLoc
-from ._segment import lower_segment
+from core.backend.tile_op_costmodel.ascend_c_api.reg_api._segment import VfSegmentBuilder
+from core.backend.vf_costmodel.entity import (
+    VfInstEntity, VfLoopEntity, VfNodeEntity, VfStorageKind, VfValueEntity,
+)
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import Value
-from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp, VfNode, VfSegment
 
-UnaryLowerer = Callable[[Value, Value, Value, DType], VfInstOp]
-BinaryLowerer = Callable[[Value, Value, Value, Value, DType], VfInstOp]
-ScalarLowerer = Callable[[Value, Value, Value, Value, DType], VfInstOp]
+UnaryLowerer = Callable[[VfValueEntity, VfValueEntity, VfValueEntity, DType], VfInstEntity]
+BinaryLowerer = Callable[[VfValueEntity, VfValueEntity, VfValueEntity, VfValueEntity, DType], VfInstEntity]
+ScalarLowerer = Callable[[VfValueEntity, VfValueEntity, VfValueEntity, VfValueEntity, DType], VfInstEntity]
 
 
 def lower_continuous_unary(
@@ -33,15 +39,16 @@ def lower_continuous_unary(
     lowerer: UnaryLowerer,
     supported: set[DType],
 ) -> TileOpLatency:
+    builder = VfSegmentBuilder()
     require_count_overload(tile_op, api_name)
     if len(tile_op.i_operand) != 1 or len(tile_op.o_operand) != 1:
         raise ValueError(f"A5 {api_name} requires one input and one output tensor")
     dtype, count, repeat_stride, repeat_time = continuous_shape(tile_op, supported, api_name)
-    src_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src", api_name, repeat_stride)
-    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride)
-    src_reg = reg_value(dtype, "src_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    mask, scalar = mask_state(dtype, count=count)
+    src_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src", api_name, repeat_stride, builder=builder)
+    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride, builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    mask, scalar = mask_state(dtype, count=count, builder=builder)
     if dtype.size == 8:
         body = [
             _lower_b64_update_mask(mask, scalar),
@@ -67,6 +74,7 @@ def lower_continuous_unary(
             repeat_time,
             body,
             config={"reg_trait": "RegTraitNumTwo"},
+            builder=builder,
         )
     body = [
         lower_reg_update_mask(mask, scalar, dtype),
@@ -77,6 +85,7 @@ def lower_continuous_unary(
     return evaluate_segment(
         tile_op, api_name, "VecUnaryLevel2ImplTemplate", terminal, dtype,
         count, repeat_stride, repeat_time, body,
+        builder=builder,
     )
 
 
@@ -92,19 +101,20 @@ def lower_continuous_binary(
     if len(tile_op.i_operand) != 2 or len(tile_op.o_operand) != 1:
         raise ValueError(f"A5 {api_name} requires two inputs and one output tensor")
     dtype, count, repeat_stride, repeat_time = continuous_shape(tile_op, supported, api_name)
-    src0_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src0", api_name, repeat_stride)
-    src1_mem = continuous_tensor_value(tile_op.i_operand[1], dtype, "src1", api_name, repeat_stride)
-    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride)
-    src0_reg = reg_value(dtype, "src0_reg")
-    src1_reg = reg_value(dtype, "src1_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    mask, scalar = mask_state(dtype, count=count)
+    builder = VfSegmentBuilder()
+    src0_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src0", api_name, repeat_stride, builder=builder)
+    src1_mem = continuous_tensor_value(tile_op.i_operand[1], dtype, "src1", api_name, repeat_stride, builder=builder)
+    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride, builder=builder)
+    src0_reg = reg_value(dtype, "src0_reg", builder=builder)
+    src1_reg = reg_value(dtype, "src1_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    mask, scalar = mask_state(dtype, count=count, builder=builder)
     if dtype.size == 8 and api_name == "Add":
         return evaluate_segment(
             tile_op, api_name, "BinaryContinuousImplTemplate", terminal, dtype,
             count, repeat_stride, repeat_time,
-            _lower_add_b64_body(src0_mem, src1_mem, dst_mem, dtype, mask, scalar),
-            config={"reg_trait": "RegTraitNumTwo"},
+            _lower_add_b64_body(src0_mem, src1_mem, dst_mem, dtype, mask, scalar, builder=builder),
+            config={"reg_trait": "RegTraitNumTwo"}, builder=builder,
         )
     if dtype.size == 8:
         b64_impl = {
@@ -139,7 +149,7 @@ def lower_continuous_binary(
             repeat_stride,
             repeat_time,
             body,
-            config={"reg_trait": "RegTraitNumTwo"},
+            config={"reg_trait": "RegTraitNumTwo"}, builder=builder,
         )
     body = [
         lower_reg_update_mask(mask, scalar, dtype),
@@ -150,7 +160,7 @@ def lower_continuous_binary(
     ]
     return evaluate_segment(
         tile_op, api_name, "BinaryContinuousImplTemplate", terminal, dtype,
-        count, repeat_stride, repeat_time, body,
+        count, repeat_stride, repeat_time, body, builder=builder,
     )
 
 
@@ -171,17 +181,18 @@ def lower_continuous_compound_unary(
     cannot accidentally claim instruction-level timing accuracy.
     """
 
+    builder = VfSegmentBuilder()
     require_count_overload(tile_op, api_name)
     if len(tile_op.i_operand) != 1 or len(tile_op.o_operand) != 1:
         raise ValueError(f"A5 {api_name} requires one input and one output tensor")
     dtype, count, repeat_stride, repeat_time = continuous_shape(
         tile_op, supported, api_name
     )
-    src_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src", api_name, repeat_stride)
-    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride)
-    src_reg = reg_value(dtype, "src_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    mask, scalar = mask_state(dtype, count=count)
+    src_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src", api_name, repeat_stride, builder=builder)
+    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride, builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    mask, scalar = mask_state(dtype, count=count, builder=builder)
     body = [
         lower_reg_update_mask(mask, scalar, dtype),
         lower_reg_load_align(src_reg, src_mem),
@@ -199,6 +210,7 @@ def lower_continuous_compound_unary(
     return evaluate_segment(
         tile_op, api_name, "VecUnaryLevel2ImplTemplate", terminal, dtype,
         count, repeat_stride, repeat_time, body, config=config,
+        builder=builder,
     )
 
 
@@ -213,19 +225,20 @@ def lower_continuous_compound_binary(
 ) -> TileOpLatency:
     """Preserve one source-confirmed compound Reg binary branch."""
 
+    builder = VfSegmentBuilder()
     require_count_overload(tile_op, api_name)
     if len(tile_op.i_operand) != 2 or len(tile_op.o_operand) != 1:
         raise ValueError(f"A5 {api_name} requires two inputs and one output tensor")
     dtype, count, repeat_stride, repeat_time = continuous_shape(
         tile_op, supported, api_name
     )
-    src0_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src0", api_name, repeat_stride)
-    src1_mem = continuous_tensor_value(tile_op.i_operand[1], dtype, "src1", api_name, repeat_stride)
-    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride)
-    src0_reg = reg_value(dtype, "src0_reg")
-    src1_reg = reg_value(dtype, "src1_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    mask, scalar = mask_state(dtype, count=count)
+    src0_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src0", api_name, repeat_stride, builder=builder)
+    src1_mem = continuous_tensor_value(tile_op.i_operand[1], dtype, "src1", api_name, repeat_stride, builder=builder)
+    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride, builder=builder)
+    src0_reg = reg_value(dtype, "src0_reg", builder=builder)
+    src1_reg = reg_value(dtype, "src1_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    mask, scalar = mask_state(dtype, count=count, builder=builder)
     body = [
         lower_reg_update_mask(mask, scalar, dtype),
         lower_reg_load_align(src0_reg, src0_mem),
@@ -244,6 +257,7 @@ def lower_continuous_compound_binary(
     return evaluate_segment(
         tile_op, api_name, "BinaryContinuousImplTemplate", terminal, dtype,
         count, repeat_stride, repeat_time, body, config=config,
+        builder=builder,
     )
 
 
@@ -255,31 +269,31 @@ def lower_continuous_scalar(
     lowerer: ScalarLowerer,
     supported: set[DType],
 ) -> TileOpLatency:
+    builder = VfSegmentBuilder()
     require_count_overload(tile_op, api_name)
     if len(tile_op.i_operand) != 1 or len(tile_op.o_operand) != 1:
         raise ValueError(f"A5 {api_name} requires one input and one output tensor")
     if "scalar" not in tile_op.attrs:
         raise ValueError(f"A5 {api_name} requires attrs['scalar']")
     dtype, count, repeat_stride, repeat_time = continuous_shape(tile_op, supported, api_name)
-    src_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src", api_name, repeat_stride)
-    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride)
-    src_reg = reg_value(dtype, "src_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    scalar_arg = Value(
-        "scalar",
-        attrs={"dtype": dtype, "storage": "Scalar", "value": tile_op.attrs["scalar"]},
-    )
-    mask, count_scalar = mask_state(dtype, count=count)
+    src_mem = continuous_tensor_value(tile_op.i_operand[0], dtype, "src", api_name, repeat_stride, builder=builder)
+    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride, builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    scalar_arg = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"], builder=builder)
+    mask, count_scalar = mask_state(dtype, count=count, builder=builder)
     if dtype.size == 8:
         b64_terminal = VInst.VADD if terminal is VInst.VADDS else VInst.VMUL
         body = _lower_b64_immediate_scalar_body(
             api_name, b64_terminal, dtype, src_mem, dst_mem, src_reg, dst_reg,
             scalar_arg, mask, count_scalar,
+            builder=builder,
         )
         return evaluate_segment(
             tile_op, api_name, "VecBinaryScalarLevel2ImplTemplate", b64_terminal, dtype,
             count, repeat_stride, repeat_time, body,
             config={"reg_trait": "RegTraitNumTwo"},
+            builder=builder,
         )
     if api_name == "Muls" and dtype is DType.BF16:
         body = [
@@ -302,6 +316,7 @@ def lower_continuous_scalar(
             repeat_time,
             body,
             config={"source_helper": "RegMuls::Muls"},
+            builder=builder,
         )
     body = [
         lower_reg_update_mask(mask, count_scalar, dtype),
@@ -312,6 +327,7 @@ def lower_continuous_scalar(
     return evaluate_segment(
         tile_op, api_name, "VecBinaryScalarLevel2ImplTemplate", terminal, dtype,
         count, repeat_stride, repeat_time, body,
+        builder=builder,
     )
 
 
@@ -325,14 +341,15 @@ def lower_mask_unary(
 ) -> TileOpLatency:
     """Lower a dav_c310 unary mask/repeat overload as one VF segment."""
 
+    builder = VfSegmentBuilder()
     dtype, repeat, strides, mask_arg = _level0_shape(
         tile_op, api_name, supported, input_count=1
     )
-    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src")
-    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst")
-    src_reg = reg_value(dtype, "src_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    mask = mask_value(dtype)
+    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    mask = mask_value(dtype, builder=builder)
     prefix = [_lower_static_mask(mask, mask_arg, dtype, tile_op)]
     body = [
         lower_reg_load_align(
@@ -348,6 +365,7 @@ def lower_mask_unary(
         tile_op, api_name, "VecUnaryLevel0Template", terminal, dtype,
         repeat * (256 // dtype.size), 256 // dtype.size, repeat, body,
         prefix=prefix, config={"overload": "mask", **strides},
+        builder=builder,
     )
 
 
@@ -361,16 +379,17 @@ def lower_mask_binary(
 ) -> TileOpLatency:
     """Lower a dav_c310 binary mask/repeat overload as one VF segment."""
 
+    builder = VfSegmentBuilder()
     dtype, repeat, strides, mask_arg = _level0_shape(
         tile_op, api_name, supported, input_count=2
     )
-    src0_mem = tensor_value(tile_op.i_operand[0], dtype, "src0")
-    src1_mem = tensor_value(tile_op.i_operand[1], dtype, "src1")
-    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst")
-    src0_reg = reg_value(dtype, "src0_reg")
-    src1_reg = reg_value(dtype, "src1_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    mask = mask_value(dtype)
+    src0_mem = tensor_value(tile_op.i_operand[0], dtype, "src0", builder=builder)
+    src1_mem = tensor_value(tile_op.i_operand[1], dtype, "src1", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
+    src0_reg = reg_value(dtype, "src0_reg", builder=builder)
+    src1_reg = reg_value(dtype, "src1_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    mask = mask_value(dtype, builder=builder)
     prefix = [_lower_static_mask(mask, mask_arg, dtype, tile_op)]
     body = [
         lower_reg_load_align(
@@ -391,6 +410,7 @@ def lower_mask_binary(
         tile_op, api_name, "VecBinaryImplTemplate", terminal, dtype,
         repeat * (256 // dtype.size), 256 // dtype.size, repeat, body,
         prefix=prefix, config={"overload": "mask", **strides},
+        builder=builder,
     )
 
 
@@ -404,17 +424,18 @@ def lower_mask_scalar(
 ) -> TileOpLatency:
     """Lower a dav_c310 tensor-immediate mask/repeat overload."""
 
+    builder = VfSegmentBuilder()
     if "scalar" not in tile_op.attrs:
         raise ValueError(f"A5 {api_name} requires attrs['scalar']")
     dtype, repeat, strides, mask_arg = _level0_shape(
         tile_op, api_name, supported, input_count=1
     )
-    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src")
-    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst")
-    src_reg = reg_value(dtype, "src_reg")
-    dst_reg = reg_value(dtype, "dst_reg")
-    scalar = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"])
-    mask = mask_value(dtype)
+    src_mem = tensor_value(tile_op.i_operand[0], dtype, "src", builder=builder)
+    dst_mem = tensor_value(tile_op.o_operand[0], dtype, "dst", builder=builder)
+    src_reg = reg_value(dtype, "src_reg", builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    scalar = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"], builder=builder)
+    mask = mask_value(dtype, builder=builder)
     prefix = [_lower_static_mask(mask, mask_arg, dtype, tile_op)]
     body = [
         lower_reg_load_align(
@@ -430,6 +451,7 @@ def lower_mask_scalar(
         tile_op, api_name, "VecBinaryScalarLevel0Template", terminal, dtype,
         repeat * (256 // dtype.size), 256 // dtype.size, repeat, body,
         prefix=prefix, config={"overload": "mask", **strides},
+        builder=builder,
     )
 
 
@@ -475,7 +497,7 @@ def _stride_attr(tile_op: TileOpEntity, name: str, default: int) -> int:
     return value
 
 
-def _lower_static_mask(mask: Value, mask_arg: object, dtype: DType, tile_op: TileOpEntity) -> VfInstOp:
+def _lower_static_mask(mask: VfValueEntity, mask_arg: object, dtype: DType, tile_op: TileOpEntity) -> VfInstEntity:
     return lower_source_instruction(
         tile_op.opcode.value,
         "VecMicroGetMaskReg",
@@ -500,6 +522,7 @@ def lower_continuous_tensor_scalar(
 ) -> TileOpLatency:
     """Lower the two-tensor overload whose ``scalar_idx`` input is broadcast."""
 
+    builder = VfSegmentBuilder()
     require_count_overload(tile_op, api_name)
     if len(tile_op.i_operand) != 2 or len(tile_op.o_operand) != 1:
         raise ValueError(f"A5 {api_name} tensor-scalar overload requires two inputs and one output")
@@ -510,21 +533,23 @@ def lower_continuous_tensor_scalar(
         raise ValueError(f"A5 {api_name} scalar_idx must be 0 or 1")
 
     dtype, count, repeat_stride, repeat_time = continuous_shape(tile_op, supported, api_name)
-    src_mem = [tensor_value(tensor) for tensor in tile_op.i_operand]
-    dst_mem = tensor_value(tile_op.o_operand[0])
-    src_reg = [reg_value(dtype, f"src{index}_reg") for index in range(2)]
-    dst_reg = reg_value(dtype, "dst_reg")
-    mask, count_scalar = mask_state(dtype)
+    src_mem = [tensor_value(tensor, builder=builder) for tensor in tile_op.i_operand]
+    dst_mem = tensor_value(tile_op.o_operand[0], builder=builder)
+    src_reg = [reg_value(dtype, f"src{index}_reg", builder=builder) for index in range(2)]
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    mask, count_scalar = mask_state(dtype, builder=builder)
 
     if dtype.size == 8:
         body, prefix = _lower_b64_tensor_scalar_body(
             api_name, terminal, dtype, src_mem, dst_mem, src_reg, dst_reg,
             scalar_idx, mask, count_scalar,
+            builder=builder,
         )
         return evaluate_segment(
             tile_op, api_name, "BinaryScalarOpTemplateCntB64", terminal, dtype,
             count, repeat_stride, repeat_time, body, prefix=prefix,
             config={"reg_trait": "RegTraitNumTwo", "scalar_idx": scalar_idx},
+            builder=builder,
         )
 
     load_dist = f"DIST_BRC_B{dtype.size * 8}"
@@ -545,6 +570,7 @@ def lower_continuous_tensor_scalar(
         tile_op, api_name, "BinaryScalarOpTemplateCnt", terminal, dtype,
         count, repeat_stride, repeat_time, body,
         config={"scalar_idx": scalar_idx, "scalar_load_dist": load_dist},
+        builder=builder,
     )
 
 
@@ -552,15 +578,15 @@ def _lower_b64_immediate_scalar_body(
     api_name: str,
     terminal: VInst,
     dtype: DType,
-    src_mem: Value,
-    dst_mem: Value,
-    src_reg: Value,
-    dst_reg: Value,
-    scalar_arg: Value,
-    mask: Value,
-    count_scalar: Value,
-) -> list[VfInstOp]:
-    scalar_reg = reg_value(dtype, "scalar_reg", reg_kind="RegTensorTraitTwo")
+    src_mem: VfValueEntity,
+    dst_mem: VfValueEntity,
+    src_reg: VfValueEntity,
+    dst_reg: VfValueEntity,
+    scalar_arg: VfValueEntity,
+    mask: VfValueEntity,
+    count_scalar: VfValueEntity,
+ *, builder) -> list[VfInstEntity]:
+    scalar_reg = reg_value(dtype, "scalar_reg", reg_kind="RegTensorTraitTwo", builder=builder)
     return [
         _lower_b64_update_mask(mask, count_scalar),
         _lower_b64_load(src_reg, src_mem),
@@ -577,19 +603,19 @@ def _lower_b64_tensor_scalar_body(
     api_name: str,
     terminal: VInst,
     dtype: DType,
-    src_mem: list[Value],
-    dst_mem: Value,
-    src_reg: list[Value],
-    dst_reg: Value,
+    src_mem: list[VfValueEntity],
+    dst_mem: VfValueEntity,
+    src_reg: list[VfValueEntity],
+    dst_reg: VfValueEntity,
     scalar_idx: int,
-    mask: Value,
-    count_scalar: Value,
-) -> tuple[list[VfInstOp], list[VfInstOp]]:
-    mask_full = mask_value(DType.INT32, "mask_full")
-    zero_reg = reg_value(DType.INT32, "zero_reg")
-    pre_reg = reg_value(dtype, "scalar_pre_reg")
-    duplicate_reg = reg_value(dtype, "scalar_duplicate_reg", reg_kind="RegTensorTraitTwo")
-    unalign = reg_value(dtype, "scalar_unalign", reg_kind="UnalignReg")
+    mask: VfValueEntity,
+    count_scalar: VfValueEntity,
+ *, builder) -> tuple[list[VfInstEntity], list[VfInstEntity]]:
+    mask_full = mask_value(DType.INT32, "mask_full", builder=builder)
+    zero_reg = reg_value(DType.INT32, "zero_reg", builder=builder)
+    pre_reg = reg_value(dtype, "scalar_pre_reg", builder=builder)
+    duplicate_reg = reg_value(dtype, "scalar_duplicate_reg", reg_kind="RegTensorTraitTwo", builder=builder)
+    unalign = reg_value(dtype, "scalar_unalign", reg_kind="UnalignReg", builder=builder)
     scalar_reg = src_reg[scalar_idx]
     vector_idx = 1 - scalar_idx
     prefix = [
@@ -598,7 +624,7 @@ def _lower_b64_tensor_scalar_body(
             reason="predicate_instruction_not_supported_by_vfsimulator",
         ),
         lower_source_instruction(
-            "Reg::Duplicate", "VDUP", src=[scalar_value("zero", value=0), mask_full],
+            "Reg::Duplicate", "VDUP", src=[scalar_value("zero", value=0, builder=builder), mask_full],
             dst=[zero_reg], inst=VInst.VDUP,
         ),
         lower_source_instruction(
@@ -627,7 +653,7 @@ def _lower_b64_tensor_scalar_body(
     return body, prefix
 
 
-def _lower_add_b64_body(src0, src1, dst, dtype, mask, scalar):
+def _lower_add_b64_body(src0, src1, dst, dtype, mask, scalar, *, builder):
     """dav_c310 AddB64Impl and its paired load/store leaves.
 
     Each logical B64 vector contains 64 elements in two B32 registers. The
@@ -636,24 +662,22 @@ def _lower_add_b64_body(src0, src1, dst, dtype, mask, scalar):
     terminal instructions, even where the VFSim adapter cannot execute them.
     """
     def word(name):
-        value = reg_value(DType.INT32, name)
-        value.attrs["vf_dtype"] = "uint32" if dtype is DType.UINT64 else "int32"
-        return value
+        return builder.operand(VfValueEntity(
+            name, VfStorageKind.REGISTER, "uint32" if dtype is DType.UINT64 else "int32",
+        ))
 
     def store_view(index):
-        # Offsets are in the view's element units. Retain the allocation and
-        # byte base while reinterpreting the B64 view as B32 words.
-        attrs = dict(dst.attrs)
-        attrs.update(dtype=DType.INT32, vf_dtype="uint32",
-                     shape=[2 * dst.attrs["shape"][0]],
-                     storage_shape=[2 * dst.attrs["storage_shape"][0]],
-                     region={"offsets": [f"2 * ({dst.attrs['region']['offsets'][0]}) + {64 * index}"]})
-        return Value(f"{dst.name}_words{index}", attrs=attrs)
+        # Preserve the allocation while reinterpreting the B64 view as B32 words.
+        return builder.operand(replace(
+            dst, value_id=f"{dst.value_id}_words{index}", dtype="uint32",
+            shape=(2 * dst.shape[0],), storage_shape=(2 * dst.storage_shape[0],),
+            offsets=(f"2 * ({dst.offsets[0]}) + {64 * index}",),
+        ), byte_base=builder.byte_base(dst))
 
     a0, a1, b0, b1 = [word(n) for n in ("src0_lo", "src0_hi", "src1_lo", "src1_hi")]
     lo, hi = word("sum_lo"), word("sum_hi")
-    carry, carry_out = mask_value(DType.INT32, "carry"), mask_value(DType.INT32, "carry_out")
-    masks = [mask_value(DType.INT32, f"store_mask{i}") for i in range(2)]
+    carry, carry_out = mask_value(DType.INT32, "carry", builder=builder), mask_value(DType.INT32, "carry_out", builder=builder)
+    masks = [mask_value(DType.INT32, f"store_mask{i}", builder=builder) for i in range(2)]
     packed = [word(f"packed{i}") for i in range(2)]
     form = "u32" if dtype is DType.UINT64 else "s32"
     leaf = lower_source_instruction
@@ -679,7 +703,7 @@ def _lower_add_b64_body(src0, src1, dst, dtype, mask, scalar):
     ]
 
 
-def _lower_b64_update_mask(mask: Value, count_scalar: Value) -> VfInstOp:
+def _lower_b64_update_mask(mask: VfValueEntity, count_scalar: VfValueEntity) -> VfInstEntity:
     return lower_source_instruction(
         "Reg::UpdateMask", "PLT_B32", src=[count_scalar], dst=[mask, count_scalar],
         config={"reg_trait": "RegTraitNumTwo", "updates_scalar": True},
@@ -687,7 +711,7 @@ def _lower_b64_update_mask(mask: Value, count_scalar: Value) -> VfInstOp:
     )
 
 
-def _lower_b64_load(dst: Value, src: Value) -> VfInstOp:
+def _lower_b64_load(dst: VfValueEntity, src: VfValueEntity) -> VfInstEntity:
     return lower_source_instruction(
         "Reg::LoadAlign", "VLDS_DIST_DINTLV_B32", src=[src], dst=[dst],
         config={"load_dist": "DIST_DINTLV_B32", "reg_trait": "RegTraitNumTwo"},
@@ -698,11 +722,11 @@ def _lower_b64_load(dst: Value, src: Value) -> VfInstOp:
 def _lower_b64_binary(
     api_name: str,
     terminal: VInst,
-    dst: Value,
-    src0: Value,
-    src1: Value,
-    mask: Value,
-) -> VfInstOp:
+    dst: VfValueEntity,
+    src0: VfValueEntity,
+    src1: VfValueEntity,
+    mask: VfValueEntity,
+) -> VfInstEntity:
     source_op = "VADD_VADDC_B64" if terminal is VInst.VADD else "VMUL_B64"
     source_api = "Reg::Add" if terminal is VInst.VADD else "Reg::Mul"
     return lower_source_instruction(
@@ -712,7 +736,7 @@ def _lower_b64_binary(
     )
 
 
-def _lower_b64_store(dst: Value, src: Value, mask: Value) -> VfInstOp:
+def _lower_b64_store(dst: VfValueEntity, src: VfValueEntity, mask: VfValueEntity) -> VfInstEntity:
     return lower_source_instruction(
         "Reg::StoreAlign", "VSTS_B64", src=[src, mask], dst=[dst],
         config={"reg_trait": "RegTraitNumTwo"},
@@ -725,20 +749,18 @@ def lower_continuous_duplicate(
     *,
     supported: set[DType],
 ) -> TileOpLatency:
+    builder = VfSegmentBuilder()
     api_name = "Duplicate"
     require_count_overload(tile_op, api_name)
     if len(tile_op.i_operand) > 1 or len(tile_op.o_operand) != 1:
         raise ValueError("A5 Duplicate requires zero or one input and one output tensor")
     dtype, count, repeat_stride, repeat_time = continuous_shape(tile_op, supported, api_name)
-    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride)
-    dst_reg = reg_value(dtype, "dst_reg")
-    mask, count_scalar = mask_state(dtype, count=count)
-    full_mask = Value(
-        "mask_full",
-        attrs={"dtype": dtype, "mem_loc": MemLoc.REG, "reg_kind": "MaskReg"},
-    )
+    dst_mem = continuous_tensor_value(tile_op.o_operand[0], dtype, "dst", api_name, repeat_stride, builder=builder)
+    dst_reg = reg_value(dtype, "dst_reg", builder=builder)
+    mask, count_scalar = mask_state(dtype, count=count, builder=builder)
+    full_mask = mask_value(dtype, "mask_full", builder=builder)
     if dtype.size == 8:
-        dst_reg = reg_value(dtype, "dst_reg", reg_kind="RegTensorTraitTwo")
+        dst_reg = reg_value(dtype, "dst_reg", reg_kind="RegTensorTraitTwo", builder=builder)
         full_mask_op = lower_source_instruction(
             "Reg::CreateMask",
             "PLT_B32",
@@ -752,8 +774,8 @@ def lower_continuous_duplicate(
         if tile_op.i_operand:
             if "scalar" in tile_op.attrs:
                 raise ValueError("A5 Duplicate tensor overload must not also provide attrs['scalar']")
-            src_mem = tensor_value(tile_op.i_operand[0], dtype, "src")
-            src_reg = reg_value(dtype, "src_reg", reg_kind="RegTensorTraitTwo")
+            src_mem = tensor_value(tile_op.i_operand[0], dtype, "src", builder=builder)
+            src_reg = reg_value(dtype, "src_reg", reg_kind="RegTensorTraitTwo", builder=builder)
             source_impl = "DuplicateFromTensorImpl"
             prefix = [
                 _lower_b64_load(src_reg, src_mem),
@@ -765,10 +787,7 @@ def lower_continuous_duplicate(
         else:
             if "scalar" not in tile_op.attrs:
                 raise ValueError("A5 Duplicate scalar overload requires attrs['scalar']")
-            scalar_arg = Value(
-                "scalar",
-                attrs={"dtype": dtype, "storage": "Scalar", "value": tile_op.attrs["scalar"]},
-            )
+            scalar_arg = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"], builder=builder)
             source_impl = "DuplicateFromScalarImpl"
             prefix = [
                 full_mask_op,
@@ -792,12 +811,13 @@ def lower_continuous_duplicate(
             loop_body,
             prefix=prefix,
             config={"reg_trait": "RegTraitNumTwo"},
+            builder=builder,
         )
     if tile_op.i_operand:
         if "scalar" in tile_op.attrs:
             raise ValueError("A5 Duplicate tensor overload must not also provide attrs['scalar']")
-        src_mem = tensor_value(tile_op.i_operand[0], dtype, "src")
-        src_reg = reg_value(dtype, "src_reg")
+        src_mem = tensor_value(tile_op.i_operand[0], dtype, "src", builder=builder)
+        src_reg = reg_value(dtype, "src_reg", builder=builder)
         source_impl = "DuplicateFromTensorImpl"
         prefix = [
             lower_reg_load_align(src_reg, src_mem),
@@ -809,10 +829,7 @@ def lower_continuous_duplicate(
     else:
         if "scalar" not in tile_op.attrs:
             raise ValueError("A5 Duplicate scalar overload requires attrs['scalar']")
-        scalar_arg = Value(
-            "scalar",
-            attrs={"dtype": dtype, "storage": "Scalar", "value": tile_op.attrs["scalar"]},
-        )
+        scalar_arg = scalar_value("scalar", dtype=dtype, value=tile_op.attrs["scalar"], builder=builder)
         source_impl = "DuplicateFromScalarImpl"
         prefix = [
             lower_reg_create_mask(full_mask, dtype),
@@ -827,6 +844,7 @@ def lower_continuous_duplicate(
     return evaluate_segment(
         tile_op, api_name, source_impl, VInst.VDUP, dtype,
         count, repeat_stride, repeat_time, loop_body, prefix=prefix,
+        builder=builder,
     )
 
 
@@ -853,12 +871,13 @@ def evaluate_segment(
     count: int,
     repeat_stride: int,
     repeat_time: int,
-    body: list[VfInstOp],
+    body: list[VfInstEntity],
     *,
-    prefix: list[VfInstOp] | None = None,
+    builder: VfSegmentBuilder,
+    prefix: list[VfInstEntity] | None = None,
     config: dict | None = None,
 ) -> TileOpLatency:
-    loop = VfLoopOp(count=repeat_time, unroll=1, body=body, name=f"{api_name}Impl_repeat")
+    loop = VfLoopEntity(count=repeat_time, unroll=1, body=body, name=f"{api_name}Impl_repeat")
     # These count templates call a VF even for runtime count=0. The generated
     # VF branches around all vector work; keep the boundary and zero-trip loop.
     preserve_empty_vf = source_impl in {
@@ -878,6 +897,7 @@ def evaluate_segment(
         body=[*((prefix or []) if count or not preserve_empty_vf else []), loop],
         config=config,
         preserve_empty_vf=preserve_empty_vf,
+        builder=builder,
     )
 
 
@@ -891,9 +911,10 @@ def evaluate_structured_segment(
     count: int,
     repeat: int,
     repeat_stride: int,
-    body: list[VfNode],
+    body: list[VfNodeEntity],
     config: dict | None = None,
     preserve_empty_vf: bool = False,
+    builder: VfSegmentBuilder,
 ) -> TileOpLatency:
     """Evaluate one source-level ``__simd_vf__`` body as a single VF segment."""
 
@@ -909,6 +930,7 @@ def evaluate_structured_segment(
         repeat_stride=repeat_stride,
         body=body,
         config=config,
+        builder=builder,
     )
     result = evaluate_cce_latency(tile_op, [cce_inst])
     result.vf_entity = cce_inst.vf_entity
@@ -924,14 +946,16 @@ def build_structured_cce_inst(
     count: int,
     repeat: int,
     repeat_stride: int,
-    body: list[VfNode],
+    body: list[VfNodeEntity],
     config: dict | None = None,
+    builder: VfSegmentBuilder,
 ) -> CceInst:
     """Build the CCE anchor for one complete source-level vector function."""
 
-    segment = VfSegment(
-        body=body,
-        config={
+    segment = builder.build(
+        body,
+        dtype=dtype.desc.lower(),
+        attrs={
             "vf_id": f"a5_ascend_c_{api_name}",
             "has_barrier": False,
             "source_api": api_name,
@@ -944,7 +968,7 @@ def build_structured_cce_inst(
             **(config or {}),
         },
     )
-    return CceInst(terminal, dtype=dtype, repeat=repeat, vf_entity=lower_segment(segment, dtype))
+    return CceInst(terminal, dtype=dtype, repeat=repeat, vf_entity=segment)
 
 
 def require_count_overload(tile_op: TileOpEntity, api_name: str) -> None:
@@ -982,35 +1006,38 @@ def repeat_geometry(tile_op: TileOpEntity, count: int, dtype: DType) -> tuple[in
     return repeat_stride, (count + repeat_stride - 1) // repeat_stride
 
 
+def _tensor_value(tensor: TileEntity, dtype: DType, name: str) -> VfValueEntity:
+    return VfValueEntity(
+        name, VfStorageKind.UB, dtype.desc.lower(), tuple(tensor.shape),
+        storage_object_id=str(tensor.raw_magic if tensor.raw_magic is not None else tensor.magic),
+        offsets=tuple(tensor.offset or ()),
+        storage_shape=tuple(tensor.raw_shape or tensor.shape),
+    )
+
+
 def tensor_value(
     tensor: TileEntity,
     dtype: DType | None = None,
     fallback_name: str | None = None,
-) -> Value:
-    return Value(
-        str(fallback_name or tensor.magic or "tensor"),
-        attrs={"dtype": dtype or tensor.data_type_str, "mem_loc": MemLoc.UB,
-               "shape": list(tensor.shape),
-               "storage_object_id": str(tensor.raw_magic if tensor.raw_magic is not None else tensor.magic),
-               "byte_base": tensor.start_addr,
-               "storage_shape": list(tensor.raw_shape or tensor.shape),
-               "region": {"offsets": list(tensor.offset or ())}},
+    *,
+    builder: VfSegmentBuilder,
+) -> VfValueEntity:
+    value = _tensor_value(tensor, dtype or tensor.data_type_str,
+                          str(fallback_name or tensor.magic or "tensor"))
+    return builder.operand(value, byte_base=tensor.start_addr)
+
+
+def continuous_tensor_value(tensor, dtype, name, api_name, repeat_stride, *, builder):
+    """SDK count templates address ``base + i * repeatStride`` in elements."""
+    return indexed_tensor_value(
+        tensor, f"{api_name}Impl_repeat * {repeat_stride}", dtype, name, builder=builder,
     )
 
 
-def continuous_tensor_value(tensor, dtype, name, api_name, repeat_stride):
-    """SDK count templates address ``base + i * repeatStride`` in elements.
-
-    Flatten a view's origin before adding the induction variable. The byte
-    base and storage identity are retained independently in the backend IR.
-    This helper is for contiguous count paths, not block-strided mask paths.
-    """
-    return indexed_tensor_value(tensor, f"{api_name}Impl_repeat * {repeat_stride}", dtype, name)
-
-
-def indexed_tensor_value(tensor, index, dtype=None, name=None):
-    """A flat element address relative to a tensor view, preserving its origin."""
-    value = tensor_value(tensor, dtype, name)
+def indexed_tensor_value(tensor, index, dtype=None, name=None, *, builder):
+    """Finalize the immutable view before registering its operand identity."""
+    value = _tensor_value(tensor, dtype or tensor.data_type_str,
+                          str(name or tensor.magic or "tensor"))
     shape = tensor.raw_shape or tensor.shape
     offset = tensor.offset or [0] * len(shape)
     if len(offset) != len(shape):
@@ -1025,33 +1052,43 @@ def indexed_tensor_value(tensor, index, dtype=None, name=None):
     old_unit = tensor.data_type_str.size
     if old_unit != unit:
         flat = flat * old_unit // unit if isinstance(flat, int) else f"(({flat}) * {old_unit}) // {unit}"
-    value.attrs["shape"] = [math.prod(tensor.shape) * old_unit // unit]
-    value.attrs["storage_shape"] = [math.prod(shape) * old_unit // unit]
-    value.attrs["region"] = {"offsets": [f"({flat}) + {index}"]}
-    return value
+    value = replace(
+        value,
+        shape=(math.prod(tensor.shape) * old_unit // unit,),
+        storage_shape=(math.prod(shape) * old_unit // unit,),
+        offsets=(f"({flat}) + {index}",),
+    )
+    return builder.operand(value, byte_base=tensor.start_addr)
 
 
-def reg_value(dtype: DType, name: str, *, reg_kind: str = "RegTensor") -> Value:
+def reg_value(
+    dtype: DType, name: str, *, reg_kind: str = "RegTensor", builder: VfSegmentBuilder,
+) -> VfValueEntity:
     if reg_kind == "UnalignReg":
-        return Value(name, attrs={"dtype": DType.UINT8, "mem_loc": MemLoc.REG,
-                     "reg_kind": reg_kind, "shape": [32],
-                     "initializer": "llvm.hivm.init.vector.align.data"})
-    return Value(name, attrs={"dtype": dtype, "mem_loc": MemLoc.REG, "reg_kind": reg_kind})
+        return builder.operand(
+            VfValueEntity(name, VfStorageKind.REGISTER, "uint8", (32,)),
+            initializer="llvm.hivm.init.vector.align.data",
+        )
+    value_dtype = "bool" if reg_kind == "MaskReg" else dtype.desc.lower()
+    return builder.operand(VfValueEntity(name, VfStorageKind.REGISTER, value_dtype))
 
 
-def mask_value(dtype: DType, name: str = "mask") -> Value:
-    return reg_value(dtype, name, reg_kind="MaskReg")
+def mask_value(dtype: DType, name: str = "mask", *, builder: VfSegmentBuilder) -> VfValueEntity:
+    return reg_value(dtype, name, reg_kind="MaskReg", builder=builder)
 
 
-def scalar_value(name: str, *, dtype: DType = DType.INT32, value=None) -> Value:
-    attrs = {"dtype": dtype, "storage": "Scalar", "reg_kind": "ScalarReg"}
-    if value is not None:
-        attrs["value"] = value
-    return Value(name, attrs=attrs)
+def scalar_value(
+    name: str, *, dtype: DType = DType.INT32, value=None, builder: VfSegmentBuilder,
+) -> VfValueEntity:
+    operand = VfValueEntity(name, VfStorageKind.SCALAR, dtype.desc.lower())
+    if value is None:
+        return builder.operand(operand)
+    return builder.operand(operand, scalar_value=value)
 
 
-def mask_state(dtype: DType, *, count=None) -> tuple[Value, Value]:
-    return mask_value(dtype), scalar_value("sreg", value=count)
+def mask_state(dtype: DType, *, count=None, builder: VfSegmentBuilder) -> tuple[VfValueEntity, VfValueEntity]:
+    return (mask_value(dtype, builder=builder),
+            scalar_value("sreg", value=count, builder=builder))
 
 
 __all__ = [
