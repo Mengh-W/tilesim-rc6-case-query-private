@@ -1,11 +1,20 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 import math
 from typing import Any
+from dataclasses import dataclass
 
 from core.arch import ArchName, BuiltinHardwareTarget
 from core.common.entity import DType
+from core.pipeline.basic_operator import StrictOperatorExtraParam
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.rms_norm.a2a3.dsl import rms_norm_l0
+
+
+@dataclass
+class RmsNormExtraParam(StrictOperatorExtraParam):
+    axis: int | None = None
+    normalized_shape: list[int] | None = None
+    epsilon: float | None = None
 
 
 class EngRmsNorm(EngineeringOperator):
@@ -13,8 +22,18 @@ class EngRmsNorm(EngineeringOperator):
 
     operator_dsl = rms_norm_l0
 
+    extra_param_class = RmsNormExtraParam
+
     def _input_check(self):
         self._check_dense_tensors()
+        named = self.op_input.input_dict
+        rank = 2 if named else len(self.op_input.input_shapes[0])
+        self._check_last_axis(rank)
+        gamma_shape = [named['col']] if named and 'col' in named else (
+            self.op_input.input_shapes[1] if not named and len(self.op_input.input_shapes) > 1 else [])
+        self._check_normalized_shape(gamma_shape)
+        if getattr(self.op_input.param, 'epsilon', None) is not None:
+            raise ValueError('This model does not bind explicit epsilon values')
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:

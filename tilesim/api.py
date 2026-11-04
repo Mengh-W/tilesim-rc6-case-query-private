@@ -3,7 +3,12 @@
 
 from __future__ import annotations
 
+from copy import copy
+from dataclasses import replace
 from typing import Any
+from pathlib import Path
+
+from core.performance_analysis.report import export_bottleneck_report
 
 from core.arch import (
     ArchName,
@@ -30,8 +35,9 @@ from core.frontend.dsl.ast_to_mir import dsl_to_mir
 from core.frontend.ir.mir.verifier import VerifyOptions, verify_module
 from core.backend.evaluation.cache_tracker import CacheMode
 from core.backend.planning.policies import SchedulingPolicy
-from core.pipeline.basic_operator import OperatorExtraParam, OperatorInput, OperatorResult, OutputOptions
-from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
+from core.pipeline.basic_operator import BasicOperator, MirAnalysisInput, OperatorExtraParam, OperatorInput, OperatorResult, OutputOptions
+from core.pipeline.kernel_launch import finalize_kernel_launch_overhead
+from tilesim.bottleneck_analysis import BottleneckContext, analyze_bottlenecks, normalize_bottleneck_request
 
 _OPERATOR_REGISTRY: dict[str, Any] = {}
 
@@ -69,9 +75,14 @@ def simulate_operator(
     cache_mode: CacheMode | str = CacheMode.OFF,
     output_options: OutputOptions | None = None,
     fast_mode: bool = False,
+    bottleneck_analysis: dict | None = None,
+    source_path: str | None = None,
+    bottleneck_output_dir: str | Path | None = None,
 ) -> OperatorResult:
     """Run a DSL prim_func through TS-MIR, SubTaskGraph, and EventEval."""
 
+    analysis_request = (normalize_bottleneck_request(bottleneck_analysis)
+                        if bottleneck_analysis is not None else None)
     cache_mode = CacheMode(cache_mode) if isinstance(cache_mode, str) else cache_mode
     if backend_config is not None and costmodel_selection is not None:
         raise TypeError("costmodel_selection must be set on BackendConfig when backend_config is provided")
@@ -107,6 +118,11 @@ def simulate_operator(
         ),
     )
     result = evaluate(module, request)
+    if analysis_request is not None or output_options.retain_analysis_inputs:
+        result.mir_inputs.append(MirAnalysisInput(module, backend, symbols, request))
+    if analysis_request is not None:
+        _analyze_prediction(result, operator, analysis_request, source_path=source_path,
+                            input_metadata={"dynamic_shape": dynamic_shape or {}}, output_dir=bottleneck_output_dir)
     export_operator_artifacts(
         result,
         getattr(operator, "__name__", "TileSimOperator"),
@@ -134,15 +150,25 @@ def predict_operator(
     op_input: OperatorInput | dict[str, Any] | None = None,
     *,
     op_name: str | None = None,
+    bottleneck_analysis: dict | None = None,
+    source_path: str | None = None,
+    bottleneck_output_dir: str | Path | None = None,
     **simulate_kwargs,
 ) -> OperatorResult:
     """Predict operator latency from an operator class, instance, or DSL func.
 
-    ``EngineeringOperator`` classes/instances use their normal ``run`` method.
+    ``BasicOperator`` classes/instances (including DSL, TTIR and HiVM) use
+    their normal ``run`` method. ``bottleneck_analysis=None`` disables analysis;
+    an empty dict requests all registered analyzers. Context construction and
+    MIR retention are internal. ``source_path`` identifies the original input
+    when the model reads a temporary IR snapshot. Set ``bottleneck_output_dir``
+    to persist the full report and return a compact summary with its file path.
     Bare DSL functions use ``simulate_operator`` directly.
     Registered names can be invoked with ``predict_operator(op_name="...")``.
     """
 
+    analysis_request = (normalize_bottleneck_request(bottleneck_analysis)
+                        if bottleneck_analysis is not None else None)
     if isinstance(operator, dict) and op_input is None:
         op_input = operator
         operator = None
@@ -157,16 +183,52 @@ def predict_operator(
             raise ValueError(f"operator {op_name!r} is not registered")
         operator = _OPERATOR_REGISTRY[op_name]
 
-    if isinstance(operator, EngineeringOperator):
-        return operator.run()
-    if isinstance(operator, type) and issubclass(operator, EngineeringOperator):
+    if isinstance(operator, type) and issubclass(operator, BasicOperator):
         if op_input is None:
             op_input = _op_input_from_kwargs(simulate_kwargs)
         if isinstance(op_input, dict):
             op_input = _normalize_public_request_dict(op_input)
             op_input = operator.op_input_convert(op_input)
-        return operator(op_input).run()
-    return simulate_operator(operator, **simulate_kwargs)
+        operator = operator(op_input)
+    if isinstance(operator, BasicOperator):
+        if analysis_request is not None:
+            # Isolate output policy without losing frontend-specific dynamic fields
+            # (e.g. HiVM tensor_data) or mutating a caller's reusable instance.
+            operator = copy(operator)
+            operator.op_input = copy(operator.op_input)
+            param = copy(operator.op_input.param) if operator.op_input.param is not None else OperatorExtraParam()
+            param.output = replace(param.output, retain_analysis_inputs=True)
+            operator.op_input.param = param
+        result = operator.run()
+        finalize_kernel_launch_overhead(result, operator.backend_type)
+        if analysis_request is not None:
+            _analyze_prediction(result, operator, analysis_request, source_path=source_path,
+                                output_dir=bottleneck_output_dir)
+        return result
+    return simulate_operator(operator, bottleneck_analysis=analysis_request,
+                             source_path=source_path, bottleneck_output_dir=bottleneck_output_dir, **simulate_kwargs)
+
+
+def _analyze_prediction(result, operator, request, *, source_path=None, input_metadata=None, output_dir=None):
+    """Build backend-owned context; callers only consume the JSON-compatible report."""
+    op_input = getattr(operator, "op_input", None)
+    param = getattr(op_input, "param", None)
+    input_type = "builtin_dsl"
+    for kind, path_key in (("ttir", "ttir_path"), ("hivm_ir", "hivm_path")):
+        path = getattr(param, path_key, None)
+        if path:
+            input_type = kind
+            source_path = source_path or str(path)
+            break
+    if input_metadata is None:
+        input_metadata = dict(vars(op_input)) if op_input is not None else {}
+    context = BottleneckContext(
+        prediction=result, input_type=input_type, source_path=source_path,
+        operator=operator, input_metadata=input_metadata, mir_inputs=result.mir_inputs,
+    )
+    report = analyze_bottlenecks(context, request)
+    result.bottleneck_analysis = (export_bottleneck_report(report, output_dir)
+                                  if output_dir is not None else report)
 
 
 def explore_arch(*args, **kwargs):

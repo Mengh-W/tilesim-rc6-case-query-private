@@ -24,6 +24,8 @@ class OutputOptions:
     export_event_trace: bool = False
     export_pipe_utilization: bool = False
     export_diagnostics: bool = False
+    # Keep lowered modules and execution inputs for in-process static analysis.
+    retain_analysis_inputs: bool = False
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "OutputOptions":
@@ -82,6 +84,17 @@ class OperatorExtraParam:
         return cls(**filtered)
 
 
+class StrictOperatorExtraParam(OperatorExtraParam):
+    """Native model parameters whose unknown fields must never be discarded."""
+
+    @classmethod
+    def from_dict(cls, data: dict):
+        unknown = set(data) - {item.name for item in fields(cls)}
+        if unknown:
+            raise ValueError(f"{cls.__name__}: unknown extra_param fields: {sorted(unknown)}")
+        return super().from_dict(data)
+
+
 @dataclass
 class OperatorInput:
     """处理 `OperatorInput` 的职责。"""
@@ -122,6 +135,20 @@ class OperatorInput:
 
 
 @dataclass
+class MirAnalysisInput:
+    """One lowered module and its resolved inputs; never part of the JSON protocol.
+
+    References are retained without copying. Analyzers must treat them as read-only.
+    Separate entries preserve the bindings of multi-stage DSL operators.
+    """
+    module: Any
+    backend: ResolvedBackend
+    symbols: Any
+    # Exact original placement/options, used for candidate replay.
+    evaluation_request: Any = None
+
+
+@dataclass
 class OperatorResult:
     """处理 `OperatorResult` 的职责。"""
     latency: float = 0.0
@@ -146,9 +173,13 @@ class OperatorResult:
     pipe_utilization: list = field(default_factory=list)
     _diagnostics: dict = field(default_factory=dict, repr=False)
     _runtime_profile: dict = field(default_factory=dict, repr=False)
+    mir_inputs: list[MirAnalysisInput] = field(default_factory=list, repr=False)
     # kernel 启动开销（移植自 master C-4）：body 时延与启动 overhead 分离计账
     kernel_body_latency: float = 0.0
     kernel_launch_overhead: float = 0.0
+
+    # Public, JSON-compatible report; None means analysis was not requested.
+    bottleneck_analysis: dict | list[dict] | None = None
 
     def append_result(self, op_result: 'OperatorResult'):
         """处理 `append_result` 的职责。"""
@@ -172,6 +203,7 @@ class OperatorResult:
         for resource, busy in op_result.resource_busy_time.items():
             self.resource_busy_time[resource] = self.resource_busy_time.get(resource, 0.0) + busy
         self.pipe_utilization.extend(op_result.pipe_utilization)
+        self.mir_inputs.extend(op_result.mir_inputs)
         self._diagnostics = _merge_tuning_value(self._diagnostics, op_result._diagnostics)
         self._runtime_profile = _merge_tuning_value(self._runtime_profile, op_result._runtime_profile)
         self.kernel_body_latency += op_result.kernel_body_latency

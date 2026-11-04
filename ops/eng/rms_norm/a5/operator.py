@@ -12,7 +12,7 @@ from core.backend.planning.mappings import LinearIndexMapping
 from core.common.backend_config import CostModelSelection, CostModelSuite
 from core.common.entity import DType, MemLoc
 from core.arch.loader import load_arc_config
-from core.pipeline.basic_operator import OperatorExtraParam
+from core.pipeline.basic_operator import StrictOperatorExtraParam
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.rms_norm.a5.dsl import (
     rms_norm_normal_bf16,
@@ -39,8 +39,10 @@ _VFSIM_OUT_DIR = str(Path(__file__).resolve().parents[4] / "output" / "vfsimulat
 
 
 @dataclass
-class RmsNormExtraParam(OperatorExtraParam):
+class RmsNormExtraParam(StrictOperatorExtraParam):
     epsilon: float = _DEFAULT_EPSILON
+    axis: int | None = None
+    normalized_shape: list[int] | None = None
 
 
 class EngRmsNormA5(EngineeringOperator):
@@ -105,7 +107,7 @@ class EngRmsNormA5(EngineeringOperator):
             inferred_rstd = self._infer_rstd_shape(x_shape, len(gamma_shape))
             y_shape = [int(value) for value in input_dict.get("output_shape", x_shape)]
             rstd_shape = [int(value) for value in input_dict.get("rstd_shape", inferred_rstd)]
-            epsilon = float(input_dict.get("epsilon", _DEFAULT_EPSILON))
+            epsilon = input_dict.get("epsilon", getattr(self.op_input.param, "epsilon", _DEFAULT_EPSILON))
             return (
                 x_shape,
                 gamma_shape,
@@ -135,7 +137,7 @@ class EngRmsNormA5(EngineeringOperator):
             self.op_input.input_dtypes[1],
             self.op_input.output_dtypes[0],
             self.op_input.output_dtypes[1],
-            float(getattr(self.op_input.param, "epsilon", _DEFAULT_EPSILON)),
+            getattr(self.op_input.param, "epsilon", _DEFAULT_EPSILON),
         )
 
     def _input_check(self) -> None:
@@ -150,6 +152,12 @@ class EngRmsNormA5(EngineeringOperator):
             rstd_dtype,
             epsilon,
         ) = self._parse_case()
+        self._check_last_axis(len(x_shape))
+        self._check_normalized_shape(gamma_shape)
+        if getattr(self.op_input.param, 'axis', None) is not None and len(gamma_shape) != 1:
+            raise ValueError('Explicit last-axis normalization requires rank-1 gamma')
+        if type(epsilon) not in (int, float):
+            raise ValueError('epsilon must be numeric')
         arc_config = self._load_arc_config()
         if not 1 <= len(x_shape) <= 8:
             raise ValueError(f"[EngOp.{self.op_name()}]: x rank must be in [1, 8]")

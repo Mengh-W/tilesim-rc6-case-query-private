@@ -1,12 +1,22 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 import math
 from typing import Any
+from dataclasses import dataclass
 
 from core.arch import ArchName, BuiltinHardwareTarget
 from core.common.entity import MemLoc, DType, OpType, BackendType
 from core.common.op_registry import op_registry
+from core.pipeline.basic_operator import StrictOperatorExtraParam
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.layer_norm_v3.a2a3.dsl import layer_norm_v3_l0
+
+
+@dataclass
+class LayerNormExtraParam(StrictOperatorExtraParam):
+    axis: int | None = None
+    normalized_shape: list[int] | None = None
+    epsilon: float | None = None
+    variant: str = "LayerNormV3"
 
 
 @op_registry.register(OpType.LayerNorm, BackendType.ENG)
@@ -15,8 +25,20 @@ class EngLayerNormV3(EngineeringOperator):
 
     operator_dsl = layer_norm_v3_l0
 
+    extra_param_class = LayerNormExtraParam
+
     def _input_check(self):
         self._check_dense_tensors()
+        named = self.op_input.input_dict
+        rank = 2 if named else len(self.op_input.input_shapes[0])
+        self._check_last_axis(rank)
+        gamma_shape = [named['col']] if named and 'col' in named else (
+            self.op_input.input_shapes[1] if not named and len(self.op_input.input_shapes) > 1 else [])
+        self._check_normalized_shape(gamma_shape)
+        if getattr(self.op_input.param, 'epsilon', None) is not None:
+            raise ValueError('This model does not bind explicit epsilon values')
+        if getattr(self.op_input.param, 'variant', 'LayerNormV3') not in ('LayerNorm', 'LayerNormV3'):
+            raise ValueError('This model implements LayerNormV3, not the requested variant')
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:

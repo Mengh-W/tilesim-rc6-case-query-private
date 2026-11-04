@@ -1,12 +1,19 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 import math
 from typing import Any
+from dataclasses import dataclass
 
 from core.arch import ArchName, BuiltinHardwareTarget
 from core.common.entity import DType, OpType, BackendType
 from core.common.op_registry import op_registry
+from core.pipeline.basic_operator import StrictOperatorExtraParam
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.softmax.a2a3.dsl import softmax_l0
+
+@dataclass
+class SoftmaxExtraParam(StrictOperatorExtraParam):
+    axis: int | None = None
+
 
 @op_registry.register(OpType.Softmax, BackendType.ENG)
 class EngSoftmax(EngineeringOperator):
@@ -14,8 +21,13 @@ class EngSoftmax(EngineeringOperator):
 
     operator_dsl = softmax_l0
 
+    extra_param_class = SoftmaxExtraParam
+
     def _input_check(self):
         self._check_dense_tensors()
+        named = self.op_input.input_dict
+        rank = 2 if named else len(self.op_input.input_shapes[0])
+        self._check_last_axis(rank)
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:

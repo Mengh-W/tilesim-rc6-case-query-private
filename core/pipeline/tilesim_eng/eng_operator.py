@@ -1,6 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 """提供 eng_operator 相关实现。"""
 from abc import ABC
+from dataclasses import fields
 import time
 from typing import final
 
@@ -9,7 +10,7 @@ from core.common.backend_config import ResolvedBackend
 from core.backend.planning.core_mapping import CoreMappingFn
 from core.backend.planning.policies import SchedulingPolicy
 from core.common.artifact_export import export_operator_artifacts
-from core.pipeline.basic_operator import BasicOperator, OperatorResult, OutputOptions
+from core.pipeline.basic_operator import BasicOperator, OperatorResult, OutputOptions, OperatorExtraParam, StrictOperatorExtraParam
 from core.pipeline.tilesim_eng.dsl_to_mir_eng_sim import dsl_to_mir_eng_sim
 
 
@@ -17,12 +18,47 @@ class EngineeringOperator(BasicOperator, ABC):
 
     """处理 `EngineeringOperator` 的职责。"""
 
+    @classmethod
+    def op_input_convert(cls, op_input):
+        # Some existing input_dict models accept semantic parameters alongside
+        # shapes. Bind them to the same typed parameters as the tensor interface.
+        if issubclass(cls.extra_param_class, StrictOperatorExtraParam):
+            op_input = dict(op_input)
+            extra = dict(op_input.get('extra_param') or {})
+            names = ({f.name for f in fields(cls.extra_param_class)} -
+                     {f.name for f in fields(OperatorExtraParam)})
+            named = {k.lower(): v for k, v in (op_input.get('input_dict') or {}).items()}
+            for name in names & named.keys():
+                if name in extra and (type(extra[name]) is not type(named[name]) or extra[name] != named[name]):
+                    raise ValueError(f'Conflicting {name} in input_dict and extra_param')
+                extra[name] = named[name]
+            op_input['extra_param'] = extra
+        return super().op_input_convert(op_input)
+
+    def _check_last_axis(self, rank):
+        axis = getattr(self.op_input.param, 'axis', None)
+        if axis is None:
+            return
+        if type(axis) is not int or not -rank <= axis < rank:
+            raise ValueError('axis must be an integer within the input rank')
+        if axis % rank != rank - 1:
+            raise ValueError('This model only supports the last axis')
+
+    def _check_normalized_shape(self, gamma_shape):
+        shape = getattr(self.op_input.param, 'normalized_shape', None)
+        if shape is not None and (
+            not isinstance(shape, (list, tuple)) or
+            any(type(dim) is not int or dim <= 0 for dim in shape) or
+            list(shape) != list(gamma_shape)
+        ):
+            raise ValueError('normalized_shape must match gamma shape')
+
     def _check_dense_tensors(self):
         """Validate native dense shape inputs for models that require them."""
         if self.op_input.input_dict:
             return
         inputs, outputs = self.op_input.input_shapes, self.op_input.output_shapes
-        if self.op_input.layout_format not in ('', 'ND'):
+        if self.op_input.layout_format not in (None, '', 'ND'):
             raise ValueError('This model requires ND layout')
         if not inputs or not outputs or any(
             not shape or any(type(dim) is not int or dim <= 0 for dim in shape)
@@ -109,6 +145,7 @@ class EngineeringOperator(BasicOperator, ABC):
                         retain_trace=retain_trace,
                         collect_pipe_utilization=collect_pipe_utilization,
                         collect_debug_timeline=collect_debug_timeline,
+                        retain_analysis_inputs=output_options.retain_analysis_inputs,
                         fast_mode=fast_mode,
                     )
                     if op_result is None:
@@ -125,6 +162,7 @@ class EngineeringOperator(BasicOperator, ABC):
                     retain_trace=retain_trace,
                     collect_pipe_utilization=collect_pipe_utilization,
                     collect_debug_timeline=collect_debug_timeline,
+                    retain_analysis_inputs=output_options.retain_analysis_inputs,
                     fast_mode=fast_mode,
                 )
             runtime_profile["dsl_eval_total_s"] = time.perf_counter() - phase_start

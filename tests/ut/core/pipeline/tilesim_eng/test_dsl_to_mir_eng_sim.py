@@ -205,3 +205,16 @@ def test_mir_eng_sim_runs_verifier_before_eval():
         assert "pop has no producer" in str(err)
     else:
         raise AssertionError("expected MIR verifier to reject invalid channel flow before eval")
+
+
+def test_engineering_operator_retains_multistage_mir_only_when_requested():
+    for enabled in (False, True):
+        inputs = _op_input()
+        inputs.param.output.retain_analysis_inputs = enabled
+        operator = VecAddV2Operator(inputs)
+        operator.operator_dsl = [vec_add, vec_add]
+        result = operator.run()
+        assert len(result.mir_inputs) == (2 if enabled else 0)
+        if enabled:
+            assert result.mir_inputs[0].module is not result.mir_inputs[1].module
+            assert all(item.module.funcs for item in result.mir_inputs)

@@ -1,19 +1,36 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 from typing import Any
+from dataclasses import dataclass
 
 from core.arch import ArchName, BuiltinHardwareTarget
 from core.common.entity import DType
+from core.pipeline.basic_operator import StrictOperatorExtraParam
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.matmul_l0.a2a3.tiling import MatMulTilingPredictor
 from ops.eng.matmul_l0.a2a3.dsl import matmul_l0
 
 
 
+@dataclass
+class MatMulExtraParam(StrictOperatorExtraParam):
+    transpose_x1: bool = False
+    transpose_x2: bool = False
+    has_bias: bool = False
+
+
 class EngMatmulL0(EngineeringOperator):
     operator_dsl = matmul_l0
 
+    extra_param_class = MatMulExtraParam
+
     def _input_check(self):
         self._check_dense_tensors()
+        param = self.op_input.param
+        flags = tuple(getattr(param, name, False) for name in ('transpose_x1', 'transpose_x2', 'has_bias'))
+        if any(type(flag) is not bool for flag in flags):
+            raise ValueError('MatMul transpose and bias flags must be bool')
+        if any(flags):
+            raise ValueError('A2/A3 MatMul does not support transpose or bias')
         if self.op_input.input_dict:
             required_dynamic_shape = {'m', 'k', 'n', 'input_dtype', 'output_dtype'}
             for key in required_dynamic_shape:

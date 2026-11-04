@@ -7,14 +7,14 @@ from core.arch.loader import load_arc_config
 from core.backend.planning.core_mapping import CoreBinding, MappingContext
 from core.common.backend_config import CostModelSelection, CostModelSuite
 from core.common.entity import DType
-from core.pipeline.basic_operator import OperatorExtraParam
+from core.pipeline.basic_operator import StrictOperatorExtraParam
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.matmul_l0.a5.dsl import mat_mul_v3_bf16_tn
 from ops.eng.matmul_l0.a5.tiling import replay_mat_mul_v3_a5_tiling
 
 
 @dataclass
-class MatMulV3ExtraParam(OperatorExtraParam):
+class MatMulV3ExtraParam(StrictOperatorExtraParam):
     transpose_x1: bool = False
     transpose_x2: bool = False
     has_bias: bool = False
@@ -27,6 +27,17 @@ class EngMatmulL0A5(EngineeringOperator):
         suite=CostModelSuite.ASCEND_C_API,
         fallback_suite=CostModelSuite.DEFAULT,
     )
+
+    @classmethod
+    def op_input_convert(cls, op_input):
+        if op_input.get('input_dict'):
+            op_input = dict(op_input)
+            extra = dict(op_input.get('extra_param') or {})
+            named = {k.lower(): v for k, v in op_input['input_dict'].items()}
+            if 'transpose_x2' not in named:
+                extra.setdefault('transpose_x2', True)
+            op_input['extra_param'] = extra
+        return super().op_input_convert(op_input)
 
     @property
     def operator_dsl(self):
@@ -102,6 +113,8 @@ class EngMatmulL0A5(EngineeringOperator):
 
     def _a5_input_check(self) -> None:
         shape = self._a5_shape_values()
+        if any(type(shape[key]) is not bool for key in ('transpose_x1', 'transpose_x2', 'has_bias')):
+            raise ValueError('MatMul transpose and bias flags must be bool')
         if shape["transpose_x1"] or not shape["transpose_x2"]:
             raise ValueError("A5 MatMulV3 model requires transpose_x1=false and transpose_x2=true")
         if shape["input_dtype"] is not DType.BF16 or shape["output_dtype"] is not DType.BF16:
@@ -135,17 +148,17 @@ class EngMatmulL0A5(EngineeringOperator):
                 "input_dtype": input_dtype,
                 "output_dtype": output_dtype,
                 "output_shape": [int(v) for v in data.get("output_shape", [m, n])],
-                "transpose_x1": bool(data.get("transpose_x1", False)),
-                "transpose_x2": bool(data.get("transpose_x2", True)),
-                "has_bias": bool(data.get("has_bias", False)),
+                "transpose_x1": data.get("transpose_x1", getattr(self.op_input.param, "transpose_x1", False)),
+                "transpose_x2": data.get("transpose_x2", getattr(self.op_input.param, "transpose_x2", True)),
+                "has_bias": data.get("has_bias", getattr(self.op_input.param, "has_bias", False)),
             }
 
         if len(self.op_input.input_shapes or []) != 2:
             raise ValueError("A5 MatMulV3 formal input requires two tensors")
         x1, x2 = self.op_input.input_shapes
         param = self.op_input.param or MatMulV3ExtraParam()
-        trans_a = bool(getattr(param, "transpose_x1", False))
-        trans_b = bool(getattr(param, "transpose_x2", False))
+        trans_a = getattr(param, "transpose_x1", False)
+        trans_b = getattr(param, "transpose_x2", False)
         m, k = (x1[1], x1[0]) if trans_a else (x1[0], x1[1])
         k2, n = (x2[1], x2[0]) if trans_b else (x2[0], x2[1])
         if k2 != k:
@@ -156,7 +169,7 @@ class EngMatmulL0A5(EngineeringOperator):
             "output_dtype": self.op_input.output_dtypes[0],
             "output_shape": [int(v) for v in self.op_input.output_shapes[0]],
             "transpose_x1": trans_a, "transpose_x2": trans_b,
-            "has_bias": bool(getattr(param, "has_bias", False)),
+            "has_bias": getattr(param, "has_bias", False),
         }
 
 

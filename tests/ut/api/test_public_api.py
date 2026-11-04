@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 
 import pytest
+
+from tilesim.bottleneck_analysis import BottleneckAnalyzerRegistry
+from unittest.mock import patch
 
 import tilesim as ts
 from core.backend.planning import DefaultExecutionPlanner, ExecutionPlan, OrderingPlan
@@ -394,3 +398,56 @@ def test_public_build_backend_config_no_longer_accepts_mapping_config():
 def test_public_explore_arch_is_explicitly_reserved():
     with pytest.raises(NotImplementedError):
         ts.explore_arch()
+
+
+@pytest.mark.parametrize("entry", ["instance", "class", "dsl", "simulate"])
+def test_prediction_owns_bottleneck_context_and_retention(entry):
+    param = ts.OperatorExtraParam(output=ts.OutputOptions(retain_trace=False))
+    inputs = ts.OperatorInput(target=_target(), input_dict={}, param=param)
+    instance = VecAddPublicOperator(inputs)
+    registry = BottleneckAnalyzerRegistry()
+    seen = []
+    def analyzer(context, options):
+        assert context.prediction is not None
+        assert context.input_type == "builtin_dsl"
+        assert context.mir_inputs[0].module.funcs
+        assert context.mir_inputs[0].backend.hardware is not None
+        assert options == {"test": 1}
+        seen.append(context)
+        return [{"bottleneck_type": "test_only", "suggestion": "test"}]
+    registry.register("test_only", analyzer)
+    def invoke(request):
+        if entry == "instance":
+            return ts.predict_operator(instance, bottleneck_analysis=request)
+        if entry == "class":
+            return ts.predict_operator(VecAddPublicOperator, inputs, bottleneck_analysis=request)
+        call = ts.simulate_operator if entry == "simulate" else ts.predict_operator
+        return call(vec_add_public_api, target=_target(), bottleneck_analysis=request,
+                    output_options=param.output)
+    with patch("tilesim.bottleneck_analysis.bottleneck_analyzers", registry):
+        query = invoke(None)
+        assert query.bottleneck_analysis is None
+        assert not query.mir_inputs
+        result = invoke({"options": {"test": 1}})
+        assert result.bottleneck_analysis["findings"][0]["bottleneck_type"] == "test_only"
+        assert result.latency == query.latency
+        assert len(seen) == 1
+        assert not param.output.retain_analysis_inputs
+        assert instance.op_input is inputs
+        again = invoke(None)
+        assert not again.mir_inputs
+        assert len(seen) == 1
+        with pytest.raises(ValueError):
+            invoke({"bottleneck_types": "invalid"})
+
+
+def test_public_simulation_can_export_bottleneck_details(tmp_path):
+    result = ts.simulate_operator(vec_add_public_api, target=_target(),
+        bottleneck_analysis={}, bottleneck_output_dir=tmp_path)
+    summary = result.bottleneck_analysis
+    assert isinstance(summary, list) and len(summary) == 1
+    assert set(summary[0]) == {'type', 'status', 'has_better_strategy', 'optimization_description', 'details_file'}
+    details = json.loads(Path(summary[0]['details_file']).read_text())
+    assert details['type'] == 'load_balance'
+    assert 'mir_module_index' in details
+    assert 'max_to_mean_load' in summary[0]['optimization_description']

@@ -15,7 +15,7 @@ from core.common.backend_config import ResolvedBackend
 from core.common.entity import BackendType
 from core.frontend.ir.mir.core import Module
 from core.frontend.ir.mir.verifier import VerifyOptions, verify_module
-from core.pipeline.basic_operator import OperatorResult
+from core.pipeline.basic_operator import MirAnalysisInput, OperatorResult
 from core.pipeline.kernel_launch import record_kernel_launch_overhead
 
 
@@ -31,6 +31,7 @@ def mir_module_to_eng_sim(
     fast_mode: bool = False,
     *,
     scheduling_policy: SchedulingPolicy | None = None,
+    retain_analysis_inputs: bool = False,
 ) -> OperatorResult:
     """处理 `mir_module_to_eng_sim` 的职责。"""
     if not module.funcs:
@@ -65,4 +66,6 @@ def mir_module_to_eng_sim(
     result = evaluate(module, request)
     profile["event_evaluate_s"] = time.perf_counter() - phase_start
     result._runtime_profile.update(profile)
+    if retain_analysis_inputs:
+        result.mir_inputs.append(MirAnalysisInput(module, backend, symbols, request))
     return record_kernel_launch_overhead(result, backend, BackendType.ENG)

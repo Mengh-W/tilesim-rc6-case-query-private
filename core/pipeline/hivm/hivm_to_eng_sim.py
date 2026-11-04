@@ -42,6 +42,7 @@ def hivm_to_eng_sim(
     output = getattr(param, "output", None)
     return mir_module_to_eng_sim(
         module, backend, symbols=symbols,
+        retain_analysis_inputs=output.retain_analysis_inputs if output else False,
         retain_trace=output.requires_trace() if output is not None else True,
         collect_pipe_utilization=output.requires_pipe_utilization() if output is not None else True,
         collect_debug_timeline=output.requires_debug_timeline() if output is not None else True,

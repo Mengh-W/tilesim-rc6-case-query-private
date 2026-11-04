@@ -50,7 +50,10 @@ from core.backend.tile_op_costmodel import (
 from tilesim.api import build_backend_config, explore_arch, predict_operator, register_operator, simulate_operator
 
 
+from tilesim.bottleneck_analysis import BottleneckContext, analyze_bottlenecks, bottleneck_analyzers
+
 __all__ = [
+    "BottleneckContext", "analyze_bottlenecks", "bottleneck_analyzers",
     "ArchName",
     "ArchFamily",
     "BasicOperator",

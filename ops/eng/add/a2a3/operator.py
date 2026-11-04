@@ -1,12 +1,19 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 import math
 from typing import Any
+from dataclasses import dataclass
 
 from core.arch import ArchName, BuiltinHardwareTarget
 from core.common.entity import DType, OpType, BackendType
 from core.common.op_registry import op_registry
+from core.pipeline.basic_operator import StrictOperatorExtraParam
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.add.a2a3.dsl import add_l0
+
+@dataclass
+class AddExtraParam(StrictOperatorExtraParam):
+    alpha: float = 1.0
+
 
 @op_registry.register(OpType.Add, BackendType.ENG)
 class EngAdd(EngineeringOperator):
@@ -14,8 +21,13 @@ class EngAdd(EngineeringOperator):
 
     operator_dsl = add_l0
 
+    extra_param_class = AddExtraParam
+
     def _input_check(self):
         self._check_dense_tensors()
+        alpha = getattr(self.op_input.param, 'alpha', 1)
+        if type(alpha) not in (int, float) or alpha != 1:
+            raise ValueError('Add model only supports alpha=1')
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
