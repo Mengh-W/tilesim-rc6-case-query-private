@@ -121,12 +121,13 @@ python -c "import tilesim as ts; print([a.value for a in ts.builtin_arch_names()
 
 ## 6. 运行仓库示例
 
-服务层的 MatMul 示例从当前目录读取 JSON，因此请在示例目录执行：
+从仓库根目录运行完整的工程可达示例集合：
 
 ```bash
-cd examples/api/operator_api/eng_examples/01-matmul
-PYTHONPATH=../../../../.. python main.py
+python -m examples.api.operator_api.eng_examples.run_all
 ```
+
+示例覆盖裸 DSL、算子类、注册/预测和 JSON/服务调用，包含 Add、Softmax、RmsNorm、MatMul、LayerNorm 和 FlashAttention。用法与输出说明见[工程可达示例](../../examples/api/operator_api/eng_examples/README.md)。
 
 `api/` 是兼容现有 JSON/服务调用的包装层；新代码优先使用顶层 `tilesim` API。
 

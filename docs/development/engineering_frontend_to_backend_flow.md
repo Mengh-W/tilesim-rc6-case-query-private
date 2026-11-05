@@ -20,10 +20,10 @@
 
 ## 一条最常见的入口
 
-老 API 示例在这里：
+JSON/服务 API 示例在这里；完整调用方式见[工程可达示例](../../examples/api/operator_api/eng_examples/README.md)：
 
-- `examples/api/operator_api/eng_examples/01-matmul/main.py`
-- `examples/api/operator_api/eng_examples/01-matmul/input_example.json`
+- `examples/api/operator_api/eng_examples/04_op_latency_predict.py`
+- `examples/api/operator_api/eng_examples/service_inputs.json`
 
 用户请求大概长这样：
 

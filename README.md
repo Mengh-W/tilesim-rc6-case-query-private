@@ -121,6 +121,8 @@ TileSim 当前有四类常用运行方式：
 
 详细开关见 [Python API 参考](docs/reference/public_api_reference.md)。
 
+完整可运行示例见[工程可达算子仿真示例](examples/api/operator_api/eng_examples/README.md)，从仓库根目录执行 `python -m examples.api.operator_api.eng_examples.run_all`。
+
 ## 项目结构
 
 ```text

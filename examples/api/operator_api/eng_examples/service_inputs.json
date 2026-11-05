@@ -1,0 +1,45 @@
+[
+  {
+    "op_name": "Add",
+    "backend_type": "eng",
+    "input_shapes": [[13, 1024], [13, 1024]],
+    "output_shapes": [[13, 1024]],
+    "input_precision": ["FLOAT16", "FLOAT16"],
+    "output_precision": ["FLOAT16"],
+    "target": {"type": "builtin", "arch": "910B1", "aic_core_num": 2, "aiv_core_num": 4}
+  },
+  {
+    "op_name": "MatMul",
+    "backend_type": "eng",
+    "input_shapes": [[128, 64], [64, 128]],
+    "output_shapes": [[128, 128]],
+    "input_precision": ["FLOAT16", "FLOAT16"],
+    "output_precision": ["FLOAT32"],
+    "target": {"type": "builtin", "arch": "910B1", "aic_core_num": 2, "aiv_core_num": 4},
+    "extra_param": {"tuning_candidates": [{"tm": 64, "tn": 64, "tk1": 64, "tk0": 64}]}
+  },
+  {
+    "op_name": "MatMul",
+    "backend_type": "eng",
+    "input_dict": {"m": 128, "k": 64, "n": 128, "input_dtype": "FLOAT16", "output_dtype": "FLOAT32"},
+    "target": {"type": "builtin", "arch": "910B1", "aic_core_num": 2, "aiv_core_num": 4},
+    "extra_param": {"tuning_candidates": [{"tm": 64, "tn": 64, "tk1": 64, "tk0": 64}]}
+  },
+  {
+    "op_name": "RmsNorm",
+    "backend_type": "eng",
+    "input_dict": {"row": 13, "col": 1024, "input_dtype": "FLOAT16", "rstd_dtype": "FLOAT32"},
+    "target": {
+      "type": "custom",
+      "config_path": "../../../../core/config/arc_config/910B1/910B1.yaml",
+      "aic_core_num": 2,
+      "aiv_core_num": 4
+    }
+  },
+  {
+    "op_name": "layer_norm_v4_ascend_c",
+    "backend_type": "eng",
+    "input_dict": {"rows": 17, "cols": 1024},
+    "target": {"type": "builtin", "arch": "910B1"}
+  }
+]
