@@ -1,3 +1,3 @@
 # Run from the TileSim repository root: pip install -r requirements-vfsim.txt
-# wch/VfSim-tilesim at dc4278a; local version distinguishes the updated 0.4.0 build.
-./third_party/wheels/vfsimulator-0.4.0+tilesim.dc4278a-py3-none-any.whl
+# wch/VfSim-tilesim a4d313f, packaged as 0.5.0 for TileSim (upstream metadata still 0.4.0).
+./third_party/wheels/vfsimulator-0.5.0-py3-none-any.whl

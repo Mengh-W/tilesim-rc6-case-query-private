@@ -1,16 +1,14 @@
 # TileSim VF 建模与校验指南
 
 本文说明 A5 / Arch35 向量函数（VF）的 Python 接入链、输入描述、验证和安装。
-当前配套版本是本仓库 `third_party/wheels/vfsimulator-0.4.0+tilesim.dc4278a-py3-none-any.whl`。
+当前配套版本是本仓库 `third_party/wheels/vfsimulator-0.5.0-py3-none-any.whl`。
 
-该构建来自 `wch/VfSim-tilesim` 的 `dc4278a`，使用本地版本号
-`0.4.0+tilesim.dc4278a` 区分此前的 0.4.0 wheel，避免安装时沿用旧包。
-包含上游 EXU 修正：按实际向量/谓词目标寄存器分别预留写回槽位，
-允许不同寄存器类型在同一 EXU 同周期完成，同类写回仍受限制。
-不包含 AddRmsNorm 实验工作树中的 DSL 或额外 scalar loop-state 修改。
-
-VFSim 源码位于同级 `VfSimulator` 仓库的 `wch/VfSim-tilesim` 分支，本次包对应提交
-`dc4278a`。该分支使用重构后的 Python 核心与 `api/tilesim` 适配器；这里不涉及 native/C++ 路径。
+该构建来自 `wch/VfSim-tilesim` 的 `a4d313f`，配套版本为 `0.5.0`。
+该提交的上游 `pyproject.toml` 仍声明 `0.4.0`；本仓配套包按约定在构建目录中
+将版本设为 `0.5.0`，Python 实现直接使用该提交，没有叠加本地实验补丁。
+包含上游 EXU 向量/谓词独立写回修正，以及 Canonical 循环无关指令外提、
+PLT 更新计数的 Scalar 循环依赖处理。不包含 AddRmsNorm 实验工作树的 DSL 改动。
+VFSim 源码使用重构后的 Python 核心与 `api/tilesim` 适配器；这里不涉及 native/C++ 路径。
 
 ## 1. VFSim 如何接入
 
@@ -85,6 +83,26 @@ A5 Ascend C API 的完整 VF 建模（如 `ascend_c_api/add.py`）直接创建�
 `a5_vf_acc` 表达单条依赖链。二元操作把同一个 acc 放进两个源位置，只是补齐两个
 参数槽；它不能恢复原始程序的寄存器分配或独立指令并行度。需要真实数据流时应使用
 完整 VF 输入。这次不改变该近似模型。
+
+
+### 循环无关指令外提（0.5.0 配套包）
+
+现有 `VfSimProgram → CanonicalVfInfo → 核心预测` 路径自动运行外提 pass，
+TileSim 无需手工移动指令，也无需增加调用参数。只有 Catalog 标为纯计算、
+输入在目标循环中不变、且循环次数确定为正的指令才可外提。
+
+- 循环内固定 PSET 可以外提；读取不变输入计数的 PLT 可以外提。
+- 若 PLT 的更新计数输出被下一轮读取，它有循环依赖，必须保留在循环内。
+  调用方应显式提供 predicate 和更新计数两个输出，不能省略反馈来强行获得外提。
+- 固定地址 LOAD、STORE、Membar、volatile 操作不会因为地址或参数固定而外提。
+- 外提后的值生命周期和后续依赖由 VFSim 维护；返回的
+  `raw.compiler_optimization_stats` 可查看实际移动的指令。
+
+上游 Canonical 输入支持 `source.compiler_optimized=true` 跳过外提。
+当前 TileSim 的 `VfSimProgram` 桥接没有额外开放该来源字段；若以后需要输入已编译的
+逐指令序列，或表达复杂的循环内 scalar 赋值/归纳变量依赖，应另行核对并补齐对应
+元数据透传。本次验证覆盖现有结构化输入及明确的计数反馈，不代表所有新 scalar
+表达式字段已在 TileSim 前端开放。
 
 ## 2. VF 输入应该怎么写
 
@@ -372,11 +390,14 @@ python vf_predicate_smoke.py
 | `test_vf_membar.py` | 两种屏障、顺序、嵌套循环和非法输入 |
 | 完整 smoke 示例 | 已安装 wheel 的实际 Python 核心预测及 canonical JSON 输出 |
 
-0.4.0 接入在当前 TileSim `18792c16` 基础上验证：VF costmodel、A5 ADD 和
-DSL→MIR→工程仿真测试共 **84 项通过**，使用实际安装的配套 wheel。
-更新到 `dc4278a` 后，在隔离目录安装本次 wheel 并重跑这 84 项，全部通过；
-上游 EXU 完成槽位、组件生命周期、发射间隔、Program API、包与集成测试
-另有 **63 项及 31 项 subtests 通过**。包源码同步和仓库外命名空间隔离检查通过。
+0.5.0 配套包在 TileSim `03b51233` 基础上隔离安装验证：原有 VF costmodel、
+A5 ADD 和 DSL→MIR→工程仿真测试 **84 项通过**；新增
+`test_vf_loop_invariants.py` 的 **3 项通过**，覆盖固定 PSET 外提、不变输入的 PLT
+外提，以及 PLT 循环计数反馈保留，并检查访存次数不变。
+上游循环外提、值版本化、CCE parser、EXU、Program API、包与集成测试
+**106 项及 70 项 subtests 通过**。包源码同步与仓库外命名空间隔离检查通过。
+迁移到 fork 的 master `664aa1f0` 后，使用同一隔离安装的 wheel 重跑 VF costmodel、
+A5 ADD 和 DSL→MIR→工程仿真测试（含新增外提测试），共 **121 项通过**。
 227 个 Catalog 指令名及类别全部可由 VInst 识别；相对当前基线新增 158 项
 （上游补丁的 159 项包含本分支已有的 VBR）。双结果 VLDS 的断言同时检查
 `span=512` 和 `address_unit_bytes=1`，不改变普通访存的单位合同。
@@ -436,7 +457,7 @@ Windows PowerShell：
 cd E:\tilesim\tilesim
 py -3.12 -m venv .venv-win
 .\.venv-win\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv-win\Scripts\python.exe -m pip install --force-reinstall .\third_party\wheels\vfsimulator-0.4.0+tilesim.dc4278a-py3-none-any.whl
+.\.venv-win\Scripts\python.exe -m pip install --force-reinstall .\third_party\wheels\vfsimulator-0.5.0-py3-none-any.whl
 .\.venv-win\Scripts\python.exe -c "import vfsimulator; print(vfsimulator.__file__)"
 .\.venv-win\Scripts\python.exe vf_smoke.py
 ```
@@ -447,7 +468,7 @@ WSL / Linux：
 cd /mnt/e/tilesim/tilesim
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m pip install --force-reinstall third_party/wheels/vfsimulator-0.4.0+tilesim.dc4278a-py3-none-any.whl
+.venv/bin/python -m pip install --force-reinstall third_party/wheels/vfsimulator-0.5.0-py3-none-any.whl
 .venv/bin/python -c "import vfsimulator; print(vfsimulator.__file__)"
 .venv/bin/python vf_smoke.py
 ```
@@ -455,7 +476,7 @@ python3.12 -m venv .venv
 `vf_smoke.py` 是第 2 节保存的示例。运行真实算子时仍使用 TileSim 原有 Operator/DSL
 入口，遇到 `ts.vf` 会自动走第 1 节调用链，无需启动 VFSim 服务或编译 C++。
 基础 `requirements.txt` 不强制安装 VFSim；需要 A5 VF 模型时，在仓库根目录执行
-`python -m pip install -r requirements-vfsim.txt`，该文件固定使用随仓库提供的 `0.4.0+tilesim.dc4278a` wheel。
+`python -m pip install -r requirements-vfsim.txt`，该文件固定使用随仓库提供的 `0.5.0` wheel。
 仅拉取 VFSim 源码不会更新 TileSim 已安装的包；可用
 `python -c "import importlib.metadata as m; print(m.version('vfsimulator'))"` 核对版本。
 
@@ -470,11 +491,11 @@ cd /mnt/e/tilesim/VfSimulator
 python -m pip install build wheel
 python tools/sync_python_package.py
 python tools/sync_python_package.py --check
-# 将 pyproject.toml 中版本设为本次构建标识 0.4.0+tilesim.dc4278a 后打包
+# 将 pyproject.toml 中版本设为本次构建标识 0.5.0 后打包
 python -m build --wheel
-cp dist/vfsimulator-0.4.0+tilesim.dc4278a-py3-none-any.whl ../tilesim/third_party/wheels/
+cp dist/vfsimulator-0.5.0-py3-none-any.whl ../tilesim/third_party/wheels/
 cd /mnt/e/tilesim/tilesim
-.venv/bin/python -m pip install --force-reinstall third_party/wheels/vfsimulator-0.4.0+tilesim.dc4278a-py3-none-any.whl
+.venv/bin/python -m pip install --force-reinstall third_party/wheels/vfsimulator-0.5.0-py3-none-any.whl
 ```
 
 根目录 `api/core/configs` 是实现源，`tools/sync_python_package.py` 生成带命名空间的
