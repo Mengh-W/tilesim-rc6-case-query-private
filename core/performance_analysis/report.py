@@ -29,6 +29,44 @@ def _load_balance_stage(stage):
     return better, description
 
 
+def _small_packets_stage(stage):
+    """Use the same measured-improvement semantics as load balance."""
+    if stage.get("reason"):
+        return None, stage["reason"]
+    count = stage.get("small_packet_event_count", len(stage.get("records", [])))
+    candidates = stage.get("batch_candidate_count", len(stage.get("batch_candidates", [])))
+    compared = 'candidate_latency_us' in stage
+    better = stage.get('improvement_us', 0) > 0 if compared else None
+    if compared:
+        comparison = (
+            f"Kernel-body latency: {stage['current_latency_us']:.6g} -> "
+            f"{stage['candidate_latency_us']:.6g} us; "
+            f"improvement: {stage.get('improvement_us', 0):.6g} us "
+            f"({stage.get('improvement_ratio', 0):.2%}). "
+            + ('Apply the selected contiguous COPY merges in candidate_solution. ' if better else
+               'Keep the original transfers; no faster plan was found within the search budget. ')
+            + 'This is the best evaluated plan, not a proven global optimum. '
+        )
+        if stage.get('comparison_status') == 'below_improvement_threshold':
+            comparison += 'Improvement is below the configured recommendation threshold. '
+    else:
+        current = stage.get('current_latency_us')
+        comparison = (f'Current kernel-body latency: {current:.6g} us; ' if current is not None else '')
+        comparison += 'Optimized latency and performance gain are unavailable: ' + stage.get(
+            'comparison_reason', 'No replayable candidate was evaluated.') + ' '
+    description = comparison + (
+        f"Detected {count} small-packet events (<90% reference bandwidth); "
+        f"{candidates} independent batching candidates. "
+        "See records, optimization_hints and annotated_ir in the details file. "
+        "Disjoint writes and no data/synchronization dependencies are required; "
+        "overlapping reads are allowed. Validate physical layout, buffer capacity "
+        "and packing cost for unverified candidates before batching."
+    )
+    if "mir_module_index" in stage:
+        description = f"MIR module {stage['mir_module_index']}: " + description
+    return better, description
+
+
 def _analysis_points(report):
     """Flatten stages; keep legacy findings and unsupported requests visible."""
     structured = report.get('analyses', {})
@@ -66,6 +104,8 @@ def export_bottleneck_report(report, output_dir):
             status = point.get('status', 'unknown')
             if name == 'load_balance':
                 better, description = _load_balance_stage(point)
+            elif name == 'small_packets':
+                better, description = _small_packets_stage(point)
             else:
                 better = point.get('has_better_strategy')
                 description = point.get('optimization_description') or point.get('reason') or 'No optimization recommendation is available.'
@@ -74,8 +114,12 @@ def export_bottleneck_report(report, output_dir):
             # Keep the actionable mapping ahead of verbose task/load/search data.
             priority = ('mir_module_index', 'candidate_bindings', 'subtask_order', 'current_latency_us',
                         'candidate_latency_us', 'improvement_us', 'improvement_ratio')
-            detail = {**summary, **{key: point[key] for key in priority if key in point},
-                      **{key: value for key, value in point.items() if key not in summary}}
+            solution = ({'candidate_solution': point.get('candidate_solution', {
+                'small_packet_locations': [], 'merge_groups': [], 'selected_merge_group_ids': [],
+                'reason': point.get('reason', 'No retained execution context for candidate replay.')} )}
+                if name == 'small_packets' else {})
+            detail = {**summary, **solution, **{key: point[key] for key in priority if key in point},
+                      **{key: value for key, value in point.items() if key not in summary and key not in solution}}
             encoded = json.dumps(detail, ensure_ascii=False, allow_nan=False, indent=2)
             with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', prefix='bottleneck-',
                                              suffix='.json', dir=directory, delete=False) as stream:

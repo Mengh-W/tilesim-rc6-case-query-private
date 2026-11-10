@@ -216,7 +216,9 @@ def _scope_vector_function_lines(body_lines: list[str], *, scope_ifs: bool = Fal
                 output[index] = rename(line, names)
                 index += 1
     visit(0, len(body_lines), {}, 0)
-    return output
+    # Preserve original source coordinates across SSA renaming.
+    return [type(raw)(line, raw.source_line) if hasattr(raw, 'source_line') else line
+            for raw, line in zip(body_lines, output)]
 
 
 def _vector_function_loop_repeats(body_lines: list[str]) -> dict[str, int]:

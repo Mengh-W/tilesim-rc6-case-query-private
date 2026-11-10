@@ -2,6 +2,8 @@
 """Coverage tests for previously missing Ascend C API TileOps."""
 
 import pytest
+
+from core.backend.tile_op_costmodel.tile_op_registry import reset_tile_op_cache
 from core.backend.vf_costmodel.entity import VfInstEntity
 
 from core.arch.loader import load_arc_config
@@ -28,6 +30,7 @@ def _tensor(name, dtype, shape):
 def fake_a5_vfsim(monkeypatch):
     import core.backend.tile_op_costmodel.ascend_c_api.cce_costmodel as cce_costmodel
 
+    reset_tile_op_cache()
     calls = []
 
     def fake_predict(segment, arc_config, **kwargs):
@@ -38,7 +41,8 @@ def fake_a5_vfsim(monkeypatch):
         return TileOpLatency(latency=1.0 / arc_config.clock_freq, cycles=1, unit_latency={CoreUnit.VEC: 1.0})
 
     monkeypatch.setattr(cce_costmodel, "predict_vf_latency", fake_predict)
-    return calls
+    yield calls
+    reset_tile_op_cache()
 
 
 def _binary_vec_op(arch_name, opcode, attrs=None):

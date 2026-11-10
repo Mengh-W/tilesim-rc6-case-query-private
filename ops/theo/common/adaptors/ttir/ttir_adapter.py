@@ -352,6 +352,7 @@ def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, 
             i += 1
             continue
 
+        source_line_index = i
         load_output_mem_loc = _infer_ttir_load_output_mem_loc(lines, i) if 'tt.load' in line else "UB"
         store_input_mem_loc = "UB"
         if 'tt.store' in line:
@@ -420,6 +421,9 @@ def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, 
                           depend_id_list))
             output_tensor_mem_loc[tensor_ids[0]] = output_tensors[0].mem_loc
 
+        if inst_event_list:
+            leading_lines = mlir_code[:len(mlir_code) - len(mlir_code.lstrip())].count("\n")
+            inst_event_list[-1].source_line = source_line_index + 1 + leading_lines
         operation_count += 1
         i += 1
     return inst_event_list

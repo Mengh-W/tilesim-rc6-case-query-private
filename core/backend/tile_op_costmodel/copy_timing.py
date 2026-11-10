@@ -17,6 +17,7 @@ class CopyTiming:
     latency: float
     cycles: float
     bytes_per_core: int
+    small_packet: dict | None = None
 
 
 def predict_copy_timing(arc_config: ArcConfig, request: BandwidthRequest) -> CopyTiming:
@@ -34,4 +35,17 @@ def predict_copy_timing(arc_config: ArcConfig, request: BandwidthRequest) -> Cop
         latency=prediction.latency,
         cycles=prediction.latency * clock,
         bytes_per_core=prediction.total_bytes // request.core_count,
+        small_packet={
+            "src_mem": request.src_mem.value, "dst_mem": request.dst_mem.value,
+            "bytes": prediction.total_bytes // request.core_count,
+            "bandwidth": prediction.bandwidth,
+            "reference_bandwidth": prediction.reference_bandwidth,
+            "bandwidth_ratio": prediction.bandwidth_ratio,
+            "is_small_packet": prediction.is_small_packet,
+            "reference_bytes": prediction.reference_bytes,
+            "core_count": request.core_count, "burst": request.burst,
+            "burst_len": request.burst_len, "instruction": request.instruction,
+            "l2_hit_probability": request.l2_hit_probability,
+            "bandwidth_unit": "B/us aggregate", "threshold": 0.9,
+        },
     )

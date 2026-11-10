@@ -17,7 +17,7 @@ from typing import Optional
 from core.common.backend_config import ResolvedBackend
 from core.common.entity import DType, MemLoc, CoreType, CoreUnit
 from core.common.tile_op_enum import TileOpCode
-from core.frontend.ir.mir.core import Module
+from core.frontend.ir.mir.core import Module, SourceLoc
 from core.frontend.adaptor.mir_utils import IfNode, ForNode, OpNode, RangeRef, TaskNode, TensorRef, VarRef, adaptor_nodes_to_mir
 from core.frontend.adaptor.hivm.hivm_op_mapping import hivm_op_to_tileopcode, is_sync_op
 from core.frontend.adaptor.hivm.hivm_parser import (
@@ -31,6 +31,17 @@ from core.frontend.adaptor.hivm.hivm_utils import clean_mlir_line, get_core_type
 from core.common.log_format import logging
 
 logger = logging.getLogger(__name__)
+
+
+class _LocatedLine(str):
+    """Keep original coordinates while parser helpers trim and slice lines."""
+    def __new__(cls, text, source_line):
+        value = super().__new__(cls, text)
+        value.source_line = source_line
+        return value
+
+    def strip(self, chars=None):
+        return _LocatedLine(super().strip(chars), self.source_line)
 
 
 class HIVMToIrBuilder:
@@ -98,8 +109,8 @@ class HIVMToIrBuilder:
             TaskNode节点列表
         """
         self.nodes = []
-        lines = self.mlir_code.split('\n')
-        lines = [clean_mlir_line(line) for line in lines]
+        lines = [_LocatedLine(clean_mlir_line(line), number)
+                 for number, line in enumerate(self.mlir_code.split('\n'), 1)]
         lines = [line for line in lines if line]  # 移除空行
 
         functions = []
@@ -304,13 +315,13 @@ class HIVMToIrBuilder:
 
             vf_call = parse_vector_function_call(line)
             if vf_call:
-                task.body.append(self._parse_vector_function_call(vf_call))
+                task.body.append(self._attribute_call(self._parse_vector_function_call(vf_call), line))
                 i += 1
                 continue
 
             function_call = parse_function_call(line)
             if function_call:
-                task.body.extend(self._parse_function_call(function_call))
+                task.body.extend(self._attribute_call(self._parse_function_call(function_call), line))
                 i += 1
                 continue
 
@@ -460,13 +471,13 @@ class HIVMToIrBuilder:
 
             vf_call = parse_vector_function_call(line)
             if vf_call:
-                body.append(self._parse_vector_function_call(vf_call))
+                body.append(self._attribute_call(self._parse_vector_function_call(vf_call), line))
                 i += 1
                 continue
 
             function_call = parse_function_call(line)
             if function_call:
-                body.extend(self._parse_function_call(function_call))
+                body.extend(self._attribute_call(self._parse_function_call(function_call), line))
                 i += 1
                 continue
 
@@ -659,12 +670,12 @@ class HIVMToIrBuilder:
                         continue
                 vf_call = parse_vector_function_call(line)
                 if vf_call:
-                    nodes.append(self._parse_vector_function_call(vf_call))
+                    nodes.append(self._attribute_call(self._parse_vector_function_call(vf_call), line))
                     i += 1
                     continue
                 function_call = parse_function_call(line)
                 if function_call:
-                    nodes.extend(self._parse_function_call(function_call))
+                    nodes.extend(self._attribute_call(self._parse_function_call(function_call), line))
                     i += 1
                     continue
                 hivm_inst = extract_hivm_instruction(line)
@@ -1169,7 +1180,25 @@ class HIVMToIrBuilder:
                     tensor_irs.append(temp_tensor)
         return tensor_irs
 
+    def _attribute_call(self, nodes, line):
+        number = getattr(line, "source_line", None)
+        for node in nodes if isinstance(nodes, list) else [nodes]:
+            if isinstance(node, OpNode) and node.loc is None and number is not None:
+                node.loc = SourceLoc(str(getattr(self.param, "hivm_path", None) or "<HIVM>"), number)
+        return nodes
+
     def _parse_hivm_instruction(self, line: str) -> Optional[OpNode]:
+        node = self._parse_hivm_instruction_impl(line)
+        number = getattr(line, "source_line", None)
+        if number is None:
+            matches = [i for i, raw in enumerate(self.mlir_code.splitlines(), 1)
+                       if clean_mlir_line(raw) == str(line).strip()]
+            number = matches[0] if len(matches) == 1 else None
+        if number is not None and isinstance(node, OpNode):
+            node.loc = SourceLoc(str(getattr(self.param, "hivm_path", None) or "<HIVM>"), number)
+        return node
+
+    def _parse_hivm_instruction_impl(self, line: str) -> Optional[OpNode]:
         """
         解析HIVM指令，生成OpNode
 

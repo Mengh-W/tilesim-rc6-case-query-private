@@ -10,6 +10,7 @@ from typing import Any, Callable
 
 from core.pipeline.basic_operator import MirAnalysisInput
 from core.performance_analysis.load_balance.analyzer import analyze_load_balance
+from core.performance_analysis.small_packets import analyze_small_packets
 
 
 def normalize_bottleneck_request(request=None):
@@ -120,6 +121,7 @@ class BottleneckAnalyzerRegistry:
 
 bottleneck_analyzers = BottleneckAnalyzerRegistry()
 bottleneck_analyzers.register('load_balance', analyze_load_balance)
+bottleneck_analyzers.register('small_packets', analyze_small_packets)
 
 
 def analyze_bottlenecks(context, request=None):

@@ -445,7 +445,7 @@ def test_public_simulation_can_export_bottleneck_details(tmp_path):
     result = ts.simulate_operator(vec_add_public_api, target=_target(),
         bottleneck_analysis={}, bottleneck_output_dir=tmp_path)
     summary = result.bottleneck_analysis
-    assert isinstance(summary, list) and len(summary) == 1
+    assert isinstance(summary, list) and {entry['type'] for entry in summary} == {'load_balance', 'small_packets'}
     assert set(summary[0]) == {'type', 'status', 'has_better_strategy', 'optimization_description', 'details_file'}
     details = json.loads(Path(summary[0]['details_file']).read_text())
     assert details['type'] == 'load_balance'

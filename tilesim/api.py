@@ -111,6 +111,7 @@ def simulate_operator(
         options=EvalOptions(
             cache_mode=cache_mode,
             retain_trace=output_options.requires_trace(),
+            collect_small_packets=output_options.collect_small_packets,
             collect_pipe_utilization=output_options.requires_pipe_utilization(),
             collect_debug_timeline=output_options.requires_debug_timeline(),
             fast_mode=fast_mode,

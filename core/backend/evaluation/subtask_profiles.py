@@ -53,6 +53,7 @@ def _subtask_cache_enabled(self) -> bool:
     return (
         self.fast_mode
         and self.subtask_profile_cache
+        and not self.collect_small_packets
         and not self.retain_trace
         and not self.retain_events
         and not self.collect_debug_timeline

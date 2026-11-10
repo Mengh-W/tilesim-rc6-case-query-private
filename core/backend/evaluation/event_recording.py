@@ -5,21 +5,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from core.backend.evaluation.event_builder import STATE_SYNC_OPCODES
+from core.performance_analysis.small_packet_collection import record
+
 from core.common.entity import CoreUnit
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.ir.mir.event_view import Event, EventTiming, ResourceId
 
-STATE_SYNC_OPCODES = frozenset({
-    TileOpCode.SET_LOAD_DATA_REPEAT, TileOpCode.SET_FMATRIX,
-    TileOpCode.SET_HF32, TileOpCode.SET_HF32_MODE,
-    TileOpCode.DATA_CACHE_CLEAN_AND_INVALID, TileOpCode.SET_L2_CACHE_HINT,
-    TileOpCode.SET_ATOMIC_ADD, TileOpCode.SET_ATOMIC_MAX,
-    TileOpCode.SET_ATOMIC_MIN, TileOpCode.SET_ATOMIC_NONE,
-    TileOpCode.MATMUL_SET_TENSOR_A, TileOpCode.MATMUL_SET_TENSOR_B,
-    TileOpCode.MATMUL_SET_BIAS, TileOpCode.MATMUL_SET_ORG_SHAPE,
-    TileOpCode.MATMUL_SET_SINGLE_SHAPE, TileOpCode.MATMUL_WAIT_ITERATE_ALL,
-    TileOpCode.MATMUL_END,
-})
 
 def _record_event(self, event: Event):
     # --- scheduler-internal trackers (resource serialization / sync / region hazards) ---
@@ -63,6 +55,8 @@ def _record_event(self, event: Event):
 
 def _accumulate_result(self, event: Event, timing: EventTiming) -> None:
     """处理 `_accumulate_result` 的职责。"""
+    if self.collect_small_packets:
+        record(self, event, timing)
     duration = timing.duration
     op_name = event.op_code.value
     self._event_count += 1
@@ -159,6 +153,8 @@ def _trace_row(self, event: Event, timing: EventTiming) -> dict:
     costmodel_info = event.attrs.get("_costmodel") or {}
     return {
         "event_id": event.id,
+        "source": event.attrs.get("source"),
+        "small_packet_transfers": costmodel_info.get("small_packet_transfers", []),
         "task_id": event.task_id,
         "subtask_id": event.subtask_id,
         "op": event.op_code.value,

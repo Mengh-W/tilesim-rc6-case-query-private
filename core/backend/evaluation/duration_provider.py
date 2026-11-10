@@ -320,6 +320,8 @@ class MirCostModelDurationProvider:
                     raise NotImplementedError(f"SDCM prepared timing has no lowering for {tile_op.opcode}")
                 result = replace(original, latency=latency.latency,
                                  unit_latency=latency.unit_latency, cycles=latency.cycles,
+                                 data_transfer=dict(latency.data_transfer),
+                                 small_pkt_transfer=dict(latency.small_pkt_transfer),
                                  costmodel={**original.costmodel, **latency.metadata})
                 self._prepared_timing[timing_key] = result
         return replace(result, unit_latency=dict(result.unit_latency),

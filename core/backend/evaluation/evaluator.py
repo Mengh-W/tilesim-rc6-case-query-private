@@ -105,6 +105,7 @@ class EventEvaluator:
     fast_mode: bool = False
     critical_core_only: bool = False
     subtask_profile_cache: bool = True
+    collect_small_packets: bool = False
     _cache_tracker: CacheTracker | None = None
     _next_event_id: int = 0
     _resource_ready: dict[ResourceId, float] = field(default_factory=dict)
@@ -579,6 +580,7 @@ class EventEvaluator:
         self._pipe_stats: dict[tuple[int | None, str, int | None], dict[str, Any]] = {}
         self._data_transfer_agg: dict[str, float] = {}
         self._small_pkt_agg: dict[str, float] = {}
+        self._small_packet_state = None
         self._op_data_transfer: dict[str, dict[str, float]] = {}
         self._aic_cycles = 0
         self._aiv_cycles = 0

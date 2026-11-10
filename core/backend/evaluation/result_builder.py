@@ -6,6 +6,7 @@ from typing import Any
 
 from core.backend.evaluation.component_metrics import summarize_aiv_lanes
 from core.common.entity import CoreUnit
+from core.performance_analysis.small_packet_collection import build_report
 from core.pipeline.basic_operator import OperatorResult
 
 
@@ -17,6 +18,8 @@ def build_operator_result(evaluator, order: list[str], channel_actions: list[dic
         add_component_time(result, unit, unit_duration)
     result.data_transfer = dict(evaluator._data_transfer_agg)
     result.small_pkt_transfer = dict(evaluator._small_pkt_agg)
+    if evaluator.collect_small_packets:
+        result.tuning_result["small_packets"] = build_report(evaluator)
     result.aic_cycles = evaluator._aic_cycles
     result.aiv_cycles = evaluator._aiv_cycles
     result.trace = evaluator._trace_records if evaluator.retain_trace else []

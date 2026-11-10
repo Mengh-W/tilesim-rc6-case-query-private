@@ -42,7 +42,8 @@ def evaluate_transfer_latency(tile_op: TileOpEntity, cce_list: list[CceInst]) ->
         if not isinstance(src, MemLoc) or not isinstance(dst, MemLoc):
             continue
         path = (src, dst)
-        result.data_transfer[path] = result.data_transfer.get(path, 0) + item.args["bytes"]
+        if not result.metadata.get("small_packet_transfers"):
+            result.data_transfer[path] = result.data_transfer.get(path, 0) + item.args["bytes"]
         transfers.append({"instruction": item.inst.value, **{
             key: getattr(value, "value", value) for key, value in item.args.items()
         }})

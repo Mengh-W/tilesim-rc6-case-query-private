@@ -1,0 +1,63 @@
+[
+  {
+    "hardware": {
+      "profile": "Ascend910B1"
+    },
+    "software": {
+      "cann_version": "9.x",
+      "torch_npu_version": "x.y.z",
+      "compilers": [
+        {
+          "name": "triton_ascend",
+          "version": "3.x"
+        }
+      ],
+      "operator_libraries": {
+        "name": "custom_ops_a",
+        "version": "1.2.0"
+      }
+    },
+    "workload": {
+      "kernel_type": "Add",
+      "kernel_name": "small_packets",
+      "torch_op_name": "add",
+      "inputs": [
+        {
+          "name": "a",
+          "shape": [
+            8
+          ],
+          "dtype": "float32",
+          "layout": "ND"
+        },
+        {
+          "name": "b",
+          "shape": [
+            8
+          ],
+          "dtype": "float32",
+          "layout": "ND"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sum",
+          "shape": [
+            8
+          ],
+          "dtype": "float32",
+          "layout": "ND"
+        }
+      ],
+      "attrs": []
+    },
+    "engine": {
+      "name": "tilesim"
+    },
+    "implementation": {
+      "kind": "ir",
+      "format": "ttir",
+      "path": "small_packets.ttir"
+    }
+  }
+]

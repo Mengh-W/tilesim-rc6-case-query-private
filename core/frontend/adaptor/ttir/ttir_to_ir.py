@@ -15,7 +15,7 @@ from ops.theo.common.adaptors.ttir.ttir_adapter import (
     get_loop_layout,
 )
 from ops.theo.common.adaptors.ttir.ttir_utils import init_logger
-from core.frontend.ir.mir.core import Module
+from core.frontend.ir.mir.core import Module, SourceLoc
 from core.frontend.adaptor.mir_utils import ForNode, OpNode, RangeRef, TaskNode, TensorRef, VarRef, adaptor_nodes_to_mir
 
 logger = init_logger()
@@ -157,24 +157,33 @@ class TTIRToIrBuilder:
 
     def _build_op_irs_from_events(self, inst_event_list, task: TaskNode):
         for inst_event in inst_event_list:
-            if inst_event.raw_inst_name == 'tt.load':
-                self._parse_tensors(inst_event.input_tensors, task, flush_tensor=True)
-                self._parse_tensors(inst_event.output_tensors, task)
-                continue
-            if inst_event.raw_inst_name == 'tt.store':
-                input_tensors = self._parse_tensors(inst_event.input_tensors, task)
-                output_tensors = []
-                for tensor in inst_event.output_tensors or []:
-                    tensor_ir = self.convert_tensor(tensor)
-                    tensor_ir.name = f"{tensor_ir.name}_GM_STORE"
-                    output_tensors.append(tensor_ir)
-                task.body.append(OpNode(op_code=TileOpCode.COPY, inputs=input_tensors, outputs=output_tensors))
-                continue
-            op_type = TileOpCode.NULL_OP if '(raw)' in inst_event.inst_name else ttir_to_tile_op.get(
-                inst_event.raw_inst_name, TileOpCode.NULL_OP)
+            before = len(task.body)
+            self._build_single_inst_event(inst_event, task)
+            loc = SourceLoc(str(getattr(self.param, "ttir_path", None) or "<TTIR>"),
+                            getattr(inst_event, "source_line", None))
+            for node in task.body[before:]:
+                if isinstance(node, OpNode):
+                    node.loc = loc
+
+    def _build_single_inst_event(self, inst_event, task):
+        if inst_event.raw_inst_name == 'tt.load':
+            self._parse_tensors(inst_event.input_tensors, task, flush_tensor=True)
+            self._parse_tensors(inst_event.output_tensors, task)
+            return
+        if inst_event.raw_inst_name == 'tt.store':
             input_tensors = self._parse_tensors(inst_event.input_tensors, task)
-            output_tensors = self._parse_tensors(inst_event.output_tensors, flush_tensor=True)
-            task.body.append(OpNode(op_code=op_type, inputs=input_tensors, outputs=output_tensors))
+            output_tensors = []
+            for tensor in inst_event.output_tensors or []:
+                tensor_ir = self.convert_tensor(tensor)
+                tensor_ir.name = f"{tensor_ir.name}_GM_STORE"
+                output_tensors.append(tensor_ir)
+            task.body.append(OpNode(op_code=TileOpCode.COPY, inputs=input_tensors, outputs=output_tensors))
+            return
+        op_type = TileOpCode.NULL_OP if '(raw)' in inst_event.inst_name else ttir_to_tile_op.get(
+            inst_event.raw_inst_name, TileOpCode.NULL_OP)
+        input_tensors = self._parse_tensors(inst_event.input_tensors, task)
+        output_tensors = self._parse_tensors(inst_event.output_tensors, flush_tensor=True)
+        task.body.append(OpNode(op_code=op_type, inputs=input_tensors, outputs=output_tensors))
 
     def _parse_segment_ops(self, lines: list[str], start_line: int, end_line: int) -> list[OpNode]:
         if start_line > end_line:

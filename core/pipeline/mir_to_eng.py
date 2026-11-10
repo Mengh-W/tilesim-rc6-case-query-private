@@ -15,6 +15,7 @@ from core.common.backend_config import ResolvedBackend
 from core.common.entity import BackendType
 from core.frontend.ir.mir.core import Module
 from core.frontend.ir.mir.verifier import VerifyOptions, verify_module
+from core.performance_analysis.small_packets import annotate_source
 from core.pipeline.basic_operator import MirAnalysisInput, OperatorResult
 from core.pipeline.kernel_launch import record_kernel_launch_overhead
 
@@ -32,6 +33,7 @@ def mir_module_to_eng_sim(
     *,
     scheduling_policy: SchedulingPolicy | None = None,
     retain_analysis_inputs: bool = False,
+    collect_small_packets: bool = False,
 ) -> OperatorResult:
     """处理 `mir_module_to_eng_sim` 的职责。"""
     if not module.funcs:
@@ -56,6 +58,7 @@ def mir_module_to_eng_sim(
         execution=concrete_plan,
         options=EvalOptions(
             retain_trace=retain_trace,
+            collect_small_packets=collect_small_packets,
             collect_pipe_utilization=collect_pipe_utilization,
             collect_debug_timeline=collect_debug_timeline,
             fast_mode=fast_mode,
@@ -66,6 +69,10 @@ def mir_module_to_eng_sim(
     result = evaluate(module, request)
     profile["event_evaluate_s"] = time.perf_counter() - phase_start
     result._runtime_profile.update(profile)
+    source = module.attrs.get("source_ir")
+    if collect_small_packets and source:
+        annotate_source(result, source["text"], source["file"], source["kind"],
+                        source.get("output_dir"))
     if retain_analysis_inputs:
         result.mir_inputs.append(MirAnalysisInput(module, backend, symbols, request))
     return record_kernel_launch_overhead(result, backend, BackendType.ENG)

@@ -29,7 +29,8 @@ TEXT = '''module {
 def run_iterations(monkeypatch, text, bindings):
     """Use actual lowering/evaluation, isolating unrelated costmodel/arity failures."""
     def count_iterations(module, backend, *, symbols, retain_trace,
-                         collect_pipe_utilization, collect_debug_timeline):
+                         collect_pipe_utilization, collect_debug_timeline, retain_analysis_inputs=False,
+                         collect_small_packets=False):
         task = module.funcs[0].body[0]
         subtask = SubTask('test', 'test', (), {}, 'aiv', 0, 0, task.body)
         evaluator = EventEvaluator(symbols=symbols, retain_trace=retain_trace,

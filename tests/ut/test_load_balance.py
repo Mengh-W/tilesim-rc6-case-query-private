@@ -84,7 +84,7 @@ def test_balanced_and_query_and_unknown_type():
     assert analysis.trace == []
     assert analysis.latency == query.latency
     report = analysis.bottleneck_analysis
-    assert report['findings'] == []
+    assert [f for f in report['findings'] if f['bottleneck_type'] == 'load_balance'] == []
     assert report['analyses']['load_balance']['stages'][0]['status'] == 'no_improving_candidate'
     assert len(report['analyses']['load_balance']['stages'][0]['current_cores']) == 4
     stage = report['analyses']['load_balance']['stages'][0]
@@ -208,7 +208,7 @@ def test_budget_exhaustion_keeps_its_type_and_reports_incomplete_analysis():
     assert stage['status'] == 'budget_exceeded'
     assert stage['safety_check']['expanded_nodes'] == 1
     assert 'candidate_latency_us' not in stage
-    assert report['findings'] == []
+    assert [f for f in report['findings'] if f['bottleneck_type'] == 'load_balance'] == []
 
 
 def test_simulator_search_retains_original_when_all_candidates_are_worse():
@@ -271,4 +271,4 @@ def test_small_improvement_is_distinguished_from_no_better_plan():
     assert stage['status'] == 'below_improvement_threshold'
     assert stage['candidate_latency_us'] < stage['current_latency_us']
     assert not stage['search']['selected_is_original']
-    assert report['findings'] == []
+    assert [f for f in report['findings'] if f['bottleneck_type'] == 'load_balance'] == []

@@ -1,0 +1,310 @@
+{
+  "type": "small_packets",
+  "status": "batching_opportunity_found",
+  "has_better_strategy": null,
+  "optimization_description": "MIR module 0: Detected 3 small-packet events (<90% reference bandwidth); 1 independent batching candidates. See records, optimization_hints and annotated_ir in the details file. Disjoint writes and no data/synchronization dependencies are required; overlapping reads are allowed. Validate physical layout, buffer capacity and packing cost before batching; speedup has not been evaluated.",
+  "mir_module_index": 0,
+  "threshold": 0.9,
+  "transformation_applied": false,
+  "reference": "same path/cores/instruction/cache, contiguous 1 MiB by default",
+  "records": [
+    {
+      "event_id": 8,
+      "subtask_id": "ttir_out_task()",
+      "source": {
+        "file": "D:\\RemoteDev\\tilesim\\examples\\api\\operator_api\\ttir_examples\\ttir_code\\small_packets.ttir",
+        "line": 10,
+        "column": null
+      },
+      "transfers": [
+        {
+          "src_mem": "GM",
+          "dst_mem": "UB",
+          "bytes": 32,
+          "bandwidth": 4956.42368,
+          "reference_bandwidth": 142000.0,
+          "bandwidth_ratio": 0.034904392112676055,
+          "is_small_packet": true,
+          "reference_bytes": 1048576,
+          "core_count": 1,
+          "burst": 1,
+          "burst_len": 32,
+          "instruction": null,
+          "l2_hit_probability": 0.0,
+          "bandwidth_unit": "B/us aggregate",
+          "threshold": 0.9
+        }
+      ],
+      "reads": [
+        {
+          "storage": "%a",
+          "memory": "GM",
+          "offsets": [
+            0
+          ],
+          "sizes": [
+            8
+          ]
+        }
+      ],
+      "writes": [
+        {
+          "storage": "ttir_out_task():%a:aiv_lane0",
+          "memory": "UB",
+          "offsets": [
+            0
+          ],
+          "sizes": [
+            8
+          ]
+        }
+      ],
+      "is_copy": true
+    },
+    {
+      "event_id": 9,
+      "subtask_id": "ttir_out_task()",
+      "source": {
+        "file": "D:\\RemoteDev\\tilesim\\examples\\api\\operator_api\\ttir_examples\\ttir_code\\small_packets.ttir",
+        "line": 11,
+        "column": null
+      },
+      "transfers": [
+        {
+          "src_mem": "GM",
+          "dst_mem": "UB",
+          "bytes": 32,
+          "bandwidth": 4956.42368,
+          "reference_bandwidth": 142000.0,
+          "bandwidth_ratio": 0.034904392112676055,
+          "is_small_packet": true,
+          "reference_bytes": 1048576,
+          "core_count": 1,
+          "burst": 1,
+          "burst_len": 32,
+          "instruction": null,
+          "l2_hit_probability": 0.0,
+          "bandwidth_unit": "B/us aggregate",
+          "threshold": 0.9
+        }
+      ],
+      "reads": [
+        {
+          "storage": "%b",
+          "memory": "GM",
+          "offsets": [
+            0
+          ],
+          "sizes": [
+            8
+          ]
+        }
+      ],
+      "writes": [
+        {
+          "storage": "ttir_out_task():%b:aiv_lane0",
+          "memory": "UB",
+          "offsets": [
+            0
+          ],
+          "sizes": [
+            8
+          ]
+        }
+      ],
+      "is_copy": true
+    },
+    {
+      "event_id": 11,
+      "subtask_id": "ttir_out_task()",
+      "source": {
+        "file": "D:\\RemoteDev\\tilesim\\examples\\api\\operator_api\\ttir_examples\\ttir_code\\small_packets.ttir",
+        "line": 13,
+        "column": null
+      },
+      "transfers": [
+        {
+          "src_mem": "UB",
+          "dst_mem": "GM",
+          "bytes": 32,
+          "bandwidth": 240.61184,
+          "reference_bandwidth": 177752.2477580315,
+          "bandwidth_ratio": 0.0013536359907388472,
+          "is_small_packet": true,
+          "reference_bytes": 1048576,
+          "core_count": 1,
+          "burst": 1,
+          "burst_len": 32,
+          "instruction": null,
+          "l2_hit_probability": null,
+          "bandwidth_unit": "B/us aggregate",
+          "threshold": 0.9
+        }
+      ],
+      "reads": [
+        {
+          "storage": "ttir_out_task():%sum:aiv_lane0",
+          "memory": "UB",
+          "offsets": [
+            0
+          ],
+          "sizes": [
+            8
+          ]
+        }
+      ],
+      "writes": [
+        {
+          "storage": "%sum",
+          "memory": "GM",
+          "offsets": [
+            0
+          ],
+          "sizes": [
+            8
+          ]
+        }
+      ],
+      "is_copy": true
+    }
+  ],
+  "batch_candidates": [
+    {
+      "event_ids": [
+        8,
+        9
+      ],
+      "sources": [
+        {
+          "file": "D:\\RemoteDev\\tilesim\\examples\\api\\operator_api\\ttir_examples\\ttir_code\\small_packets.ttir",
+          "line": 10,
+          "column": null
+        },
+        {
+          "file": "D:\\RemoteDev\\tilesim\\examples\\api\\operator_api\\ttir_examples\\ttir_code\\small_packets.ttir",
+          "line": 11,
+          "column": null
+        }
+      ],
+      "write_regions_disjoint": true,
+      "read_overlap_allowed": true,
+      "no_data_or_sync_dependency": true,
+      "strategy": "先检查两端物理连续性；连续时合并COPY。读取重叠时可只加载一次并复用；布局分散时需显式打包/拆包并计入空间和搬运成本。",
+      "status": "opportunity_requires_layout_and_buffer_validation"
+    }
+  ],
+  "truncated_events": 0,
+  "dependency_budget_exceeded": false,
+  "dependency_scope": "same subtask and synchronization epoch; engine/issue serialization excluded",
+  "execution": "full",
+  "small_packet_event_count": 3,
+  "retained_small_packet_event_count": 3,
+  "batch_candidate_count": 1,
+  "retained_small_packet_bytes": 96,
+  "optimization_hints": [
+    {
+      "算子性能影响表征": "访存",
+      "根因": "小包搬运",
+      "瓶颈定位结果": "事件 8 带宽为参考值的 3.49%，低于90%",
+      "原始IR位置": {
+        "file": "D:\\RemoteDev\\tilesim\\examples\\api\\operator_api\\ttir_examples\\ttir_code\\small_packets.ttir",
+        "line": 10,
+        "column": null
+      },
+      "优化思路": "与事件 [8, 9] 联合检查拼包：写入不重叠、无数据或同步依赖；读取可重叠。还需确认物理连续性或显式打包成本。",
+      "候选事件": [
+        8,
+        9
+      ],
+      "搬运详情": [
+        {
+          "src_mem": "GM",
+          "dst_mem": "UB",
+          "bytes": 32,
+          "bandwidth": 4956.42368,
+          "reference_bandwidth": 142000.0,
+          "bandwidth_ratio": 0.034904392112676055,
+          "is_small_packet": true,
+          "reference_bytes": 1048576,
+          "core_count": 1,
+          "burst": 1,
+          "burst_len": 32,
+          "instruction": null,
+          "l2_hit_probability": 0.0,
+          "bandwidth_unit": "B/us aggregate",
+          "threshold": 0.9
+        }
+      ]
+    },
+    {
+      "算子性能影响表征": "访存",
+      "根因": "小包搬运",
+      "瓶颈定位结果": "事件 9 带宽为参考值的 3.49%，低于90%",
+      "原始IR位置": {
+        "file": "D:\\RemoteDev\\tilesim\\examples\\api\\operator_api\\ttir_examples\\ttir_code\\small_packets.ttir",
+        "line": 11,
+        "column": null
+      },
+      "优化思路": "与事件 [8, 9] 联合检查拼包：写入不重叠、无数据或同步依赖；读取可重叠。还需确认物理连续性或显式打包成本。",
+      "候选事件": [
+        8,
+        9
+      ],
+      "搬运详情": [
+        {
+          "src_mem": "GM",
+          "dst_mem": "UB",
+          "bytes": 32,
+          "bandwidth": 4956.42368,
+          "reference_bandwidth": 142000.0,
+          "bandwidth_ratio": 0.034904392112676055,
+          "is_small_packet": true,
+          "reference_bytes": 1048576,
+          "core_count": 1,
+          "burst": 1,
+          "burst_len": 32,
+          "instruction": null,
+          "l2_hit_probability": 0.0,
+          "bandwidth_unit": "B/us aggregate",
+          "threshold": 0.9
+        }
+      ]
+    },
+    {
+      "算子性能影响表征": "访存",
+      "根因": "小包搬运",
+      "瓶颈定位结果": "事件 11 带宽为参考值的 0.14%，低于90%",
+      "原始IR位置": {
+        "file": "D:\\RemoteDev\\tilesim\\examples\\api\\operator_api\\ttir_examples\\ttir_code\\small_packets.ttir",
+        "line": 13,
+        "column": null
+      },
+      "优化思路": "当前未证明存在可拼包伙伴；可检查扩大tile、循环批量预取或复用重叠读取，同时验证依赖和缓冲区容量。",
+      "候选事件": [],
+      "搬运详情": [
+        {
+          "src_mem": "UB",
+          "dst_mem": "GM",
+          "bytes": 32,
+          "bandwidth": 240.61184,
+          "reference_bandwidth": 177752.2477580315,
+          "bandwidth_ratio": 0.0013536359907388472,
+          "is_small_packet": true,
+          "reference_bytes": 1048576,
+          "core_count": 1,
+          "burst": 1,
+          "burst_len": 32,
+          "instruction": null,
+          "l2_hit_probability": null,
+          "bandwidth_unit": "B/us aggregate",
+          "threshold": 0.9
+        }
+      ]
+    }
+  ],
+  "source_file": "D:\\RemoteDev\\tilesim\\examples\\api\\operator_api\\ttir_examples\\ttir_code\\small_packets.ttir",
+  "ir_kind": "TTIR",
+  "annotated_ir": "module {\n  tt.func public @small_packets(%arg0: !tt.ptr<f32>, %arg1: !tt.ptr<f32>, %arg2: !tt.ptr<f32>) {\n    %offsets = tt.make_range {start = 0 : i32, end = 8 : i32} : tensor<8xi32>\n    %base0 = tt.splat %arg0 : !tt.ptr<f32> -> tensor<8x!tt.ptr<f32>>\n    %base1 = tt.splat %arg1 : !tt.ptr<f32> -> tensor<8x!tt.ptr<f32>>\n    %base2 = tt.splat %arg2 : !tt.ptr<f32> -> tensor<8x!tt.ptr<f32>>\n    %ptr0 = tt.addptr %base0, %offsets : tensor<8x!tt.ptr<f32>>, tensor<8xi32>\n    %ptr1 = tt.addptr %base1, %offsets : tensor<8x!tt.ptr<f32>>, tensor<8xi32>\n    %ptr2 = tt.addptr %base2, %offsets : tensor<8x!tt.ptr<f32>>, tensor<8xi32>\n// TileSim SMALL_PACKET: bandwidth/reference=3.49% < 90%; see optimization_hints\n    %a = tt.load %ptr0 : tensor<8x!tt.ptr<f32>>\n// TileSim SMALL_PACKET: bandwidth/reference=3.49% < 90%; see optimization_hints\n    %b = tt.load %ptr1 : tensor<8x!tt.ptr<f32>>\n    %sum = arith.addf %a, %b : tensor<8xf32>\n// TileSim SMALL_PACKET: bandwidth/reference=0.14% < 90%; see optimization_hints\n    tt.store %ptr2, %sum : tensor<8x!tt.ptr<f32>>\n    tt.return\n  }\n}\n",
+  "unlocated_records": 0,
+  "small_packet_bytes": 96
+}

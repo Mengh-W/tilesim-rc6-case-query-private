@@ -16,6 +16,7 @@ from core.common import op_registry
 from core.common.entity import OpType, BackendType
 from core.common.log_format import logging
 from core.common.op_registry import init_registry
+from core.performance_analysis.small_packets import optimization_hints
 from core.pipeline.basic_operator import OperatorResult
 from core.pipeline.kernel_launch import finalize_kernel_launch_overhead
 
@@ -171,6 +172,7 @@ def _generate_optimization_hints(predict_result: OperatorResult) -> list:
         hints.append({"算子性能影响表征": "访存",
                       "根因": "小包搬运",
                       "瓶颈定位结果": f"小包搬运量占比 {small_pkt_ratio:.2f}%"})
+    hints.extend(optimization_hints(predict_result.tuning_result.get("small_packets", {})))
     return hints
 
 
@@ -230,6 +232,8 @@ def save_optimization_hints_csv(hints: list, output_path: str):
         output_path: 输出文件路径
     """
     with open(output_path, 'w', encoding='utf-8', newline='') as f:
-        writer = csv.DictWriter(f, fieldnames=['算子性能影响表征', '根因', '瓶颈定位结果'])
+        base_fields = ['算子性能影响表征', '根因', '瓶颈定位结果']
+        fields = base_fields + sorted({key for hint in hints for key in hint} - set(base_fields))
+        writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
         writer.writerows(hints)

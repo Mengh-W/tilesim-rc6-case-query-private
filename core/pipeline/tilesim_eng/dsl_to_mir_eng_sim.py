@@ -27,6 +27,7 @@ def dsl_to_mir_eng_sim(
     *,
     scheduling_policy: SchedulingPolicy | None = None,
     retain_analysis_inputs: bool = False,
+    collect_small_packets: bool = False,
 ) -> OperatorResult:
     """处理 `dsl_to_mir_eng_sim` 的职责。"""
     phase_start = time.perf_counter()
@@ -41,6 +42,7 @@ def dsl_to_mir_eng_sim(
         symbols=SymbolEnv(dynamic_shape or {}),
         retain_trace=retain_trace,
         retain_analysis_inputs=retain_analysis_inputs,
+        collect_small_packets=collect_small_packets,
         collect_pipe_utilization=collect_pipe_utilization,
         collect_debug_timeline=collect_debug_timeline,
         fast_mode=fast_mode,

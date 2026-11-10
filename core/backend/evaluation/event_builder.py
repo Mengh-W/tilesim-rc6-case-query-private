@@ -17,6 +17,18 @@ from core.frontend.ir.mir.effects import TensorRegion
 from core.frontend.ir.mir.event_view import Event, ResourceId
 from core.frontend.ir.mir.op_defs import BUILTIN_OP_DEFS, SYMBOLIC_ATTRS_BY_OP
 
+STATE_SYNC_OPCODES = frozenset({
+    TileOpCode.SET_LOAD_DATA_REPEAT, TileOpCode.SET_FMATRIX,
+    TileOpCode.SET_HF32, TileOpCode.SET_HF32_MODE,
+    TileOpCode.DATA_CACHE_CLEAN_AND_INVALID, TileOpCode.SET_L2_CACHE_HINT,
+    TileOpCode.SET_ATOMIC_ADD, TileOpCode.SET_ATOMIC_MAX,
+    TileOpCode.SET_ATOMIC_MIN, TileOpCode.SET_ATOMIC_NONE,
+    TileOpCode.MATMUL_SET_TENSOR_A, TileOpCode.MATMUL_SET_TENSOR_B,
+    TileOpCode.MATMUL_SET_BIAS, TileOpCode.MATMUL_SET_ORG_SHAPE,
+    TileOpCode.MATMUL_SET_SINGLE_SHAPE, TileOpCode.MATMUL_WAIT_ITERATE_ALL,
+    TileOpCode.MATMUL_END,
+})
+
 SYNC_OPS = frozenset({
     "ts.barrier", "ts.barrier_all", "ts.set_flag", "ts.wait_flag", "ts.sync_all",
     "ts.set_load_data_repeat", "ts.set_fmatrix", "ts.set_hf32", "ts.set_hf32_mode",
@@ -188,6 +200,7 @@ def _event_from_op(self, op: MirOp, subtask: SubTask, loop_env: dict[str, Any] |
     )
     attrs = {
         **op.attrs,
+        "source": vars(op.loc) if op.loc is not None else None,
         **workspace_attrs,
         "workspace_slot": self._eval_region_dim(op.attrs.get("workspace_slot"), subtask, loop_env)
         if op.attrs.get("workspace_slot") is not None else workspace_attrs.get("workspace_slot"),

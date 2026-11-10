@@ -32,7 +32,7 @@ def test_output_policy_forwarding(kind, policy):
         'legacy': None,
     }[policy]
     param = SimpleNamespace(output=output, fast_mode=False)
-    module = SimpleNamespace(funcs=[])
+    module = SimpleNamespace(funcs=[], attrs={})
     path = 'core.pipeline.triton.ttir_to_eng_sim' if kind == 'ttir' else 'core.pipeline.hivm.hivm_to_eng_sim'
     func = ttir_to_eng_sim if kind == 'ttir' else hivm_to_eng_sim
     with patch(path + '.build_mir_from_' + kind, return_value=module), patch(path + '.mir_module_to_eng_sim') as evaluate:

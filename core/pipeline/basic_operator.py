@@ -26,6 +26,7 @@ class OutputOptions:
     export_diagnostics: bool = False
     # Keep lowered modules and execution inputs for in-process static analysis.
     retain_analysis_inputs: bool = False
+    collect_small_packets: bool = False
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "OutputOptions":
@@ -211,6 +212,8 @@ class OperatorResult:
         data_path_set = set(self.data_transfer.keys()) | set(op_result.data_transfer.keys())
         for path in data_path_set:
             self.data_transfer[path] = self.data_transfer.get(path, 0) + op_result.data_transfer.get(path, 0)
+        for path, size in op_result.small_pkt_transfer.items():
+            self.small_pkt_transfer[path] = self.small_pkt_transfer.get(path, 0) + size
         trace = []
         if self.trace is not None:
             trace.extend(self.trace)
@@ -219,6 +222,15 @@ class OperatorResult:
         self.trace = trace
         tuning_key_set = set(self.tuning_result.keys()) | set(op_result.tuning_result.keys())
         for key in tuning_key_set:
+            if key == "small_packets":
+                current = self.tuning_result.get(key)
+                incoming = op_result.tuning_result.get(key)
+                stages = []
+                for report in (current, incoming):
+                    if report is not None:
+                        stages.extend(report.get("stages", [report]))
+                self.tuning_result[key] = {"stages": stages}
+                continue
             if key == "l2_cache":
                 current = self.tuning_result.get(key, {})
                 incoming = op_result.tuning_result.get(key, {})

@@ -146,6 +146,7 @@ class EngineeringOperator(BasicOperator, ABC):
                         collect_pipe_utilization=collect_pipe_utilization,
                         collect_debug_timeline=collect_debug_timeline,
                         retain_analysis_inputs=output_options.retain_analysis_inputs,
+                        collect_small_packets=output_options.collect_small_packets,
                         fast_mode=fast_mode,
                     )
                     if op_result is None:
@@ -163,6 +164,7 @@ class EngineeringOperator(BasicOperator, ABC):
                     collect_pipe_utilization=collect_pipe_utilization,
                     collect_debug_timeline=collect_debug_timeline,
                     retain_analysis_inputs=output_options.retain_analysis_inputs,
+                    collect_small_packets=output_options.collect_small_packets,
                     fast_mode=fast_mode,
                 )
             runtime_profile["dsl_eval_total_s"] = time.perf_counter() - phase_start

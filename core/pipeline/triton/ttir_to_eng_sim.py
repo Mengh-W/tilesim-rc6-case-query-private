@@ -33,6 +33,7 @@ def ttir_to_eng_sim(mlir, backend: ResolvedBackend, dynamic_shape: dict[str, int
                     param: TTIRExtraParam = None) -> OperatorResult:
     """处理 `ttir_to_eng_sim` 的职责。"""
     module = build_mir_from_ttir(mlir, param, backend)
+    module.attrs["source_ir"] = {"text": mlir, "kind": "TTIR", "file": str(getattr(param, "ttir_path", None) or "<TTIR>"), "output_dir": getattr(getattr(param, "output", None), "output_dir", None)}
     symbols = SymbolEnv({ttir_symbol_name(name): value for name, value in (dynamic_shape or {}).items()})
     for func in module.funcs:
         _check_loop_bindings(func.body, set(symbols.values))
@@ -43,6 +44,7 @@ def ttir_to_eng_sim(mlir, backend: ResolvedBackend, dynamic_shape: dict[str, int
     return mir_module_to_eng_sim(
         module, backend, symbols=symbols,
         retain_analysis_inputs=output.retain_analysis_inputs if output else False,
+        collect_small_packets=output.collect_small_packets if output else False,
         retain_trace=output.requires_trace() if output is not None else True,
         collect_pipe_utilization=output.requires_pipe_utilization() if output is not None else True,
         collect_debug_timeline=output.requires_debug_timeline() if output is not None else True,

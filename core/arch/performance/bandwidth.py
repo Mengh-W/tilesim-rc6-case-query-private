@@ -1,6 +1,6 @@
 """Configured bandwidth prediction for physical memory paths."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ceil, expm1, isfinite
 import math
 from typing import Any
@@ -50,6 +50,10 @@ class BandwidthPrediction:
     bandwidth: float
     latency: float
     total_bytes: int
+    reference_bandwidth: float | None = None
+    bandwidth_ratio: float | None = None
+    is_small_packet: bool = False
+    reference_bytes: int | None = None
 
 
 @PERFORMANCE_FUNCTIONS.register("startup_hill_peak_v1")
@@ -483,6 +487,7 @@ class ConfiguredBandwidthPredictor:
     def __init__(self, config: dict[str, Any]):
         self._config = config
         self._bandwidth_scale = 1.0
+        self._reference_cache = {}
         self._l2_hit_rate: float | None = None  # §84: effective bandwidth via harmonic HIT/MISS blend
 
     def copy_service_us(self, request: BandwidthRequest) -> float:
@@ -542,6 +547,29 @@ class ConfiguredBandwidthPredictor:
         )
 
     def predict(self, request: BandwidthRequest) -> BandwidthPrediction:
+        prediction = self._predict_raw(request)
+        path_config = self._config["paths"][f"{request.src_mem.value}->{request.dst_mem.value}"]
+        if request.instruction is not None and "instructions" in path_config:
+            path_config = path_config["instructions"][request.instruction]
+        reference_bytes = path_config.get("small_packet_reference_bytes",
+                                         self._config.get("small_packet_reference_bytes", 1024 * 1024))
+        if type(reference_bytes) is not int or reference_bytes <= 0:
+            raise ValueError("small_packet_reference_bytes must be a positive integer")
+        # A standard contiguous large request, preserving path, core count,
+        # instruction and HIT probability. Never change actual timing.
+        reference_request = replace(request, burst=1, burst_len=reference_bytes, src_stride=0, dst_stride=0)
+        key = (reference_request, self._bandwidth_scale, self._l2_hit_rate)
+        reference = self._reference_cache.get(key)
+        if reference is None:
+            reference = self._predict_raw(reference_request).bandwidth
+            if not isfinite(reference) or reference <= 0:
+                raise ValueError("small packet reference bandwidth must be positive and finite")
+            self._reference_cache[key] = reference
+        ratio = prediction.bandwidth / reference
+        return replace(prediction, reference_bandwidth=reference, bandwidth_ratio=ratio,
+                       is_small_packet=ratio < 0.9, reference_bytes=reference_request.bytes_per_core)
+
+    def _predict_raw(self, request: BandwidthRequest) -> BandwidthPrediction:
         if request.l2_hit_probability is not None and self._l2_hit_rate is not None:
             raise ValueError("per-transfer L2 probability conflicts with global L2 hit rate")
         path = f"{request.src_mem.value}->{request.dst_mem.value}"

@@ -15,7 +15,7 @@ from typing import Any
 from core.common.entity import CoreType, DType, MemLoc
 from core.common.tile_op_enum import TileOpCode
 from core.common.vinst import VInst
-from core.frontend.ir.mir.core import ForOp, FuncOp, IfOp, IndexVar, MirNode, MirOp, Module, Symbol, TaskOp, Value
+from core.frontend.ir.mir.core import ForOp, FuncOp, IfOp, IndexVar, MirNode, MirOp, Module, Symbol, TaskOp, Value, SourceLoc
 from core.frontend.ir.mir.effects import Effect, TensorRegion
 from core.frontend.ir.mir.op_defs import BUILTIN_OP_DEFS
 from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp, VfSegment
@@ -70,6 +70,7 @@ class OpNode:
     inputs: list[Any] = field(default_factory=list)
     outputs: list[Any] = field(default_factory=list)
     attrs: dict[str, Any] | None = None
+    loc: SourceLoc | None = None
 
 
 @dataclass
@@ -199,6 +200,7 @@ def _lower_op(node: OpNode, dynamic_shape: dict[str, Any]) -> MirOp:
         outputs=outputs,
         attrs=attrs,
         effects=_build_effects(op_name, node.inputs, node.outputs, dynamic_shape),
+        loc=node.loc,
     )
 
 

@@ -78,6 +78,7 @@ def _evaluate_once(func, request, provider, evaluator_type=EventEvaluator):
         fast_mode=request.options.fast_mode,
         critical_core_only=request.options.critical_core_only,
         subtask_profile_cache=request.options.subtask_profile_cache,
+        collect_small_packets=request.options.collect_small_packets,
     )
     result = evaluator.run_func(func)
     result.operator_result._runtime_profile.update(getattr(evaluator, "online_profile", {}))

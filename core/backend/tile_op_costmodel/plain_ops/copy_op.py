@@ -73,6 +73,8 @@ def plain_copy(tile_op: TileOpEntity) -> TileOpLatency:
         cycles = timing.cycles
         data_size = timing.bytes_per_core
         data_transfer = {(src_mem, dst_mem): data_size}
+        if timing.small_packet["is_small_packet"]:
+            small_pkt_transfer = {(src_mem, dst_mem): data_size}
     elif src_mem == MemLoc.UB and dst_mem == MemLoc.UB:
         # VCOPY指令
         arc_config = context.arc_config
@@ -96,6 +98,8 @@ def plain_copy(tile_op: TileOpEntity) -> TileOpLatency:
     core_unit = TileOpCode.COPY.get_core_units(src_mem, dst_mem)[0]
 
     metadata = {}
+    if context.arc_config.performance.supports_bandwidth(src_mem, dst_mem):
+        metadata["small_packet_transfers"] = [timing.small_packet]
     if context.collect_l2_transfers and context.arc_config.performance.supports_bandwidth(src_mem, dst_mem):
         metadata["transfer_instructions"] = [{
             "instruction": "plain_copy", "src_mem": src_mem.value, "dst_mem": dst_mem.value,
@@ -160,6 +164,7 @@ def plain_fixpipe(tile_op: TileOpEntity) -> TileOpLatency:
     metadata = {
         "bandwidth_proxy": None if exact_path else "UB->GM",
         "physical_path": f"L0C->{dst_tile.buffer_type.value}",
+        "small_packet_transfers": [dict(timing.small_packet, src_mem=MemLoc.L0C.value)],
     }
     if tile_op.context.collect_l2_transfers and dst_tile.buffer_type == MemLoc.GM:
         metadata["transfer_instructions"] = [{
@@ -172,6 +177,7 @@ def plain_fixpipe(tile_op: TileOpEntity) -> TileOpLatency:
         unit_latency={CoreUnit.AIC_FIXPIPE: latency},
         data_transfer={(MemLoc.L0C, dst_tile.buffer_type): data_size},
         cycles=cycles,
-        small_pkt_transfer={},
+        small_pkt_transfer={(MemLoc.L0C, dst_tile.buffer_type): data_size}
+            if timing.small_packet["is_small_packet"] else {},
         metadata=metadata,
     )

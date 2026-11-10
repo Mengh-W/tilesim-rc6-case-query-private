@@ -33,6 +33,7 @@ def hivm_to_eng_sim(
     """
 
     module = build_mir_from_hivm(mlir, param, backend)
+    module.attrs["source_ir"] = {"text": mlir, "kind": "HIVM", "file": str(getattr(param, "hivm_path", None) or "<HIVM>"), "output_dir": getattr(getattr(param, "output", None), "output_dir", None)}
     fast_mode = bool(param is not None and getattr(param, "fast_mode", False))
     tensor_data = getattr(param, "tensor_data", {}) or {}
     symbols = SymbolEnv({"hivm_data_" + name.lstrip('%'): values for name, values in tensor_data.items()})
@@ -43,6 +44,7 @@ def hivm_to_eng_sim(
     return mir_module_to_eng_sim(
         module, backend, symbols=symbols,
         retain_analysis_inputs=output.retain_analysis_inputs if output else False,
+        collect_small_packets=output.collect_small_packets if output else False,
         retain_trace=output.requires_trace() if output is not None else True,
         collect_pipe_utilization=output.requires_pipe_utilization() if output is not None else True,
         collect_debug_timeline=output.requires_debug_timeline() if output is not None else True,

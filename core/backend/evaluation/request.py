@@ -33,6 +33,7 @@ class EvalOptions:
     fast_mode: bool = False
     critical_core_only: bool = False
     subtask_profile_cache: bool = True
+    collect_small_packets: bool = False
     def __post_init__(self):
         # Normalize str -> CacheMode so every consumer (engine, EventEvaluator,
         # CacheTracker.summary) can rely on a real enum member and ``.value``.

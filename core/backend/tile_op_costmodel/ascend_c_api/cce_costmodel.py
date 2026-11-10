@@ -185,6 +185,7 @@ def predict_cce_cycles(
     pending_a2a3_vectors: list[_PendingVectorTiming] = []
     pending_state_timing: dict[str, _PendingStateTiming] = {}
     state_instruction_metadata: list[dict] = []
+    transfers = []
     vf_placeholders: list[dict] = []
     pending_hard_events: set[tuple[str, str, str]] = set()
     pending_scalar_ready_at: float | None = None
@@ -416,13 +417,13 @@ def predict_cce_cycles(
             continue
 
         if inst is VInst.COPY_UBUF_TO_UBUF:
-            copy_cycles = _copy_ub2ub_cycles(arc_config, item, serialized_complete=barrier)
+            copy_cycles = _copy_ub2ub_cycles(arc_config, item, serialized_complete=barrier, transfers=transfers)
             cycles += copy_cycles
             unit_cycles[CoreUnit.VEC] = unit_cycles.get(CoreUnit.VEC, 0.0) + copy_cycles
             continue
 
         if inst in _DATA_MOVE_INSTS:
-            move_cycles, unit = _data_move_cycles(arc_config, item)
+            move_cycles, unit = _data_move_cycles(arc_config, item, transfers)
             cycles += move_cycles
             unit_cycles[unit] = unit_cycles.get(unit, 0.0) + move_cycles
             continue
@@ -438,7 +439,7 @@ def predict_cce_cycles(
             continue
 
         if inst in _FIXPIPE_INSTS:
-            fixpipe_cycles = _fixpipe_cycles(arc_config, item)
+            fixpipe_cycles = _fixpipe_cycles(arc_config, item, transfers)
             cycles += fixpipe_cycles
             unit_cycles[CoreUnit.AIC_FIXPIPE] = unit_cycles.get(CoreUnit.AIC_FIXPIPE, 0.0) + fixpipe_cycles
             continue
@@ -534,7 +535,7 @@ def predict_cce_cycles(
             cycles += completion_boundary_cycles
             unit_cycles[CoreUnit.VEC] = unit_cycles.get(CoreUnit.VEC, 0.0) + completion_boundary_cycles
 
-    metadata = {}
+    metadata = {"small_packet_transfers": transfers}
     if state_instruction_metadata:
         metadata["state_instructions"] = state_instruction_metadata
     if vf_placeholders:
@@ -623,6 +624,11 @@ def evaluate_cce_latency(tile_op: TileOpEntity, cce_list: Iterable[CceInst]) -> 
     # scalar setup and cross-pipeline waits; taking the maximum loses them.
     latency.latency = sum(latency.unit_latency.values())
     latency.metadata.update(cost.metadata)
+    for transfer in cost.metadata.get('small_packet_transfers', []):
+        path = (MemLoc(transfer['src_mem']), MemLoc(transfer['dst_mem']))
+        latency.data_transfer[path] = latency.data_transfer.get(path, 0) + transfer['bytes']
+        if transfer['is_small_packet']:
+            latency.small_pkt_transfer[path] = latency.small_pkt_transfer.get(path, 0) + transfer['bytes']
     return latency
 
 
@@ -631,6 +637,7 @@ def _copy_ub2ub_cycles(
     item: CceInst,
     *,
     serialized_complete: bool,
+    transfers: list | None = None,
 ) -> float:
     byte_count = int(item.args.get("bytes", 0))
     block_count = int(item.args.get("blockCount", max(item.repeat, 1)))
@@ -644,6 +651,8 @@ def _copy_ub2ub_cycles(
             core_type=CoreType.AIV,
             core_count=1,
         ))
+        if transfers is not None:
+            transfers.append(timing.small_packet)
         return float(timing.cycles)
     elements = max(1, byte_count // item.dtype.size)
     repeats = repeat_for_elements(arc_config, item.dtype, elements)
@@ -705,7 +714,7 @@ _DATA_MOVE_INSTS = {
 }
 
 
-def _data_move_cycles(arc_config: ArcConfig, item: CceInst) -> tuple[float, CoreUnit]:
+def _data_move_cycles(arc_config: ArcConfig, item: CceInst, transfers=None) -> tuple[float, CoreUnit]:
     """处理 `_data_move_cycles` 的职责。"""
     src_mem = item.args.get("src_mem")
     dst_mem = item.args.get("dst_mem")
@@ -742,6 +751,8 @@ def _data_move_cycles(arc_config: ArcConfig, item: CceInst) -> tuple[float, Core
         core_count=int(item.args.get("core_count", 1)),
         l2_hit_probability=item.args.get("l2_hit_probability"),
     ))
+    if transfers is not None:
+        transfers.append(timing.small_packet)
     return float(timing.cycles), unit
 
 
@@ -758,7 +769,7 @@ _FIXPIPE_INSTS = {
 }
 
 
-def _fixpipe_cycles(arc_config: ArcConfig, item: CceInst) -> float:
+def _fixpipe_cycles(arc_config: ArcConfig, item: CceInst, transfers=None) -> float:
     """处理 `_fixpipe_cycles` 的职责。"""
     inst = item.inst
     if inst in {
@@ -794,6 +805,8 @@ def _fixpipe_cycles(arc_config: ArcConfig, item: CceInst) -> float:
             core_type=core_type,
             core_count=int(item.args.get("core_count", 1)),
         ))
+        if transfers is not None:
+            transfers.append(timing.small_packet)
         # Fixpipe occupies an AIC pipeline even for an L0C -> UB transfer.
         return float(timing.latency * arc_config.clock_freq)
 
