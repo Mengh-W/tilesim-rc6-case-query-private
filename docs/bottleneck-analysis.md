@@ -127,7 +127,7 @@ bottleneck_analyzers.register("load_balance", analyze_load_balance)
 负载均衡安全检查可通过 `options.load_balance.max_safety_operations` 配置预算（默认 100000）。报告的 `safety_check` 提供实际展开与重叠比较次数；`budget_exceeded` 表示未完成证明，`unsafe_to_repartition` 表示发现跨任务内存冲突，`not_applicable` 表示当前证明器不支持该输入。
 
 
-完整独立任务的寻优默认比较 12 个方案（`options.load_balance.max_candidate_evaluations`，包含原方案），从原方案与可加负载模型种子出发进行迁移/交换，始终保留已仿真且不比基线差的最好结果。`search` 返回每次评估耗时和选中来源；`candidate_bindings` 是最终选择，`solver.assignment` 只是种子。微小收益未达到建议阈值时返回 `below_improvement_threshold`，不生成 finding；这与完全未找到更快方案的 `no_improving_candidate` 区分。
+完整独立任务的寻优默认最多比较 3 个方案（`options.load_balance.max_candidate_evaluations`，包含原方案），缓存一次基线的任务负载，从原方案与可加负载模型种子出发进行最多 16 轮低成本迁移/交换（max_surrogate_rounds），并受 `max_surrogate_neighbors=100000` 的邻居总预算限制。代理评分只更新 move/swap 影响的两个核，然后完整验证少量候选，始终保留已仿真且不比基线差的最好结果。`search` 返回每次评估耗时和选中来源；`candidate_bindings` 是最终选择，`solver.assignment` 只是种子。微小收益未达到建议阈值时返回 `below_improvement_threshold`，不生成 finding；这与完全未找到更快方案的 `no_improving_candidate` 区分。
 
 
 ## 摘要与详情文件
@@ -157,3 +157,22 @@ small_packets 使用相同的 has_better_strategy 语义；可证明连续的一
 核绑定采用全局逻辑编号：AIC 为 {"aic_core_id": 5}，AIV 为 {"aiv_core_id": 11}；两类核分别从 0 编号。AIV 编号等于 cv_group * aiv_lanes_per_group + lane，不输出旧的组内编号或 physical_core。
 
 TileSim 指定 bottleneck_output_dir 时返回上述列表及逐点文件；未指定目录时保留原生完整内存报告（内部 analyses 协议），以便调试。hanguang 默认指定目录，并在 worker 退出前将每个文件分别保存为 bottleneck_analysis_<序号>.json，更新为持久目录的绝对路径。目录由 HANGUANG_TILESIM_OUTPUT_DIR 控制，默认 logs/tilesim；文件生命周期由部署方管理。hanguang 与 TileSim 应一起更新，旧字典式导出会被明确拒绝，避免错误解析。
+
+
+分析专用执行预算：options.load_balance.max_simulation_steps（默认 200000）及
+max_simulation_seconds（默认 60 秒）用于 DSL 等已有完整任务的候选重放，不改变普通性能预测。
+
+HiVM 的 load_balance 改用轻量 AIC 矩阵工作量分析：解释实际控制流，统计每核 GEMM/MMAD 次数与 2MNK，不构建事件图。其预算为 max_workload_steps（默认 5000000）和 max_workload_seconds（默认 60 秒）。成功状态 estimated_only，has_better_strategy=null；未知控制/尺寸返回 not_applicable，预算耗尽返回 budget_exceeded。
+
+摘要的 max_to_mean_load 明确指 AIC 矩阵工作量；详情保留各核计数和计算特征，不声称实际提速或计算独立性。现有五字段列表协议不变，普通 MatMul 寻优保持原路径。详见 docs/hivm-aic-workload.md。
+
+
+## TTIR 负载均衡支持范围
+
+当前 TTIR 前端生成代表性的混合任务，没有完整 launch grid、逐核绑定及独立逻辑任务边界，不能可靠统计每核负载或搜索分核策略。请求 `load_balance`（包括未指定类型而调用全部分析器）时，返回 `status: "unsupported"`、`has_better_strategy: null`，通过 `optimization_description` 说明上述原因；详情文件也保存原因。不输出负载比或候选策略，不额外进行分析用的仿真重放。
+
+该限制不影响正常 TTIR 性能预测。通过 `input_dict` 绑定 `%39`、`%53` 等具体标量值可以执行预测，但不会补齐调度信息。可以选择支持的 DSL 模型，或使用 HiVM 的分析路径；HiVM 的轻量工作量建议仍不等于已验证实际提速。原始内存报告在 `analyses.load_balance` 中返回不支持状态，导出的五字段列表协议保持不变。
+
+已验证的更优方案不会因后续候选超预算而丢失：保留 `status=improvement_found`，以 `search.stop_reason=simulation_budget_exceeded` 记录停止原因。`search.surrogate_stop_reason` 单独报告代理搜索是否耗尽邻居预算。
+
+HiVM 保留的分析输入借用本次预测的参数和控制数据，不对整份参数深拷贝。公共预测与瓶颈分析同步完成；直接保留 `mir_inputs` 后延迟分析的调用方，应保持参数和控制数据不变。

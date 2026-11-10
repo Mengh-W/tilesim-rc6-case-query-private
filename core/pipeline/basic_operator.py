@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any, final
+from typing import Any, Callable, final
 
 from core.arch import HardwareTarget, ResolvedHardware, resolve_hardware
 from core.common.backend_config import CostModelSelection, ResolvedBackend, FitParamKey, EvalConfig, L2CachePolicy
@@ -147,6 +147,9 @@ class MirAnalysisInput:
     symbols: Any
     # Exact original placement/options, used for candidate replay.
     evaluation_request: Any = None
+    # Optional lazy source preparation, invoked only by load-balance analysis.
+    # Ordinary prediction retains and evaluates its original module unchanged.
+    load_balance_factory: Callable[[int], "MirAnalysisInput"] | None = None
 
 
 @dataclass

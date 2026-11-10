@@ -23,6 +23,9 @@ class ScalarSnapshot:
     source: str
     start: Any
     count: Any
+    # When provided, start is a byte offset relative to the ABI parameter.
+    source_element_bytes: int | None = None
+    element_bytes: int | None = None
 
     def __post_init__(self):
         _names((self.result,))

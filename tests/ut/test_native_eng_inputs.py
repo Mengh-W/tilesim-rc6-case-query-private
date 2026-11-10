@@ -82,7 +82,7 @@ class NativeInputTests(unittest.TestCase):
             ('MatMul', [[2, 4], [4, 8]], [[2, 8]], {'transpose_x1': True}),
             ('MatMul', [[2, 4], [4, 8]], [[2, 8]], {'transpose_x2': 'false'}),
             ('MatMul', [[2, 4], [4, 8]], [[2, 8]], {'has_bias': True}),
-            ('RmsNorm', [[2, 4], [4]], [[2, 4], [2, 1]], {'epsilon': 1e-5}),
+            ('RmsNorm', [[2, 4], [4]], [[2, 4], [2, 1]], {'epsilon': -1}),
             ('RmsNorm', [[2, 4], [4]], [[2, 4], [2, 1]], {'normalized_shape': [3]}),
             ('LayerNorm', [[2, 4], [4], [4]], [[2, 4], [2, 1], [2, 1]],
              {'variant': 'LayerNormV4'}),
@@ -128,7 +128,7 @@ class NativeInputTests(unittest.TestCase):
         cls(result)._input_check()
         with self.assertRaisesRegex(ValueError, 'Conflicting axis'):
             cls.op_input_convert(dict(payload, extra_param={'axis': 0}))
-        for params in ({'axis': 0}, {'epsilon': 1e-5}, {'normalized_shape': [3]}):
+        for params in ({'axis': 0}, {'epsilon': -1}, {'normalized_shape': [3]}):
             data = dict(payload['input_dict'], **params)
             with self.subTest(params=params), self.assertRaises(ValueError):
                 cls(cls.op_input_convert(dict(payload, input_dict=data)))._input_check()

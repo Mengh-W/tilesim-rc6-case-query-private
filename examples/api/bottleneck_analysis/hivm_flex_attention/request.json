@@ -1,0 +1,14 @@
+{
+  "input_dict": {"%arg14": 20, "%arg15": 1, "%arg16": 1},
+  "bottleneck_analysis": {
+    "bottleneck_types": ["load_balance"],
+    "options": {
+      "load_balance": {
+        "workload_task_index": "arg17__region62",
+        "max_workload_tasks": 4096,
+        "max_workload_neighbors": 100000,
+        "max_surrogate_rounds": 16
+      }
+    }
+  }
+}

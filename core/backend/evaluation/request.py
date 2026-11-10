@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 
 from core.arch import ArchName, BuiltinHardwareTarget
 from core.common.backend_config import BackendConfig, ResolvedBackend, resolve_backend
@@ -34,10 +35,18 @@ class EvalOptions:
     critical_core_only: bool = False
     subtask_profile_cache: bool = True
     collect_small_packets: bool = False
+    # Optional cooperative limits. Ordinary prediction leaves both disabled.
+    max_execution_steps: int | None = None
+    max_execution_seconds: float | None = None
     def __post_init__(self):
         # Normalize str -> CacheMode so every consumer (engine, EventEvaluator,
         # CacheTracker.summary) can rely on a real enum member and ``.value``.
         """初始化派生状态。"""
+        if self.max_execution_steps is not None and (type(self.max_execution_steps) is not int or self.max_execution_steps < 1):
+            raise ValueError('max_execution_steps must be a positive integer')
+        if self.max_execution_seconds is not None and (type(self.max_execution_seconds) not in (int, float)
+                or not math.isfinite(self.max_execution_seconds) or self.max_execution_seconds <= 0):
+            raise ValueError('max_execution_seconds must be finite and positive')
         if not isinstance(self.cache_mode, CacheMode):
             object.__setattr__(self, "cache_mode", CacheMode(self.cache_mode))
 

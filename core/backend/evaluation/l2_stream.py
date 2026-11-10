@@ -8,9 +8,7 @@ avoids repeating expensive scalar interpretation and retains no shadow Events.
 from core.frontend.ir.mir.core import WhileOp
 from core.frontend.ir.mir.scalar import ScalarAssign
 from collections import defaultdict, deque
-from collections.abc import Mapping
 from contextlib import ExitStack
-from copy import copy
 from dataclasses import replace
 from functools import reduce
 from itertools import zip_longest
@@ -23,8 +21,7 @@ import time
 
 from core.common.entity import MemLoc
 from core.common.l2_cache import L2Statistics
-from core.backend.evaluation.evaluator import EventEvaluator
-from core.backend.evaluation.hivm_shared_state import iter_memory_ops
+from core.backend.evaluation.semantic_execution import SemanticExecution
 from core.backend.evaluation.l2_access import UnsupportedL2Access
 from core.backend.evaluation.l2_evaluation import SDCMDurationProvider
 from core.backend.evaluation.l2_sdcm import StreamingSDCM
@@ -163,37 +160,6 @@ def _slice_live_scalars(nodes):
     return prune(nodes)
 
 
-class _NumericNamespace(Mapping):
-    """Lazy numeric overlay with exact legacy resolution for string bindings."""
-    def __init__(self, env, static, string_keys, original):
-        self.env, self.static = env, static
-        self.string_keys, self.original = string_keys, original
-
-    def __getitem__(self, key):
-        if key in ('T', 'ceildiv', 'min', 'max'):
-            return self.static[key]
-        try:
-            value = self.env[key]
-        except KeyError:
-            if key in self.string_keys:
-                return self.original(self.env)[key]
-            return self.static[key]
-        if isinstance(value, str):
-            return self.original(self.env)[key]
-        return value
-
-    def __iter__(self):
-        return iter(dict.fromkeys((*self.static, *self.env)))
-
-    def __len__(self):
-        return len(set(self.static) | set(self.env))
-
-
-def _install_numeric_namespace(evaluator):
-    original = evaluator._eval_namespace
-    strings = {key for key, value in evaluator.symbols.values.items() if isinstance(value, str)}
-    static = evaluator._static_ns
-    evaluator._eval_namespace = lambda env: _NumericNamespace(env, static, strings, original)
 
 
 def prepare_streaming(provider, evaluator, *, budget=None):
@@ -214,10 +180,7 @@ def prepare_streaming(provider, evaluator, *, budget=None):
                         order_model='cv_group_ordinal_round_robin' if mix else 'ordinal_round_robin',
                         storage_model='temporary_geometry_id_spool')
         # Isolate ID counters, scalar environments, expression caches and metadata.
-        shadow = copy(evaluator)
-        EventEvaluator._reset_runtime_state(shadow)
-        _install_numeric_namespace(shadow)
-        shadow._execution_checkpoint = budget.step
+        runner = SemanticExecution(template=evaluator, checkpoint=budget.step)
         collector = SDCMDurationProvider(provider.backend)
         templates = []
         intern = {}
@@ -235,13 +198,9 @@ def prepare_streaming(provider, evaluator, *, budget=None):
                 file = stack.enter_context(tempfile.TemporaryFile())
                 files.append(file)
                 members = [replace(t, index_env={**t.index_env, 'hivm_block_idx': block}, body=bodies[t.id]) for t in tasks]
-                if mix:
-                    graph = SimpleNamespace(subtasks=members, channels=[], dependencies={})
-                    plan = SimpleNamespace(ordering=SimpleNamespace(subtask_order=order))
-                    operations = iter_memory_ops(shadow, graph, plan)
-                else:
-                    task = members[0]
-                    operations = ((task, op, env) for op, env in shadow._iter_ops(task.body, task))
+                graph = SimpleNamespace(subtasks=members, channels=[], dependencies={})
+                plan = SimpleNamespace(ordering=SimpleNamespace(subtask_order=order))
+                operations = runner.iter_operations(graph, plan)
                 ordinal = 0
                 for task, op, env in operations:
                     if not mix:
@@ -249,7 +208,7 @@ def prepare_streaming(provider, evaluator, *, budget=None):
                             raise UnsupportedL2Access('topology: shared value in unpaired entry')
                     if not any(e.region.mem_loc == MemLoc.GM for e in op.effects):
                         continue
-                    event = shadow._event_from_op(op, task, env)
+                    event = runner.event_from_op(op, task, env)
                     if event is None:
                         continue
                     for transfer in collector.describe(event):

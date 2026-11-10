@@ -9,6 +9,7 @@ D1, D2 = T.define_symbol(2)
 MAX_POS, NUM_EXPERTS = T.define_symbol(2)
 dtype_gamma, dtype_beta, dtype_mean, dtype_rstd, dtype_idx, dtype_rowidx = T.define_symbol(6)
 HAS_OFFSET, SQRT_MODE = T.define_symbol(2)
+dtype_eps = T.define_symbol(1)
 
 
 
@@ -17,7 +18,7 @@ def rms_norm_l0(
     x: T.Tensor((ROW, COL), dtype_x),
     gamma: T.Tensor((COL,), dtype_gamma),
     d_inv: T.Tensor((1,), dtype_x),
-    eps: T.Tensor((1,), dtype_x),
+    eps: T.Tensor((1,), dtype_eps),
     one: T.Tensor((1,), dtype_x),
     y: T.Tensor((ROW, COL), dtype_y),
     rstd_out: T.Tensor((ROW, 1), dtype_rstd),
@@ -30,7 +31,7 @@ def rms_norm_l0(
         x_tile = T.alloc.ub((lane_rows, COL), dtype_x)
         gamma_tile = T.alloc.ub((COL,), dtype_gamma)
         d_inv_tile = T.alloc.ub((1,), dtype_x)
-        eps_tile = T.alloc.ub((1,), dtype_x)
+        eps_tile = T.alloc.ub((1,), dtype_eps)
         one_tile = T.alloc.ub((1,), dtype_x)
         T.copy(x[row_start:row_end, 0:COL], x_tile[0:row_count, 0:COL])
         T.copy(gamma[0:COL], gamma_tile[0:COL])

@@ -63,6 +63,8 @@ def _iter_ops(self, nodes: list[MirNode], subtask: SubTask, loop_env: dict[str, 
                 source = namespace.get(metadata.source)
                 start = self._eval_region_dim(metadata.start, subtask, loop_env)
                 count = self._eval_region_dim(metadata.count, subtask, loop_env)
+                if metadata.source_element_bytes is not None:
+                    source, start, count = _snapshot_elements(source, start, count, metadata)
                 if not isinstance(source, (list, tuple)) or type(start) is not int or type(count) is not int or min(start, count) < 0 or start + count > len(source):
                     raise ValueError(f"Invalid/missing scalar snapshot input: {metadata.source}[{start}:{count}]")
                 loop_env[metadata.result] = tuple(source[start:start + count])
@@ -579,3 +581,26 @@ def _region_from_value(self, value) -> TensorRegion:
     offsets = tuple(region.get("offsets") or [0] * len(shape))
     sizes = tuple(region.get("sizes") or shape)
     return TensorRegion(value.origin_name or value.name, offsets, sizes, mem_loc, value.attrs.get("dtype", "float16"), attrs=dict(region.get("attrs", {})))
+
+
+def _snapshot_elements(source, start, count, metadata):
+    """Decode a contiguous integer control snapshot from an ABI input buffer."""
+    src_bytes, dst_bytes = metadata.source_element_bytes, metadata.element_bytes
+    if (not isinstance(source, (list, tuple, bytes, bytearray)) or
+            type(start) is not int or type(count) is not int or min(start, count) < 0 or
+            src_bytes not in (1, 4, 8) or dst_bytes not in (4, 8) or
+            start + count * dst_bytes > len(source) * src_bytes):
+        raise ValueError('Invalid/missing scalar snapshot byte range')
+    if src_bytes == dst_bytes:
+        if start % src_bytes:
+            raise ValueError('Unaligned scalar snapshot offset')
+        return source, start // src_bytes, count
+    if src_bytes != 1:
+        raise ValueError('Unsupported scalar snapshot dtype reinterpretation')
+    values = source[start:start + count * dst_bytes]
+    if any(not isinstance(v, int) or not -128 <= v <= 255 for v in values):
+        raise ValueError('Scalar snapshot byte buffer requires i8/u8 values')
+    raw = bytes(v & 255 for v in values)
+    decoded = tuple(int.from_bytes(raw[i:i + dst_bytes], 'little', signed=True)
+                    for i in range(0, len(raw), dst_bytes))
+    return decoded, 0, count

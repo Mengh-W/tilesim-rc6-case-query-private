@@ -16,6 +16,7 @@ class EngMoeGatingTopK(EngineeringOperator):
 
 
     def _input_check(self):
+        self._check_dense_tensors()
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
@@ -23,19 +24,29 @@ class EngMoeGatingTopK(EngineeringOperator):
                     raise ValueError(
                         f"[EngOp.{EngMoeGatingTopK.op_name}]: missing required input_dict key '{key}'"
                     )
+            bias_shape = self.op_input.input_dict.get('bias_shape')
+            if bias_shape is not None and bias_shape != [self.op_input.input_dict['col']]:
+                raise ValueError('MoeGatingTopK bias must have shape [expert_count]')
             return
 
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
-        if len(input_shapes) != 1:
+        if len(input_shapes) not in (1, 2):
             raise ValueError(
-                f"[EngOp.{EngMoeGatingTopK.op_name}]: inputs len must be 1"
+                f"[EngOp.{EngMoeGatingTopK.op_name}]: inputs len must be 1 or 2 (x, biasOptional)"
             )
         if len(output_shapes) != 1:
             raise ValueError(
                 f"[EngOp.{EngMoeGatingTopK.op_name}]: outputs len must be 1"
             )
+
+        if len(input_shapes[0]) != 2:
+            raise ValueError('MoeGatingTopK x must have shape [tokens, experts]')
+        if len(input_shapes) == 2 and input_shapes[1] != [input_shapes[0][-1]]:
+            raise ValueError('MoeGatingTopK bias must have shape [expert_count]')
+        if any(dtype not in (DType.FP16, DType.BF16, DType.FP32) for dtype in self.op_input.input_dtypes):
+            raise ValueError('MoeGatingTopK inputs require FP16, BF16 or FP32')
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         input_dict = self.op_input.input_dict
@@ -63,6 +74,10 @@ class EngMoeGatingTopK(EngineeringOperator):
             "TM": tile_m,
             "dtype_x": dtype_x_val,
             "dtype_y": dtype_y_val,
+            "HAS_BIAS": (input_dict.get('bias_shape') is not None if input_dict
+                         else len(self.op_input.input_shapes) == 2),
+            "dtype_bias": (DType.from_str(input_dict.get('bias_dtype', input_dict['input_dtype']))
+                           if input_dict else self.op_input.input_dtypes[-1]),
         }
 
 

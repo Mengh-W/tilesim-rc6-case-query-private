@@ -23,7 +23,8 @@ def _load_balance_stage(stage):
         description = stage.get('reason') or 'Analysis did not complete; no placement recommendation is available.'
     ratio = stage.get('current_max_to_mean_load')
     if ratio is not None:
-        description = f'Current max_to_mean_load: {ratio:.6g}. ' + description
+        label = 'AIC matrix-work' if stage.get('analysis_method') == 'hivm_aic_matrix_workload' else 'Current'
+        description = f'{label} max_to_mean_load: {ratio:.6g}. ' + description
     if 'mir_module_index' in stage:
         description = f"MIR module {stage['mir_module_index']}: " + description
     return better, description

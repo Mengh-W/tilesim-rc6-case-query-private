@@ -24,6 +24,15 @@ class EngRmsNorm(EngineeringOperator):
 
     extra_param_class = RmsNormExtraParam
 
+    @classmethod
+    def op_input_convert(cls, op_input):
+        # Represent a scalar epsilon tensor as the DSL's one-element buffer.
+        shapes = op_input.get('input_shapes', [])
+        if len(shapes) == 3 and shapes[2] == []:
+            op_input = dict(op_input, input_shapes=[list(shape) for shape in shapes])
+            op_input['input_shapes'][2] = [1]
+        return super().op_input_convert(op_input)
+
     def _input_check(self):
         self._check_dense_tensors()
         named = self.op_input.input_dict
@@ -32,8 +41,11 @@ class EngRmsNorm(EngineeringOperator):
         gamma_shape = [named['col']] if named and 'col' in named else (
             self.op_input.input_shapes[1] if not named and len(self.op_input.input_shapes) > 1 else [])
         self._check_normalized_shape(gamma_shape)
-        if getattr(self.op_input.param, 'epsilon', None) is not None:
-            raise ValueError('This model does not bind explicit epsilon values')
+        epsilon = getattr(self.op_input.param, 'epsilon', None)
+        if epsilon is not None and (type(epsilon) not in (int, float) or
+                                    not math.isfinite(epsilon) or epsilon < 0):
+            raise ValueError('RmsNorm epsilon must be finite and nonnegative')
+        # Epsilon changes values, not the existing add/sqrt/div work in the DSL.
         if self.op_input.input_dict:
             required_keys = {"row", "col", "input_dtype"}
             for key in required_keys:
@@ -46,8 +58,8 @@ class EngRmsNorm(EngineeringOperator):
         input_shapes = self.op_input.input_shapes
         output_shapes = self.op_input.output_shapes
 
-        if len(input_shapes) not in (2, 5):
-            raise ValueError(f"[EngOp.{EngRmsNorm.op_name}]: inputs len must be 2 or 5")
+        if len(input_shapes) not in (2, 3, 5):
+            raise ValueError(f"[EngOp.{EngRmsNorm.op_name}]: inputs len must be 2, 3 (x, gamma, epsilon), or 5")
         if len(output_shapes) != 2:
             raise ValueError(f"[EngOp.{EngRmsNorm.op_name}]: outputs len must be 2")
 
@@ -58,6 +70,8 @@ class EngRmsNorm(EngineeringOperator):
             raise ValueError(
                 f"[EngOp.{EngRmsNorm.op_name}]: gamma shape {input_shapes[1]} is not compatible with input shape {input_shapes[0]}"
             )
+        if len(input_shapes) == 3 and input_shapes[2] != [1]:
+            raise ValueError('RmsNorm epsilon input must be scalar or shape [1]')
         if len(input_shapes) == 5:
             if input_shapes[2] != [1]:
                 raise ValueError(
@@ -120,6 +134,10 @@ class EngRmsNorm(EngineeringOperator):
             "dtype_gamma": dtype_gamma_val,
             "dtype_y": dtype_y_val,
             "dtype_rstd": dtype_rstd_val,
+            "dtype_eps": (DType.from_str(input_dict.get('epsilon_dtype', input_dict['input_dtype']))
+                          if input_dict else self.op_input.input_dtypes[
+                              2 if len(self.op_input.input_shapes) == 3 else
+                              3 if len(self.op_input.input_shapes) == 5 else 0]),
         }
 
 

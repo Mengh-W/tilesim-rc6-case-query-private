@@ -1340,7 +1340,7 @@ def parse_arith_operation(line: str) -> Optional[ArithOpInfo]:
     # arithmetic. It has no trailing result type in the textual form, but its
     # result is always ``index``. Keep it as a scalar timing event instead of
     # silently dropping a potentially scalar-bound instruction sequence.
-    affine_match = re.match(r'(%\w+)\s*=\s*(affine\.apply)\s+(.+)$', line)
+    affine_match = re.match(r'(%\w+)\s*=\s*(affine\.(?:apply|min|max))\s+(.+)$', line)
     if affine_match:
         return ArithOpInfo(
             op_name=affine_match.group(2),
@@ -1407,7 +1407,7 @@ def get_arith_op_tile_code(op_name: str) -> tuple[str, str]:
         'arith.andi', 'arith.ori', 'arith.xori',
         'arith.shli', 'arith.shrsi', 'arith.shrui',
         'arith.negf', 'arith.sitofp', 'arith.ceildivui', 'arith.minui',
-        'affine.apply',
+        'affine.apply', 'affine.min', 'affine.max',
     ]
     if op_name in arith_ops:
         return ('SCALAR_OP', op_name)

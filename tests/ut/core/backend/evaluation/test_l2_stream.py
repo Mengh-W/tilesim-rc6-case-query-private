@@ -1,3 +1,4 @@
+from core.backend.evaluation.semantic_execution import SemanticExecution, _install_numeric_namespace
 import math
 import random
 from copy import copy
@@ -45,12 +46,10 @@ def test_repeated_geometry_does_not_retain_visit_history():
 @pytest.mark.parametrize('reverse',[False,True])
 def test_shadow_uses_identical_shared_values_and_never_constructs_events(reverse):
     original,result=shared.run(shared.text(),groups=2,reverse=reverse)
-    shadow=copy(original)
-    EventEvaluator._reset_runtime_state(shadow)
-    from core.backend.evaluation.l2_stream import _install_numeric_namespace
-    _install_numeric_namespace(shadow)
+    runner = SemanticExecution(template=original)
+    shadow = runner._evaluator
     shadow._event_from_op=lambda *args: pytest.fail('shadow constructed an Event')
-    operations=list(iter_memory_ops(shadow,original._graph,original.execution_plan))
+    operations=list(runner.iter_operations(original._graph,original.execution_plan))
     assert len(operations)==len(result.events)
     assert shadow._fast_mode_metadata['hivm_shared_state']==original._fast_mode_metadata['hivm_shared_state']
     assert shadow._next_event_id==0
@@ -67,13 +66,11 @@ def test_sliced_scalar_dependencies_preserve_shared_values(reverse):
     from core.backend.evaluation.l2_shared import memory_slice
     from core.backend.evaluation.l2_stream import _slice_live_scalars
     original,_=shared.run(shared.text(),reverse=reverse)
-    shadow=copy(original)
-    EventEvaluator._reset_runtime_state(shadow)
-    from core.backend.evaluation.l2_stream import _install_numeric_namespace
-    _install_numeric_namespace(shadow)
+    runner = SemanticExecution(template=original)
+    shadow = runner._evaluator
     tasks=[replace(t,body=_slice_live_scalars(memory_slice(t.body))) for t in original._graph.subtasks]
     graph=NS(subtasks=tasks,channels=[],dependencies={})
-    list(iter_memory_ops(shadow,graph,original.execution_plan))
+    list(runner.iter_operations(graph,original.execution_plan))
     assert shadow._fast_mode_metadata['hivm_shared_state']==original._fast_mode_metadata['hivm_shared_state']
 
 
@@ -157,7 +154,6 @@ def test_rectangular_partition_preserves_holes_partial_overlap_and_gcd(seed):
 
 
 def test_shadow_namespace_preserves_string_resolution_and_reserved_helpers():
-    from core.backend.evaluation.l2_stream import _install_numeric_namespace
     evaluator=EventEvaluator()
     evaluator._reset_runtime_state()
     original=evaluator._eval_namespace
@@ -169,7 +165,6 @@ def test_shadow_namespace_preserves_string_resolution_and_reserved_helpers():
 
 def test_shadow_namespace_resolves_global_strings_against_dynamic_bindings():
     from core.backend.planning.symbols import SymbolEnv
-    from core.backend.evaluation.l2_stream import _install_numeric_namespace
     evaluator=EventEvaluator(symbols=SymbolEnv({'a':2,'x':'a+2','dtype':'fp16'}))
     evaluator._reset_runtime_state()
     original=evaluator._eval_namespace

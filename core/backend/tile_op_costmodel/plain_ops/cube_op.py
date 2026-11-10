@@ -39,7 +39,12 @@ def plain_gemm_based_on_l1_pipe(tile_op: TileOpEntity) -> TileOpLatency:
     d_type = lef_tile.data_type_str
     m, k = lef_tile.shape
     kb, n = right_tile.shape
-    if kb != k:
+    if tile_op.attrs.get('transpose_a', False):
+        m, k = k, m
+    if tile_op.attrs.get('transpose_b', False):
+        kb, n = n, kb
+    elif 'transpose_b' not in tile_op.attrs and kb != k:
+        # Preserve legacy direct TileOp calls without explicit layout flags.
         n, kb = right_tile.shape
 
     if kb != k:
@@ -269,7 +274,12 @@ def plain_mmad(tile_op: TileOpEntity) -> TileOpLatency:
     d_type = lef_tile.data_type_str
     m, k = lef_tile.shape
     kb, n = right_tile.shape
-    if kb != k:
+    if tile_op.attrs.get('transpose_a', False):
+        m, k = k, m
+    if tile_op.attrs.get('transpose_b', False):
+        kb, n = n, kb
+    elif 'transpose_b' not in tile_op.attrs and kb != k:
+        # Preserve legacy direct TileOp calls without explicit layout flags.
         n, kb = right_tile.shape
 
     if kb != k:

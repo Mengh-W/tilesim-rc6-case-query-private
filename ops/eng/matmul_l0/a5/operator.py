@@ -9,6 +9,7 @@ from core.common.backend_config import CostModelSelection, CostModelSuite
 from core.common.entity import DType
 from core.pipeline.basic_operator import StrictOperatorExtraParam
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
+from ops.eng.matmul_l0.input_normalization import normalize_matmul_input
 from ops.eng.matmul_l0.a5.dsl import mat_mul_v3_bf16_tn
 from ops.eng.matmul_l0.a5.tiling import replay_mat_mul_v3_a5_tiling
 
@@ -30,6 +31,7 @@ class EngMatmulL0A5(EngineeringOperator):
 
     @classmethod
     def op_input_convert(cls, op_input):
+        op_input = normalize_matmul_input(op_input)
         if op_input.get('input_dict'):
             op_input = dict(op_input)
             extra = dict(op_input.get('extra_param') or {})

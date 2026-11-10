@@ -45,6 +45,7 @@ def map_descriptor(view, transform):
 def root_descriptor(tensor, memref, allocation, resolve, binding=None):
     elem = tensor.dtype.size
     result = {'gm_allocation': allocation, 'gm_parameter': tensor.name, 'gm_byte_offset': 0,
+              'gm_parameter_view_offset': 0,
               'byte_strides': strides_for(tensor.shape, elem)}
     if binding is not None:
         if not isinstance(binding, dict) or not isinstance(binding.get('allocation'), str):

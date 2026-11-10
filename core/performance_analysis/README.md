@@ -19,7 +19,10 @@ result = tilesim.predict_operator(
         "options": {"load_balance": {
             "max_tasks": 256,
             "max_search_nodes": 100000,
-            "max_candidate_evaluations": 12,
+            "max_candidate_evaluations": 3,
+            "max_surrogate_rounds": 16,
+            "max_simulation_steps": 200000,
+            "max_simulation_seconds": 60.0,
             "max_safety_operations": 100000,
             "min_improvement_us": 1e-6,
             "min_improvement_ratio": 0.01,
@@ -50,9 +53,9 @@ report = result.bottleneck_analysis
 
 这证明的是**固定可加任务负载**下的最优分配。缓存、带宽、流水线交叠及核占用可能让真实仿真时间依赖分配；因此不宣称事件仿真全局最优，显式返回 `simulator_global_optimality_proven=false`。
 
-原分核方案首先进入搜索，并作为保底解。固定负载求解器的结果只作为另一个起点。围绕当前最好方案和该起点分别产生完整任务迁移、任务交换候选，按可加负载指标排序实验，按完整仿真耗时选择最终方案；禁止按负载和直接决定最终结果。映射去重，相同耗时不替换已有方案。
+原方案始终作为保底解。一次完整基线重放按展开任务顺序提取 active_us，校验任务 ID 唯一后，全部候选复用同一份 weights。权重不跨请求复用，也不凭 shape 相同就假定任务成本相同。LPT/分支定界生成种子；从原方案与种子出发进行低成本 move/swap，最多 max_surrogate_rounds=16 轮，期间不调用仿真。搜索结束后才验证种子及少量按可加负载排序的候选。禁止按代理评分直接决定优化收益；相同耗时不替换原方案。
 
-默认最多评估 `max_candidate_evaluations=12` 个方案（含原方案）。设为 1 时只返回原方案。预算用尽后返回已经评估的最好结果，保证耗时不高于基线；不宣称全局最优。`search` 包含评估历史、选中来源、是否原方案及停止原因。`solver` 仍描述固定负载求解器的种子结果，其 assignment 不代表最终选中的映射；最终使用 `candidate_bindings`。
+默认最多评估 `max_candidate_evaluations=3` 个方案（含原方案）。设为 1 时只返回原方案。预算用尽后返回已经评估的最好结果，保证耗时不高于基线；不宣称全局最优。`search` 包含评估历史、选中来源、是否原方案及停止原因。`solver` 仍描述固定负载求解器的种子结果，其 assignment 不代表最终选中的映射；最终使用 `candidate_bindings`。
 
 候选映射生成 `PlacementPlan`，保持原 `OrderingPlan` 和任务内部全部操作顺序，在相同硬件和成本模型下完整重放。只有 kernel body 耗时降低超过绝对及相对阈值，才输出 `load_balance` finding；没有更快方案时保留原方案并返回 `no_improving_candidate`；找到微小收益但未超过建议阈值时返回 `below_improvement_threshold`，保留最好映射但不生成 finding。均不报告“已证明没有更优策略”。
 
@@ -100,7 +103,7 @@ python -m pytest -q tests/ut/test_load_balance.py
 
 ### 保底寻优的 MatMul 验证
 
-在上述 64 任务/24 核 MatMul 上，默认 12 次完整仿真（含原方案），原方案 13.783906 us，单独 LPT 方案 13.992936 us；迁移/交换搜索找到 13.717372 us 的方案，约改善 0.483%。默认建议阈值为 1%，因此状态为 `below_improvement_threshold`，findings 仍为空，但 candidate_bindings 已是本轮最快方案。既不会退化到较慢的 LPT 方案，也不会将微小收益误报为显著瓶颈。性能预测值仍对应原始算子，建议映射不会自动应用。
+在上述 64 任务/24 核 MatMul 上，历史版本使用 12 次完整仿真（含原方案），原方案 13.783906 us，单独 LPT 方案 13.992936 us；迁移/交换搜索找到 13.717372 us 的方案，约改善 0.483%。默认建议阈值为 1%，因此状态为 `below_improvement_threshold`，findings 仍为空，但 candidate_bindings 已是本轮最快方案。既不会退化到较慢的 LPT 方案，也不会将微小收益误报为显著瓶颈。性能预测值仍对应原始算子，建议映射不会自动应用。
 
 
 ## 对外报告文件
@@ -111,3 +114,15 @@ python -m pytest -q tests/ut/test_load_balance.py
 
 已新增统一带宽判定、COPY 拼包候选检查、TTIR/HIVM 原始位置及注释副本输出。
 使用说明、参考带宽口径、能力边界和验证命令见 [小包搬运设计](../../docs/small_packets.md)。
+
+## HiVM 轻量 AIC 工作量分析
+
+HiVM 输入现走独立轻量路径：按实际控制流累计 GEMM/MMAD 次数与 sum(2MNK)，不运行分析用的全 grid 事件仿真。普通预测仍保留原路径。
+
+默认返回 estimated_only、has_better_strategy=null。详情包括每个 AIC 的 matrix_instruction_count、matrix_scalar_ops 和计算特征计数。该负载比不是耗时比。默认不生成分核映射；显式指定 workload_task_index 时，可实验性输出基于原分核和 LPT 的 move/swap 工作量分配建议，不运行安全检查，不自动修改 IR，也不表示已验证实际提速。
+
+轻量解释预算使用 max_workload_steps=5000000、max_workload_seconds=60.0。控制数据、维度或 launch 数缺失时明确报告不适用；超限不输出部分负载冒充完整统计。
+
+上述替代了 HiVM 先做全核事件重放再收集负载的旧流程。DSL MatMul 继续采用已有任务缓存、代理搜索和少量完整验证，max_simulation_steps/seconds 仍适用于该路径。
+
+完整说明及字段见 docs/hivm-aic-workload.md。

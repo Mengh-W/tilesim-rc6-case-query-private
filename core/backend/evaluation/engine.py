@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from core.backend.evaluation.request import EvaluationRequest
+from core.backend.evaluation.budget import ExecutionBudget
 from core.frontend.ir.mir.core import FuncOp, Module
 from core.backend.evaluation.cache_tracker import CacheMode, cache_capacities_from_arc
 from core.backend.evaluation.duration_provider import MirCostModelDurationProvider
@@ -80,7 +81,13 @@ def _evaluate_once(func, request, provider, evaluator_type=EventEvaluator):
         subtask_profile_cache=request.options.subtask_profile_cache,
         collect_small_packets=request.options.collect_small_packets,
     )
+    budget = None
+    if request.options.max_execution_steps is not None or request.options.max_execution_seconds is not None:
+        budget = ExecutionBudget(request.options.max_execution_steps, request.options.max_execution_seconds)
+        evaluator._execution_checkpoint = budget.step
     result = evaluator.run_func(func)
+    if budget is not None:
+        budget.check_time()
     result.operator_result._runtime_profile.update(getattr(evaluator, "online_profile", {}))
     return result
 

@@ -51,7 +51,7 @@ class HIVMToIrBuilder:
     解析HIVM MLIR格式，生成 adaptor parser nodes，并可直接lower到TS-MIR。
     """
 
-    def __init__(self, mlir_code: str, param, backend_config: ResolvedBackend):
+    def __init__(self, mlir_code: str, param, backend_config: ResolvedBackend, *, full_grid=False):
         """
         初始化HIVM IR构建器
 
@@ -63,6 +63,7 @@ class HIVMToIrBuilder:
         self.mlir_code = mlir_code
         self.param = param
         self.backend_config = backend_config
+        self.full_grid = full_grid
         self.nodes: list[TaskNode] = []
 
         # 变量注册表：存储所有定义的变量
@@ -81,7 +82,7 @@ class HIVMToIrBuilder:
         self.shared_state = False
         self._cooperative_mix_entries = set()
         self.shared_pointers = {}
-        self.affine_maps = dict(re.findall(r'(?m)^(#[\w.-]+)\s*=\s*affine_map<(.*?)>\s*$', mlir_code))
+        self.affine_maps = dict(re.findall(r'(?m)^[ \t]*(#[\w.-]+)\s*=\s*affine_map<(.*?)>\s*$', mlir_code))
         self.tensor_data = {('%' + k.lstrip('%')): v for k,v in (getattr(param, 'tensor_data', {}) or {}).items()}
 
         # 当前处理的函数信息
@@ -165,9 +166,15 @@ class HIVMToIrBuilder:
             if not func_info.attrs.get('vector_function') and func_info.body_lines:
                 self._parse_function(func_info)
 
-        if self.backend_config.eval_config.l2_cache.shared_mode != "representative":
+        if self.full_grid or self.backend_config.eval_config.l2_cache.shared_mode != "representative":
             for task in self.nodes:
-                task.indices = [*task.indices, VarRef("hivm_block_idx", RangeRef(0, 1))]
+                count = 1
+                if self.full_grid:
+                    count = task.attrs.get("logical_block_num")
+                    if type(count) is not int or count < 1:
+                        raise ValueError("Full-grid analysis requires a concrete positive logical_block_num")
+                    task.attrs["hivm_full_grid"] = True
+                task.indices = [*task.indices, VarRef("hivm_block_idx", RangeRef(0, count))]
                 task.attrs["hivm_dynamic_block_idx"] = True
         return self.nodes
 
@@ -1307,9 +1314,15 @@ class HIVMToIrBuilder:
                     snapshot = f'hivm_metadata_snapshot_{self._metadata_sequence}'
                     # tensor_data is indexed from this ABI parameter's pointer;
                     # the cross-parameter allocation base shift belongs only to L2.
-                    offset = physical['gm_byte_offset']
+                    offset = gm_address.expr('+', physical.get('gm_parameter_view_offset', 0),
+                                             physical['gm_byte_offset'])
+                    source_dtype = self.tensor_registry[root_name].dtype
+                    if source_dtype != src.dtype and source_dtype not in (DType.INT8, DType.UINT8):
+                        raise ValueError('Unsupported control-data snapshot dtype reinterpretation')
                     attrs = dict(attrs or {})
-                    attrs['hivm_metadata_copy'] = {'result': snapshot, 'source': 'hivm_data_' + root_name.lstrip('%'), 'start': f'(({offset}) // {src.dtype.size})', 'count': src.shape[0]}
+                    attrs['hivm_metadata_copy'] = {'result': snapshot, 'source': 'hivm_data_' + root_name.lstrip('%'), 'start': str(offset), 'count': src.shape[0],
+                                                   'source_element_bytes': source_dtype.size,
+                                                   'element_bytes': src.dtype.size}
                     self.scalar_memory[root.name] = (snapshot, '0', ['1'])
 
         # 特殊处理同步指令
@@ -1607,7 +1620,7 @@ class HIVMToIrBuilder:
                 var_name = match.group(1)
                 # 为运行时值提供默认值 0
                 # 用户可以通过 input_dict 覆盖这些值
-                if op_name == 'hivm.hir.get_block_idx' and self.backend_config.eval_config.l2_cache.shared_mode != "representative":
+                if op_name == 'hivm.hir.get_block_idx' and (self.full_grid or self.backend_config.eval_config.l2_cache.shared_mode != "representative"):
                     self.var_registry.pop(var_name, None)
                     self.scalar_expr_registry[var_name] = 'hivm_block_idx'
                 elif self.shared_state and op_name == 'hivm.hir.get_sub_block_idx':
@@ -1930,12 +1943,7 @@ class HIVMToIrBuilder:
 
             # 处理memref.view等操作
             elif 'memref.view' in expr:
-                # 提取memref信息并创建张量
-                memref_match = re.search(r'memref<[^>]+>', expr)
-                if memref_match:
-                    tensor_ir = self._parse_memref_to_tensor(memref_match.group(0), var_name)
-                    if tensor_ir:
-                        self.tensor_registry[var_name] = tensor_ir
+                self._handle_memref_view(var_name, expr)
 
             # 处理memref.reinterpret_cast - 需要从sizes或目标memref中提取形状
             elif 'memref.reinterpret_cast' in expr:
@@ -1954,6 +1962,49 @@ class HIVMToIrBuilder:
                         self.tensor_registry[var_name] = tensor_ir
 
             # 处理算术运算 - 由 _parse_arith_instruction 处理，这里不再重复处理
+
+    def _handle_memref_view(self, var_name: str, expr: str) -> None:
+        """Rebase a byte buffer without losing its allocation identity."""
+        match = re.match(r'memref\.view\s+(%[\w.-]+)\s*\[([^]]+)\]\s*\[([^]]*)\]', expr)
+        memrefs = self._extract_memrefs(expr)
+        if match is None or len(memrefs) != 2:
+            raise ValueError(f'Unsupported memref.view: {expr}')
+        src_var = match.group(1)
+        source = self.tensor_registry.get(src_var)
+        if source is None:
+            source = self._parse_memref_to_tensor(memrefs[0], src_var)
+        target = self._parse_memref_to_tensor(memrefs[-1], var_name)
+        if source is None or target is None or len(source.shape) != 1 or source.dtype.size != 1:
+            raise ValueError(f'memref.view requires a one-dimensional byte buffer: {expr}')
+        if source.mem_loc != target.mem_loc:
+            raise ValueError(f'memref.view cannot change address space: {expr}')
+        sizes = [self._parse_bound(x.strip()) for x in match.group(3).split(',') if x.strip()]
+        shape = list(parse_memref(memrefs[-1]).shape)
+        if shape.count('?') != len(sizes):
+            raise ValueError(f'memref.view dynamic size count mismatch: {expr}')
+        dynamic = iter(sizes)
+        target.shape = [next(dynamic) if dim == '?' else dim for dim in shape]
+        shift = self._parse_bound(match.group(2).strip())
+        strides = gm_address.strides_for(target.shape, target.dtype.size)
+        if target.mem_loc == MemLoc.GM:
+            def rebase(view):
+                # view changes the aligned pointer; a later reinterpret_cast
+                # replaces its element offset but must retain this byte shift.
+                base = gm_address.expr('+', view.get('gm_base_offset', 0), view['gm_byte_offset'])
+                return dict(view, gm_base_offset=gm_address.expr('+', base, shift),
+                            gm_byte_offset=0, byte_strides=strides,
+                            gm_parameter_view_offset=gm_address.expr('+',
+                                gm_address.expr('+', view.get('gm_parameter_view_offset', 0),
+                                                view['gm_byte_offset']), shift))
+            target.physical_address = gm_address.map_descriptor(gm_address.descriptor(source), rebase)
+        else:
+            target.physical_address = {'hivm_local_view': local_address.map_view(
+                local_address.descriptor(source), lambda view: dict(view,
+                    byte_offset=gm_address.expr('+', view['byte_offset'], shift),
+                    strides=strides, shape=list(target.shape)))}
+        target.raw_tensor = source
+        self.tensor_source_map[var_name] = src_var
+        self.tensor_registry[var_name] = target
 
     def _handle_memref_subview(self, var_name: str, expr: str) -> None:
         """Preserve a subview's bounded tile shape instead of expanding ``?`` to 1024."""
@@ -2311,15 +2362,27 @@ class HIVMToIrBuilder:
 
     def _canonical_scalar_expr(self, arith_op_info: ArithOpInfo) -> str:
         """Return an evaluable, SSA-name-independent scalar expression."""
-        if arith_op_info.op_name == 'affine.apply':
-            applied = re.search(r'affine\.apply\s+(#[\w.-]+)\((.*?)\)(?:\[(.*?)\])?', arith_op_info.raw_line)
-            if applied and applied.group(1) in self.affine_maps:
-                spec = self.affine_maps[applied.group(1)]
+        if arith_op_info.op_name in ('affine.apply', 'affine.min', 'affine.max'):
+            applied = re.search(r'affine\.(?:apply|min|max)\s+(#[\w.-]+)\((.*?)\)(?:\[(.*?)\])?', arith_op_info.raw_line)
+            inline = re.search(r'affine\.(?:apply|min|max)\s+affine_map<(.*?)>\((.*?)\)(?:\[(.*?)\])?', arith_op_info.raw_line)
+            if inline or (applied and applied.group(1) in self.affine_maps):
+                spec = inline.group(1) if inline else self.affine_maps[applied.group(1)]
                 signature, expr = spec.split('->', 1)
                 formals = re.findall(r'\b[ds]\d+\b', signature)
-                actual = [x.strip() for group in applied.groups()[1:] if group for x in group.split(',')]
+                operands_match = inline or applied
+                actual = [x.strip() for group in operands_match.groups()[1:] if group for x in group.split(',')]
+                if len(formals) != len(actual):
+                    raise ValueError(f'Affine map operand count mismatch: {arith_op_info.raw_line}')
                 bindings = dict(zip(formals, [self._scalar_value_expr(x) for x in actual]))
-                return affine_expr_to_python(expr.strip(), bindings)
+                expr = expr.strip()
+                if arith_op_info.op_name != 'affine.apply':
+                    results = [affine_expr_to_python(part.strip(), bindings)
+                               for part in expr[1:-1].split(',')]
+                    if len(results) == 1:
+                        return results[0]
+                    return f'{arith_op_info.op_name.split(".")[1]}({", ".join(results)})'
+                return affine_expr_to_python(expr, bindings)
+            raise ValueError(f'Unsupported affine map: {arith_op_info.raw_line}')
         operands = []
         for operand in arith_op_info.operands:
             value = self.var_registry.get(operand)
@@ -2482,7 +2545,7 @@ class HIVMToIrBuilder:
         return result
 
 
-def build_mir_from_hivm(mlir_code: str, param, backend_config: ResolvedBackend) -> Module:
+def build_mir_from_hivm(mlir_code: str, param, backend_config: ResolvedBackend, *, full_grid=False) -> Module:
     """从HIVM MLIR代码直接构建TS-MIR Module。"""
-    builder = HIVMToIrBuilder(mlir_code, param, backend_config)
+    builder = HIVMToIrBuilder(mlir_code, param, backend_config, full_grid=full_grid)
     return builder.parse_mir()
