@@ -37,5 +37,13 @@ vec_config:
 performance_models:
   bandwidth: performance_950PR_9579.yaml
   cube: cube_950PR_9579.yaml
+  # Share the 950PR_9599 sort formulas at user request; use this SKU's AIV clock.
+  external_sort:
+    vbs32:
+      startup_cycles: 35
+      cycles_per_repeat: 16
+    vms4v2:
+      startup_cycles: 41
+      cycles_per_repeat: 64
 # Existing A5 fallback; A2/A3 instruction timings are not A5 calibration.
 vec_intrinsics: ../910B1/vec_cycle_910B1.csv

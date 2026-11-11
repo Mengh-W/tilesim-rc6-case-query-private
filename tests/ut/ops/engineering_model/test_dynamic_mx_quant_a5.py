@@ -70,7 +70,7 @@ def test_real_vfsimulator_smoke_has_no_costmodel_fallback():
 
     assert result.latency > 0
     assert result._diagnostics["costmodel"]["fallbacks"] == []
-    assert result._diagnostics["costmodel"]["placeholders"]
+    assert not result._diagnostics["costmodel"]["placeholders"]
     assert result.tuning_result["event_summary"]["op_counts"]["data_copy_pad"] == 3
     assert result.tuning_result["event_summary"]["op_counts"]["vf_begin"] == 3
 
@@ -78,7 +78,8 @@ def test_real_vfsimulator_smoke_has_no_costmodel_fallback():
 def test_branch_summary_discloses_storage_vf_and_tail_boundaries():
     summary = _operator([2048, 8192]).branch_summary()
     assert "FP4x2" in summary["storage_proxy"]
-    assert "VfSimulator" in summary["vf_proxy"]
+    assert "Native BF16/uint16" in summary["vf_proxy"]
     assert summary["ub_rows"] == {"loops": 7, "normal": 5, "tail": 2}
-    assert summary["ub_tail_upper_bound_pct"] == pytest.approx(9.375)
-    assert "VCVT_BF16_TO_FP4_E2M1_RINT" in summary["unpriced_source_ops"]
+    assert summary["ub_tail_upper_bound_pct"] == 0
+    assert summary["modeled_rows_per_core"] == 32
+    assert summary["unpriced_source_ops"] == []

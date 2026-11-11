@@ -174,36 +174,23 @@ def test_explicit_aiv_core_count_drives_swi_glu_tiling():
     [
         (
             "FP16",
-            ["SwigluVectorComputeFp16"],
+            ["SwiGluCastAFp16", "SwiGluSiluFp16", "SwiGluCastBFp16", "SwiGluMulCastFp16"],
             [
                 VInst.VLDS,
-                VInst.VCVT_F16_TO_F32,
-                VInst.VMULS,
-                VInst.VEXP,
-                VInst.VADDS,
-                VInst.VDIV,
                 VInst.VLDS,
-                VInst.VCVT_F16_TO_F32,
+                VInst.PLT,
                 VInst.VMUL,
+                VInst.VSTS,
                 VInst.VCVT_F32_TO_F16,
                 VInst.VSTS,
             ],
         ),
         (
             "BF16",
-            ["SwigluVectorComputeBf16"],
+            ["SwiGluCastABf16", "SwiGluSiluBf16", "SwiGluCastBBf16", "SwiGluMulCastBf16"],
             [
-                VInst.VLDS,
-                VInst.VPLACEHOLDER,
-                VInst.VMULS,
-                VInst.VEXP,
-                VInst.VADDS,
-                VInst.VDIV,
-                VInst.VLDS,
-                VInst.VPLACEHOLDER,
-                VInst.VMUL,
-                VInst.VPLACEHOLDER,
-                VInst.VSTS,
+                VInst.VLDS, VInst.VLDS, VInst.PLT, VInst.VMUL,
+                VInst.VSTS, VInst.VCVT_F32_TO_BF16, VInst.VSTS,
             ],
         ),
         (
@@ -236,15 +223,8 @@ def test_vf_lowering_preserves_source_sequences_and_ub_only_effects(
 
     compute = vf_ops[-1].attrs["_vf_root"]
     assert [inst.inst for inst in _flatten_vinst(compute.body)] == expected_compute
-    if dtype == "BF16":
-        placeholders = [
-            inst for inst in _flatten_vinst(compute.body) if inst.inst is VInst.VPLACEHOLDER
-        ]
-        assert len(placeholders) == 3
-        assert all(
-            {"source_op", "source_api", "reason"} <= set(inst.config or {})
-            for inst in placeholders
-        )
+    assert not any(inst.inst is VInst.VPLACEHOLDER for vf in vf_ops
+                   for inst in _flatten_vinst(vf.attrs["_vf_root"].body))
 
 
 @pytest.mark.parametrize(
@@ -277,7 +257,7 @@ def test_all_reachable_non_empty_branches_run_e2e_with_exact_external_bytes(
     assert result.data_transfer["UB_2_GM"] == rows * (last_dim // 2) * dtype_bytes
     op_counts = result.tuning_result["event_summary"]["op_counts"]
     assert op_counts["copy"] == tiling.totalTileNum * 3
-    expected_vf = tiling.totalTileNum + (tiling.usedCoreNum if dtype == "FP32" else 0)
+    expected_vf = tiling.totalTileNum * (4 if dtype in {"FP16", "BF16"} else 1) + (tiling.usedCoreNum if dtype == "FP32" else 0)
     assert op_counts["vf_begin"] == expected_vf
     assert len(result.tuning_result["schedule"]["subtask_order"]) == tiling.usedCoreNum
     assert result.tuning_result["schedule"]["core_mapping"] == "linear_index"
@@ -291,13 +271,10 @@ def test_real_vfsimulator_smoke_runs_without_fallback(dtype):
     vf_events = [event for event in result.trace if event["op"] == "vf_begin"]
     assert vf_events
     assert result._diagnostics["costmodel"]["fallbacks"] == []
-    if dtype == "BF16":
-        assert op._vf_placeholder_metrics == {
-            "static_nodes": 3,
-            "source_op_count": 2,
-            "dynamic_executions": 3,
-        }
-        assert result._diagnostics["costmodel"]["placeholders"]
+    assert op._vf_placeholder_metrics == {
+        "static_nodes": 0, "source_op_count": 0, "dynamic_executions": 0,
+    }
+    assert not result._diagnostics["costmodel"]["placeholders"]
 
 
 @pytest.mark.parametrize("dtype", ["FP16", "BF16", "FP32"])

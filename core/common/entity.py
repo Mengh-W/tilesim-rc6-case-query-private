@@ -69,6 +69,7 @@ class VfMembarType(str, Enum):
     """VF 内显式内存屏障的类型，与 VFSim 的枚举值一致。"""
 
     VST_VLD = "VST_VLD"
+    VST_VST = "VST_VST"
     VLD_VST = "VLD_VST"
 
 

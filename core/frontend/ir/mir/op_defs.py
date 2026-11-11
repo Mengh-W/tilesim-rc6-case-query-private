@@ -1270,6 +1270,19 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
             "is_descend": AttrDef("bool", default=False),
         },
     ),
+    "ts.sort_pairs": _api_io(
+        "ts.sort_pairs", TileOpCode.SORT,
+        inputs=("keys", "indices"), outputs=("pairs",),
+        attrs={"count": AttrDef("expr", required=True),
+               "packed_pairs": AttrDef("bool", default=True)},
+    ),
+    "ts.merge_pairs": _api_io(
+        "ts.merge_pairs", TileOpCode.MRGSORT,
+        inputs=("pairs", "selection_indices"), outputs=("merged_pairs",),
+        attrs={"queue_count": AttrDef("expr", required=True),
+               "queue_length": AttrDef("expr", required=True),
+               "packed_pairs": AttrDef("bool", default=True)},
+    ),
     "ts.sort32": _api_io(
         "ts.sort32",
         TileOpCode.SORT32,

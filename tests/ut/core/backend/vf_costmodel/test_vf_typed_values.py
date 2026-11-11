@@ -108,6 +108,24 @@ def test_placeholder_stays_filtered_from_program():
     assert vf_ir_to_vfsim_program(entity).body == []
 
 
+@pytest.mark.parametrize("source,reason", [
+    ("VBS32", "vf_external_instruction"),
+    ("CLEAR_SPR_AR", "vfsim_0_4_0_has_no_AR_state_dependency"),
+    ("VDIV_UINT32", "vfsim_0_4_0_has_no_uint32_divide_form"),
+])
+def test_unsupported_work_is_diagnostic_and_does_not_block_native_program(source, reason):
+    from core.backend.vf_costmodel.vf_program import collect_vf_placeholders
+
+    value = _value("native", MemLoc.REG)
+    segment = VfSegment(body=[
+        VfInstOp(VInst.VPLACEHOLDER, src=[value], dst=[value],
+                 config={"source_op": source, "reason": reason}),
+        VfInstOp(VInst.VABS, src=[value], dst=[value]),
+    ])
+    assert collect_vf_placeholders(segment)[0]["source_op"] == source
+    assert [inst.op for inst in vf_ir_to_vfsim_program(segment).body] == ["VABS"]
+
+
 def test_equal_named_inputs_share_one_entry_even_for_distinct_python_objects():
     a = _value("input", MemLoc.REG)
     b = _value("input", MemLoc.REG)

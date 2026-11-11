@@ -4,6 +4,7 @@
 import math
 
 from core.arch.names import ArchFamily
+from ._packed_sort import lower_packed_sort
 from core.backend.tile_op_costmodel.ascend_c_api.cce_costmodel import evaluate_cce_latency
 from core.backend.tile_op_costmodel.ascend_c_api.reg_api import (
     build_structured_cce_inst,
@@ -45,6 +46,8 @@ def _temp_tensor(tile_op: TileOpEntity, name: str, like: TileEntity) -> TileEnti
     arch=ArchFamily.A5,
 )
 def ascend_c_api_sort(tile_op: TileOpEntity) -> TileOpLatency:
+    if tile_op.attrs.get("packed_pairs"):
+        return lower_packed_sort(tile_op)
     builder = VfSegmentBuilder()
     if len(tile_op.i_operand) < 2 or len(tile_op.o_operand) < 2:
         raise ValueError("Sort requires value/index inputs and value/index outputs")

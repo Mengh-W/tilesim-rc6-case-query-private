@@ -333,6 +333,21 @@ class DslLowerer:
         """下沉vf block相关内容。"""
         nodes: list[VfNode] = []
         for stmt in stmts:
+            if isinstance(stmt, ast.If):
+                # C++ if constexpr (dtype/tiling) selects an instruction form;
+                # it does not introduce a branch or an extra VF at runtime.
+                condition = self._const_or_expr(stmt.test)
+                if condition is True or condition is False:
+                    nodes.extend(self._lower_vf_block(stmt.body if condition else stmt.orelse))
+                    continue
+                raise NotImplementedError("VF if condition must resolve at lowering time")
+            if (isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call)
+                    and self._is_t_call(stmt.value, {"scalar"})):
+                # Typed scalar initialization is also legal in a VF loop (e.g.
+                # reset a PLT row count). Like scalar/address setup outside a
+                # VF, its execution latency is outside this vector-only IR.
+                self._lower_assign(stmt)
+                continue
             if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
                 call = stmt.value
                 if self._is_t_call(call, {"membar"}):
@@ -388,13 +403,23 @@ class DslLowerer:
                 value = Value(ast.unparse(expr), type=value.type, origin_name=value.origin_name,
                               attrs={**value.attrs, "shape": shape, "region": region})
             return value
-        dst = operand(args[0])
+        # Tuple destinations preserve Catalog multi-result instructions (e.g.
+        # PLT produces both a predicate and the remaining scalar count).
+        dst_exprs = args[0].elts if isinstance(args[0], (ast.Tuple, ast.List)) else [args[0]]
+        dsts = [operand(arg) for arg in dst_exprs]
+        if not dsts:
+            raise ValueError(f"VF instruction {name!r} needs at least a dst operand")
         srcs = [operand(arg) for arg in args[1:]]
         config: dict[str, Any] = {}
+        predicate = None
         for kw in call.keywords:
             if kw.arg is None:
                 continue
-            if kw.arg == "scalar" or (kw.arg == "shift" and inst in {VInst.VSHLS, VInst.VSHRS}):
+            if kw.arg == "predicate":
+                predicate = operand(kw.value)
+                if predicate.attrs.get("storage") != "PredicateRegister":
+                    raise ValueError("predicate= requires an explicit PredicateRegister")
+            elif kw.arg == "scalar" or (kw.arg == "shift" and inst in {VInst.VSHLS, VInst.VSHRS}):
                 if len(srcs) != (0 if inst is VInst.VDUP else 1):
                     raise ValueError(f"VF instruction {name!r}: unexpected register sources with scalar=")
                 scalar = self._const_or_expr(kw.value)
@@ -410,7 +435,9 @@ class DslLowerer:
                 config[kw.arg] = self._const_or_expr(kw.value)
         if inst in {VInst.VADDS, VInst.VMULS, VInst.VMAXS, VInst.VMINS, VInst.VSHLS, VInst.VSHRS} and len(srcs) < 2:
             raise ValueError(f"VF instruction {name!r} requires an explicit scalar operand (scalar=...)")
-        return VfInstOp(inst=inst, src=srcs, dst=[dst], config=config or None)
+        if predicate is not None:
+            srcs.append(predicate)
+        return VfInstOp(inst=inst, src=srcs, dst=dsts, config=config or None)
 
     def _lower_vf_for(self, stmt: ast.For) -> VfLoopOp:
         """下沉vf for相关内容。"""
@@ -490,13 +517,31 @@ class DslLowerer:
 
     def _lower_call_stmt(self, call: ast.Call, target: str | None, loc: SourceLoc | None) -> MirOp | list[MirOp]:
         """下沉call stmt相关内容。"""
+        if self._is_t_call(call, {"scalar"}):
+            if target is None or len(call.args) != 1:
+                raise ValueError("T.scalar(value, dtype=...) must be assigned to a name")
+            # Declaration only: expr documents the source, not an executed
+            # assignment. In a VF loop this does not reset state each iteration.
+            self.env[target] = Value(target, attrs={
+                "storage": "Scalar", "dtype": self._const_or_expr(self._kw(call, "dtype", ast.Constant("uint32"))),
+                "expr": self._const_or_expr(call.args[0]),
+            })
+            return []
         alloc_mem = self._alloc_mem(call)
         if alloc_mem is not None:
             if target is None:
                 raise ValueError("Allocation must be assigned to a name")
             shape = self._as_list(call.args[0])
-            dtype = self._const_or_expr(call.args[1]) if len(call.args) > 1 else self._kw(call, "dtype", "float16")
+            dtype = self._const_or_expr(call.args[1] if len(call.args) > 1 else self._kw(call, "dtype", "float16"))
             value = Value(target, attrs={"shape": shape, "dtype": dtype, "mem_loc": alloc_mem})
+            storage = self._kw(call, "storage", None)
+            if storage is not None:
+                storage = self._const_or_expr(storage)
+                if alloc_mem is not MemLoc.REG or storage not in ("Register", "PredicateRegister"):
+                    raise ValueError("storage= is only supported for vector/predicate registers")
+                if storage == "PredicateRegister" and dtype != "bool":
+                    raise ValueError("PredicateRegister requires bool dtype")
+                value.attrs["storage"] = storage
             self.env[target] = value
             return self._op("ts.alloc", inputs=[], outputs=[value], attrs={
                 "mem_loc": value.attrs["mem_loc"].value,
@@ -626,6 +671,17 @@ class DslLowerer:
             dst = self._target_value(target, src, call=call)
             op_name = _FIXED_REDUCE_OPS[compute_name]
             return self._op(op_name, [src], [dst], self._schema_attrs(call, op_name), loc)
+
+        if compute_name in {"sort_pairs", "merge_pairs"}:
+            if len(call.args) != 2:
+                raise ValueError(f"{compute_name} requires two UB inputs")
+            inputs = [self._value(arg) for arg in call.args]
+            dst_node = self._kw(call, "dst", None)
+            if dst_node is None:
+                raise ValueError(f"{compute_name} requires an explicit packed UB dst")
+            dst = self._value(dst_node)
+            return self._op(f"ts.{compute_name}", inputs, [dst],
+                            self._schema_attrs(call, f"ts.{compute_name}"), loc)
 
         if compute_name == "sort32":
             if target is None:
@@ -1404,6 +1460,7 @@ class DslLowerer:
             "brcb",
             "data_copy_ub2ub",
             "power",
+            "sort_pairs", "merge_pairs",
             "sort32",
             "mrg_sort",
             "gather_mask",
@@ -1418,7 +1475,7 @@ class DslLowerer:
             return True
         return self._is_t_call(
             call,
-            {"copy"},
+            {"copy", "scalar"},
         ) or self._alloc_mem(call) is not None or self._namespace_call_name(call, "sync") == "barrier_all"
 
     def _compute_call_name(self, call: ast.Call) -> str | None:

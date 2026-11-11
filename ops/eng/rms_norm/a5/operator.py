@@ -21,6 +21,8 @@ from ops.eng.rms_norm.a5.dsl import (
     rms_norm_split_bf16,
     rms_norm_split_fp16,
     rms_norm_split_fp32,
+    rmsnorm_normal_bf16_fp32_gamma,
+    rmsnorm_split_d_bf16_fp32_gamma,
 )
 from ops.eng.rms_norm.a5.tiling import (
     replay_rms_norm_a5_tiling,
@@ -229,6 +231,13 @@ class EngRmsNormA5(EngineeringOperator):
             ("SPLIT_D", DType.BF16): rms_norm_split_bf16,
         }
         self._selected_dsl = dsl_by_dtype[(tiling.mode, x_dtype)]
+        if (tiling.mode == "NORMAL" and x_dtype == DType.BF16
+                and gamma_dtype == DType.FP32 and col in (4096, 8192)):
+            self._selected_dsl = rmsnorm_normal_bf16_fp32_gamma
+        if (tiling.mode == "SPLIT_D" and x_dtype == DType.BF16
+                and gamma_dtype == DType.FP32 and col in (24576, 24640, 32768)
+                and tiling.ubFactor == 8192):
+            self._selected_dsl = rmsnorm_split_d_bf16_fp32_gamma
         self.costmodel_selection = CostModelSelection(
             suite=CostModelSuite.ASCEND_C_API,
             fallback_suite=CostModelSuite.ASCEND_C_API,
@@ -246,8 +255,19 @@ class EngRmsNormA5(EngineeringOperator):
         )
         reduce_partial_loops = max(1, math.ceil(max(tiling.colFoldFactor, col) / 64))
         reduce_final_inputs = 2 if tiling.reductionKind == "R4" else 1
+        tail_columns = col - tiling.ubLoop * tiling.ubFactor if tiling.mode == "SPLIT_D" else 0
+        full_tail_pairs, tail = divmod(tail_columns, max(tiling.ubFactor, 1))
+        pairs = full_tail_pairs + int(tail > 0)
+        first = tiling.ubFactor // 2 + tail if 0 < tail <= tiling.ubFactor // 2 else tiling.ubFactor
+        second = tiling.ubFactor // 2 if 0 < tail <= tiling.ubFactor // 2 else (tail or tiling.ubFactor)
         return {
             "ROW": row,
+            "UB_LOOP": tiling.ubLoop,
+            "TAIL_PAIRS": full_tail_pairs, "PAIR_CALLS": 2 * pairs,
+            "FORMER_CALLS": tiling.ubLoop + pairs,
+            "FIRST_COUNT": first, "SECOND_COUNT": second,
+            "FIRST_POWER": tiling.ubFactor // 2 if 0 < tail <= tiling.ubFactor // 2 else tiling.ubFactor,
+            "SECOND_POWER": tiling.ubFactor // 2 if tail else tiling.ubFactor,
             "COL": col,
             "NUM_CORES": tiling.useCoreNum,
             "BLOCK_FACTOR": tiling.blockFactor,
@@ -256,6 +276,9 @@ class EngRmsNormA5(EngineeringOperator):
             "ROW_FACTOR": tiling.rowFactor,
             "COL_BUFFER_LENGTH": tiling.colBufferLength,
             "REDUCE_KIND": reduction_kind,
+            "FOLD_POINT": tiling.colFoldFactor,
+            "DTYPE_KIND": {DType.FP32: 0, DType.FP16: 1, DType.BF16: 2}[x_dtype],
+            "GAMMA_KIND": {DType.FP32: 0, DType.FP16: 1, DType.BF16: 2}[gamma_dtype],
             "REDUCE_PARTIAL_LOOPS": reduce_partial_loops,
             "REDUCE_FINAL_INPUTS": reduce_final_inputs,
             "GAMMA_IS_FP32": int(gamma_dtype is DType.FP32),

@@ -399,207 +399,116 @@ def sparse_flash_attention(
         sum_ub = sum_state_pipe[0:half_g, 0:1]
         probability_ub = T.alloc.ub((half_g, BLOCK_N), C_TYPE)
         probability_l1 = probability_pipe[0:G_TILE, 0:BLOCK_N]
-        input_reg = T.alloc.reg((vec_len,), V_TYPE)
-        max_reg = T.alloc.reg((vec_len,), V_TYPE)
-        max_brc_reg = T.alloc.reg((vec_len,), V_TYPE)
-        exp_reg = T.alloc.reg((vec_len,), V_TYPE)
         sum_reg = T.alloc.reg((vec_len,), V_TYPE)
-        probability_reg = T.alloc.reg((vec_len,), C_TYPE)
-        packed_reg = T.alloc.reg((vec_len,), C_TYPE)
-        placeholder_reg = T.alloc.reg((vec_len,), V_TYPE)
 
-        if IS_FP16 == 1:
-            with T.vf(vf_id="ProcessVec1Vf", source_branch="no_update", has_barrier=True):
-                T.vinst.vplaceholder(
-                    placeholder_reg,
-                    score_ub,
-                    source_op="PLT_POST_UPDATE",
-                    source_api="UpdateMask",
-                    reason="mask_not_in_vfsimulator",
-                )
+        sx0 = T.alloc.reg((64,), "float32")
+        sx1 = T.alloc.reg((64,), "float32")
+        smax = T.alloc.reg((64,), "float32")
+        sbrc = T.alloc.reg((64,), "float32")
+        se0 = T.alloc.reg((64,), "float32")
+        se1 = T.alloc.reg((64,), "float32")
+        ssum = T.alloc.reg((64,), "float32")
+        sneg = T.alloc.reg((64,), "float32")
+        sc0 = T.alloc.reg((128,), C_TYPE)
+        sc1 = T.alloc.reg((128,), C_TYPE)
+        spack = T.alloc.reg((128,), C_TYPE)
+        sdiscard = T.alloc.reg((128,), C_TYPE)
+        sall = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        sorig = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        stail = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        sb16 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        shalf = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        # The 64/128-lane helpers share one compiled __simd_vf__ boundary.
+        if k_count == 128:
+            with T.vf(vf_id='ProcessVec1Vf', source_branch='no_update', has_barrier=True):
+                T.vinst.pset_b32(sall, pattern='PAT_ALL')
+                T.vinst.pset_b16(sb16, pattern='PAT_ALL')
                 for row in T.serial(lane_count):
-                    for col in T.serial(T.ceildiv(k_count, vec_len)):
-                        T.vinst.vlds(input_reg, score_ub)
-                        T.vinst.vmuls(input_reg, input_reg, scalar=SM_SCALE)
-                        T.vinst.vplaceholder(
-                            score_ub,
-                            input_reg,
-                            source_op="VSTS_DIST_NORM_B32",
-                            source_api="StoreAlign<DIST_NORM_B32>",
-                            reason="store_dist_not_in_vfsimulator",
-                            dist="DIST_NORM_B32",
-                        )
-                        T.vinst.vcmax(max_reg, input_reg)
-                    T.vinst.vplaceholder(
-                        max_ub,
-                        max_reg,
-                        source_op="VSTUI_POST_UPDATE",
-                        source_api="StoreUnAlign<POST_MODE_UPDATE>",
-                        reason="unaligned_store_not_in_vfsimulator",
-                    )
-                T.vinst.vplaceholder(
-                    max_ub,
-                    max_reg,
-                    source_op="VSTAI_POST_UPDATE",
-                    source_api="StoreUnAlignPost<POST_MODE_UPDATE>",
-                    reason="unaligned_store_flush_not_in_vfsimulator",
-                )
-                T.vinst.vplaceholder(
-                    placeholder_reg,
-                    score_ub,
-                    source_op="SMEM_BAR_VST_VLD",
-                    source_api="LocalMemBar<VEC_STORE,VEC_LOAD>",
-                    reason="local_mem_bar_not_in_vfsimulator",
-                )
+                    T.vinst.vlds(sx0, score_ub[row, 0:64])
+                    T.vinst.vlds(sx1, score_ub[row, 64:64 + 64])
+                    T.vinst.vmuls(sx0, sx0, predicate=sall, scalar=SM_SCALE)
+                    T.vinst.vmuls(sx1, sx1, predicate=sall, scalar=SM_SCALE)
+                    T.vinst.vsts(score_ub[row, 0:64], sx0, sall)
+                    T.vinst.vsts(score_ub[row, 64:64 + 64], sx1, sall)
+                    T.vinst.vmax(sx0, sx0, sx1, sall)
+                    T.vinst.vcmax(smax, sx0, sall)
+                    T.vinst.vstui(max_ub[row:row + 1, 0:1], smax, count=1, form='fp32', align_state_id='max_append', align_state_operation='append')
+                T.vinst.vstai(max_ub, form='fp32', align_state_id='max_append', align_state_operation='consume')
+                T.membar('VST_VLD')
                 for row in T.serial(lane_count):
-                    T.vinst.vplaceholder(
-                        max_brc_reg,
-                        max_ub,
-                        source_op="VLDS_DIST_BRC_B32",
-                        source_api="LoadAlign<DIST_BRC_B32>",
-                        reason="load_dist_not_in_vfsimulator",
-                        dist="DIST_BRC_B32",
-                    )
-                    for col in T.serial(T.ceildiv(k_count, vec_len)):
-                        T.vinst.vlds(input_reg, score_ub)
-                        T.vinst.vplaceholder(
-                            exp_reg,
-                            input_reg,
-                            max_brc_reg,
-                            source_op="VEXPDIF",
-                            source_api="ExpSub",
-                            reason="exp_sub_not_in_vfsimulator",
-                        )
-                        T.vinst.vcadd(sum_reg, exp_reg)
-                        T.vinst.vplaceholder(
-                            sum_ub,
-                            sum_reg,
-                            source_op="VSTUI_POST_UPDATE",
-                            source_api="StoreUnAlign<POST_MODE_UPDATE>",
-                            reason="unaligned_store_not_in_vfsimulator",
-                        )
-                        T.vinst.vcvt_f32_to_f16(probability_reg, exp_reg)
-                        T.vinst.vplaceholder(
-                            packed_reg,
-                            probability_reg,
-                            source_op="VDINTLV",
-                            source_api="DeInterleave",
-                            reason="deinterleave_not_in_vfsimulator",
-                        )
-                        T.vinst.vplaceholder(
-                            probability_ub,
-                            packed_reg,
-                            source_op="VSTS_DIST_PACK_B32",
-                            source_api="StoreAlign<DATA_BLOCK_COPY,POST_MODE_UPDATE>",
-                            reason="store_dist_not_in_vfsimulator",
-                            dist="PACK_B32",
-                        )
-                T.vinst.vplaceholder(
-                    sum_ub,
-                    sum_reg,
-                    source_op="VSTAI_POST_UPDATE",
-                    source_api="StoreUnAlignPost<POST_MODE_UPDATE>",
-                    reason="unaligned_store_flush_not_in_vfsimulator",
-                )
+                    T.vinst.vlds(sbrc, max_ub[row:row + 1, 0:1], catalog_mode='BRC_B32')
+                    T.vinst.vlds((sx0, sx1), score_ub[row, 0:128], catalog_mode='DINTLV_B32')
+                    T.vinst.vexpdif(se0, sx0, sbrc, sall)
+                    T.vinst.vexpdif(se1, sx1, sbrc, sall)
+                    T.vinst.vadd(ssum, se0, se1, sall)
+                    T.vinst.vcadd(ssum, ssum, sall)
+                    if IS_FP16 == 1:
+                        T.vinst.vcvt_f32_to_f16(sc0, se0, sall, part=0, round_mode='RINT')
+                        T.vinst.vcvt_f32_to_f16(sc1, se1, sall, part=1, round_mode='RINT')
+                    else:
+                        T.vinst.vcvt_f32_to_bf16(sc0, se0, sall, part=0, round_mode='RINT')
+                        T.vinst.vcvt_f32_to_bf16(sc1, se1, sall, part=1, round_mode='RINT')
+                    T.vinst.vor(spack, sc0, sc1, sb16, form='uint16')
+                    T.vinst.vstui(sum_ub[row:row + 1, 0:1], ssum, count=1, form='fp32', align_state_id='sum_append', align_state_operation='append')
+                    T.vinst.vsstb(probability_ub[row:row + 1, 0:BLOCK_N], spack, sb16, form='b16', config=(G_TILE // 2 + 1) * 65536 + 1)
+                T.vinst.vstai(sum_ub, form='fp32', align_state_id='sum_append', align_state_operation='consume')
         else:
             with T.vf(vf_id="ProcessVec1Vf", source_branch="no_update", has_barrier=True):
-                T.vinst.vplaceholder(
-                    placeholder_reg,
-                    score_ub,
-                    source_op="PLT_POST_UPDATE",
-                    source_api="UpdateMask",
-                    reason="mask_not_in_vfsimulator",
-                )
+                T.vinst.pset_b32(sall, pattern="PAT_ALL")
+                T.vinst.pset_b16(sb16, pattern="PAT_ALL")
+                T.vinst.pset_b16(shalf, pattern="PAT_H")
+                src_count = T.scalar(k_count, dtype="uint32")
+                T.vinst.plt((sorig, src_count), src_count, form="b32")
+                tail_count = T.scalar(T.max(k_count - 64, 0), dtype="uint32")
+                T.vinst.plt((stail, tail_count), tail_count, form="b32")
+                for tail_case in T.serial(((k_count > 64) * (k_count < 128)) * 1):
+                    T.vinst.vdup(sneg, scalar=-3.4028234663852886e38, predicate=sall)
                 for row in T.serial(lane_count):
-                    for col in T.serial(T.ceildiv(k_count, vec_len)):
-                        T.vinst.vlds(input_reg, score_ub)
-                        T.vinst.vmuls(input_reg, input_reg, scalar=SM_SCALE)
-                        T.vinst.vplaceholder(
-                            score_ub,
-                            input_reg,
-                            source_op="VSTS_DIST_NORM_B32",
-                            source_api="StoreAlign<DIST_NORM_B32>",
-                            reason="store_dist_not_in_vfsimulator",
-                            dist="DIST_NORM_B32",
-                        )
-                        T.vinst.vcmax(max_reg, input_reg)
-                    T.vinst.vplaceholder(
-                        max_ub,
-                        max_reg,
-                        source_op="VSTUI_POST_UPDATE",
-                        source_api="StoreUnAlign<POST_MODE_UPDATE>",
-                        reason="unaligned_store_not_in_vfsimulator",
-                    )
-                T.vinst.vplaceholder(
-                    max_ub,
-                    max_reg,
-                    source_op="VSTAI_POST_UPDATE",
-                    source_api="StoreUnAlignPost<POST_MODE_UPDATE>",
-                    reason="unaligned_store_flush_not_in_vfsimulator",
-                )
-                T.vinst.vplaceholder(
-                    placeholder_reg,
-                    score_ub,
-                    source_op="SMEM_BAR_VST_VLD",
-                    source_api="LocalMemBar<VEC_STORE,VEC_LOAD>",
-                    reason="local_mem_bar_not_in_vfsimulator",
-                )
+                    T.vinst.vlds(sx0, score_ub[row, 0:64])
+                    T.vinst.vmuls(sx0, sx0, predicate=sorig, scalar=SM_SCALE)
+                    T.vinst.vsts(score_ub[row, 0:64], sx0, sorig)
+                    for wide in T.serial((k_count > 64) * 1):
+                        T.vinst.vlds(sx1, score_ub[row, 64:64 + 64])
+                        T.vinst.vmuls(sx1, sx1, predicate=stail, scalar=SM_SCALE)
+                        for tail_case in T.serial((k_count < 128) * 1):
+                            T.vinst.vsel(sx1, sx1, sneg, stail)
+                        T.vinst.vsts(score_ub[row, 64:64 + 64], sx1, sall)
+                        T.vinst.vmax(sx0, sx0, sx1, sall)
+                    T.vinst.vcmax(smax, sx0, sorig)
+                    T.vinst.vstui(max_ub[row:row + 1, 0:1], smax, count=1, form="fp32", align_state_id="max_append", align_state_operation="append")
+                T.vinst.vstai(max_ub, form="fp32", align_state_id="max_append", align_state_operation="consume")
+                T.membar("VST_VLD")
                 for row in T.serial(lane_count):
-                    T.vinst.vplaceholder(
-                        max_brc_reg,
-                        max_ub,
-                        source_op="VLDS_DIST_BRC_B32",
-                        source_api="LoadAlign<DIST_BRC_B32>",
-                        reason="load_dist_not_in_vfsimulator",
-                        dist="DIST_BRC_B32",
-                    )
-                    for col in T.serial(T.ceildiv(k_count, vec_len)):
-                        T.vinst.vlds(input_reg, score_ub)
-                        T.vinst.vplaceholder(
-                            exp_reg,
-                            input_reg,
-                            max_brc_reg,
-                            source_op="VEXPDIF",
-                            source_api="ExpSub",
-                            reason="exp_sub_not_in_vfsimulator",
-                        )
-                        T.vinst.vcadd(sum_reg, exp_reg)
-                        T.vinst.vplaceholder(
-                            sum_ub,
-                            sum_reg,
-                            source_op="VSTUI_POST_UPDATE",
-                            source_api="StoreUnAlign<POST_MODE_UPDATE>",
-                            reason="unaligned_store_not_in_vfsimulator",
-                        )
-                        T.vinst.vplaceholder(
-                            probability_reg,
-                            exp_reg,
-                            source_op="VCVT_F32_TO_BF16",
-                            source_api="Cast<bfloat16_t,float>",
-                            reason="bf16_cast_not_in_vfsimulator",
-                        )
-                        T.vinst.vplaceholder(
-                            packed_reg,
-                            probability_reg,
-                            source_op="VDINTLV",
-                            source_api="DeInterleave",
-                            reason="deinterleave_not_in_vfsimulator",
-                        )
-                        T.vinst.vplaceholder(
-                            probability_ub,
-                            packed_reg,
-                            source_op="VSTS_DIST_PACK_B32",
-                            source_api="StoreAlign<DATA_BLOCK_COPY,POST_MODE_UPDATE>",
-                            reason="store_dist_not_in_vfsimulator",
-                            dist="PACK_B32",
-                        )
-                T.vinst.vplaceholder(
-                    sum_ub,
-                    sum_reg,
-                    source_op="VSTAI_POST_UPDATE",
-                    source_api="StoreUnAlignPost<POST_MODE_UPDATE>",
-                    reason="unaligned_store_flush_not_in_vfsimulator",
-                )
+                    T.vinst.vlds(sbrc, max_ub[row:row + 1, 0:1], catalog_mode="BRC_B32")
+                    for narrow in T.serial((k_count <= 64) * 1):
+                        T.vinst.vlds(sx0, score_ub[row, 0:64])
+                        T.vinst.vexpdif(se0, sx0, sbrc, sorig)
+                        T.vinst.vcadd(ssum, se0, sorig)
+                        if IS_FP16 == 1:
+                            T.vinst.vcvt_f32_to_f16(sc0, se0, sb16, part=0, round_mode="RINT")
+                        else:
+                            T.vinst.vcvt_f32_to_bf16(sc0, se0, sb16, part=0, round_mode="RINT")
+                        T.vinst.vdintlv((spack, sdiscard), sc0, sc0, form="uint16")
+                    for wide in T.serial((k_count > 64) * 1):
+                        T.vinst.vlds((sx0, sx1), score_ub[row, 0:128], catalog_mode="DINTLV_B32")
+                        T.vinst.vexpdif(se0, sx0, sbrc, sall)
+                        T.vinst.vexpdif(se1, sx1, sbrc, sall)
+                        T.vinst.vadd(ssum, se0, se1, sall)
+                        T.vinst.vcadd(ssum, ssum, sall)
+                        if IS_FP16 == 1:
+                            T.vinst.vcvt_f32_to_f16(sc0, se0, sall, part=0, round_mode="RINT")
+                            T.vinst.vcvt_f32_to_f16(sc1, se1, sall, part=1, round_mode="RINT")
+                        else:
+                            T.vinst.vcvt_f32_to_bf16(sc0, se0, sall, part=0, round_mode="RINT")
+                            T.vinst.vcvt_f32_to_bf16(sc1, se1, sall, part=1, round_mode="RINT")
+                        T.vinst.vor(spack, sc0, sc1, sb16, form="uint16")
+                    T.vinst.vstui(sum_ub[row:row + 1, 0:1], ssum, count=1, form="fp32", align_state_id="sum_append", align_state_operation="append")
+                    # Compiled DATA_BLOCK_COPY is VSSTB: high 16 bits block stride, low 16 bits repeat stride.
+                    for narrow_store in T.serial((k_count <= 64) * 1):
+                        T.vinst.vsstb(probability_ub[row:row + 1, 0:BLOCK_N], spack, shalf, form="b16", config=(G_TILE // 2 + 1) * 65536 + 1)
+                    for wide_store in T.serial((k_count > 64) * 1):
+                        T.vinst.vsstb(probability_ub[row:row + 1, 0:BLOCK_N], spack, sb16, form="b16", config=(G_TILE // 2 + 1) * 65536 + 1)
+                T.vinst.vstai(sum_ub, form="fp32", align_state_id="sum_append", align_state_operation="consume")
 
         # ProcessVec1 writes each AIV half directly into the shared BMM2 A
         # matrix in L1.  The join pipe waits for both lane producers.
@@ -650,169 +559,143 @@ def sparse_flash_attention(
         block_sum_ub = T.alloc.ub((half_g, 1), V_TYPE)
         probability_ub = T.alloc.ub((half_g, BLOCK_N), C_TYPE)
         probability_l1 = probability_pipe[0:G_TILE, 0:BLOCK_N]
-        score_reg = T.alloc.reg((64,), V_TYPE)
-        block_max_reg = T.alloc.reg((64,), V_TYPE)
         prev_max_reg = T.alloc.reg((64,), V_TYPE)
         online_max_reg = T.alloc.reg((64,), V_TYPE)
         rescale_reg = T.alloc.reg((64,), V_TYPE)
-        exp_reg = T.alloc.reg((64,), V_TYPE)
         block_sum_reg = T.alloc.reg((64,), V_TYPE)
         prev_sum_reg = T.alloc.reg((64,), V_TYPE)
         online_sum_reg = T.alloc.reg((64,), V_TYPE)
-        probability_reg = T.alloc.reg((64,), C_TYPE)
-        placeholder_reg = T.alloc.reg((64,), V_TYPE)
 
-        with T.vf(vf_id="ProcessVec1Vf", source_branch="update", has_barrier=True):
-            T.vinst.vplaceholder(
-                placeholder_reg,
-                score_ub,
-                source_op="PLT_POST_UPDATE",
-                source_api="UpdateMask",
-                reason="mask_not_in_vfsimulator",
-            )
-            for row in T.serial(lane_count):
-                for col in T.serial(T.ceildiv(k_count, vec_len)):
-                    T.vinst.vlds(score_reg, score_ub)
-                    T.vinst.vmuls(score_reg, score_reg, scalar=SM_SCALE)
-                    T.vinst.vplaceholder(
-                        score_ub,
-                        score_reg,
-                        source_op="VSTS_DIST_NORM_B32",
-                        source_api="StoreAlign<DIST_NORM_B32>",
-                        reason="store_dist_not_in_vfsimulator",
-                        dist="DIST_NORM_B32",
-                    )
-                    T.vinst.vcmax(block_max_reg, score_reg)
-                T.vinst.vplaceholder(
-                    block_max_ub,
-                    block_max_reg,
-                    source_op="VSTUI_POST_UPDATE",
-                    source_api="StoreUnAlign<POST_MODE_UPDATE>",
-                    reason="unaligned_store_not_in_vfsimulator",
-                )
-            T.vinst.vplaceholder(
-                block_max_ub,
-                block_max_reg,
-                source_op="VSTAI_POST_UPDATE",
-                source_api="StoreUnAlignPost<POST_MODE_UPDATE>",
-                reason="unaligned_store_flush_not_in_vfsimulator",
-            )
-            T.vinst.vlds(prev_max_reg, prev_max)
-            T.vinst.vplaceholder(
-                placeholder_reg,
-                block_max_ub,
-                source_op="SMEM_BAR_VST_VLD",
-                source_api="LocalMemBar<VEC_STORE,VEC_LOAD>",
-                reason="local_mem_bar_not_in_vfsimulator",
-            )
-            T.vinst.vlds(block_max_reg, block_max_ub)
-            T.vinst.vmax(online_max_reg, block_max_reg, prev_max_reg)
-            T.vinst.vplaceholder(
-                block_max_ub,
-                online_max_reg,
-                source_op="VSTS_DIST_NORM_B32",
-                source_api="StoreAlign<DIST_NORM_B32>",
-                reason="store_dist_not_in_vfsimulator",
-                dist="DIST_NORM_B32",
-            )
-            T.vinst.vplaceholder(
-                placeholder_reg,
-                block_max_ub,
-                source_op="SMEM_BAR_VST_VLD",
-                source_api="LocalMemBar<VEC_STORE,VEC_LOAD>",
-                reason="local_mem_bar_not_in_vfsimulator",
-            )
-            for row in T.serial(lane_count):
-                T.vinst.vplaceholder(
-                    online_max_reg,
-                    block_max_ub,
-                    source_op="VLDS_DIST_BRC_B32",
-                    source_api="LoadAlign<DIST_BRC_B32>",
-                    reason="load_dist_not_in_vfsimulator",
-                    dist="DIST_BRC_B32",
-                )
-                for col in T.serial(T.ceildiv(k_count, vec_len)):
-                    T.vinst.vlds(score_reg, score_ub)
-                    T.vinst.vplaceholder(
-                        exp_reg,
-                        score_reg,
-                        online_max_reg,
-                        source_op="VEXPDIF",
-                        source_api="ExpSub",
-                        reason="exp_sub_not_in_vfsimulator",
-                    )
-                    T.vinst.vcadd(block_sum_reg, exp_reg)
-                    T.vinst.vplaceholder(
-                        block_sum_ub,
-                        block_sum_reg,
-                        source_op="VSTUI_POST_UPDATE",
-                        source_api="StoreUnAlign<POST_MODE_UPDATE>",
-                        reason="unaligned_store_not_in_vfsimulator",
-                    )
-                    T.vinst.vplaceholder(
-                        probability_reg,
-                        exp_reg,
-                        source_op="VCVT_VDINTLV_VSTS_PACK_B32",
-                        source_api="CastStoreExp64",
-                        reason="dtype_and_store_dist_not_in_vfsimulator",
-                        dtype=C_TYPE,
-                        dist="PACK_B32",
-                    )
-                    T.vinst.vplaceholder(
-                        probability_ub,
-                        probability_reg,
-                        source_op="VSTS_DIST_PACK_B32",
-                        source_api="StoreAlign<DATA_BLOCK_COPY,POST_MODE_UPDATE>",
-                        reason="store_dist_not_in_vfsimulator",
-                        dist="PACK_B32",
-                    )
-            T.vinst.vplaceholder(
-                block_sum_ub,
-                block_sum_reg,
-                source_op="VSTAI_POST_UPDATE",
-                source_api="StoreUnAlignPost<POST_MODE_UPDATE>",
-                reason="unaligned_store_flush_not_in_vfsimulator",
-            )
+        sx0 = T.alloc.reg((64,), "float32")
+        sx1 = T.alloc.reg((64,), "float32")
+        smax = T.alloc.reg((64,), "float32")
+        sbrc = T.alloc.reg((64,), "float32")
+        se0 = T.alloc.reg((64,), "float32")
+        se1 = T.alloc.reg((64,), "float32")
+        ssum = T.alloc.reg((64,), "float32")
+        sneg = T.alloc.reg((64,), "float32")
+        sc0 = T.alloc.reg((128,), C_TYPE)
+        sc1 = T.alloc.reg((128,), C_TYPE)
+        spack = T.alloc.reg((128,), C_TYPE)
+        sdiscard = T.alloc.reg((128,), C_TYPE)
+        sall = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        sorig = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        stail = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        sb16 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        shalf = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        # The 64/128-lane helpers share one compiled __simd_vf__ boundary.
+        if k_count == 128:
+            with T.vf(vf_id='ProcessVec1Vf', source_branch='update', has_barrier=True):
+                T.vinst.pset_b32(sall, pattern='PAT_ALL')
+                T.vinst.pset_b16(sb16, pattern='PAT_ALL')
+                for row in T.serial(lane_count):
+                    T.vinst.vlds(sx0, score_ub[row, 0:64])
+                    T.vinst.vlds(sx1, score_ub[row, 64:64 + 64])
+                    T.vinst.vmuls(sx0, sx0, predicate=sall, scalar=SM_SCALE)
+                    T.vinst.vmuls(sx1, sx1, predicate=sall, scalar=SM_SCALE)
+                    T.vinst.vsts(score_ub[row, 0:64], sx0, sall)
+                    T.vinst.vsts(score_ub[row, 64:64 + 64], sx1, sall)
+                    T.vinst.vmax(sx0, sx0, sx1, sall)
+                    T.vinst.vcmax(smax, sx0, sall)
+                    T.vinst.vstui(block_max_ub[row:row + 1, 0:1], smax, count=1, form='fp32', align_state_id='max_append', align_state_operation='append')
+                T.vinst.vstai(block_max_ub, form='fp32', align_state_id='max_append', align_state_operation='consume')
+                T.vinst.vlds(prev_max_reg, prev_max)
+                T.membar('VST_VLD')
+                T.vinst.vlds(smax, block_max_ub)
+                T.vinst.vmax(online_max_reg, smax, prev_max_reg, sall)
+                T.vinst.vsts(block_max_ub, online_max_reg, sall)
+                T.membar('VST_VLD')
+                for row in T.serial(lane_count):
+                    T.vinst.vlds(sbrc, block_max_ub[row:row + 1, 0:1], catalog_mode='BRC_B32')
+                    T.vinst.vlds((sx0, sx1), score_ub[row, 0:128], catalog_mode='DINTLV_B32')
+                    T.vinst.vexpdif(se0, sx0, sbrc, sall)
+                    T.vinst.vexpdif(se1, sx1, sbrc, sall)
+                    T.vinst.vadd(ssum, se0, se1, sall)
+                    T.vinst.vcadd(ssum, ssum, sall)
+                    if IS_FP16 == 1:
+                        T.vinst.vcvt_f32_to_f16(sc0, se0, sall, part=0, round_mode='RINT')
+                        T.vinst.vcvt_f32_to_f16(sc1, se1, sall, part=1, round_mode='RINT')
+                    else:
+                        T.vinst.vcvt_f32_to_bf16(sc0, se0, sall, part=0, round_mode='RINT')
+                        T.vinst.vcvt_f32_to_bf16(sc1, se1, sall, part=1, round_mode='RINT')
+                    T.vinst.vor(spack, sc0, sc1, sb16, form='uint16')
+                    T.vinst.vstui(block_sum_ub[row:row + 1, 0:1], ssum, count=1, form='fp32', align_state_id='sum_append', align_state_operation='append')
+                    T.vinst.vsstb(probability_ub[row:row + 1, 0:BLOCK_N], spack, sb16, form='b16', config=(G_TILE // 2 + 1) * 65536 + 1)
+                T.vinst.vstai(block_sum_ub, form='fp32', align_state_id='sum_append', align_state_operation='consume')
+        else:
+            with T.vf(vf_id="ProcessVec1Vf", source_branch="update", has_barrier=True):
+                T.vinst.pset_b32(sall, pattern="PAT_ALL")
+                T.vinst.pset_b16(sb16, pattern="PAT_ALL")
+                T.vinst.pset_b16(shalf, pattern="PAT_H")
+                src_count = T.scalar(k_count, dtype="uint32")
+                T.vinst.plt((sorig, src_count), src_count, form="b32")
+                tail_count = T.scalar(T.max(k_count - 64, 0), dtype="uint32")
+                T.vinst.plt((stail, tail_count), tail_count, form="b32")
+                for tail_case in T.serial(((k_count > 64) * (k_count < 128)) * 1):
+                    T.vinst.vdup(sneg, scalar=-3.4028234663852886e38, predicate=sall)
+                for row in T.serial(lane_count):
+                    T.vinst.vlds(sx0, score_ub[row, 0:64])
+                    T.vinst.vmuls(sx0, sx0, predicate=sorig, scalar=SM_SCALE)
+                    T.vinst.vsts(score_ub[row, 0:64], sx0, sorig)
+                    for wide in T.serial((k_count > 64) * 1):
+                        T.vinst.vlds(sx1, score_ub[row, 64:64 + 64])
+                        T.vinst.vmuls(sx1, sx1, predicate=stail, scalar=SM_SCALE)
+                        for tail_case in T.serial((k_count < 128) * 1):
+                            T.vinst.vsel(sx1, sx1, sneg, stail)
+                        T.vinst.vsts(score_ub[row, 64:64 + 64], sx1, sall)
+                        T.vinst.vmax(sx0, sx0, sx1, sall)
+                    T.vinst.vcmax(smax, sx0, sorig)
+                    T.vinst.vstui(block_max_ub[row:row + 1, 0:1], smax, count=1, form="fp32", align_state_id="max_append", align_state_operation="append")
+                T.vinst.vstai(block_max_ub, form="fp32", align_state_id="max_append", align_state_operation="consume")
+                T.vinst.vlds(prev_max_reg, prev_max)
+                T.membar("VST_VLD")
+                T.vinst.vlds(smax, block_max_ub)
+                T.vinst.vmax(online_max_reg, smax, prev_max_reg, sall)
+                T.vinst.vsts(block_max_ub, online_max_reg, sall)
+                T.membar("VST_VLD")
+                for row in T.serial(lane_count):
+                    T.vinst.vlds(sbrc, block_max_ub[row:row + 1, 0:1], catalog_mode="BRC_B32")
+                    for narrow in T.serial((k_count <= 64) * 1):
+                        T.vinst.vlds(sx0, score_ub[row, 0:64])
+                        T.vinst.vexpdif(se0, sx0, sbrc, sorig)
+                        T.vinst.vcadd(ssum, se0, sorig)
+                        if IS_FP16 == 1:
+                            T.vinst.vcvt_f32_to_f16(sc0, se0, sb16, part=0, round_mode="RINT")
+                        else:
+                            T.vinst.vcvt_f32_to_bf16(sc0, se0, sb16, part=0, round_mode="RINT")
+                        T.vinst.vdintlv((spack, sdiscard), sc0, sc0, form="uint16")
+                    for wide in T.serial((k_count > 64) * 1):
+                        T.vinst.vlds((sx0, sx1), score_ub[row, 0:128], catalog_mode="DINTLV_B32")
+                        T.vinst.vexpdif(se0, sx0, sbrc, sall)
+                        T.vinst.vexpdif(se1, sx1, sbrc, sall)
+                        T.vinst.vadd(ssum, se0, se1, sall)
+                        T.vinst.vcadd(ssum, ssum, sall)
+                        if IS_FP16 == 1:
+                            T.vinst.vcvt_f32_to_f16(sc0, se0, sall, part=0, round_mode="RINT")
+                            T.vinst.vcvt_f32_to_f16(sc1, se1, sall, part=1, round_mode="RINT")
+                        else:
+                            T.vinst.vcvt_f32_to_bf16(sc0, se0, sall, part=0, round_mode="RINT")
+                            T.vinst.vcvt_f32_to_bf16(sc1, se1, sall, part=1, round_mode="RINT")
+                        T.vinst.vor(spack, sc0, sc1, sb16, form="uint16")
+                    T.vinst.vstui(block_sum_ub[row:row + 1, 0:1], ssum, count=1, form="fp32", align_state_id="sum_append", align_state_operation="append")
+                    # Compiled DATA_BLOCK_COPY is VSSTB: high 16 bits block stride, low 16 bits repeat stride.
+                    for narrow_store in T.serial((k_count <= 64) * 1):
+                        T.vinst.vsstb(probability_ub[row:row + 1, 0:BLOCK_N], spack, shalf, form="b16", config=(G_TILE // 2 + 1) * 65536 + 1)
+                    for wide_store in T.serial((k_count > 64) * 1):
+                        T.vinst.vsstb(probability_ub[row:row + 1, 0:BLOCK_N], spack, sb16, form="b16", config=(G_TILE // 2 + 1) * 65536 + 1)
+                T.vinst.vstai(block_sum_ub, form="fp32", align_state_id="sum_append", align_state_operation="consume")
 
         with T.vf(vf_id="UpdateExpSumAndExpMaxVF", has_barrier=False):
             T.vinst.vlds(online_max_reg, block_max_ub)
             T.vinst.vlds(prev_max_reg, prev_max)
-            T.vinst.vplaceholder(
-                rescale_reg,
-                prev_max_reg,
-                online_max_reg,
-                source_op="VFUSEDEXPSUB",
-                source_api="FusedExpSub",
-                reason="fused_exp_sub_not_in_vfsimulator",
-            )
-            T.vinst.vplaceholder(
-                rescale_ub,
-                rescale_reg,
-                source_op="VSTS_DIST_NORM_B32",
-                source_api="StoreAlign<DIST_NORM_B32>",
-                reason="store_dist_not_in_vfsimulator",
-                dist="DIST_NORM_B32",
-            )
-            T.vinst.vplaceholder(
-                max_ub,
-                online_max_reg,
-                source_op="VSTS_DIST_NORM_B32",
-                source_api="StoreAlign<DIST_NORM_B32>",
-                reason="store_dist_not_in_vfsimulator",
-                dist="DIST_NORM_B32",
-            )
+            T.vinst.vexpdif(rescale_reg, prev_max_reg, online_max_reg)
+            T.vinst.vsts(rescale_ub, rescale_reg)
+            T.vinst.vsts(max_ub, online_max_reg)
             T.vinst.vlds(prev_sum_reg, prev_sum)
             T.vinst.vlds(block_sum_reg, block_sum_ub)
             T.vinst.vmul(online_sum_reg, rescale_reg, prev_sum_reg)
             T.vinst.vadd(online_sum_reg, online_sum_reg, block_sum_reg)
-            T.vinst.vplaceholder(
-                sum_ub,
-                online_sum_reg,
-                source_op="VSTS_DIST_NORM_B32",
-                source_api="StoreAlign<DIST_NORM_B32>",
-                reason="store_dist_not_in_vfsimulator",
-                dist="DIST_NORM_B32",
-            )
+            T.vinst.vsts(sum_ub, online_sum_reg)
 
         T.copy(
             probability_ub[0:lane_count, 0:k_count],
@@ -901,55 +784,28 @@ def sparse_flash_attention(
         sum_reg = T.alloc.reg((64,), V_TYPE)
         cur_reg = T.alloc.reg((64,), V_TYPE)
         normalized_reg = T.alloc.reg((64,), V_TYPE)
-        output_reg = T.alloc.reg((64,), C_TYPE)
+        output_reg = T.alloc.reg((128,), C_TYPE)
         with T.vf(vf_id="LastDivNewVF", has_barrier=False):
             for row in T.serial(lane_count):
-                T.vinst.vplaceholder(
-                    sum_reg,
-                    final_sum,
-                    source_op="VLDS_DIST_BRC_B32",
-                    source_api="LoadAlign<DIST_BRC_B32>",
-                    reason="load_dist_not_in_vfsimulator",
-                    dist="DIST_BRC_B32",
-                )
+                T.vinst.vlds(sum_reg, final_sum[row:row + 1, 0:1], catalog_mode="BRC_B32")
                 for col in T.serial(D // vec_len):
-                    T.vinst.vlds(cur_reg, partial_ub)
+                    T.vinst.vlds(cur_reg, partial_ub[row, col * 64:col * 64 + 64])
                     T.vinst.vdiv(normalized_reg, cur_reg, sum_reg)
-                    T.vinst.vsts(normalized_ub, normalized_reg)
+                    T.vinst.vsts(normalized_ub[row, col * 64:col * 64 + 64], normalized_reg)
         if IS_FP16 == 1:
             with T.vf(vf_id="Bmm2DataCopyOutCast", has_barrier=False):
                 for row in T.serial(lane_count):
                     for col in T.serial(D // vec_len):
-                        T.vinst.vlds(normalized_reg, normalized_ub)
+                        T.vinst.vlds(normalized_reg, normalized_ub[row, col * 64:col * 64 + 64])
                         T.vinst.vcvt_f32_to_f16(output_reg, normalized_reg)
-                        T.vinst.vplaceholder(
-                            output_ub,
-                            output_reg,
-                            source_op="VSTS_DIST_PACK_B32",
-                            source_api="StoreAlign<PACK_B32>",
-                            reason="store_dist_not_in_vfsimulator",
-                            dist="PACK_B32",
-                        )
+                        T.vinst.vsts(output_ub[row, col * 64:col * 64 + 64], output_reg, catalog_mode="PK_B32")
         else:
             with T.vf(vf_id="Bmm2DataCopyOutCast", has_barrier=False):
                 for row in T.serial(lane_count):
                     for col in T.serial(D // vec_len):
-                        T.vinst.vlds(normalized_reg, normalized_ub)
-                        T.vinst.vplaceholder(
-                            output_reg,
-                            normalized_reg,
-                            source_op="VCVT_F32_TO_BF16",
-                            source_api="Cast<bfloat16_t,float>",
-                            reason="bf16_cast_not_in_vfsimulator",
-                        )
-                        T.vinst.vplaceholder(
-                            output_ub,
-                            output_reg,
-                            source_op="VSTS_DIST_PACK_B32",
-                            source_api="StoreAlign<PACK_B32>",
-                            reason="store_dist_not_in_vfsimulator",
-                            dist="PACK_B32",
-                        )
+                        T.vinst.vlds(normalized_reg, normalized_ub[row, col * 64:col * 64 + 64])
+                        T.vinst.vcvt_f32_to_bf16(output_reg, normalized_reg, round_mode="RINT")
+                        T.vinst.vsts(output_ub[row, col * 64:col * 64 + 64], output_reg, catalog_mode="PK_B32")
         T.copy(output_ub[0:lane_count, 0:D], attention_out[q, global_start:global_end, 0:D])
         for lse in T.serial(RETURN_LSE):
             T.copy(final_max[0:lane_count, 0:1], softmax_max_out[q, global_start:global_end])
@@ -1014,20 +870,13 @@ def sparse_flash_attention(
         update_reg = T.alloc.reg((64,), V_TYPE)
         with T.vf(vf_id="FlashUpdateBasicVF", has_barrier=False):
             for row in T.serial(lane_count):
-                T.vinst.vplaceholder(
-                    rescale_reg,
-                    rescale,
-                    source_op="VLDS_DIST_BRC_B32",
-                    source_api="LoadAlign<DIST_BRC_B32>",
-                    reason="load_dist_not_in_vfsimulator",
-                    dist="DIST_BRC_B32",
-                )
+                T.vinst.vlds(rescale_reg, rescale[row:row + 1, 0:1], catalog_mode="BRC_B32")
                 for col in T.serial(D // vec_len):
-                    T.vinst.vlds(prev_reg, prev_out)
-                    T.vinst.vlds(cur_reg, partial_ub)
+                    T.vinst.vlds(prev_reg, prev_out[row, col * 64:col * 64 + 64])
+                    T.vinst.vlds(cur_reg, partial_ub[row, col * 64:col * 64 + 64])
                     T.vinst.vmul(update_reg, prev_reg, rescale_reg)
                     T.vinst.vadd(update_reg, update_reg, cur_reg)
-                    T.vinst.vsts(next_out_ub, update_reg)
+                    T.vinst.vsts(next_out_ub[row, col * 64:col * 64 + 64], update_reg)
         out_state_pipe.push(token=state_token)
 
     with T.task("sfa_update_last", grid=(Q_ITEMS, G_PARTS, 2, MULTI_TILE), core_type="AIV") as (q, gp, lane, multi):
@@ -1073,66 +922,32 @@ def sparse_flash_attention(
         cur_reg = T.alloc.reg((64,), V_TYPE)
         update_reg = T.alloc.reg((64,), V_TYPE)
         normalized_reg = T.alloc.reg((64,), V_TYPE)
-        output_reg = T.alloc.reg((64,), C_TYPE)
+        output_reg = T.alloc.reg((128,), C_TYPE)
         with T.vf(vf_id="FlashUpdateLastBasicVF", has_barrier=False):
             for row in T.serial(lane_count):
-                T.vinst.vplaceholder(
-                    rescale_reg,
-                    rescale,
-                    source_op="VLDS_DIST_BRC_B32",
-                    source_api="LoadAlign<DIST_BRC_B32>",
-                    reason="load_dist_not_in_vfsimulator",
-                    dist="DIST_BRC_B32",
-                )
-                T.vinst.vplaceholder(
-                    sum_reg,
-                    final_sum,
-                    source_op="VLDS_DIST_BRC_B32",
-                    source_api="LoadAlign<DIST_BRC_B32>",
-                    reason="load_dist_not_in_vfsimulator",
-                    dist="DIST_BRC_B32",
-                )
+                T.vinst.vlds(rescale_reg, rescale[row:row + 1, 0:1], catalog_mode="BRC_B32")
+                T.vinst.vlds(sum_reg, final_sum[row:row + 1, 0:1], catalog_mode="BRC_B32")
                 for col in T.serial(D // vec_len):
-                    T.vinst.vlds(prev_reg, prev_out)
-                    T.vinst.vlds(cur_reg, partial_ub)
+                    T.vinst.vlds(prev_reg, prev_out[row, col * 64:col * 64 + 64])
+                    T.vinst.vlds(cur_reg, partial_ub[row, col * 64:col * 64 + 64])
                     T.vinst.vmul(update_reg, prev_reg, rescale_reg)
                     T.vinst.vadd(update_reg, update_reg, cur_reg)
                     T.vinst.vdiv(normalized_reg, update_reg, sum_reg)
-                    T.vinst.vsts(normalized_ub, normalized_reg)
+                    T.vinst.vsts(normalized_ub[row, col * 64:col * 64 + 64], normalized_reg)
         if IS_FP16 == 1:
             with T.vf(vf_id="Bmm2DataCopyOutCast", has_barrier=False):
                 for row in T.serial(lane_count):
                     for col in T.serial(D // vec_len):
-                        T.vinst.vlds(normalized_reg, normalized_ub)
+                        T.vinst.vlds(normalized_reg, normalized_ub[row, col * 64:col * 64 + 64])
                         T.vinst.vcvt_f32_to_f16(output_reg, normalized_reg)
-                        T.vinst.vplaceholder(
-                            output_ub,
-                            output_reg,
-                            source_op="VSTS_DIST_PACK_B32",
-                            source_api="StoreAlign<PACK_B32>",
-                            reason="store_dist_not_in_vfsimulator",
-                            dist="PACK_B32",
-                        )
+                        T.vinst.vsts(output_ub[row, col * 64:col * 64 + 64], output_reg, catalog_mode="PK_B32")
         else:
             with T.vf(vf_id="Bmm2DataCopyOutCast", has_barrier=False):
                 for row in T.serial(lane_count):
                     for col in T.serial(D // vec_len):
-                        T.vinst.vlds(normalized_reg, normalized_ub)
-                        T.vinst.vplaceholder(
-                            output_reg,
-                            normalized_reg,
-                            source_op="VCVT_F32_TO_BF16",
-                            source_api="Cast<bfloat16_t,float>",
-                            reason="bf16_cast_not_in_vfsimulator",
-                        )
-                        T.vinst.vplaceholder(
-                            output_ub,
-                            output_reg,
-                            source_op="VSTS_DIST_PACK_B32",
-                            source_api="StoreAlign<PACK_B32>",
-                            reason="store_dist_not_in_vfsimulator",
-                            dist="PACK_B32",
-                        )
+                        T.vinst.vlds(normalized_reg, normalized_ub[row, col * 64:col * 64 + 64])
+                        T.vinst.vcvt_f32_to_bf16(output_reg, normalized_reg, round_mode="RINT")
+                        T.vinst.vsts(output_ub[row, col * 64:col * 64 + 64], output_reg, catalog_mode="PK_B32")
         T.copy(output_ub[0:lane_count, 0:D], attention_out[q, global_start:global_end, 0:D])
         for lse in T.serial(RETURN_LSE):
             T.copy(final_max[0:lane_count, 0:1], softmax_max_out[q, global_start:global_end])

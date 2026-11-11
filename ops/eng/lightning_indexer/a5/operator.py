@@ -160,6 +160,9 @@ class EngLightningIndexer(EngineeringOperator):
             "G": shape["heads"],
             "Q_TYPE": shape["query_dtype"],
             "W_TYPE": shape["weights_dtype"],
+            # dtype symbols are DType enums, not strings. Keep instruction
+            # selection explicit; query/key/weights share a validated dtype.
+            "IS_FP16": int(shape["query_dtype"] == DType.FP16),
             "S1_BASE": tiling.s1_base,
             "M_BASE": tiling.m_base,
             "SPARSE_COUNT": shape["sparse_count"],

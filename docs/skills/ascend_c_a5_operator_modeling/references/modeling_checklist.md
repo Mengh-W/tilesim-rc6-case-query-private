@@ -20,7 +20,7 @@
 1. 使用用户明确给出的本地路径或远程地址。
 2. 未提供时，检查工作区配置、已打开文件和 TileSim 同级目录，在 `ops-transformer`、`ops-nn`、`ops-math`、`ops-cv` 等候选仓中搜索目标算子。
 3. 本地未找到时，在上述官方远程候选仓中搜索；需要完整 checkout 时，在权限允许后浅克隆到临时或用户指定目录。
-4. 找到候选后，向用户展示仓库、revision 和命中路径并确认；确认前不把它当作事实来源继续建模。
+4. 沿用用户已给出或本会话已确认的仓库与 revision，不重复确认。只有存在无法消歧的候选时才询问；记录选中的仓库、revision 和命中路径。
 
 确认本地仓后只读执行：
 
@@ -31,7 +31,7 @@ git -C <source-repo> rev-parse HEAD
 git -C <source-repo> status --short
 ```
 
-保留当前 checkout，不自动 pull、fetch、checkout 或清理工作树。若源仓有未提交修改，在结论中标明分析基于 modified working tree。
+默认保留当前 checkout；用户明确要求更新时按其授权执行并记录更新后的 revision，不覆盖本地修改。若源仓有未提交修改，在结论中标明分析基于 modified working tree。自定义工程没有 Git 历史时记录文件清单与内容哈希，不能用同名 CANN 安装包源码替代用户指定实现。
 
 同时记录 TileSim 的 branch、commit 和 dirty files，避免覆盖用户已有修改。
 
@@ -81,6 +81,8 @@ rg -n "PARAM_TEST|EXPECT|tiling|layout|dtype" <op-dir>/tests
 | R0 | rejected | `<SHA>` | `<条件>` | `<文件:校验>` | - | - | Wrapper raise | - | `<case>` |
 | U0 | unreachable | `<SHA>` | `<条件>` | `<host 不生成原因>` | `<存在的模板>` | `<潜在路径>` | Wrapper raise/记录限制 | - | `<case>` |
 
+源码可达性与模型支持状态分开记录。缺少指令计时但仍能表达工作量和依赖的合法分支保持 `reachable`，支持状态标为 `partial`，测试 placeholder 诊断和仿真继续执行；不能把它改成 host `rejected`/`unreachable`。缺少 tiling、必需运行时数据或基本图语义而无法构造模型的分支标为 `unsupported`，允许明确拒绝建图；不得捏造程序来满足“不报错”。以下全分支 E2E 限于任务声明范围，分别检查 supported 成功、partial 的缺口诊断和 unsupported 的明确原因。
+
 对每个 predicate 做边界分析：
 
 - 布尔/枚举：每个可达值和每个明确拒绝值。
@@ -126,14 +128,17 @@ CANN call site / helper expansion
 | `__VEC_SCOPE__`/`__simd_vf__`、`Reg::`、MicroAPI | `with T.vf` + `T.vinst.*` | `vf` |
 | 普通数据移动、索引、赋值、buffer/queue 生命周期 | `T.copy`、storage、task、pipe/token 等语义 DSL | `semantic` |
 | 用户明确允许的临时替代 | 最接近且已说明差异的 TileOp | `substitute` |
-| 无完整映射且不允许替代 | 明确拒绝或记录 gap | `unsupported` |
+| 已知缺少原生指令/form，仍能表达工作量和依赖 | 显式 placeholder 与覆盖诊断，继续运行 | `partial` |
+| 无法构造可信工作量或依赖且无替代方案 | 明确拒绝并记录 gap | `unsupported` |
 
 每个 reachable 分支维护映射表：
 
 | source location | source API/helper | overload/template | DSL | MIR | TileOpCode/VInst | suite/arch/version | status | evidence/gap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
-使用 Ascend C TileOp 时，Wrapper 选择 `CostModelSuite.ASCEND_C_API`。若还配置 `fallback_suite`，必须从运行结果检查 `costmodel_fallbacks`：标为 `exact`/`expanded` 的源码 API 不得 fallback；generic `gemm`、普通 `copy` 等明确非 Ascend C API 的事件可以按设计进入 fallback，但要在映射表中说明。
+使用 Ascend C TileOp 时，Wrapper 选择 `CostModelSuite.ASCEND_C_API`。若还配置 `fallback_suite`，必须检查 `result._diagnostics["costmodel"]` 的 `fallbacks`、`placeholders` 和 `status`：标为 `exact`/`expanded` 的源码 API 不得 fallback；generic `gemm`、普通 `copy` 等明确非 Ascend C API 的事件可以按设计进入 fallback，但要在映射表中说明。
+
+这里的 `exact` 表示 API/handler 映射完整，不证明多个独立 handler 的 VF 分组与编译后算子一致。进入 Vector 精度验收时，还必须检查跨 API 融合、寄存器转发与真实 VF 边界；有二进制证据且现有 handler 无法表达时，按主 skill 的“编译对齐例外”实现受适用条件约束的组合 VF，保留源码 API 映射并避免重复计费。
 
 `docs/reference/tileop_costmodel_coverage.md` 只证明候选 enum/handler 的静态覆盖，不能证明 DSL attrs、overload、A5 arch/version 或实际运行命中正确。至少选择一个代表 case lower 到 MIR，并核对 TileOp opcode、attrs、suite、handler 和最终 `CceInst/VfSegment`。
 
@@ -249,32 +254,35 @@ with T.task("bmm", grid=(tiles,), core_type="AIC") as (tile,):
 
 ## A5 VF 检查
 
-先在 `core/config/arc_config/` 中搜索 A5、Arch35 和目标 SoC 标识。当前 checkout 中 A5/Arch35 的硬件配置落点是 `core/config/arc_config/950PR_9599/950PR_9599.yaml`。配置选择必须同时匹配 `spec_name`/SoC 标签、CUBE/VEC 容量、频率、CV 绑定和带宽表覆盖；不要因为目录名不含 `A5` 就跳过核对，也不要在模型代码里写死 `A5_ARCH35` 这类历史别名。
+先在 `core/config/arc_config/` 中搜索 A5、Arch35 和目标 SoC 标识。配置选择必须同时匹配 `spec_name`/SoC 标签、CUBE/VEC 容量、频率、CV 绑定和带宽表覆盖；不要把历史示例的 `950PR_9599` 当成其他 SoC 的默认配置，也不要写死 `A5_ARCH35` 这类历史别名。
+
+Vector/VF 路径必须执行 [VF 语义与编译边界验收](vf_semantic_alignment.md)：工作量账本 → 当前后端能力 → 编译后边界/数据流 → 分阶段时序 → 同版本比较。下列 DSL 硬约束只是其中的语法/桥接检查，不能替代语义验收。
 
 ### VF DSL 硬约束
 
 - VF 只能写在 `core_type="AIV"` 或 `core_type="MIX"` 的 task 内；task 外层继续使用 buffer、`T.copy` 和 pipe 表达数据调度。
 - VF 寄存器必须使用 `T.alloc.reg`；不得用 UB 临时变量冒充 REG。
-- `vf_id` 优先沿用源码 VF 函数或关键 helper 名；局部变量尽量保留源码符号，方便逐函数、逐 loop 对照。
-- VF 内只写 `T.vinst.*` 和结构化 `T.serial`。不得使用 `T.compute.*`、`T.copy` 或 Python 原生 `range` 静态展开大量指令。
-- `T.serial` 的 loop 层级、次数、unroll、tail 和 dtype 分支必须与源码一致。普通 load/store 使用 `vlds/vsts`；特殊 LoadDist/StoreDist 保留 dist 语义并使用 placeholder。
-- 多级 reduce、sqrt/Newton、rstd 和其他指令序列不得压缩成一个高阶 compute。`LocalMemBar` 等特殊同步使用 placeholder 或依赖边，不伪装成普通计算。
-- 未支持行为使用 `T.vinst.vplaceholder(...)`，必须填写微指令/序列级 `source_op`、源码 MicroAPI/helper 的 `source_api` 和不可执行原因 `reason`。placeholder 应保留在 TS-MIR 与 `costmodel_placeholders`，进入 VFSim 前过滤。
+- `vf_id` 使用稳定名称并关联源码阶段及机器码 VF。源码函数、编译符号、静态 VF 块和动态调用数分别统计，不能互相替代。
+- VF 内使用 `T.vinst.*`、`T.membar`、结构化 `T.serial` 及 lowering 可求值的编译期 `if`。不得使用 `T.compute.*`、`T.copy` 或 Python 原生 `range` 静态展开大量指令。
+- `T.serial` 的有效工作量、tail、dtype 和循环位置先与源码账本对齐；有编译证据时再匹配实际展开/融合和指令顺序，不要求逐字保留源码循环。VF 内/外循环的位置影响启动次数与重叠，改变时必须举证。
+- 普通与特殊 LoadDist/StoreDist 都先检查当前包的原生 form；保留 dist、dtype、predicate、多输出和地址状态，禁止一律使用 placeholder。
+- 多级 reduce、sqrt/Newton、rstd 不得被近似 compute 或 copy 替代。公开 API 可复用经过验证的 handler；显式 VF 按实际指令表达。`LocalMemBar` 等同步先验证对应原生屏障和依赖，不能一律占位，也不能删除编译后仍存在的屏障。
+- 确认当前后端不支持后，保留 `T.vinst.vplaceholder(...)`，填写微指令级 `source_op`、源码 `source_api` 和已验证的缺失原因 `reason`。placeholder 被过滤不会生成真实指令；必需工作未建模时继续仿真并保留诊断，不因占位报错；不能把缺失工作的局部周期验收为完整预测。
 - 未知非 placeholder `T.vinst.*` 必须在 lowering 阶段报错，禁止 silent fallback 或用近似指令冒充。
 - 每个 `with T.vf(...)` 必须 lowering 为单个 `ts.vf`/`VfSegment`；外部 effects 只包含 UB live-in/live-out，不包含内部 REG。
-- 每个 subtask 的局部 DAG 必须满足 `MTE2 -> VF/VEC -> MTE3` 且无环；GM→UB、UB→GM payload 必须能由 case 复算。
+- 每个 subtask 的局部 DAG 必须无环，按真实读写建立搬运/计算依赖；含输入、Vector、输出的路径满足 `MTE2 -> VF/VEC -> MTE3`，纯搬运或 Cube 路径不强加 Vector 阶段。GM→UB、UB→GM payload 必须能由 case 复算。
 
 逐项确认：
 
 - `OperatorInput.target` 指向已核验的配置；测试中的 `aic_core_num/aiv_core_num` 是 case 启动覆盖，不代表硬件最大容量。
 - 分开记录 `device_capacity`、`launch_cores`、`active_compute_cores`。后者从实际 CUBE/FIXP/RVEC 事件落在哪些核上统计，不能用前两者代替。
-- 每个显式 VF 向量语义阶段有稳定 `vf_id`，初始化块、循环主体块和收尾块若指令序列不同则分别建模。
-- VF block 内只放 lowering 支持的 `T.vinst.*` 和带可解析次数的 `T.serial`；不要放普通 `T.copy`、`T.compute` 或动态 Python 分支。
-- mnemonic 存在于 `core/common/vinst.py::VInst`；未知指令立即视为缺失支撑。
+- 工作量账本覆盖正常核/尾核、初始化/主体/收尾、归约层级与逐核动态调用公式。编译对齐路径另外提供源码 API 到机器码 VF 的多对多映射，核对保留 store、消除 reload、屏障和寄存器依赖。
+- VF block 内的指令、屏障、循环和静态分支均须由当前 lowering 支持；不要放普通 `T.copy`、`T.compute` 或运行期 Python 分支。
+- mnemonic、操作数方向、dtype、predicate 和状态经 DSL → program → 当前 Catalog/form → 真实 VFSim 验证；仅 enum 有名称不足以证明支持。
 - lowering 后 `ts.vf` 的 `_vf_root` 与 `_vf_config` 完整，live-in/live-out effects 可被 verifier 接受。
 - vfsimulator 缺失时不使用静默 fallback。adapter/结构单测可使用 module stub；性能对比必须安装真实包并验证 `costmodel.model=mainline`、`fallback` 未出现。
 - `VPLACEHOLDER` 与 fallback 是两个概念：placeholder 通常不会送入 vfsimulator，即使其余指令走 mainline，VF 仍可能低估。
-- 对每个 VF 同时统计静态 placeholder 节点、不同 `source_op` 数和按 loop/shape 展开的动态次数。优先补齐动态次数大且对应关键 load/store/compute 的 placeholder。
+- 对每个 VF 同时统计静态 placeholder 节点、不同 `source_op` 数和动态次数，并覆盖 VF 外 Vector 工作。列出受影响分支，缺少可信周期模型时将影响标为未知；未完成覆盖的局部预测不参加完整精度统计。
 - VF costmodel 准确性优先按单 VF cycles 校验；比较时间前统一频率，避免把时钟差异误判为 costmodel 误差。
 
 SparseFlashAttention 的 A5 数据流和 VF 可参考：
@@ -292,12 +300,16 @@ SparseFlashAttention 的 A5 数据流和 VF 可参考：
 | Reject/unreachable | 异常类型和原因 | 否 |
 | Formal input | shapes/dtypes/attrs 与输出约束 | 否 |
 | MIR/VF lowering | task、TileOp、vf_id、mnemonic | 否 |
+| VF 工作量 | 独立源码公式的分块/尾块、归约层级、每次处理量与动态调用数 | 否 |
+| 编译对齐路径 | 独立二进制 fixture 的边界、指令/操作数、转发、保留 store 与屏障；适用条件明确 | 否 |
+| 数值与状态 | 独立数值参考、dtype/predicate/多输出与跨指令状态；按本次修改范围覆盖 | 否 |
 | Ascend C API mapping | 每个源码 API 的 opcode/attrs/suite/A5 handler；`exact`/`expanded` 项无 costmodel fallback | 是 |
 | SubTaskGraph | producer/fanout、token、依赖、core mapping；所有 `ts.channel_push.inputs` 为空 | 否 |
 | 最小 E2E | `op.run()`、latency、trace task 集 | 是 |
 | 全分支 E2E | 每个 reachable 计算分支至少一次 | 是 |
 | 退化路径 | init-only/empty，不出现主流水 op | 是 |
-| 真实 VF smoke | 安装 vfsimulator 时运行 | 是 |
+| 真实 VF smoke | 性能验收必须用固定包运行；缺依赖时标未验证，不能以 stub 代替 | 是 |
+| 缺失必需指令 | 保留 placeholder 和诊断、不报错；缺失工作不计入完整预测验收 | 是 |
 | 严格校准 | TileSim 与只读 CAModel/实测指标直接比较；允许暴露失败 | 是 |
 
 没有实测时按 L0-L6 proxy 检查：
@@ -347,7 +359,7 @@ python scripts/validation/dsl_migration_smoke.py                          # 公�
 2. 从 L0 向 L6 查找首个主导偏差；更低层未对齐时不拟合更高层参数。
 3. 只改有证据指向的层：Wrapper/分支、DSL 数据流、架构配置、costmodel、scheduler 或 exporter。
 4. 在修改前写出预期 delta，例如 MMAD `2 -> 9`、某路径 bytes 减少、某两条 MTE 起始时间允许交叠。
-5. 修改后同时运行定向用例和全部已有分支 E2E。新指标变好但旧分支退化时，本轮不算收敛。
+5. 修改后运行定向用例和受影响分支 E2E。结构/功能退化必须修复；正确语义修复后若个别总时间误差变差，如实报告并调查，不撤销正确工作量来拟合总量，也不宣称全部 case 已收敛。
 6. 更新分支矩阵、已知限制、trace 和迭代记录，再选择下一主导偏差。
 
 优先修正结构，再修正时间：
@@ -371,8 +383,7 @@ case/branch
 ```text
 固定 shape/dtype/layout/attrs/tiling/SoC/频率/核数
   -> 运行 TileSim，导出原始 events、Chrome trace 和 metrics
-  -> 有测试环境：运行 msprof op 硬件实测 + msprof op simulator/CAModel 模拟
-     无测试环境：只运行 msprof op simulator/CAModel 模拟
+  -> 按验证目标与可用环境复用或采集硬件/CAModel 参考；均不可用时记录未验证
   -> 保留各端 raw 产物，分别抽取同口径 metrics
   -> 按 L0-L6 比较，记录 N/A、首个主导偏差和证据路径
 ```
@@ -437,15 +448,16 @@ TileSim `T.copy` 是语义级事件，CAModel MTE 往往是动态微指令次数
 - 对同一 MTE 资源区分 `issue_interval`、`completion_latency`、`max_outstanding` 和 barrier/fence。把完成延迟同时当作资源独占时间会把小包 copy 过度串行；简单删除 resource 依赖又会忽略带宽竞争。
 - MTE1/MTE2/MTE3 是不同搬运流水的重叠计数，不直接相加为总 latency。按事件区间并集计算引擎工作时间。
 - 区分 PUSHQ/VF 下发和 `RVECEX/RVECLD/RVECST` 执行。下发窗口重叠不等于 VEC 执行重叠。
+- 按相邻 VF 核对 prepare、enqueue、execute、complete 及其依赖；下一 VF 准备可与前一 VF 完成重叠，不能用统一启动周期扣减代替建模。编译融合与准备重叠分开做消融验证。
 - 对 trace 差异先判断是 DSL 顺序、scheduler 时间语义还是 exporter 展示问题；exporter 不负责修正真实依赖。
 
 ### 校准单个 VF
 
-1. 按 VF 下发顺序、地址和源码阶段映射 TileSim `vf_id` 与 CAModel VF。
-2. 优先用 `instr_log.dump - popped_instr_log.dump` 得到单 VF cycles；dump 不存在时读取逐核 `*_instr_exe.csv` 的 VF cycles。
+1. 先建立源码阶段到机器码 VF 的多对多表，再按 core、函数地址和动态序号配对 TileSim 与 CAModel 调用；确认 trace 完整。
+2. 核实 `instr_log.dump`、`popped_instr_log.dump` 或 `instr_exe.csv` 的字段语义再计算周期；入队到完成包含排队等待，不能盲减两个 dump 或直接当成纯执行时间。
 3. 比较 cycles；需要比较时间时统一使用同一频率换算。
-4. 展开每个 placeholder 的动态次数，并与 CAModel 缺失的 `RV_*` 指令对应。
-5. 先用真实等价指令做诊断性替换验证假设，再为 VF IR/vfsimulator 增加正式指令模型；不要把近似映射当作最终校准。
+4. 检查每个 placeholder 和 VF 外 Vector 指令的动态次数、缺失工作及受影响分支。
+5. 原生支持时修复 DSL/桥接；后端缺失时明确 unsupported，只有补齐有依据的模型后才恢复完整性能验收。不用近似指令替代未知工作量。
 6. 为每个 VF 建独立 cycle 回归，不只断言 VEC 总时长。
 
 ### 严格对比纪律
@@ -454,6 +466,7 @@ TileSim `T.copy` 是语义级事件，CAModel MTE 往往是动态微指令次数
 - 未对齐时保留失败输出；常规回归可单独运行，但不得把严格用例改成对自身比较、宽泛 xfail 或同步更新两端值。
 - 一轮修改只针对一个主导差异，预先声明期望变化；若总 latency 变好但结构指标变差，视为过拟合。
 - 只有独立 case 也满足阈值时，才把参数校准视为可泛化，而不是单 case 拟合。
+- 前后固定同一 VFSim 包和目标配置；成对 MAPE 比较两侧成功输出同一指标的固定 case 集合。为衡量修复效果可保留已知漏算的旧值，但必须标为有缺陷基线；单列新增可预测、失败、局部诊断与准确性退化，不把揭露覆盖缺口称为精度提升。
 
 ## Chrome trace
 
@@ -487,22 +500,26 @@ Chrome/Perfetto trace 用于可视化。若下游脚本需要原始 TileSim even
 - [ ] 所有 `exact`/`expanded` Ascend C API 均命中 `ASCEND_C_API` 的 A5 handler，没有静默落入 generic fallback；所有临时替代均在模型说明和交付总结中列出。
 - [ ] 每个 rejected/unreachable 条件有负向 case。
 - [ ] 单/多数据块、初始化/循环主体/收尾块、跨核切分与合并、预取、状态更新、缓冲和退化路径按实际算法覆盖。
-- [ ] A5 向量阶段按源码层级选择公开 API TileOp 或显式 VF；API 的 dtype/overload 覆盖与实际求值路径已验证，adapter stub 与真实 VFSim smoke 分离。
+- [ ] A5 向量阶段有逐阶段工作量账本和动态调用公式；公开 API 的独立 handler 边界已与目标编译结果核对，或明确标为 source-only。
+- [ ] compiled-aligned 路径有二进制来源、适用条件和源码到 VF 的映射，检查转发、保留 store、屏障、单行/双行/尾块；缩短 trace 有全部相关 VF 机器码一致性及完整性证据。
+- [ ] 当前 VFSim 的 dtype/operand form/predicate/多输出/状态已实际验证；adapter stub 与真实 VFSim smoke 分离。
 - [ ] 已核对配置身份，并分开记录 device、launch、active 三种核心数。
 - [ ] 所有 memory path 的对外搬运与内部读写/复用量有公式，所有跨 task 数据有 pipe 依赖。
 - [ ] 已从共享 workspace tensor、显式 tensor 读写和输出覆盖反向枚举 RAW/WAR/WAW；所有 task 间依赖都有匹配的 push/pop，没有漏边或悬空 token。
 - [ ] 所有 `push/pop` 只表达依赖：没有 `push(value=...)`、没有把 `pop(...)` 返回值当数据、所有 `ts.channel_push.inputs` 为空。
 - [ ] 每个 task 实例对同一 pipe 最多一个直接 push 和一个直接 pop；除一次 pop 旧 token 加一次 push 新 token 的状态转换外，没有循环内或运行时条件分支内的重复 channel 访问。
 - [ ] 所有跨 task 数据使用匹配 token 的 pipe 依赖和 `pipe[...]`/显式 tensor workspace，并由 `T.copy` 或受支持 TileOp 表达真实内存路径。
-- [ ] 已按环境完成数据采集：有测试环境时包含 `msprof op` 实测与 CAModel 模拟，否则明确只有 CAModel 模拟。
+- [ ] 已按本次验证目标复用或采集可用参考，区分源码、编译、模拟与硬件证据；缺失项标为未验证。
 - [ ] 每个 case 的 TileSim、CAModel、msprof 原始产物、派生 metrics 和 L0-L6 对比结果已按目录结构分离保存。
 - [ ] 已按 L0-L6 找到首个主导偏差，并记录本轮假设、预期和实际 delta。
-- [ ] VF DSL 满足 AIV/MIX task、REG、结构化 loop、placeholder 三字段、单 `ts.vf` 和局部 DAG 硬约束。
+- [ ] VF DSL 满足 AIV/MIX task、REG、结构化 loop、单 `ts.vf` 和局部 DAG 硬约束；诊断 placeholder 有三字段和已验证的缺失原因。
 - [ ] 严格对比保持 TileSim 与参考端独立；失败未被隐藏或改写 golden。
-- [ ] VF 性能对比使用真实 vfsimulator，已检查 fallback 和 placeholder 动态影响。
+- [ ] 完整 VF/Vector 性能结论无未建模必需工作，包括 VF 外指令；有缺口则保留 placeholder 和诊断继续运行，局部结果不作为完整精度结论。
+- [ ] 前后使用同一真实 VFSim 包、固定 case 和指标口径；成对精度与新增可预测、失败、退化分别列出。
+- [ ] 相邻 VF 准备重叠、独立 VF 延迟、VEC busy 和 kernel wall time 分开核对，没有统一扣减启动周期。
 - [ ] MTE/VEC 工作时间按事件并集与正确时间语义统计，没有简单累加重叠流水。
 - [ ] 典型非退化分支的 Chrome trace 已生成并校验 schema。
 - [ ] 已运行目标测试和受影响公共层回归。
 - [ ] 未把模拟 latency、stub cycles 或单调性测试宣称为硬件实测精度。
 - [ ] 已列出支持分支、限制、近似和已知问题。
-- [ ] 已明确交付状态是 `functional complete`、`structurally validated` 还是 `hardware calibrated`。
+- [ ] 已声明完成的分支范围、source-only/compiled-aligned 及结构/功能验证范围；simulator-validated 与 hardware calibrated 分开，未把 CAModel 验证称为硬件校准。

@@ -42,6 +42,7 @@ def ascend_c_api_sort32(tile_op: TileOpEntity) -> TileOpLatency:
     if is_a5:
         if len(operands) != 2:
             raise ValueError("A5 Sort32 requires value and index inputs")
+        cce_list[0].args["execution_domain"] = "outside_vf"
         cce_list[0].args["operands"] = {
             "dst": memory_operand(tile_op.o_operand[0]),
             "src0": memory_operand(operands[0]), "src1": memory_operand(operands[1])}

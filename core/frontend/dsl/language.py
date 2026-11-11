@@ -320,6 +320,14 @@ class _ComputeNamespace:
         """处理 `sort` 的职责。"""
         return None
 
+    def sort_pairs(self, *args, **kwargs):
+        """Sort 32-bit key/index pairs in UB using Sort32 and a merge tree."""
+        return None
+
+    def merge_pairs(self, *args, **kwargs):
+        """Merge selected sorted UB queues; retain selection-buffer dependency."""
+        return None
+
     def sort32(self, *args, **kwargs):
         """处理 `sort32` 的职责。"""
         return None
@@ -512,6 +520,16 @@ class _TNamespace:
         """Mark a VF-local memory barrier; interpreted by AST lowering."""
         from core.common.entity import VfMembarType
         VfMembarType(barrier)
+
+    def scalar(self, value, *, dtype="uint32"):
+        """Declare a typed VF scalar operand for dependency modeling only.
+
+        ``value`` records the source expression in frontend metadata; it is
+        not transmitted as an initial value to VFSim. This emits no scalar
+        assignment, reset, or timing instruction, even inside a VF loop.
+        Use explicit instruction scalar=/shift= operands for immediates.
+        """
+        return value
 
     def QueuePipe(self, *args, **kwargs):
         """处理 `QueuePipe` 的职责。"""

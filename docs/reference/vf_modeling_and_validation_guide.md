@@ -10,6 +10,9 @@
 PLT 更新计数的 Scalar 循环依赖处理。不包含 AddRmsNorm 实验工作树的 DSL 改动。
 VFSim 源码使用重构后的 Python 核心与 `api/tilesim` 适配器；这里不涉及 native/C++ 路径。
 
+算子侧的编译对齐路径通过 DSL 表达实际 VF 分组和指令依赖，
+不改变后端时序参数，也不扣减相邻 VF 的启动开销；适用范围见第 4.1 节。
+
 ## 1. VFSim 如何接入
 
 TileSim 表达 VF 指令、循环、内存屏障及操作数信息；VFSim 将这些信息转换成
@@ -59,7 +62,7 @@ TileSim 直接传 `VfSimProgram` 对象，不经过 payload 字典，也不解�
 |---|---|---|
 | Register / UB | DSL 的 `T.alloc.reg` / `T.alloc.ub`（原有输入层已记录） | 确定寄存器或内存访问 |
 | PredicateRegister | 结构化输入显式声明 `storage="PredicateRegister", dtype="bool"` | 独立谓词寄存器及数据依赖 |
-| Scalar | 显式 `scalar=` / `shift=` 参数 | 补齐指令的标量输入，不产生张量读写 effects |
+| Scalar | `T.scalar(...)` 或显式 `scalar=` / `shift=` 参数 | 前者仅声明类型/依赖（不初始化）；后者传递指令立即数，不产生张量读写 effects |
 | dtype、shape | 分配声明；标量常量由输入层确定类型 | form 校验、访问范围 |
 | src / dst | 当前 DSL 约定：首个位置参数为 dst，其余为 src | 读写方向和数据依赖 |
 | storage_object_id | UB 分配来源；直接构造 entity 时由调用者提供 | 识别多个视图共享的底层存储 |
@@ -165,6 +168,31 @@ T.vinst.vadds(dst_reg, src_reg, scalar=EPSILON)
 T.vinst.vshrs(index_reg, index_reg, shift=8)
 ```
 
+多输出、谓词和可更新计数可显式表达，仍采用 TileSim 的 dst 在前约定：
+
+```python
+mask = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+remaining = T.scalar(count, dtype="uint32")
+with T.vf():
+    for i in T.serial(T.ceildiv(count, 64)):
+        T.vinst.plt((mask, remaining), remaining, form="b32")
+        T.vinst.vlds(reg, src[i * 64:i * 64 + 64])
+        T.vinst.vmuls(reg, reg, scalar=0.5, predicate=mask)
+        T.vinst.vsts(dst[i * 64:i * 64 + 64], reg, mask)
+```
+
+`predicate=` 放到 program.src 最后；即使它在 `scalar=` 之前书写，参数顺序也不变。
+`T.scalar(value, dtype=...)` 仅声明有类型的标量操作数，用于表达指令读写依赖。
+`value` 在前端记录为 `Value.attrs["expr"]`，不作为初值传到 VFSim 的 values 或 params；
+例如 `T.scalar(127)` 不表示后端已将计数初始化为 127。它不生成标量赋值指令、
+标量管线耗时或向量寄存器分配，也不能代替指令的显式 `scalar=` / `shift=` 立即数。
+
+在 VF 循环体内写 `T.scalar` 仍只是 lowering 时的声明，不生成每轮重置指令。
+需要每行重置计数或依赖实际标量值决定谓词/控制流时，当前接口不具备该初始化语义，
+必须单独记录覆盖限制；不能据此宣称数值执行或循环内重置已对齐。
+VFSim 0.5.0 支持显式 PLT Scalar 输出的循环依赖，这与传递初值或每轮重置是不同能力。
+上例表达 PLT 的读写反馈及向量指令依赖，不能作为标量初值执行的验证。
+
 标量必须在输入描述中补齐，VFSim 不生成默认标量。寄存器和 UB 必须分别声明，
 不能用 UB 临时量冒充寄存器。加载和转换前后 dtype 应与真实源码一致，例如先加载到
 float16 寄存器，再 `vcvt_f16_to_f32` 到 float32 寄存器。
@@ -193,8 +221,9 @@ with T.vf():
 展开方式一致，并遵守 VFSim 当前核心的展开限制。外层 tiling 参数由 EventEval 绑定；
 VF 局部循环变量保留给 VFSim。切片保留底层分配 shape，避免用视图宽度错误计算行跨度。
 
-`T.membar()` 默认为 `VST_VLD`，也可写 `T.membar(barrier="VLD_VST")`。
-枚举统一定义在 `core/common/entity.py::VfMembarType`，取值为 `VST_VLD`、`VLD_VST`。
+`T.membar()` 默认为 `VST_VLD`，也可写 `T.membar(barrier="VLD_VST")`
+或编译后连续存储所需的 `T.membar("VST_VST")`。
+枚举统一定义在 `core/common/entity.py::VfMembarType`，取值为 `VST_VLD`、`VST_VST`、`VLD_VST`。
 它们作为独立有序节点经 `VfMembarOp → VfMembarEntity → VfSimMembar` 传递，
 可出现在循环内，不进入 values 表。`has_barrier` 配置不能代替指令间的显式屏障，
 `has_barrier=False` 也不会删除已写出的 membar。
@@ -425,13 +454,47 @@ L3 指令与搬运结构，L4 数据量，L5 依赖与时间线顺序，L6 才�
 
 ## 4. 已完成整理与后续遗留
 
+### 4.1 编译对齐路径与适用范围
+
+以下路径依据 CANN 9.1.0、dav-c310-vec、`-O2` 默认编译结果描述 VF，
+由 Wrapper 的 dtype、列宽和 tiling 条件选择。它们是特定分支实现，不是通用融合 pass。
+源码的一次 API 调用或 `PIPE_V` 屏障不必然对应一次机器码 VF。
+
+| 算子路径 | 适用条件 | 关键建模行为 |
+| --- | --- | --- |
+| AddRmsNorm NORMAL | 输入和 gamma 均为 FP16，列宽 4096/8192 | XAdd、SquareReduce/Rstd、Y；保留双行处理和 gamma 复用 |
+| AddRmsNorm SPLIT_D | 输入和 gamma 均为 FP16，列宽 12288，UB 块宽 8192 | Former 分为 8192+4096；合并 Duplicate、ComputeSum/LevelMerge 和 Cast/Cast/Add，保留内部屏障与 FP32 存储 |
+| AddRmsNorm 宽行 SPLIT_D | 输入和 gamma 均为 FP16，列宽 32768/33024，UB 块宽 8192 | 多块归约；33024 的尾块使 ComputeSum 和最终 Merge 保持独立 |
+| RmsNorm NORMAL | 输入 BF16、gamma FP32，列宽 4096/8192 | 归约、Rstd 和 Y 保持三个 VF |
+| RmsNorm SPLIT_D | 输入 BF16、gamma FP32，列宽 24576/24640/32768，UB 块宽 8192 | 保留分块、尾块、ClearLevels 和 LevelMerge 的实际调用 |
+| SwiGlu FP16 | 现有 FP16 可达分支 | 每 tile 为 CastA、Muls/Exp/Adds/Div、CastB、Mul/Cast 四次 VF 调用，保留 Mul 的 FP32 存储 |
+
+表外的 dtype/tiling 继续使用各算子的既有路径，不代表已完成编译对齐。
+DynamicMxQuant 的默认 BF16 → FP4 tail-axis 路径使用原生整数、谓词、双输出和
+非对齐存储状态；输入合法域仍由其 Wrapper 限制。
+MoE 的 VBS32/VMS4V2 在 VF 外由 TileSim 周期公式模型计费，见
+[A5 VF 外排序建模](a5_external_sort_model.md)。采用固定项加 repeat 项的周期公式；
+未覆盖的地址计算、工作区搬运仍需单独校准，不能把局部 VF 当成完整 Vector 覆盖。
+
+`test_add_rms_norm_vf_alignment.py` 检查归约、行批次、尾块和输出数值。
+当前仓库不保留基于固定编译 fixture 的指令一致性回归；更换编译版本或
+fusion/misched 选项时，需要另行采集证据并审计相关 VF 分组。
+
+这些回归不覆盖完整标量/地址 ISA、硬件循环控制和 `SEND`，也不证明硬件周期精度。
+当前逐 VF 独立调用 VFSim；跨 VF 取指、提交、排队和 UB bank 冲突仍需独立模型。
+相邻 VF 的准备重叠不能用统一启动周期扣减代替，VF 完成延迟与 VEC PMU active cycles
+也必须按各自统计口径比较。
+
+### 4.2 其余接口整理
+
 已将 `VfMembarType` 从单独的 `core/common/vf.py` 移入 `core/common/entity.py`，
 更新前端、后端及测试的引用，删除旧文件。屏障值和语义不变。
 
 **Catalog 驱动的 DSL 参数解析本次不实施，留待后续开发。**
-当前 lowering 把首个位置参数当作唯一 dst，其余当作 src，scalar/shift 有单独处理。
+当前 lowering 把首个位置参数（或其中的 tuple/list）当作 dst，其余当作 src，
+scalar/shift/predicate 有显式处理。
 这不是通用指令签名：有些指令首参不是 dst，有些有双 dst，还有 predicate/config 等
-可选参数。当前不能通过位置调用正确表达双 dst，也没有统一按 Catalog 校验可选参数。
+可选参数。双 dst 现在可显式声明，但仍没有统一按 Catalog 校验可选参数。
 
 特别注意：当前 TileSim 写 `vsts(dst_ub, src_reg)`，VFSim Catalog 的原始调用签名是
 `vsts(src_reg, memory, ...)`。两者此时通过已拆开的 program.src/program.dst 对接，
@@ -501,3 +564,24 @@ cd /mnt/e/tilesim/tilesim
 根目录 `api/core/configs` 是实现源，`tools/sync_python_package.py` 生成带命名空间的
 `vfsimulator` 包副本；修改源文件后必须同步再构建。版本变化时同步修改 wheel 文件名。
 安装后重新执行第 3 节测试和 smoke；只检查 `import` 成功不足以验证配套接口。
+
+## 6. 编译对齐与性能验证要求
+
+固定输入集合、目标配置和 VFSim wheel，分别重跑冻结的修改前后源码，
+保留全部成功与失败 case。工作量账本、编译证据和验收模板见
+[VF 语义与编译边界验收](../skills/ascend_c_a5_operator_modeling/references/vf_semantic_alignment.md)。
+
+- 短路径必须与实测 wrapper 的全部 VF 函数机器码逐字一致，再用 trace PC / DWARF
+  定位指令。标量行数变化后的动态调用次数不能冒充完整 case 的调用次数。
+- 分开验证单行、双行、尾块路径。例如 AddRmsNorm NORMAL 的归约和 Newton–Raphson
+  合为一个 VF；RmsNorm NORMAL 仍是三个 VF；33024 列的 ComputeSum 与最终 Merge
+  之间有其他 Former 调用，不能照搬 12288 列的融合。
+- 不依据旧 placeholder 的 `reason` 推断当前后端能力。此 wheel 已能执行 BF16 cast、
+  uint16 比较、双结果 DINTLV、Interleave、FP4 conversion 和带状态的 unaligned store。
+- 必须统计 VF 外的 Vector 工作。MoE 的 VBS32 / VMS4V2 不在当前 Catalog 中，
+  由 TileSim 的 VF 外排序模型计费，不再放在 `T.vf` 中占位。
+  其他 legacy placeholder 以及未建模的标量/工作区开销仍不代表精确建模。
+- 成对 MAPE 只比较两侧都成功的同一批 case。新增可预测、预测失败、准确性退化分别
+  报告；不能把覆盖率下降后的均值称为全量精度提升。
+- IDU 准备提前量是重叠机制证据，不能作为跨型号固定周期扣减。编译语义对齐、
+  scalar/地址状态建模与目标硬件的 PMU 校准是不同验证层次。

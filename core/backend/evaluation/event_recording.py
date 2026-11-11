@@ -195,7 +195,8 @@ def _trace_costmodel(self, costmodel_info: dict[str, Any]) -> dict[str, Any] | N
     if not costmodel_info:
         return None
     if not (costmodel_info.get("fallback") or costmodel_info.get("placeholder")
-            or "source" in costmodel_info or "model_status" in costmodel_info):
+            or "source" in costmodel_info or "model_status" in costmodel_info
+            or "external_sort_instructions" in costmodel_info or "timing_scope" in costmodel_info):
         return None
     return {
         key: costmodel_info.get(key)
@@ -220,6 +221,11 @@ def _trace_costmodel(self, costmodel_info: dict[str, Any]) -> dict[str, Any] | N
             "split_m",
             "unmodeled_boundary",
             "transfer_instructions",
+            "external_sort_instructions",
+            "execution_domain",
+            "operand_model",
+            "timing_scope",
+            "unmodeled_work",
             "api_overload",
         )
         if key in costmodel_info

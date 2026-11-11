@@ -176,30 +176,11 @@ class EngSwiGlu(EngineeringOperator):
         self._normalized_input_shape = [row, col * 2]
         self._normalized_output_shape = [row, col]
         self._public_output_shape = output_shape
-        if dtype_x is DType.BF16 and tiling.totalTileNum:
-            dynamic_placeholders = 0
-            align_elements = 32 // int(dtype_x.size)
-            for row_tile in range(tiling.rowTileNum):
-                row_count = min(tiling.baseRowLen, row - row_tile * tiling.baseRowLen)
-                for col_tile in range(tiling.colTileNum):
-                    col_count = min(tiling.baseColLen, col - col_tile * tiling.baseColLen)
-                    aligned_col = (
-                        (col_count + align_elements - 1) // align_elements * align_elements
-                    )
-                    dynamic_placeholders += 3 * (
-                        (row_count * aligned_col + 63) // 64
-                    )
-            self._vf_placeholder_metrics = {
-                "static_nodes": 3,
-                "source_op_count": 2,
-                "dynamic_executions": dynamic_placeholders,
-            }
-        else:
-            self._vf_placeholder_metrics = {
-                "static_nodes": 0,
-                "source_op_count": 0,
-                "dynamic_executions": 0,
-            }
+        self._vf_placeholder_metrics = {
+            "static_nodes": 0,
+            "source_op_count": 0,
+            "dynamic_executions": 0,
+        }
 
         dtype_bytes = int(dtype_x.size)
         return {

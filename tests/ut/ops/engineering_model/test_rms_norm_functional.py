@@ -285,9 +285,14 @@ def test_nonuniform_core_tail_uses_disjoint_workspace_slots(monkeypatch):
         (
             _dict_op([1, 20000]),
             [
-                "InitRstd",
+                "Clear_rstdLocal",
+                "Clear_levels",
+                "PadFormerInputs",
                 "ComputeFormerImplV2",
-                "ComputeMultiLevelRstd",
+                "ComputeSum",
+                "MergeLevel1",
+                "MergeLevel2",
+                "LevelMerge",
                 "ComputeRstd",
                 "ComputeLatterY",
             ],
@@ -331,7 +336,10 @@ def test_all_35_reachable_branches_run_e2e_on_asc_micro_api(
     col_repeats = math.ceil(col / op._tiling_result.ubFactor)
     if algorithm.startswith("SPLIT"):
         expected_copies = 4 * col_repeats + 1
-        expected_vfs = 2 * col_repeats + 3
+        # Source ClearRstd/ClearLevels, Former calls, partial-tail padding,
+        # pair sums, LevelMerge/Rstd, and per-chunk Y. The old expectation
+        # omitted ClearLevels, pair sums and padded tail initialization.
+        expected_vfs = {20000: 12, 25000: 15, 32768: 12}[col]
     else:
         expected_copies = 4
         expected_vfs = 3

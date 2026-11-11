@@ -5,7 +5,9 @@ This operator mirrors the Ascend C Arch35 RegBase kernel structure:
   - Tiling replay (NORMAL vs SPLIT_D) selects the DSL variant at runtime.
   - VF segments (CalculateXAdd, CalculateY, ComputeFormer, ComputeLatter)
     use ``with T.vf(...)`` / ``T.vinst.*``.
-  - Reduce/Rstd use ``T.compute.*`` (VInst lacks ReduceSum/Sqrt).
+  - Guarded FP16 NORMAL and SPLIT_D specializations preserve compiled VF
+    boundaries and explicit predicate, reduction, Rstd and Cast instructions.
+    Other dtype/tiling combinations retain the existing DSL paths.
 
 See ``docs/dsl_ir_redesign/ADDRMSNORM_A5_ARCH35_MODELING_PLAN.md`` §4.3 for
 the variant-selection design.
@@ -17,6 +19,7 @@ from typing import Any
 
 from core.common.entity import DType, MemLoc, OpType, BackendType
 from core.common.op_registry import op_registry
+from core.common.backend_config import CostModelSelection, CostModelSuite
 from core.arch import ArchName, BuiltinHardwareTarget, load_arc_config
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.add_rms_norm.a5.dsl import (
@@ -24,6 +27,9 @@ from ops.eng.add_rms_norm.a5.dsl import (
     addrmsnorm_a5_normal_fp32,
     addrmsnorm_a5_split_d_b16,
     addrmsnorm_a5_split_d_fp32,
+    addrmsnorm_normal_fp16,
+    addrmsnorm_split_d_fp16_12288,
+    addrmsnorm_split_d_fp16_wide,
 )
 from ops.eng.add_rms_norm.a5.tiling import (
     AddRmsNormA5Tiling,
@@ -123,8 +129,25 @@ class EngAddRmsNormA5(EngineeringOperator):
         is_b16 = dtype_str in ("FP16", "BF16")
         if tiling.mode == "NORMAL":
             self._selected_dsl = addrmsnorm_a5_normal_b16 if is_b16 else addrmsnorm_a5_normal_fp32
+            if dtype_x == DType.FP16 and dtype_gamma == DType.FP16 and col in (4096, 8192):
+                self._selected_dsl = addrmsnorm_normal_fp16
         else:
             self._selected_dsl = addrmsnorm_a5_split_d_b16 if is_b16 else addrmsnorm_a5_split_d_fp32
+            if (dtype_x == DType.FP16 and dtype_gamma == DType.FP16
+                    and col == 12288 and tiling.ubFactor == 8192
+                    and tiling.ubLoop == 1 and tiling.colBuferLength == 8192):
+                self._selected_dsl = addrmsnorm_split_d_fp16_12288
+            if (dtype_x == DType.FP16 and dtype_gamma == DType.FP16
+                    and col in (32768, 33024) and tiling.ubFactor == 8192
+                    and tiling.ubLoop == 4 and tiling.colBuferLength == 8192):
+                self._selected_dsl = addrmsnorm_split_d_fp16_wide
+
+        if self._selected_dsl is addrmsnorm_a5_split_d_b16:
+            # The generic split path explicitly models source DataCopyPad.
+            self.costmodel_selection = CostModelSelection(
+                suite=CostModelSuite.ASCEND_C_API,
+                fallback_suite=CostModelSuite.ASCEND_C_API,
+            )
 
         # ── Build dynamic_shape dict ─────────────────────────────────────
         dynamic_shape: dict[str, Any] = {
@@ -137,11 +160,28 @@ class EngAddRmsNormA5(EngineeringOperator):
             "dtype_x": dtype_x,
             "dtype_gamma": dtype_gamma,
             "dtype_rstd": dtype_rstd,
+            "EPSILON": epsilon,
+            "FOLD_POINT": tiling.binAddQuotient,
+            "DTYPE_KIND": {DType.FP32: 0, DType.FP16: 1, DType.BF16: 2}[dtype_x],
+            "GAMMA_KIND": {DType.FP32: 0, DType.FP16: 1, DType.BF16: 2}[dtype_gamma],
         }
         if tiling.mode == "SPLIT_D":
             dynamic_shape["UB_FACTOR"] = tiling.ubFactor
             dynamic_shape["UB_LOOP"] = tiling.ubLoop
             dynamic_shape["COL_BUFER_LENGTH"] = tiling.colBuferLength
+            tail_columns = col - tiling.ubLoop * tiling.ubFactor
+            full_tail_pairs, tail = divmod(tail_columns, tiling.ubFactor)
+            pairs = full_tail_pairs + int(tail > 0)
+            first = tiling.ubFactor // 2 + tail if 0 < tail <= tiling.ubFactor // 2 else tiling.ubFactor
+            second = tiling.ubFactor // 2 if 0 < tail <= tiling.ubFactor // 2 else (tail or tiling.ubFactor)
+            dynamic_shape.update(
+                X_BYTES=int(dtype_x.size), GAMMA_BYTES=int(dtype_gamma.size), TAIL_PAIRS=full_tail_pairs,
+                PAIR_CALLS=2 * pairs, FORMER_CALLS=tiling.ubLoop + pairs,
+                FIRST_COUNT=first, SECOND_COUNT=second,
+                FIRST_POWER=tiling.ubFactor // 2 if 0 < tail <= tiling.ubFactor // 2 else tiling.ubFactor,
+                SECOND_POWER=tiling.ubFactor // 2 if tail else tiling.ubFactor,
+            )
+
 
         # Stash tiling result for debugging / trace annotation.
         self._tiling_result = tiling

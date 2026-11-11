@@ -241,6 +241,34 @@ def test_mir_preserves_pipeline_vf_ids_and_placeholder_provenance():
     assert all({"source_op", "source_api", "reason"} <= set(node.config or {}) for node in placeholders)
 
 
+@pytest.mark.parametrize('dtype,cast_in,cast_out,invalid', [
+    ('FP16', 'VCVT_F16_TO_F32', 'VCVT_F32_TO_F16', 0xfc00),
+    ('BF16', 'VCVT_BF16_TO_F32', 'VCVT_F32_TO_BF16', 0xff80),
+])
+def test_public_dtype_selects_weight_cast_return_cast_and_invalid_bits(dtype, cast_in, cast_out, invalid):
+    # Exercise public inputs through the real DType-valued shape assignments.
+    # A numerical AST harness using strings cannot catch enum/string branches.
+    op = _operator({**_base_dict(), 'dtype': dtype, 'return_values': True})
+    params = op._dynamic_shape_assign()
+    assert isinstance(params['W_TYPE'], DType)
+    module = dsl_to_mir(lightning_indexer, params)
+    vfs = {n.attrs['_vf_config']['vf_id']: list(_vf_nodes(n.attrs['_vf_root'].body))
+           for n in _vf_ops(module)}
+    def casts(name):
+        return [n.inst.name for n in vfs[name]
+                if isinstance(n, VfInstOp) and n.inst.name.startswith('VCVT')]
+    assert casts('MulWeightAndReduceSum') == [cast_in]
+    assert casts('UIntToFloatReturnValue') == [cast_out, cast_out]
+    for name in ('PadInvalidValuesHead', 'PadInvalidValuesRest'):
+        dup = next(n for n in vfs[name] if isinstance(n, VfInstOp) and n.inst.name == 'VDUP')
+        assert dup.config['scalar'] == invalid
+    empty = dsl_to_mir(lightning_indexer_empty, params)
+    vf = next(n for n in _vf_ops(empty) if n.attrs['_vf_config']['vf_id'] == 'InitInvalidValues')
+    dup = next(n for n in _vf_nodes(vf.attrs['_vf_root'].body)
+               if isinstance(n, VfInstOp) and n.inst.name == 'VDUP')
+    assert dup.config['scalar'] == invalid
+
+
 def test_subtask_graph_splits_process_vec1_from_per_row_process_topk():
     op = _operator()
     module = dsl_to_mir(lightning_indexer, op._dynamic_shape_assign())
@@ -339,7 +367,7 @@ def test_reachable_performance_branches_run_end_to_end_with_adapter_stub(vf_cost
     assert result.latency > 0, branch_id
     assert {event["task_id"] for event in result.trace} == task_names
     assert not result._diagnostics["costmodel"]["fallbacks"]
-    assert result._diagnostics["costmodel"]["placeholders"]
+    assert bool(result._diagnostics["costmodel"]["placeholders"]) == (branch_id not in {"large_no_radix", "empty_actual_key"})
     if branch_id == "split_m":
         assert result.tuning_result["event_summary"]["op_counts"]["mmad"] == 2
     if branch_id == "empty_actual_key":

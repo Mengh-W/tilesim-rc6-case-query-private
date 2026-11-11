@@ -96,3 +96,13 @@ cube:
     # into the calibrated K=16 work unit before applying the x16 rate.
     HF32: {fractal: [16, 8, 16], work_per_fractal: 1, k_fractals_per_work: 2, work_scale: 16, small_tile_enabled: true}
     FP32: {fractal: [16, 8, 16], work_per_fractal: 1, k_fractals_per_work: 2, work_scale: 16, small_tile_enabled: true}
+
+# User-provided completion formulas, applied once per issued instruction.
+# These are VF-external costs; do not add VF startup/drain overhead.
+external_sort:
+  vbs32:
+    startup_cycles: 35
+    cycles_per_repeat: 16
+  vms4v2:
+    startup_cycles: 41
+    cycles_per_repeat: 64

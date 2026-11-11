@@ -38,12 +38,13 @@ def swi_glu_fp16(
         inputTemp = T.alloc.ub((BASE_ROW_LEN, ALIGNED_BASE_COL_LEN), "float32")
         outputTemp = T.alloc.ub((BASE_ROW_LEN, ALIGNED_BASE_COL_LEN), "float32")
 
-        aInputReg = T.alloc.reg((VL_FP32,), "float16")
+        mask = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        aInputReg = T.alloc.reg((128,), "float16")
         aFp32Reg = T.alloc.reg((VL_FP32,), "float32")
-        bInputReg = T.alloc.reg((VL_FP32,), "float16")
+        bInputReg = T.alloc.reg((128,), "float16")
         bFp32Reg = T.alloc.reg((VL_FP32,), "float32")
         outFp32Reg = T.alloc.reg((VL_FP32,), "float32")
-        outReg = T.alloc.reg((VL_FP32,), "float16")
+        outReg = T.alloc.reg((128,), "float16")
 
         tileLoopCount = T.ceildiv(TOTAL_TILE_NUM - core_id, USED_CORE_NUM)
         for tileLoop in T.serial(tileLoopCount):
@@ -70,23 +71,46 @@ def swi_glu_fp16(
             )
 
             repeatTimes = T.ceildiv(rowCount * alignedColCount, VL_FP32)
-            with T.vf(
-                vf_id="SwigluVectorComputeFp16",
-                has_barrier=True,
-                vfsim_out_dir=VFSIM_OUT_DIR,
-            ):
+            # CANN 9.1.0 -O2 fuses Muls/Exp/Adds/Div and Mul/Cast.
+            # PIPE_V in the source does not imply an unfused binary boundary.
+            # Keep the two Cast VFs and UB values crossing real VF boundaries.
+            # Column offsets below are linear pointer offsets into contiguous UB.
+            countCastA = T.scalar(rowCount * alignedColCount)
+            with T.vf(vf_id="SwiGluCastAFp16", has_barrier=True, vfsim_out_dir=VFSIM_OUT_DIR):
                 for _repeat in T.serial(repeatTimes):
-                    T.vinst.vlds(aInputReg, aLocal[slotRowOffset:slotRowOffset + rowCount, 0:alignedColCount])
-                    T.vinst.vcvt_f16_to_f32(aFp32Reg, aInputReg)
-                    T.vinst.vmuls(outFp32Reg, aFp32Reg, scalar=-1.0)
-                    T.vinst.vexp(outFp32Reg, outFp32Reg)
-                    T.vinst.vadds(outFp32Reg, outFp32Reg, scalar=1.0)
-                    T.vinst.vdiv(outFp32Reg, aFp32Reg, outFp32Reg)
-                    T.vinst.vlds(bInputReg, bLocal[slotRowOffset:slotRowOffset + rowCount, 0:alignedColCount])
-                    T.vinst.vcvt_f16_to_f32(bFp32Reg, bInputReg)
-                    T.vinst.vmul(outFp32Reg, outFp32Reg, bFp32Reg)
-                    T.vinst.vcvt_f32_to_f16(outReg, outFp32Reg)
-                    T.vinst.vsts(outLocal[slotRowOffset:slotRowOffset + rowCount, 0:alignedColCount], outReg)
+                    T.vinst.vlds(aInputReg, aLocal[slotRowOffset:slotRowOffset + 1, _repeat * 64:_repeat * 64 + 64], catalog_mode="UNPK_B16")
+                    T.vinst.plt((mask, countCastA), countCastA, form="b32")
+                    T.vinst.vcvt_f16_to_f32(aFp32Reg, aInputReg, mask)
+                    T.vinst.vsts(inputTemp[0:1, _repeat * 64:_repeat * 64 + 64], aFp32Reg, mask)
+            countSilu = T.scalar(rowCount * alignedColCount)
+            with T.vf(vf_id="SwiGluSiluFp16", has_barrier=True, vfsim_out_dir=VFSIM_OUT_DIR):
+                for _repeat in T.serial(repeatTimes):
+                    T.vinst.vlds(aFp32Reg, inputTemp[0:1, _repeat * 64:_repeat * 64 + 64])
+                    T.vinst.plt((mask, countSilu), countSilu, form="b32")
+                    T.vinst.vmuls(outFp32Reg, aFp32Reg, scalar=-1.0, predicate=mask)
+                    T.vinst.vexp(outFp32Reg, outFp32Reg, mask)
+                    T.vinst.vadds(outFp32Reg, outFp32Reg, scalar=1.0, predicate=mask)
+                    T.vinst.vdiv(outFp32Reg, aFp32Reg, outFp32Reg, mask)
+                    T.vinst.vsts(outputTemp[0:1, _repeat * 64:_repeat * 64 + 64], outFp32Reg, mask)
+            countCastB = T.scalar(rowCount * alignedColCount)
+            with T.vf(vf_id="SwiGluCastBFp16", has_barrier=True, vfsim_out_dir=VFSIM_OUT_DIR):
+                for _repeat in T.serial(repeatTimes):
+                    T.vinst.vlds(bInputReg, bLocal[slotRowOffset:slotRowOffset + 1, _repeat * 64:_repeat * 64 + 64], catalog_mode="UNPK_B16")
+                    T.vinst.plt((mask, countCastB), countCastB, form="b32")
+                    T.vinst.vcvt_f16_to_f32(bFp32Reg, bInputReg, mask)
+                    T.vinst.vsts(inputTemp[0:1, _repeat * 64:_repeat * 64 + 64], bFp32Reg, mask)
+            countMulCast = T.scalar(rowCount * alignedColCount)
+            with T.vf(vf_id="SwiGluMulCastFp16", has_barrier=True, vfsim_out_dir=VFSIM_OUT_DIR):
+                for _repeat in T.serial(repeatTimes):
+                    T.vinst.vlds(outFp32Reg, outputTemp[0:1, _repeat * 64:_repeat * 64 + 64])
+                    T.vinst.vlds(bFp32Reg, inputTemp[0:1, _repeat * 64:_repeat * 64 + 64])
+                    T.vinst.plt((mask, countMulCast), countMulCast, form="b32")
+                    T.vinst.vmul(outFp32Reg, outFp32Reg, bFp32Reg, mask)
+                    # The measured ELF retains this FP32 store despite forwarding
+                    # the same register to Cast; only the reload is eliminated.
+                    T.vinst.vsts(outputTemp[0:1, _repeat * 64:_repeat * 64 + 64], outFp32Reg, mask)
+                    T.vinst.vcvt_f32_to_f16(outReg, outFp32Reg, mask)
+                    T.vinst.vsts(outLocal[slotRowOffset:slotRowOffset + 1, _repeat * 64:_repeat * 64 + 64], outReg, mask, catalog_mode="PK_B32")
 
             T.copy(
                 outLocal[slotRowOffset:slotRowOffset + rowCount, 0:colCount],
@@ -106,9 +130,13 @@ def swi_glu_bf16(
         inputTemp = T.alloc.ub((BASE_ROW_LEN, ALIGNED_BASE_COL_LEN), "float32")
         outputTemp = T.alloc.ub((BASE_ROW_LEN, ALIGNED_BASE_COL_LEN), "float32")
 
-        aInputReg = T.alloc.reg((VL_FP32,), "float32")
-        bInputReg = T.alloc.reg((VL_FP32,), "float32")
+        mask = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+        aInputReg = T.alloc.reg((128,), "bfloat16")
+        aFp32Reg = T.alloc.reg((VL_FP32,), "float32")
+        bInputReg = T.alloc.reg((128,), "bfloat16")
+        bFp32Reg = T.alloc.reg((VL_FP32,), "float32")
         outFp32Reg = T.alloc.reg((VL_FP32,), "float32")
+        outReg = T.alloc.reg((128,), "bfloat16")
 
         tileLoopCount = T.ceildiv(TOTAL_TILE_NUM - core_id, USED_CORE_NUM)
         for tileLoop in T.serial(tileLoopCount):
@@ -135,41 +163,46 @@ def swi_glu_bf16(
             )
 
             repeatTimes = T.ceildiv(rowCount * alignedColCount, VL_FP32)
-            with T.vf(
-                vf_id="SwigluVectorComputeBf16",
-                has_barrier=True,
-                vfsim_out_dir=VFSIM_OUT_DIR,
-            ):
+            # CANN 9.1.0 -O2 fuses Muls/Exp/Adds/Div and Mul/Cast.
+            # PIPE_V in the source does not imply an unfused binary boundary.
+            # Keep the two Cast VFs and UB values crossing real VF boundaries.
+            # Column offsets below are linear pointer offsets into contiguous UB.
+            countCastA = T.scalar(rowCount * alignedColCount)
+            with T.vf(vf_id="SwiGluCastABf16", has_barrier=True, vfsim_out_dir=VFSIM_OUT_DIR):
                 for _repeat in T.serial(repeatTimes):
-                    T.vinst.vlds(aInputReg, aLocal[slotRowOffset:slotRowOffset + rowCount, 0:alignedColCount])
-                    T.vinst.vplaceholder(
-                        aInputReg,
-                        aInputReg,
-                        source_op="CAST_BF16_TO_FP32",
-                        source_api="AscendC::Cast(CAST_NONE)",
-                        reason="bf16_conversion_not_in_vfsimulator",
-                    )
-                    T.vinst.vmuls(outFp32Reg, aInputReg, scalar=-1.0)
-                    T.vinst.vexp(outFp32Reg, outFp32Reg)
-                    T.vinst.vadds(outFp32Reg, outFp32Reg, scalar=1.0)
-                    T.vinst.vdiv(outFp32Reg, aInputReg, outFp32Reg)
-                    T.vinst.vlds(bInputReg, bLocal[slotRowOffset:slotRowOffset + rowCount, 0:alignedColCount])
-                    T.vinst.vplaceholder(
-                        bInputReg,
-                        bInputReg,
-                        source_op="CAST_BF16_TO_FP32",
-                        source_api="AscendC::Cast(CAST_NONE)",
-                        reason="bf16_conversion_not_in_vfsimulator",
-                    )
-                    T.vinst.vmul(outFp32Reg, outFp32Reg, bInputReg)
-                    T.vinst.vplaceholder(
-                        outFp32Reg,
-                        outFp32Reg,
-                        source_op="CAST_FP32_TO_BF16_RINT",
-                        source_api="AscendC::Cast(CAST_RINT)",
-                        reason="bf16_conversion_not_in_vfsimulator",
-                    )
-                    T.vinst.vsts(outLocal[slotRowOffset:slotRowOffset + rowCount, 0:alignedColCount], outFp32Reg)
+                    T.vinst.vlds(aInputReg, aLocal[slotRowOffset:slotRowOffset + 1, _repeat * 64:_repeat * 64 + 64], catalog_mode="UNPK_B16")
+                    T.vinst.plt((mask, countCastA), countCastA, form="b32")
+                    T.vinst.vcvt_bf16_to_f32(aFp32Reg, aInputReg, mask)
+                    T.vinst.vsts(inputTemp[0:1, _repeat * 64:_repeat * 64 + 64], aFp32Reg, mask)
+            countSilu = T.scalar(rowCount * alignedColCount)
+            with T.vf(vf_id="SwiGluSiluBf16", has_barrier=True, vfsim_out_dir=VFSIM_OUT_DIR):
+                for _repeat in T.serial(repeatTimes):
+                    T.vinst.vlds(aFp32Reg, inputTemp[0:1, _repeat * 64:_repeat * 64 + 64])
+                    T.vinst.plt((mask, countSilu), countSilu, form="b32")
+                    T.vinst.vmuls(outFp32Reg, aFp32Reg, scalar=-1.0, predicate=mask)
+                    T.vinst.vexp(outFp32Reg, outFp32Reg, mask)
+                    T.vinst.vadds(outFp32Reg, outFp32Reg, scalar=1.0, predicate=mask)
+                    T.vinst.vdiv(outFp32Reg, aFp32Reg, outFp32Reg, mask)
+                    T.vinst.vsts(outputTemp[0:1, _repeat * 64:_repeat * 64 + 64], outFp32Reg, mask)
+            countCastB = T.scalar(rowCount * alignedColCount)
+            with T.vf(vf_id="SwiGluCastBBf16", has_barrier=True, vfsim_out_dir=VFSIM_OUT_DIR):
+                for _repeat in T.serial(repeatTimes):
+                    T.vinst.vlds(bInputReg, bLocal[slotRowOffset:slotRowOffset + 1, _repeat * 64:_repeat * 64 + 64], catalog_mode="UNPK_B16")
+                    T.vinst.plt((mask, countCastB), countCastB, form="b32")
+                    T.vinst.vcvt_bf16_to_f32(bFp32Reg, bInputReg, mask)
+                    T.vinst.vsts(inputTemp[0:1, _repeat * 64:_repeat * 64 + 64], bFp32Reg, mask)
+            countMulCast = T.scalar(rowCount * alignedColCount)
+            with T.vf(vf_id="SwiGluMulCastBf16", has_barrier=True, vfsim_out_dir=VFSIM_OUT_DIR):
+                for _repeat in T.serial(repeatTimes):
+                    T.vinst.vlds(outFp32Reg, outputTemp[0:1, _repeat * 64:_repeat * 64 + 64])
+                    T.vinst.vlds(bFp32Reg, inputTemp[0:1, _repeat * 64:_repeat * 64 + 64])
+                    T.vinst.plt((mask, countMulCast), countMulCast, form="b32")
+                    T.vinst.vmul(outFp32Reg, outFp32Reg, bFp32Reg, mask)
+                    # The measured ELF retains this FP32 store despite forwarding
+                    # the same register to Cast; only the reload is eliminated.
+                    T.vinst.vsts(outputTemp[0:1, _repeat * 64:_repeat * 64 + 64], outFp32Reg, mask)
+                    T.vinst.vcvt_f32_to_bf16(outReg, outFp32Reg, mask, round_mode="RINT")
+                    T.vinst.vsts(outLocal[slotRowOffset:slotRowOffset + 1, _repeat * 64:_repeat * 64 + 64], outReg, mask, catalog_mode="PK_B32")
 
             T.copy(
                 outLocal[slotRowOffset:slotRowOffset + rowCount, 0:colCount],

@@ -84,7 +84,7 @@ def test_extract_tail_cse_bitwidth_and_distinct_outputs(dtype):
         assert 'PSET_B16_Q' in [x.attrs.get('source_op') for x in seq]
 
 
-@pytest.mark.parametrize('api',[TileOpCode.BRCB,TileOpCode.GATHER_MASK,TileOpCode.EXTRACT,TileOpCode.SORT32])
+@pytest.mark.parametrize('api',[TileOpCode.BRCB,TileOpCode.GATHER_MASK,TileOpCode.EXTRACT])
 def test_unavailable_timing_fails_before_any_vfsim_fallback(api):
     op=make(api)
     with patch('vfsimulator.predict_from_program',side_effect=AssertionError('unvalidated VFSim fallback')):
@@ -92,11 +92,11 @@ def test_unavailable_timing_fails_before_any_vfsim_fallback(api):
             tile_op_dispatch(op,TileOpType.ASCEND_C_API,version=1)
 
 
-def test_parent_cce_evaluation_cannot_hide_vf_external_sort():
+def test_parent_cce_evaluation_prices_vf_external_sort_without_vfsim():
     op=make(TileOpCode.SORT32);result,_=lower(op)
     assert result.cce_list[0].vf_entity is None
-    with pytest.raises(NotImplementedError,match='VF-external'):
-        predict_cce_cycles(op.context.arc_config,result.cce_list)
+    with patch('vfsimulator.predict_from_program', side_effect=AssertionError('sort is outside VF')):
+        assert predict_cce_cycles(op.context.arc_config,result.cce_list).cycles == 35 + 3 * 16
 
 
 @pytest.mark.parametrize('api',[TileOpCode.BRCB,TileOpCode.GATHER_MASK,TileOpCode.EXTRACT])

@@ -272,40 +272,34 @@ def test_single_hash_optional_input_is_ignored_and_uses_topk_like_source_host():
     [
         (
             _dict_op(),
-            ["ComputeWithSoftMax", "TopKComputeSort", "GatherOutComputeSmallK"],
+            ["SoftMaxGenericND", "SoftMaxScore", "GatherOutComputeSmallK"],
         ),
         (
             _dict_op(experts=128, k=80),
             [
-                "ComputeWithSoftMax",
-                "TopKComputeSort",
-                "GatherOutComputeLargeKAccumulate",
-                "GatherOutComputeLargeKWrite",
+                "SoftMaxGenericND", "SoftMaxScore",
+                "GatherOutComputeLargeK",
             ],
         ),
         (
             _dict_op(experts=128, k=80, norm_type=1),
             [
                 "ComputeWithSigmoid",
-                "TopKComputeSort",
-                "GatherOutComputeLargeKAccumulate",
-                "GatherOutComputeLargeKWrite",
+                "GatherOutComputeLargeK",
             ],
         ),
         (
             _dict_op(experts=72, k=8, k_group=5, group_count=9),
             [
-                "ComputeWithSoftMax",
-                "SortInGroup",
+                "PadSoftMaxInput", "SoftMaxGenericND", "SoftMaxScore",
                 "SelectTopKGroupIndex",
-                "FinalSortByKGroup",
-                "FinalSortAfterKGroup",
+                "SelectTopKAfterSort",
                 "GatherOutComputeSmallK",
             ],
         ),
         (
             _dict_op(input_ids_dtype="INT32", tid2eid_dtype="INT64"),
-            ["ComputeWithSoftMax", "HashGatherOutCompute", "HashIndexCast"],
+            ["SoftMaxGenericND", "SoftMaxScore", "HashIndexCast", "HashGatherOutCompute"],
         ),
     ],
 )
@@ -322,14 +316,14 @@ def test_vf_lowering_preserves_primary_source_stage_ids_and_ub_effects(op, expec
             for inst in _flatten_vinst(vf.attrs["_vf_root"].body)
             if inst.inst.value == "VPLACEHOLDER"
         )
-    assert placeholders
+    assert all(inst.config.get("reason") != "vf_external_instruction" for inst in placeholders)
     assert all({"source_op", "source_api", "reason"} <= set(inst.config or {}) for inst in placeholders)
 
 
 def test_sigmoid_bias_and_selected_score_normalization_share_source_vf_stages():
     vf_ops = _vf_ops(_dict_op(norm_type=1, bias=True))
     vf_ids = [vf.attrs["_vf_config"]["vf_id"] for vf in vf_ops]
-    assert vf_ids == ["ComputeWithSigmoid", "TopKComputeSort", "GatherOutComputeSmallK"]
+    assert vf_ids == ["ComputeWithSigmoid", "GatherOutComputeSmallK"]
     assert "AddBiasToSelectionScore" not in vf_ids
     assert "FinalizeSelectedScores" not in vf_ids
 
@@ -340,7 +334,7 @@ def test_softmax_stage_models_max_exp_sum_and_divide():
         inst.inst.value
         for inst in _flatten_vinst(softmax.attrs["_vf_root"].body)
     }
-    assert {"VCMAX", "VSUB", "VEXP", "VCADD", "VDIV"} <= mnemonics
+    assert {"VCMAX", "VEXPDIF", "VCADD", "VDIV"} <= mnemonics
 
 
 PRIMARY_CASES = [
@@ -393,12 +387,32 @@ def test_every_primary_path_runs_e2e_with_exact_external_bytes(monkeypatch, case
         {"input_ids_dtype": "INT32", "tid2eid_dtype": "INT64"},
     ],
 )
-def test_real_vfsimulator_primary_stage_smoke_runs_without_fallback(kwargs):
+def test_real_vfsimulator_prices_external_sort_and_retains_other_gaps(kwargs):
     op = _dict_op(**kwargs)
     result = op.run()
     vf_events = [event for event in result.trace if event["op"] == "vf_begin"]
     assert vf_events
     assert result._diagnostics["costmodel"]["fallbacks"] == []
+    assert not any("VBS32" in str(item) or "VMS4V2" in str(item)
+                   for item in result._diagnostics["costmodel"]["placeholders"])
+    sort_events = [event for event in result.trace if event["op"] in {"sort", "mrgsort"}]
+    assert bool(sort_events) == ("tid2eid_dtype" not in kwargs)
+    if sort_events:
+        # Independent arithmetic: 128 keys -> Sort32 repeat=4 + one merge;
+        # nine padded groups selecting five -> 9*51 + 51 + 51 + 105 + 105.
+        expected_cycles = {8: 51, 128: 204, 72: 771}[kwargs["experts"]]
+        assert sum(event["cycles"] for event in sort_events) == expected_cycles
+        by_id = {event["event_id"]: event for event in result.trace}
+        for event in sort_events:
+            metadata = event["costmodel"]
+            assert metadata["execution_domain"] == "outside_vf"
+            assert metadata["timing_scope"] == "sort_instructions_only"
+            details = metadata.get("external_sort_instructions", [])
+            assert sum(item["cycles"] for item in details) == event["cycles"]
+            assert event["duration"] == pytest.approx(event["cycles"] / 1800)
+            assert event["predecessors"]
+            for pred in event["predecessors"]:
+                assert by_id[pred["event_id"]]["end"] <= event["start"] + 1e-12
 
 
 def test_bias_out_and_hash_external_traffic_axes(monkeypatch):

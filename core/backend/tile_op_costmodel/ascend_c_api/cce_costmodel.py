@@ -187,6 +187,7 @@ def predict_cce_cycles(
     state_instruction_metadata: list[dict] = []
     transfers = []
     vf_placeholders: list[dict] = []
+    external_sort_metadata: list[dict] = []
     pending_hard_events: set[tuple[str, str, str]] = set()
     pending_scalar_ready_at: float | None = None
     count_mask_mode = False
@@ -196,9 +197,7 @@ def predict_cce_cycles(
     # Preserve lowering while refusing an invented zero or VF proxy latency.
     for item in instructions:
         if item.inst in {VInst.GET_CTRL, VInst.SET_CTRL, VInst.SBITSET0,
-                         VInst.SBITSET1, VInst.VNCHWCONV} or (
-            item.inst is VInst.VMS4V2 and item.args.get("execution_domain") == "outside_vf"
-        ):
+                         VInst.SBITSET1, VInst.VNCHWCONV}:
             raise NotImplementedError(f"{item.inst.name}: VF-external timing model is unavailable")
     vector_config = arc_config.performance_models.get('vector', {})
     mask_protocol_cycles = float(vector_config.get('mask_protocol_cycles', 0))
@@ -262,6 +261,16 @@ def predict_cce_cycles(
         pending_a2a3_vectors.clear()
 
     for item in instructions:
+        if arc_config.arch_family is ArchFamily.A5 and item.inst in {VInst.VBS32, VInst.VMS4V2}:
+            complete_vectors()
+            complete_states()
+            sort_cycles, detail = _a5_external_sort_cycles(arc_config, item)
+            detail["start_cycle"] = cycles
+            cycles += sort_cycles
+            detail["end_cycle"] = cycles
+            unit_cycles[CoreUnit.VEC] = unit_cycles.get(CoreUnit.VEC, 0.0) + sort_cycles
+            external_sort_metadata.append(detail)
+            continue
         if item.vf_entity is not None:
             complete_vectors()
             complete_states()
@@ -536,6 +545,8 @@ def predict_cce_cycles(
             unit_cycles[CoreUnit.VEC] = unit_cycles.get(CoreUnit.VEC, 0.0) + completion_boundary_cycles
 
     metadata = {"small_packet_transfers": transfers}
+    if external_sort_metadata:
+        metadata["external_sort_instructions"] = external_sort_metadata
     if state_instruction_metadata:
         metadata["state_instructions"] = state_instruction_metadata
     if vf_placeholders:
@@ -546,6 +557,45 @@ def predict_cce_cycles(
         unit_cycles=unit_cycles,
         metadata=metadata,
     )
+
+
+def _a5_external_sort_cycles(arc_config: ArcConfig, item: CceInst) -> tuple[float, dict]:
+    """UB sorting is outside VF. Charge startup once per issued instruction.
+
+    This is an additive completion model, not an issue-throughput model; no VF
+    launch/drain overhead is added. Profiles must opt in to these measurements.
+    """
+    profile = arc_config.performance_models.get("external_sort", {})
+    if not profile:
+        raise NotImplementedError(f"{arc_config.spec_name}: VF-external sort timing is unavailable")
+    repeat = item.repeat
+    if type(repeat) is not int or not 0 <= repeat <= 255:
+        raise ValueError("External sort repeat must be an integer in [0, 255]")
+    groups = None
+    if item.inst is VInst.VBS32:
+        timing = profile["vbs32"]
+    else:
+        # Use semantic fields retained by MrgSort lowering, not opcode spelling
+        # or the MoE group_count. A batch merges 2, 3 or 4 sorted queues.
+        valid_bit = item.args.get("valid_bit")
+        if valid_bit not in (3, 7, 15):
+            raise ValueError("VMS4V2 requires explicit valid_bit 3, 7 or 15")
+        if item.args.get("if_exhausted_suspension", False):
+            raise NotImplementedError("VMS4V2 suspension/resumption timing is not calibrated")
+        groups = valid_bit.bit_count()
+        timing = profile["vms4v2"]
+    startup = timing["startup_cycles"]
+    per_repeat = timing["cycles_per_repeat"]
+    if any(isinstance(value, bool) or not math.isfinite(value) or value < 0
+           for value in (startup, per_repeat)):
+        raise ValueError("External sort timing coefficients must be finite and non-negative")
+    cycles = float(startup + per_repeat * repeat)
+    return cycles, {"instruction": item.inst.name, "execution_domain": "outside_vf",
+                    "repeat": repeat, "merge_groups": groups,
+                    "startup_cycles": startup, "cycles_per_repeat": per_repeat, "cycles": cycles,
+                    "merge_level": item.args.get("merge_level"),
+                    "element_lengths": item.args.get("element_lengths"),
+                    "model": "startup_plus_repeat"}
 
 
 def _a5_vf_cycles(arc_config: ArcConfig, item: CceInst, repeat: int) -> float:

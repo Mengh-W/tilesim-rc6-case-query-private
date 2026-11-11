@@ -345,7 +345,7 @@ def test_sfa_vector_stages_lower_to_all_vf_segments():
     vf_ops = [
         body_op
         for task in module.funcs[0].body
-        for body_op in task.body
+        for body_op in _walk_mir(task.body)
         if getattr(body_op, "op", None) == "ts.vf"
     ]
     assert {vf.attrs["_vf_config"]["vf_id"] for vf in vf_ops} == {
@@ -375,9 +375,8 @@ def test_sfa_vector_stages_lower_to_all_vf_segments():
         for inst in _flatten_vf(vf.attrs["_vf_root"].body)
         if inst.inst.value == "VPLACEHOLDER"
     }
-    assert {"VEXPDIF", "VDINTLV", "SMEM_BAR_VST_VLD", "VLDS_DIST_BRC_B32"}.issubset(
-        placeholders
-    )
+    assert placeholders == set()
+    assert {"VEXPDIF", "VDINTLV", "PLT", "VSTUI", "VSTAI", "VSSTB"} <= mnemonics
 
 
 def test_sfa_accepts_formal_pa_bsnd_shapes():

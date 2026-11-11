@@ -119,29 +119,12 @@ class EngDynamicMxQuant(EngineeringOperator):
             "launch": {"aiv": tiling.used_core_num, "row_tiles": tiling.row_tile_num, "col_tiles": tiling.col_tile_num},
             "rows_per_core": tiling.row_normal_block_num,
             "ub_rows": {"loops": tiling.ub_row_loop_num, "normal": tiling.ub_row_normal_block_num, "tail": tiling.ub_row_tail_block_num},
-            "modeled_rows_per_core": tiling.ub_row_loop_num * tiling.ub_row_normal_block_num,
-            "ub_tail_upper_bound_pct": (
-                (tiling.ub_row_loop_num * tiling.ub_row_normal_block_num - tiling.row_normal_block_num)
-                / tiling.row_normal_block_num
-                * 100.0
-            ),
+            "modeled_rows_per_core": tiling.row_normal_block_num,
+            "ub_tail_upper_bound_pct": 0.0,
             "max_ub_block_num": tiling.max_ub_block_num,
-            "storage_proxy": "FP4x2 output as FP8 bytes; E8M0 scale as FP8 bytes",
-            "vf_proxy": "BF16/uint16 leaves use loaded VfSimulator fp16 timing forms; unsupported layout/predicate/FP4 leaves are placeholders",
-            "unpriced_source_ops": [
-                "VLDS_DIST_DINTLV_B16_SECOND_RESULT",
-                "VSTS_UNALIGN_UPDATE_STATE",
-                "VSTS_UNALIGN_POST",
-                "PLT_B16_POST_UPDATE",
-                "VCMP_NE",
-                "VCMP_LE",
-                "VCMP_EQ predicate result",
-                "VSTS_DIST_PACK_B16_LAYOUT",
-                "VLDS_DIST_E2B_B16_LAYOUT",
-                "VINTERLEAVE",
-                "VCVT_BF16_TO_FP4_E2M1_RINT",
-                "VSTS_DIST_PACK4_B32_LAYOUT",
-            ],
+            "storage_proxy": "FP4x2 and E8M0 use byte-addressed int8 UB/GM views",
+            "vf_proxy": "Native BF16/uint16 forms, FP4 conversion, predicates and unaligned state; CANN 9.1 compiled boundaries",
+            "unpriced_source_ops": [],
         }
 
     def _shape_values(self) -> dict[str, Any]:

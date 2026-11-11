@@ -2,6 +2,7 @@
 """提供当前模块的相关实现。"""
 
 from core.arch.names import ArchFamily
+from ._packed_sort import lower_packed_sort
 from core.backend.tile_op_costmodel.ascend_c_api._common import resolve_symbolic_int
 from core.backend.tile_op_costmodel.ascend_c_api.cce_costmodel import evaluate_cce_latency
 from core.backend.tile_op_costmodel.entity import CceInst, TileOpEntity, TileOpLatency
@@ -16,6 +17,8 @@ _VALID_BITS = {0b0011, 0b0111, 0b1111}
 @tile_op_handler(TileOpCode.MRGSORT, TileOpType.ASCEND_C_API, version=1, arch=[ArchFamily.A2_A3, ArchFamily.A5])
 def ascend_c_api_mrg_sort(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_mrg_sort` 的职责。"""
+    if tile_op.attrs.get("packed_pairs"):
+        return lower_packed_sort(tile_op)
     operands = tile_op.i_operand
     if not operands or not tile_op.o_operand:
         raise ValueError("MrgSort requires at least one src queue and one dst output")
@@ -68,6 +71,8 @@ def ascend_c_api_mrg_sort(tile_op: TileOpEntity) -> TileOpLatency:
             dtype=dtype,
             repeat=repeat,
             args={"cce_args": [packed_lengths, config],
+                  "valid_bit": valid_bit, "element_lengths": list(element_lengths),
+                  "if_exhausted_suspension": exhausted,
                   **({"execution_domain": "outside_vf",
                       "src_addresses": [x.start_addr for x in operands],
                       "dst_address": tile_op.o_operand[0].start_addr}
