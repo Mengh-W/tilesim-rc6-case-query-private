@@ -11,7 +11,9 @@ from unittest.mock import patch
 import tilesim as ts
 from core.backend.planning import DefaultExecutionPlanner, ExecutionPlan, OrderingPlan
 from core.common.backend_config import resolve_backend
+from core.common.entity import DType
 from core.frontend.dsl.ast_to_mir import dsl_to_mir
+from ops.theo.common.add.operator import TheoAdd
 
 
 @ts.T.prim_func
@@ -261,13 +263,35 @@ def test_public_simulate_operator_errors_when_costmodel_and_fallback_missing(l2_
 
 
 def test_public_predict_operator_runs_engineering_operator_class():
+    direct = VecAddPublicOperator(ts.OperatorInput(target=_target())).run()
     result = ts.predict_operator(
         VecAddPublicOperator,
         target=_target(),
     )
 
-    assert result.latency > 0
+    assert result.latency == pytest.approx(direct.latency)
+    assert result.kernel_body_latency == pytest.approx(direct.latency)
+    assert result.kernel_launch_overhead == pytest.approx(direct.kernel_launch_overhead)
+    assert result.kernel_launch_overhead > 0
     assert result.aiv_mte2_time > 0
+
+
+def test_public_predict_operator_preserves_theoretical_launch_overhead():
+    inputs = ts.OperatorInput(
+        target=_target(),
+        input_shapes=[[1000], [1000]],
+        output_shapes=[[1000]],
+        input_dtypes=[DType.FP16, DType.FP16],
+        output_dtypes=[DType.FP16],
+        param=ts.OperatorExtraParam(),
+    )
+    direct = TheoAdd(inputs).run()
+    result = ts.predict_operator(TheoAdd, inputs)
+
+    assert direct.kernel_launch_overhead > 0
+    assert result.kernel_body_latency == pytest.approx(direct.latency)
+    assert result.kernel_launch_overhead == pytest.approx(direct.kernel_launch_overhead)
+    assert result.latency == pytest.approx(direct.latency + direct.kernel_launch_overhead)
 
 
 def test_public_predict_operator_runs_registered_operator_name():

@@ -164,7 +164,9 @@ def predict_operator(
     MIR retention are internal. ``source_path`` identifies the original input
     when the model reads a temporary IR snapshot. Set ``bottleneck_output_dir``
     to persist the full report and return a compact summary with its file path.
-    Bare DSL functions use ``simulate_operator`` directly.
+    Engineering operators return kernel body latency, matching bare DSL
+    functions through ``simulate_operator``. Their recorded launch overhead
+    is added by the service API. Theoretical predictions include launch overhead.
     Registered names can be invoked with ``predict_operator(op_name="...")``.
     """
 
@@ -201,7 +203,10 @@ def predict_operator(
             param.output = replace(param.output, retain_analysis_inputs=True)
             operator.op_input.param = param
         result = operator.run()
-        finalize_kernel_launch_overhead(result, operator.backend_type)
+        if operator.backend_type == BackendType.ENG:
+            result.kernel_body_latency = result.latency
+        else:
+            finalize_kernel_launch_overhead(result, operator.backend_type)
         if analysis_request is not None:
             _analyze_prediction(result, operator, analysis_request, source_path=source_path,
                                 output_dir=bottleneck_output_dir)
