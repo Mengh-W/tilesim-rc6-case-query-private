@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import inspect
 import textwrap
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from core.common.entity import DType, MemLoc, VfMembarType
@@ -460,10 +460,7 @@ class DslLowerer:
 
     def _build_vf_op(self, segment: VfSegment, loc: SourceLoc | None) -> MirOp:
         """构建vf op相关内容。"""
-        ext_inputs, ext_outputs = self._vf_external_operands(segment)
-        effects: list[Effect] = []
-        effects.extend(Effect.read(self._region(value)) for value in ext_inputs)
-        effects.extend(Effect.write(self._region(value)) for value in ext_outputs)
+        ext_inputs, ext_outputs, effects = self._vf_memory_effects(segment)
         return MirOp(
             op="ts.vf",
             inputs=ext_inputs,
@@ -473,47 +470,51 @@ class DslLowerer:
             loc=loc,
         )
 
-    def _vf_external_operands(self, segment: VfSegment) -> tuple[list[Value], list[Value]]:
-        """处理 `_vf_external_operands` 的职责。"""
-        defined: set[int] = set()
-        consumed: set[int] = set()
-        for node in segment.body:
-            self._collect_vf_io(node, defined, consumed)
-        ext_in: list[Value] = []
-        ext_out: list[Value] = []
-        seen_in: set[int] = set()
-        seen_out: set[int] = set()
+    def _vf_memory_effects(self, segment: VfSegment):
+        """Collect mutable memory effects and loop contexts in one VF walk."""
+        inputs, outputs = {}, {}
+        bounded = (segment.config or {}).get("bound_memory_regions", False)
 
-        def walk(nodes: list[VfNode]):
-            """处理 `walk` 的职责。"""
+        def record(values, records, loops):
+            for value in values:
+                if value.attrs.get("mem_loc") == MemLoc.REG or value.attrs.get("storage") in (
+                    "Scalar", "Register", "PredicateRegister"
+                ):
+                    continue
+                _, contexts = records.setdefault(id(value), (value, []))
+                if loops not in contexts:
+                    contexts.append(loops)
+
+        def walk(nodes, loops):
             for node in nodes:
-                if isinstance(node, VfInstOp):
-                    for src in node.src:
-                        if src.attrs.get("mem_loc") == MemLoc.REG or src.attrs.get("storage") in ("Scalar", "Register", "PredicateRegister"):
-                            continue
-                        if id(src) not in defined and id(src) not in seen_in:
-                            ext_in.append(src)
-                            seen_in.add(id(src))
-                    for dst in node.dst:
-                        if dst.attrs.get("mem_loc") == MemLoc.REG or dst.attrs.get("storage") in ("Scalar", "Register", "PredicateRegister"):
-                            continue
-                        if id(dst) not in consumed and id(dst) not in seen_out:
-                            ext_out.append(dst)
-                            seen_out.add(id(dst))
-                elif isinstance(node, VfLoopOp):
-                    walk(node.body)
+                if isinstance(node, VfLoopOp):
+                    walk(node.body, loops + [(node.name, node.count)])
+                elif isinstance(node, VfInstOp):
+                    source = (node.config or {}).get("source_op")
+                    if node.inst.is_placeholder and source in {
+                        "STORE_LAYOUT", "LOAD_LAYOUT", "VLDS_DIST_E2B_B16_LAYOUT",
+                        "VSTS_DIST_PACK_B16_LAYOUT", "VSTS_DIST_PACK4_B32_LAYOUT",
+                    }:
+                        # Layout annotations do not issue an additional UB access.
+                        continue
+                    if node.inst.is_placeholder and source in {"PSTU", "VSTAS"}:
+                        # The existing predicate lowering writes its first memory
+                        # operand; it is a source in the pre-lowered representation.
+                        record(node.src[:1], outputs, loops)
+                        continue
+                    record(node.src, inputs, loops)
+                    record(node.dst, outputs, loops)
 
-        walk(segment.body)
-        return ext_in, ext_out
-
-    def _collect_vf_io(self, node: VfNode, defined: set[int], consumed: set[int]) -> None:
-        """收集vf io相关内容。"""
-        if isinstance(node, VfInstOp):
-            consumed.update(id(src) for src in node.src)
-            defined.update(id(dst) for dst in node.dst)
-        elif isinstance(node, VfLoopOp):
-            for child in node.body:
-                self._collect_vf_io(child, defined, consumed)
+        walk(segment.body, [])
+        effects = []
+        for records, effect in ((inputs, Effect.read), (outputs, Effect.write)):
+            for value, contexts in records.values():
+                region = self._region(value)
+                if bounded:
+                    region = replace(region, attrs={**region.attrs, "vf_loop_contexts": contexts})
+                effects.append(effect(region))
+        return ([value for value, _ in inputs.values()],
+                [value for value, _ in outputs.values()], effects)
 
     def _lower_call_stmt(self, call: ast.Call, target: str | None, loc: SourceLoc | None) -> MirOp | list[MirOp]:
         """下沉call stmt相关内容。"""

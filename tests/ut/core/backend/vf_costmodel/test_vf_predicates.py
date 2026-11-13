@@ -6,6 +6,7 @@ from vfsimulator import StorageKind, program_to_canonical, predict_from_program
 
 from core.common.entity import MemLoc
 from core.common.vinst import VInst
+from core.frontend.dsl.ast_to_mir import DslLowerer
 from core.frontend.ir.mir.core import Value
 from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp, VfSegment
 from core.backend.vf_costmodel.entity import VfStorageKind, VfValueEntity
@@ -101,9 +102,9 @@ def test_bool_register_is_not_silently_promoted():
 
 
 def test_predicates_are_not_external_tensor_operands():
-    from core.frontend.dsl.ast_to_mir import DslLowerer
-    inputs, outputs = DslLowerer()._vf_external_operands(segment())
-    assert all(v.attrs['storage'] == 'UB' for v in inputs + outputs)
+    op = DslLowerer()._build_vf_op(segment(), loc=None)
+    assert all(v.attrs['storage'] == 'UB' for v in op.inputs + op.outputs)
+    assert len(op.effects) == 2
 
 
 @pytest.mark.parametrize('op', [VInst.VINTLV, VInst.VDINTLV])

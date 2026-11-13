@@ -10,6 +10,7 @@ from typing import Any
 
 from core.backend.planning.subtask_graph import SubTask
 from core.backend.evaluation.memory_geometry import gm_spans
+from core.backend.evaluation.vf_region_bounds import bound_vf_region
 from core.common.entity import CoreUnit, MemLoc
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.ir.mir.core import ForOp, IfOp, MirNode, MirOp
@@ -312,8 +313,18 @@ def _bind_region(
     aiv_lane: int | None = None,
 ) -> TensorRegion:
     """绑定region相关内容。"""
-    offsets = tuple(self._eval_region_dim(dim, subtask, loop_env) for dim in region.offsets)
-    sizes = tuple(self._eval_region_dim(dim, subtask, loop_env) for dim in region.sizes)
+    bounds = bound_vf_region(
+        region, lambda dim: self._eval_region_dim(dim, subtask, loop_env)
+    )
+    if bounds is None:
+        offsets = tuple(
+            self._eval_region_dim(dim, subtask, loop_env) for dim in region.offsets
+        )
+        sizes = tuple(
+            self._eval_region_dim(dim, subtask, loop_env) for dim in region.sizes
+        )
+    else:
+        offsets, sizes = bounds
     if region.mem_loc.value == "GM":
         attrs = dict(region.attrs)
         while "gm_selection" in attrs:
