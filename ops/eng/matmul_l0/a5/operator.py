@@ -73,7 +73,6 @@ class EngMatmulL0A5(EngineeringOperator):
         shape = self._a5_shape_values()
         tiling = self.tiling
         k_per_split = (shape["k"] + tiling.split_k - 1) // tiling.split_k
-        k_per_split = ((k_per_split + tiling.base_k - 1) // tiling.base_k) * tiling.base_k
         return {
             "M": shape["m"],
             "N": shape["n"],
@@ -88,6 +87,8 @@ class EngMatmulL0A5(EngineeringOperator):
             "K_L0_PER_L1": tiling.step_k,
             "SPLIT_K": tiling.split_k,
             "K_PER_SPLIT": k_per_split,
+            "L1_BUFFERS": 2,
+            "L0_BUFFERS": 2,
         }
 
     def branch_summary(self) -> dict[str, Any]:
@@ -103,13 +104,16 @@ class EngMatmulL0A5(EngineeringOperator):
             "base_block": [tiling.base_m, tiling.base_n, tiling.base_k],
             "k_l1": tiling.k_l1,
             "split_k": tiling.split_k,
+            "single_core_k": (shape["k"] + tiling.split_k - 1) // tiling.split_k,
             "tile_grid": [tiling.m_tiles, tiling.n_tiles, tiling.split_k],
             "used_core_num": tiling.used_core_num,
             "l0c2out": tiling.l0c2out,
+            "input_buffer_slots": {"L1": 2, "L0A": 2, "L0B": 2},
             "model_scope": "A5 BF16 rank-2 ND/ND, transpose_x1=false, transpose_x2=true, no bias",
             "stream_k_note": (
                 "Stream-K split cube work is modeled; FP32 workspace staging and the AIV reduction are not yet priced"
-                if tiling.kernel_model == "STREAM_K" else ""
+                if tiling.kernel_model == "STREAM_K"
+                else ""
             ),
         }
 

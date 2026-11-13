@@ -8,7 +8,7 @@ from core.backend.vf_costmodel.entity import VfInstEntity
 
 from core.arch.loader import load_arc_config
 from core.backend.tile_op_costmodel.entity import TileEntity, TileOpContext, TileOpEntity
-from core.backend.tile_op_costmodel.tile_op_registry import tile_op_dispatch, tile_op_dispatch_cce
+from core.backend.tile_op_costmodel.tile_op_registry import reset_tile_op_cache, tile_op_dispatch, tile_op_dispatch_cce
 from core.common.entity import DType, MemLoc
 from core.common.tile_op_enum import TileOpCode, TileOpType
 from core.common.vinst import CceHardEvent, CcePipe, VInst
@@ -30,6 +30,7 @@ def _tensor(name, dtype, shape):
 def fake_a5_vfsim(monkeypatch):
     import core.backend.tile_op_costmodel.ascend_c_api.cce_costmodel as cce_costmodel
 
+    # Cached results must not bypass this test's patched cost model.
     reset_tile_op_cache()
     calls = []
 
@@ -41,8 +42,10 @@ def fake_a5_vfsim(monkeypatch):
         return TileOpLatency(latency=1.0 / arc_config.clock_freq, cycles=1, unit_latency={CoreUnit.VEC: 1.0})
 
     monkeypatch.setattr(cce_costmodel, "predict_vf_latency", fake_predict)
-    yield calls
-    reset_tile_op_cache()
+    try:
+        yield calls
+    finally:
+        reset_tile_op_cache()
 
 
 def _binary_vec_op(arch_name, opcode, attrs=None):
@@ -563,3 +566,16 @@ def test_a2a3_data_copy_pad_gm_to_l1_fails_loudly():
 
     with pytest.raises(NotImplementedError, match="GM->L1"):
         tile_op_dispatch(op, TileOpType.ASCEND_C_API)
+
+
+@pytest.fixture(scope="module")
+def shared_a5_compare_op():
+    return _binary_vec_op("950PR_9599", TileOpCode.COMPARE, {"compare_mode": "EQ", "count": 64})
+
+
+@pytest.mark.parametrize("iteration", range(2))
+def test_patched_cost_model_cache_is_isolated(iteration, shared_a5_compare_op, fake_a5_vfsim):
+    """Reuse the exact operation across tests, while retaining caching within each test."""
+    tile_op_dispatch(shared_a5_compare_op, TileOpType.ASCEND_C_API)
+    tile_op_dispatch(shared_a5_compare_op, TileOpType.ASCEND_C_API)
+    assert len(fake_a5_vfsim) == 1
