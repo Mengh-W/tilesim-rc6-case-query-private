@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from core.arch import ArchName, BuiltinHardwareTarget
-from core.common.backend_config import CostModelSuite
+from core.common.backend_config import CostModelSuite, L2CachePolicy
 from core.common.entity import DType
 from core.pipeline.basic_operator import OperatorInput
 from ops.eng.transpose_quant_batch_mat_mul.a5 import (
@@ -31,7 +31,7 @@ def _operator(data=None):
         OperatorInput(
             target=TARGET,
             input_dict=data or {"shapes": _shapes()},
-            param=TransposeQuantBatchMatMulExtraParam(),
+            param=TransposeQuantBatchMatMulExtraParam(l2_cache=L2CachePolicy("off")),
         )
     )
 
@@ -93,3 +93,61 @@ def test_small_end_to_end_run_has_no_fallbacks_or_placeholders():
 def test_tiling_rejects_non_mx_k():
     with pytest.raises(ValueError, match="divisible by 64"):
         replay_tqbmm_mxfp8_tiling(2, 512, 256, 500, 32)
+
+
+@pytest.mark.parametrize(
+    "m,n,k",
+    [
+        (258, 257, 320),
+        (256, 256, 320),
+        (258, 256, 256),
+        (256, 257, 256),
+        (256, 256, 256),
+    ],
+)
+def test_effective_tail_shapes_reach_native_costs(monkeypatch, m, n, k):
+    """Fixed A5 API costs, batch1, no cache: vary only M/N/K tail geometry.
+
+    Inspect real resolved cost requests without replacing their cost function.
+    Verify useful GEMM dimensions, exact output bytes and no extra K iteration.
+    """
+    import math
+    from core.backend.evaluation.duration_provider import MirCostModelDurationProvider
+    from core.common.entity import MemLoc
+    from core.common.tile_op_enum import TileOpCode
+
+    requests = []
+    original = MirCostModelDurationProvider._predict_with_selection
+
+    def capture(self, tile_op, event):
+        requests.append(tile_op)
+        return original(self, tile_op, event)
+
+    monkeypatch.setattr(
+        MirCostModelDurationProvider, "_predict_with_selection", capture
+    )
+    result = _operator({"shapes": _shapes(m, 1, k, n)}).run()
+    mmads = [r for r in requests if r.opcode is TileOpCode.MMAD]
+    expected = {
+        (min(256, m - mi), min(256, n - ni), min(128, k - ki))
+        for mi in range(0, m, 256)
+        for ni in range(0, n, 256)
+        for ki in range(0, k, 128)
+    }
+    shapes = set()
+    for r in mmads:
+        a = next(x for x in r.i_operand if x.buffer_type is MemLoc.L0A)
+        b = next(x for x in r.i_operand if x.buffer_type is MemLoc.L0B)
+        c = r.o_operand[0]
+        # This DSL uses transpose_b=True: L0B storage is [N, K].
+        shapes.add((int(a.shape[0]), int(b.shape[0]), int(a.shape[1])))
+        assert tuple(c.shape) == (a.shape[0], b.shape[0])
+        assert a.shape[1] == b.shape[1]
+    assert shapes == expected
+    assert result.tuning_result["event_summary"]["op_counts"]["mmad"] == math.ceil(
+        m / 256
+    ) * math.ceil(n / 256) * math.ceil(k / 128)
+    transfers = result.tuning_result["data_transfer_summary"]["by_op"]["data_copy"]
+    assert transfers["L0C_2_GM"] == m * n * 2
+    assert result._diagnostics["costmodel"]["fallbacks"] == []
+    assert result._diagnostics["costmodel"]["placeholders"] == []
