@@ -1,22 +1,22 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import ast
+from dataclasses import replace
 import re
 from typing import List
 
 from core.arch import ArchFamily
 from core.common.tile_op_enum import TileOpCode
 from core.common.backend_config import ResolvedBackend
-from core.backend.theoretical_costmodel.basic_stage_roofline.basic_cost_api import TensorData
+from core.frontend.adaptor.ttir.events import TensorData
 from core.common.entity import DType, MemLoc
-from ops.theo.common.adaptors.ttir.ttir_adapter import (
-    count_events_in_line_range,
-    extract_arith_operations_as_tensor_data,
-    find_module_body_lines,
-    get_loop_layout,
-)
-from ops.theo.common.adaptors.ttir.ttir_utils import init_logger
-from core.frontend.ir.mir.core import Module, SourceLoc
+from core.frontend.adaptor.ttir.structure import find_module_body_lines, get_loop_layout
+from core.frontend.adaptor.ttir.ttir_utils import init_logger
+from core.frontend.ir.mir.core import Module, SourceLoc, MirOp, ForOp
+from core.frontend.ir.mir.scalar import ScalarAssign, ScalarCarry
 from core.frontend.adaptor.mir_utils import ForNode, OpNode, RangeRef, TaskNode, TensorRef, VarRef, adaptor_nodes_to_mir
+
+from core.frontend.adaptor.ttir.typed_events import TypedEvent, extract_engineering_events
+from core.frontend.adaptor.ttir.while_lowering import lower_while_loops
 
 logger = init_logger()
 
@@ -49,8 +49,11 @@ def ttir_symbol_name(name: str) -> str:
 
 
 class TTIRToIrBuilder:
-    def __init__(self, mlir_code: str, param, sim_config):
+    def __init__(self, mlir_code: str, param, sim_config, source_lines=None, scalar_carries=None, scalar_assignments=None):
         self.mlir_code = mlir_code
+        self.source_lines = source_lines
+        self.scalar_carries = scalar_carries or {}
+        self.scalar_assignments = scalar_assignments or {}
         self.param = param
         self.sim_config = sim_config
         self.task_id = 0
@@ -134,6 +137,8 @@ class TTIRToIrBuilder:
 
     def _str_to_expr_ir(self, expr_str: str):
         """Translate SSA references to identifiers the execution symbol environment can resolve."""
+        if not isinstance(expr_str, str):
+            return expr_str
         text = re.sub(r'%\w+', lambda match: ttir_symbol_name(match.group(0)), expr_str)
         expr = ast.parse(text, mode='eval').body
         if isinstance(expr, ast.Constant) and isinstance(expr.value, (int, float, bool)):
@@ -145,7 +150,7 @@ class TTIRToIrBuilder:
         # NEXT -- 命中L2的逻辑需要用ttir关联到循环下标，从而算出命中率
         pos_offset = 0
         for i, op_ir in enumerate(task.body[:]):
-            if op_ir.op_code == TileOpCode.COPY:
+            if isinstance(op_ir, OpNode) and op_ir.op_code == TileOpCode.COPY:
                 if op_ir.inputs[0].mem_loc == MemLoc.GM:
                     null_op = OpNode(op_code=TileOpCode.NULL_OP, inputs=[for_range], outputs=op_ir.inputs)
                     task.body.insert(i + pos_offset, null_op)
@@ -166,6 +171,12 @@ class TTIRToIrBuilder:
                     node.loc = loc
 
     def _build_single_inst_event(self, inst_event, task):
+        if inst_event.raw_inst_name == 'tilesim.runtime':
+            name = inst_event.output_tensors[0].name
+            if name in self.scalar_assignments:
+                task.body.append(MirOp(op='ts.null_op', scalar_effect=ScalarAssign(
+                    ttir_symbol_name(name), self._str_to_expr_ir(self.scalar_assignments[name]))))
+            return
         if inst_event.raw_inst_name == 'tt.load':
             self._parse_tensors(inst_event.input_tensors, task, flush_tensor=True)
             self._parse_tensors(inst_event.output_tensors, task)
@@ -179,16 +190,38 @@ class TTIRToIrBuilder:
                 output_tensors.append(tensor_ir)
             task.body.append(OpNode(op_code=TileOpCode.COPY, inputs=input_tensors, outputs=output_tensors))
             return
-        op_type = TileOpCode.NULL_OP if '(raw)' in inst_event.inst_name else ttir_to_tile_op.get(
-            inst_event.raw_inst_name, TileOpCode.NULL_OP)
+        typed = isinstance(inst_event, TypedEvent)
+        op_type = (inst_event.tile_opcode if typed else
+                   TileOpCode.NULL_OP if '(raw)' in inst_event.inst_name else
+                   ttir_to_tile_op.get(inst_event.raw_inst_name, TileOpCode.NULL_OP))
+        if typed:
+            # Explicit TTIR operand types override earlier raw-event guesses.
+            for tensor in inst_event.input_tensors:
+                previous = self.all_tensors.get(tensor.name)
+                if previous is not None:
+                    previous.shape = list(tensor.shape)
+                    previous.d_type = tensor.d_type
         input_tensors = self._parse_tensors(inst_event.input_tensors, task)
         output_tensors = self._parse_tensors(inst_event.output_tensors, flush_tensor=True)
-        task.body.append(OpNode(op_code=op_type, inputs=input_tensors, outputs=output_tensors))
+        if typed and inst_event.raw_inst_name == 'arith.xori':
+            # a XOR b == (a OR b) AND NOT(a AND b); no XOR TileOp exists.
+            result = output_tensors[0]
+            temps = [TensorRef(f"{result.name}__xor_{suffix}", list(result.shape), result.dtype, result.mem_loc)
+                     for suffix in ('or', 'and', 'not')]
+            task.body.extend([
+                OpNode(TileOpCode.BITWISE_OR, input_tensors, [temps[0]]),
+                OpNode(TileOpCode.BITWISE_AND, input_tensors, [temps[1]]),
+                OpNode(TileOpCode.BITWISE_NOT, [temps[1]], [temps[2]]),
+                OpNode(TileOpCode.BITWISE_AND, [temps[0], temps[2]], output_tensors),
+            ])
+        else:
+            task.body.append(OpNode(op_code=op_type, inputs=input_tensors, outputs=output_tensors,
+                                    attrs=inst_event.attrs if typed else None))
 
     def _parse_segment_ops(self, lines: list[str], start_line: int, end_line: int) -> list[OpNode]:
         if start_line > end_line:
             return []
-        seg_event_num = count_events_in_line_range(self.mlir_code, lines, start_line, end_line)
+        seg_event_num = len(extract_engineering_events(self.mlir_code, lines, start_line, end_line))
         seg_events = self._inst_events[self._event_cursor: self._event_cursor + seg_event_num]
         self._event_cursor += seg_event_num
         seg_task = TaskNode(name='ttir_segment')
@@ -255,25 +288,26 @@ class TTIRToIrBuilder:
 
     def _parse_ttir_nodes(self) -> list[TaskNode]:
         # eng侧需要按module完整内容构建IR，因此使用module范围的全量event流
-        self._inst_events = extract_arith_operations_as_tensor_data(self.mlir_code)
+        if re.search(r'(?m)^\s*(?:%[^=\n]+\s*=\s*)?scf\.while\b', self.mlir_code):
+            raise NotImplementedError(
+                "Unsupported scf.while syntax after counted-loop normalization")
+        self._inst_events = extract_engineering_events(self.mlir_code)
+        if self.source_lines is not None:
+            for event in self._inst_events:
+                event.source_line = self.source_lines[event.source_line - 1]
         self._event_cursor = 0
 
         lines = self.mlir_code.strip().split('\n')
         module_start, module_end = find_module_body_lines(self.mlir_code)
         out_task = TaskNode(name='ttir_out_task')
-        try:
-            layout = get_loop_layout(self.mlir_code, self.sim_config.aiv_core_num)
-            all_loops = layout['all_loops']
-            top_level_loops = layout['top_level_loops']
-            if all_loops and top_level_loops:
-                out_task.body = self._build_body_with_loops(
-                    lines, all_loops, top_level_loops, module_start, module_end
-                )
-            else:
-                out_task.body = self._parse_segment_ops(lines, module_start, module_end)
-        except ValueError as e:
-            logger.warning(e)
-            logger.warning("循环解析出错，按无循环路径解析")
+        layout = get_loop_layout(self.mlir_code, self.sim_config.aiv_core_num)
+        all_loops = layout['all_loops']
+        top_level_loops = layout['top_level_loops']
+        if all_loops and top_level_loops:
+            out_task.body = self._build_body_with_loops(
+                lines, all_loops, top_level_loops, module_start, module_end
+            )
+        else:
             out_task.body = self._parse_segment_ops(lines, module_start, module_end)
 
         # 防御性检查：确保event消费完毕
@@ -282,9 +316,24 @@ class TTIRToIrBuilder:
         return [out_task]
 
     def parse_ttir_mir(self) -> Module:
-        return adaptor_nodes_to_mir("TTIR", self._parse_ttir_nodes())
+        module = adaptor_nodes_to_mir("TTIR", self._parse_ttir_nodes())
+        def attach(nodes):
+            for index, node in enumerate(nodes):
+                if isinstance(node, ForOp):
+                    carries = self.scalar_carries.get('%' + node.index.name.removeprefix('ttir_'), ())
+                    nodes[index] = node = replace(node, scalar_carries=tuple(
+                        ScalarCarry(ttir_symbol_name(name), self._str_to_expr_ir(initial),
+                                    self._str_to_expr_ir(yielded), ttir_symbol_name(result))
+                        for name, initial, yielded, result in carries))
+                if hasattr(node, 'body'):
+                    attach(node.body)
+        for func in module.funcs:
+            attach(func.body)
+        return module
 
 
-def build_mir_from_ttir(mlir_code: str, param, backend_config: ResolvedBackend) -> Module:
-    ir_builder = TTIRToIrBuilder(mlir_code, param, backend_config)
+def build_mir_from_ttir(mlir_code: str, param, backend_config: ResolvedBackend, dynamic_shape=None) -> Module:
+    lowered = lower_while_loops(mlir_code, dynamic_shape)
+    ir_builder = TTIRToIrBuilder(lowered.text, param, backend_config, lowered.source_lines,
+                                 lowered.scalar_carries, lowered.scalar_assignments)
     return ir_builder.parse_ttir_mir()

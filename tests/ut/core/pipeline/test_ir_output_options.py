@@ -17,7 +17,7 @@ from tilesim.bottleneck_analysis import BottleneckAnalyzerRegistry, BottleneckCo
 from core.pipeline.kernel_launch import finalize_kernel_launch_overhead
 from core.pipeline.triton.ttir_to_eng_sim import ttir_to_eng_sim
 from core.pipeline.hivm.hivm_to_eng_sim import hivm_to_eng_sim
-from ops.theo.common.adaptors.ttir.ttir_utils import TTIRExtraParam
+from core.frontend.adaptor.ttir.ttir_utils import TTIRExtraParam
 from core.frontend.adaptor.hivm.hivm_utils import HIVMExtraParam
 
 

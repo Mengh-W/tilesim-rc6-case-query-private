@@ -5,9 +5,12 @@ storages are supported. No scatter/gather primitive or free packing is assumed.
 """
 from copy import deepcopy
 from dataclasses import replace
+import math
+
+from core.backend.evaluation.budget import EvaluationBudgetExceeded
 
 from core.backend.evaluation import engine
-from core.frontend.ir.mir.core import MirOp, TaskOp, ForOp, IfOp
+from core.frontend.ir.mir.core import MirOp, TaskOp, ForOp, IfOp, WhileOp
 from core.frontend.ir.mir.effects import Effect
 
 
@@ -59,15 +62,16 @@ def merged_program(module, records):
                   r['source'].get('column')) for r in records if r.get('source')}
     plans = []
 
-    def walk(body, path):
-        i = 0
-        while i < len(body):
+    def walk(body, path, start=0, stop=None):
+        stop = len(body) if stop is None else stop
+        i = start
+        while i < stop:
             op = body[i]
             regions = _copy_regions(op)
             if regions and op.loc and (op.loc.file, op.loc.line, op.loc.column) in locations:
                 src, dst = regions
                 end = i + 1
-                while end < len(body) and end - i < 16:
+                while end < stop and end - i < 16:
                     other = body[end]
                     pair = _copy_regions(other)
                     if not pair or not other.loc or (other.loc.file, other.loc.line, other.loc.column) not in locations:
@@ -81,7 +85,12 @@ def merged_program(module, records):
                     plans.append((path, i, end, src, dst, [vars(n.loc) for n in body[i:end]]))
                     i = end
                     continue
-            if isinstance(op, (TaskOp, ForOp)):
+            if isinstance(op, WhileOp):
+                # The before region executes even on the final false condition.
+                split = op.control.before_count
+                walk(op.body, path + [(i, 'body')], 0, split)
+                walk(op.body, path + [(i, 'body')], split)
+            elif isinstance(op, (TaskOp, ForOp)):
                 walk(op.body, path + [(i, 'body')])
             elif isinstance(op, IfOp):
                 walk(op.then_body, path + [(i, 'then_body')])
@@ -98,8 +107,16 @@ def apply_plans(module, plans):
     # Reverse traversal keeps sibling indices stable when replacing list slices.
     for path, start, end, src, dst, sources in reversed(plans):
         body = candidate.funcs[path[0][0]].body
+        parent = None
         for index, field in path[1:]:
-            body = getattr(body[index], field)
+            parent = body[index]
+            body = getattr(parent, field)
+        if isinstance(parent, WhileOp):
+            split = parent.control.before_count
+            if start < split < end:
+                raise ValueError('COPY merge crosses a while condition boundary')
+            if end <= split:
+                parent.control = replace(parent.control, before_count=split - (end - start - 1))
         merged = deepcopy(body[start])
         merged.effects = [Effect.read(src), Effect.write(dst)]
         body[start:end] = [merged]
@@ -146,13 +163,37 @@ def compare_candidate(item, request, baseline, report, max_evaluations=12):
     if len(plans) > 1:
         choices.extend([i] for i in range(len(plans)))
     evaluations = []
+    failures = []
+    stop_reason = 'candidates_exhausted'
     best, selected = baseline, []
     candidate_request = replace(request, options=replace(request.options, collect_small_packets=False))
     for ids in choices[:max_evaluations]:
-        candidate = engine.evaluate(apply_plans(item.module, [plans[i] for i in ids]), candidate_request)
+        candidate_module = apply_plans(item.module, [plans[i] for i in ids])
+        try:
+            candidate = engine.evaluate(candidate_module, candidate_request)
+            if not math.isfinite(candidate.latency) or candidate.latency < 0:
+                raise ValueError('Invalid candidate latency')
+        except EvaluationBudgetExceeded as exc:
+            failures.append(dict(merge_group_ids=ids, status='budget_exceeded', reason=str(exc)))
+            stop_reason = 'simulation_budget_exceeded'
+            break
+        except (ValueError, NotImplementedError) as exc:
+            # Unsupported candidate geometry/model input must not erase baseline evidence.
+            failures.append(dict(merge_group_ids=ids, status='candidate_failed', reason=str(exc)))
+            continue
         evaluations.append(dict(merge_group_ids=ids, latency_us=candidate.latency))
         if candidate.latency < best.latency:
             best, selected = candidate, ids
+    report['candidate_failures'] = failures
+    report['search'] = dict(stop_reason=stop_reason, attempted_evaluations=len(evaluations) + len(failures),
+                          successful_evaluations=len(evaluations), max_candidate_evaluations=max_evaluations)
+    if not evaluations:
+        status = 'budget_exceeded' if stop_reason == 'simulation_budget_exceeded' else 'candidates_failed'
+        report.update(comparison_status=status, comparison_reason='No candidate completed validation; original transfers retained.',
+                      candidate_evaluations=[])
+        if report.get('status') != 'partial':
+            report['status'] = status
+        return
     gain = baseline.latency - best.latency
     report.update(candidate_latency_us=best.latency, improvement_us=gain,
                   improvement_ratio=gain / baseline.latency if baseline.latency else 0,

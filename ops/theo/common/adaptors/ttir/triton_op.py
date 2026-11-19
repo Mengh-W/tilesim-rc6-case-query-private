@@ -6,11 +6,12 @@ from typing import Any, final
 from core.backend.theoretical_costmodel.basic_stage_roofline.basic_cost_api import get_ttir_op_time, ModelLevel
 from core.arch import load_arc_config
 from core.pipeline.basic_operator import BasicOperator, OperatorResult, OperatorInput
-from ops.theo.common.adaptors.ttir.ttir_adapter import analyze_mlir_code
-from ops.theo.common.adaptors.ttir.loop_analyzer import create_mlir_loop_calculator, expand_all_loops
+from core.frontend.adaptor.ttir.parser_theo import analyze_mlir_code
+from core.frontend.adaptor.ttir.loop_analyzer import create_mlir_loop_calculator
+from core.frontend.adaptor.ttir.loop_expansion_theo import expand_all_loops
 from core.common import op_registry
 from core.common import OpType, BackendType
-from ops.theo.common.adaptors.ttir.ttir_utils import init_logger, TTIRExtraParam
+from core.frontend.adaptor.ttir.ttir_utils import init_logger, TTIRExtraParam
 
 logger = init_logger()
 

@@ -6,7 +6,7 @@ import itertools
 from dataclasses import dataclass, replace
 from typing import Any
 
-from core.common.entity import CoreUnit, MemLoc
+from core.common.entity import CoreUnit, DType, MemLoc
 from core.common.static_expr import eval_static_expr
 from core.frontend.ir.mir.channel import ChannelDef, ChannelMode
 from core.frontend.ir.mir.core import ForOp, FuncOp, IfOp, MirNode, MirOp, Module, SourceLoc, TaskOp, WhileOp
@@ -266,7 +266,30 @@ def _verify_special_op(
         _verify_channel_op(op, channels, ctx)
     elif op.op == "ts.mmad":
         _verify_mmad(op, ctx)
+    elif op.op == "ts.reduce_max_with_index":
+        _verify_indexed_reduce(op, ctx)
     _verify_aiv_lane(op, ctx, options)
+
+
+def _verify_indexed_reduce(op: MirOp, ctx: VerifyContext):
+    """Optional indices are element-aligned input labels, not the index output."""
+    src, value, index = op.inputs[0], op.outputs[0], op.outputs[1]
+    index_dtype = index.attrs.get("dtype")
+    if index_dtype not in {DType.INT32, DType.INT64}:
+        _fail(ctx, "indexed reduction index output must be INT32 or INT64")
+    if value.attrs.get("dtype") != src.attrs.get("dtype"):
+        _fail(ctx, "indexed reduction value dtype must match source")
+    if len(op.inputs) == 2:
+        indices = op.inputs[1]
+        if indices.attrs.get("dtype") != index_dtype:
+            _fail(ctx, "indexed reduction indices dtype must match integer index output")
+        shape, index_shape = src.attrs.get("shape", []), indices.attrs.get("shape", [])
+        if len(shape) != len(index_shape):
+            _fail(ctx, "indexed reduction indices shape must match source")
+        for source_dim, index_dim in zip(shape, index_shape):
+            left, right = _static_int(source_dim), _static_int(index_dim)
+            if left is not None and right is not None and left != right:
+                _fail(ctx, "indexed reduction indices shape must match source")
 
 
 def _verify_alloc(op: MirOp, ctx: VerifyContext):

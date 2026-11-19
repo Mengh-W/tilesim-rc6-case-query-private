@@ -45,6 +45,18 @@ HIVM_OP_MAPPING: dict[str, TileOpCode] = {
     'hivm.hir.vrelu': TileOpCode.RELU,
     'hivm.hir.vrsqrt': TileOpCode.RSQRT,
 
+    'hivm.hir.bitcast': None,  # Type-only alias; handled by the HiVM builder.
+    'hivm.hir.vand': TileOpCode.BITWISE_AND,
+    'hivm.hir.vnot': TileOpCode.BITWISE_NOT,
+    'hivm.hir.vor': TileOpCode.BITWISE_OR,
+    'hivm.hir.varange': TileOpCode.RANGE,
+    'hivm.hir.vcmp': TileOpCode.EQUAL,  # HiVM's omitted compare_mode is EQ.
+    'hivm.hir.vsel': TileOpCode.SELECT,
+    'hivm.hir.vgather': TileOpCode.GATHER,
+    'hivm.hir.vtranspose': TileOpCode.TRANSPOSE,
+    'hivm.hir.vdeinterleave': TileOpCode.DEINTERLEAVE,
+    'hivm.hir.vreduce<max_with_index_left>': TileOpCode.REDUCE_MAX_WITH_INDEX,
+
     # Reduce指令 (PIPE_V)
     # 格式: hivm.hir.vreduce <op> ins(...) outs(...) reduce_dims = [...]
     'hivm.hir.vreduce<max>': TileOpCode.REDUCE_MAX,

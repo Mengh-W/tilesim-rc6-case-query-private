@@ -96,3 +96,31 @@ VF 地址中的 LLVM trunc/sext/zext 与 arith 整数转换共用位宽语义，
 轴坐标依赖索引为每一维维护起点和终点树，以端点秩查询计算候选数量，选择候选最少的一维后再进行完整 footprint 检查。沿任意单维的非重叠分块不再扫描全部历史。不同坐标域、未知几何仍保持保守；该索引不承诺任意高维数据分布的最坏情况复杂度。MIX 完成链摘要仍按事件保留，尚未实现所有时钟历史的有界回收。
 
 仿射表达式折叠位于 `core.common.affine_expr`，VF 后端不再反向导入 HiVM 前端的私有地址函数。
+
+
+## 索引规约、向量属性与 metadata 控制数据
+
+`ts.reduce_max_with_index` 输入为 `src` 和可选 `indices`，输出为 `value`、`index`。
+不传 indices 的旧单输入形式仍有效。indices 必须与 src 的 shape 对应，dtype 与
+index 输出相同且为 INT32/INT64；两份输入都声明 READ effect，输出分别声明 WRITE。
+HiVM `indices(...)` 直接转换为第二个 MIR 输入，通用依赖调度无需识别 HiVM 名称。
+
+成本模型仍为 approximation：value max、compare/select、index reduction 使用既有
+向量 profile 估算，不执行张量数值。无 indices 时补计 source 大小的位置生成 pass；
+有 indices 时直接使用输入标签，不计生成 pass。INT64 选择按真实字节宽度计 repeat，
+index reduction 按两个 INT32 profile word 近似；不宣称这是校准过的 64 位指令序列。
+这会增加原来漏计的位置生成工作，也避免把提供的 indices 当作无需等待的数据。
+
+HiVM varange 省略 offset 时 start=0。strides 逐项解析；多个 stride 的多维仿射序列
+无法用当前 ts.range 的单一 step 表达，明确报不支持，不能拼成虚构 SSA 名称。
+目前 range 成本只消费 shape/dtype，不能据此前错误属性断言原延迟数值一定偏小。
+
+带 permutation 的 TRANSPOSE v1 是 16×16 tile completion cost 近似。模型结果显式
+返回 approximation 状态，dispatcher 将 real 注册状态降为实际近似状态，之后再做
+strict 检查。该机制不提升已有非 real 状态。无 permutation 的旧分支和显式 v0
+保持原状态与成本；普通诊断会记录新近似分支。
+
+extract_strided_metadata 的 rank-zero base 保留源控制数据的底层符号，但 offset=0、
+strides=[]。源视图的 offset/strides 由独立 metadata 结果传递给 reinterpret_cast，
+避免丢失 tensor_data 关联或重复叠加偏移。该修复只涉及已有控制数据读取，不增加
+一般张量执行能力，也不扩展根输入复杂物理布局的解释。

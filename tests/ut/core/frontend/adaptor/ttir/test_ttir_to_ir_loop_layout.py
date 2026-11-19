@@ -5,7 +5,7 @@ from core.arch import ArchName, BuiltinHardwareTarget
 from core.common.backend_config import BackendConfig, ResolvedBackend, resolve_backend
 from core.frontend.adaptor.ttir.ttir_to_ir import build_mir_from_ttir
 from core.frontend.ir.mir.core import ForOp, MirOp, Module, TaskOp
-from ops.theo.common.adaptors.ttir.ttir_adapter import _extract_arith_operations_as_tensor_data
+from core.frontend.adaptor.ttir.parser import _extract_arith_operations_as_tensor_data
 
 
 def _repo_root() -> Path:

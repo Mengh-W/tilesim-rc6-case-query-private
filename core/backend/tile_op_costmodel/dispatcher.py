@@ -3,12 +3,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from core.arch import ArchName
 from core.backend.tile_op_costmodel.entity import (
     TileOpDispatchResult,
     TileOpEntity,
     TileOpLatency,
     TileOpModelSelection,
+    TileOpModelStatus,
     TileOpModelType,
     TileOpRequest,
     TileOpType,
@@ -47,7 +50,12 @@ def dispatch_tileop_with_selection(
         op_name=request.op_name,
         attrs=request.attrs,
     )
-    return TileOpDispatchResult(latency=item.handler(resolved_request), metadata=metadata)
+    latency = item.handler(resolved_request)
+    if (TileOpModelStatus.from_value(metadata.status) is TileOpModelStatus.REAL
+            and latency.metadata.get("status") == TileOpModelStatus.APPROXIMATION.value):
+        metadata = replace(metadata, status=TileOpModelStatus.APPROXIMATION,
+                           status_reason=latency.metadata.get("status_reason"))
+    return TileOpDispatchResult(latency=latency, metadata=metadata)
 
 
 def predict_tileop(

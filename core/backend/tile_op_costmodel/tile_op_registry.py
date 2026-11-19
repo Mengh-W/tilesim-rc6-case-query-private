@@ -379,6 +379,7 @@ def _builtin_model_status(opcode: TileOpCode, op_type: TileOpType) -> tuple[Tile
     if opcode in {
         TileOpCode.CAST, TileOpCode.FLOOR_DIVIDE, TileOpCode.TOPK, TileOpCode.ROUND,
         TileOpCode.SCALAR_AIC, TileOpCode.SCALAR_AIV,
+        TileOpCode.DEINTERLEAVE, TileOpCode.REDUCE_MAX_WITH_INDEX,
     }:
         return TileOpModelStatus.APPROXIMATION, "implemented as a simplified migration costmodel"
     return TileOpModelStatus.REAL, "registered bundled TileOp costmodel"

@@ -10,6 +10,9 @@ from collections import defaultdict
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
+import math
+
+from core.backend.evaluation.budget import EvaluationBudgetExceeded
 
 from core.backend.evaluation import engine
 from core.performance_analysis.small_packets_replay import compare_candidate
@@ -101,7 +104,7 @@ def _prepare_stage(report, context, source=None):
     report["retained_small_packet_bytes"] = sum(
         transfer["bytes"] for row in report.get("records", []) for transfer in row["transfers"])
     report["optimization_hints"] = optimization_hints(report)
-    if report.get("status") not in {"not_applicable", "partial"} and 'candidate_latency_us' not in report:
+    if report.get("status") not in {"not_applicable", "partial", "budget_exceeded", "candidates_failed"} and 'candidate_latency_us' not in report:
         report["status"] = ("batching_opportunity_found" if candidates else
                             "small_packets_detected" if count else "no_small_packets_detected")
     report["transformation_applied"] = False
@@ -112,11 +115,18 @@ def analyze_small_packets(context, options):
     """Use the common native/worker protocol and preserve original IR coordinates."""
 
     supplied = options.get('small_packets', {})
-    if not isinstance(supplied, dict) or set(supplied) - {'max_candidate_evaluations'}:
+    if not isinstance(supplied, dict) or set(supplied) - {'max_candidate_evaluations', 'max_simulation_steps', 'max_simulation_seconds'}:
         raise ValueError('Invalid small_packets options')
     budget = supplied.get('max_candidate_evaluations', 12)
     if type(budget) is not int or budget < 1:
         raise ValueError('max_candidate_evaluations must be a positive integer')
+
+    max_steps = supplied.get('max_simulation_steps', 200000)
+    max_seconds = supplied.get('max_simulation_seconds', 60.0)
+    if type(max_steps) is not int or max_steps < 1:
+        raise ValueError('max_simulation_steps must be a positive integer')
+    if type(max_seconds) not in (int, float) or not math.isfinite(max_seconds) or max_seconds <= 0:
+        raise ValueError('max_simulation_seconds must be finite and positive')
 
     stages = []
     for index, item in enumerate(context.mir_inputs):
@@ -127,8 +137,16 @@ def analyze_small_packets(context, options):
             continue
         request = replace(request, options=replace(request.options, retain_trace=False,
             fast_mode=False, critical_core_only=False, subtask_profile_cache=False,
-            collect_small_packets=True))
-        result = engine.evaluate(item.module, request)
+            collect_small_packets=True,
+            max_execution_steps=min(max_steps, request.options.max_execution_steps or max_steps),
+            max_execution_seconds=min(max_seconds, request.options.max_execution_seconds or max_seconds)))
+        try:
+            result = engine.evaluate(item.module, request)
+        except EvaluationBudgetExceeded as exc:
+            stages.append(dict(mir_module_index=index, status='budget_exceeded',
+                               reason=str(exc), measurement_scope='incomplete_baseline',
+                               search=dict(stop_reason='baseline_budget_exceeded')))
+            continue
         source = item.module.attrs.get("source_ir")
         raw_report = deepcopy(result.tuning_result.get("small_packets", {}))
         compare_candidate(item, request, result, raw_report, budget)

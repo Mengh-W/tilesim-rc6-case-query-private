@@ -7,6 +7,8 @@ import re
 import math
 
 from core.frontend.adaptor.hivm.affine_expr import affine_expr_to_python
+from core.frontend.adaptor.hivm.strided_metadata import extract_metadata
+from core.frontend.adaptor.hivm.vector_ops import VECTOR_OPS, lower_vector, register_bitcast
 from core.frontend.adaptor.hivm.vf_memory import vector_memory_effects
 from core.frontend.adaptor.hivm import gm_address, local_address
 
@@ -18,6 +20,8 @@ from core.common.backend_config import ResolvedBackend
 from core.common.entity import DType, MemLoc, CoreType, CoreUnit
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.ir.mir.core import Module, SourceLoc
+from core.frontend.ir.mir.effects import Effect
+from core.frontend.adaptor.mir_utils import _lower_op, tensor_to_region
 from core.frontend.adaptor.mir_utils import IfNode, ForNode, OpNode, RangeRef, TaskNode, TensorRef, VarRef, adaptor_nodes_to_mir
 from core.frontend.adaptor.hivm.hivm_op_mapping import hivm_op_to_tileopcode, is_sync_op
 from core.frontend.adaptor.hivm.hivm_parser import (
@@ -94,6 +98,7 @@ class HIVMToIrBuilder:
         self._call_sequence = 0
         self._call_stack: list[str] = []
 
+        self.input_bindings = {}
         # 从 param.input_dict 初始化变量注册表
         if param is not None and hasattr(param, 'input_dict') and param.input_dict:
             for key, value in param.input_dict.items():
@@ -101,6 +106,7 @@ class HIVMToIrBuilder:
                 if not key.startswith('%'):
                     key = f'%{key}'
                 self.var_registry[key] = value
+                self.input_bindings[key] = value
 
     def parse_nodes(self) -> list[TaskNode]:
         """
@@ -183,18 +189,42 @@ class HIVMToIrBuilder:
         # Only this adaptor knows the source's physical local-view contract.
         # Shared TensorRef conversion must also accept RangeRef/dynamic shapes.
         from .local_address import descriptor
+        def empty_copy(node):
+            if not isinstance(node, OpNode) or node.op_code != TileOpCode.COPY:
+                return False
+            if any(key in (node.attrs or {}) for key in ('hivm_metadata_copy', 'hivm_scalar_assign')):
+                return False
+            tensors = [*node.inputs, *node.outputs]
+            if not node.inputs or not node.outputs or not all(isinstance(t, TensorRef) for t in tensors):
+                return False
+            for tensor in tensors:
+                try:
+                    shape = [eval_static_expr(str(dim)) for dim in tensor.shape]
+                except (ValueError, TypeError, NameError, SyntaxError):
+                    return False
+                if not all(type(dim) is int and dim >= 0 for dim in shape) or 0 not in shape:
+                    return False
+            return True
+
         def prepare(node):
             for obj in [*getattr(node, 'inputs', []), *getattr(node, 'outputs', [])]:
                 if isinstance(obj, TensorRef) and obj.mem_loc in {MemLoc.UB, MemLoc.L1, MemLoc.L0A, MemLoc.L0B, MemLoc.L0C}:
                     obj.physical_address = {**(obj.physical_address or {}), 'hivm_local_view': descriptor(obj)}
             for field in ('body', 'then_body', 'else_body'):
                 if hasattr(node, field):
-                    setattr(node, field, [prepare(child) for child in getattr(node, field)])
+                    setattr(node, field, [prepare(child) for child in getattr(node, field) if not empty_copy(child)])
+            if isinstance(node, OpNode) and (node.attrs or {}).get('_hivm_vector_scratch'):
+                scratch = node.attrs.pop('_hivm_vector_scratch')
+                lowered = _lower_op(node, {})
+                for tensor in scratch:
+                    tensor.physical_address = {**(tensor.physical_address or {}),
+                                               'hivm_local_view': descriptor(tensor)}
+                    lowered.effects.append(Effect.read_write(tensor_to_region(tensor)))
+                return lowered
             if isinstance(node, OpNode) and (node.attrs or {}).get('_hivm_vf_call'):
                 from .vf_lowering import _lower_hivm_vf_call
                 return _lower_hivm_vf_call(node, {})
             if isinstance(node, OpNode) and any(key in (node.attrs or {}) for key in ('hivm_metadata_copy', 'hivm_scalar_assign')):
-                from core.frontend.adaptor.mir_utils import _lower_op
                 scalar_attrs = {key: node.attrs.pop(key) for key in ('hivm_metadata_copy', 'hivm_scalar_assign') if key in node.attrs}
                 lowered = _lower_op(node, {})
                 lowered.attrs.update(scalar_attrs)
@@ -266,7 +296,11 @@ class HIVMToIrBuilder:
         # 解析函数体（直接填充到 task.body，保持函数体同层级语句完整顺序）
         self.local_scalar_memory = {}
         self.scalar_memory = {k: ('hivm_data_' + k.lstrip('%'), '0', ['1']) for k in self.tensor_data}
-        self._parse_function_body(_scope_vector_function_lines(func_info.body_lines, scope_ifs=self.shared_state), task)
+        bindings = dict(self.input_bindings)
+        body_lines = _scope_vector_function_lines(
+            func_info.body_lines, scope_ifs=self.shared_state, bindings=bindings)
+        self.var_registry.update(bindings)
+        self._parse_function_body(body_lines, task)
 
         # 设置TaskNode的核类型
         task.core_type = self.current_core_type
@@ -368,7 +402,7 @@ class HIVMToIrBuilder:
             if hivm_inst:
                 op_ir = self._parse_hivm_instruction(line)
                 if op_ir:
-                    task.body.append(op_ir)
+                    task.body.extend(op_ir if isinstance(op_ir, list) else [op_ir])
                 i += 1
                 continue
 
@@ -377,7 +411,7 @@ class HIVMToIrBuilder:
             if arith_op_info:
                 op_ir = self._parse_arith_instruction(arith_op_info)
                 if op_ir:
-                    task.body.append(op_ir)
+                    task.body.extend(op_ir if isinstance(op_ir, list) else [op_ir])
                 i += 1
                 continue
 
@@ -516,7 +550,7 @@ class HIVMToIrBuilder:
             if hivm_inst:
                 op_ir = self._parse_hivm_instruction(line)
                 if op_ir:
-                    body.append(op_ir)
+                    body.extend(op_ir if isinstance(op_ir, list) else [op_ir])
                 i += 1
                 continue
 
@@ -533,7 +567,7 @@ class HIVMToIrBuilder:
             if arith_op_info:
                 op_ir = self._parse_arith_instruction(arith_op_info)
                 if op_ir:
-                    body.append(op_ir)
+                    body.extend(op_ir if isinstance(op_ir, list) else [op_ir])
                 i += 1
                 continue
 
@@ -689,14 +723,14 @@ class HIVMToIrBuilder:
                 if hivm_inst:
                     op_ir = self._parse_hivm_instruction(line)
                     if op_ir:
-                        nodes.append(op_ir)
+                        nodes.extend(op_ir if isinstance(op_ir, list) else [op_ir])
                     i += 1
                     continue
                 arith_op_info = parse_arith_operation(line)
                 if arith_op_info:
                     op_ir = self._parse_arith_instruction(arith_op_info)
                     if op_ir:
-                        nodes.append(op_ir)
+                        nodes.extend(op_ir if isinstance(op_ir, list) else [op_ir])
                     i += 1
                     continue
                 if '=' in line and not line.startswith('}'):
@@ -1201,8 +1235,10 @@ class HIVMToIrBuilder:
             matches = [i for i, raw in enumerate(self.mlir_code.splitlines(), 1)
                        if clean_mlir_line(raw) == str(line).strip()]
             number = matches[0] if len(matches) == 1 else None
-        if number is not None and isinstance(node, OpNode):
-            node.loc = SourceLoc(str(getattr(self.param, "hivm_path", None) or "<HIVM>"), number)
+        if number is not None:
+            for item in node if isinstance(node, list) else [node]:
+                if isinstance(item, OpNode):
+                    item.loc = SourceLoc(str(getattr(self.param, "hivm_path", None) or "<HIVM>"), number)
         return node
 
     def _parse_hivm_instruction_impl(self, line: str) -> Optional[OpNode]:
@@ -1223,6 +1259,10 @@ class HIVMToIrBuilder:
             return None
 
         op_name, full_inst = hivm_inst
+
+        if op_name == "hivm.hir.bitcast":
+            register_bitcast(self, line)
+            return None
 
         # 特殊处理：为运行时值的指令提供默认值
         self._handle_runtime_value_instruction(line, op_name)
@@ -1253,8 +1293,11 @@ class HIVMToIrBuilder:
         try:
             op_code = hivm_op_to_tileopcode(op_name)
         except ValueError:
-            # 未知指令，跳过
+            logger.warning("Unsupported HiVM operation %s is skipped; predicted latency is incomplete", op_name)
             return None
+
+        if op_name in VECTOR_OPS:
+            return lower_vector(self, line, op_name, op_code)
 
         if op_code is None:
             # 不需要生成操作的指令（如pointer_cast）
@@ -1899,6 +1942,37 @@ class HIVMToIrBuilder:
             line: 赋值语句行
         """
         line = line.strip()
+        metadata = re.match(
+            r'(.+?)\s*=\s*memref\.extract_strided_metadata\s+(%[\w.-]+(?:#\d+)?)\s*:', line)
+        if metadata:
+            names = []
+            for result in metadata[1].split(','):
+                match = re.fullmatch(r'\s*(%[\w.-]+)(?::(\d+))?\s*', result)
+                if not match:
+                    raise ValueError(f'Malformed extract_strided_metadata results: {line}')
+                names.extend([f'{match[1]}#{i}' for i in range(int(match[2]))]
+                             if match[2] else [match[1]])
+            source = self.tensor_registry.get(metadata[2])
+            if source is None:
+                raise ValueError(f'Unknown extract_strided_metadata source: {metadata[2]}')
+            base, offset, sizes, strides = extract_metadata(source, names[0])
+            values = [offset, *sizes, *strides]
+            if len(names) != len(values) + 1:
+                raise ValueError(f'extract_strided_metadata result count does not match rank: {line}')
+            self.tensor_registry[names[0]] = base
+            source_memory = self.scalar_memory.get(metadata[2])
+            if source_memory is not None:
+                # The rank-zero base starts at the underlying data origin.
+                # View offset/strides travel through the separate metadata results.
+                self.scalar_memory[names[0]] = (source_memory[0], '0', [])
+            for name, value in zip(names[1:], values):
+                self.var_registry.pop(name, None)
+                self.scalar_expr_registry.pop(name, None)
+                if type(value) is int:
+                    self.var_registry[name] = value
+                else:
+                    self.scalar_expr_registry[name] = str(value)
+            return
 
         # 匹配 %var = expr 格式
         match = re.match(r'(%\w+)\s*=\s*(.+)$', line)
@@ -1920,7 +1994,7 @@ class HIVMToIrBuilder:
                     self.scalar_expr_registry[var_name] = f'{base}[{address}]'
                 return
             if expr.startswith('memref.reinterpret_cast'):
-                view = re.match(r'memref\.reinterpret_cast\s+(%[\w.-]+)\s+to offset:\s*\[([^]]*)\].*?strides:\s*\[([^]]*)\]', expr)
+                view = re.match(r'memref\.reinterpret_cast\s+(%[\w.-]+(?:#\d+)?)\s+to offset:\s*\[([^]]*)\].*?strides:\s*\[([^]]*)\]', expr)
                 if view and view.group(1) in self.scalar_memory:
                     base = self.scalar_memory[view.group(1)][0]
                     self.scalar_memory[var_name] = (base, self._scalar_value_expr(view.group(2)), [self._scalar_value_expr(x.strip()) for x in view.group(3).split(',') if x.strip()])
@@ -2174,7 +2248,7 @@ class HIVMToIrBuilder:
                     mem_loc=memref_info.mem_loc
                 )
                 if tensor_ir.mem_loc == MemLoc.GM:
-                    view = re.search(r'memref\.reinterpret_cast\s+(%[\w.-]+)\s+to offset:\s*\[([^]]*)\].*?strides:\s*\[([^]]*)\]', expr)
+                    view = re.search(r'memref\.reinterpret_cast\s+(%[\w.-]+(?:#\d+)?)\s+to offset:\s*\[([^]]*)\].*?strides:\s*\[([^]]*)\]', expr)
                     if view:
                         src = self.tensor_registry.get(view.group(1))
                         if src is None and memrefs:
@@ -2189,6 +2263,20 @@ class HIVMToIrBuilder:
                                 [self._parse_bound(x.strip()) for x in view.group(3).split(',')], tensor_ir.dtype.size)
                     if tensor_ir.physical_address is None:
                         tensor_ir.physical_address = {'gm_address_error': f'unresolved reinterpret source: {var_name}'}
+                else:
+                    view = re.search(r'memref\.reinterpret_cast\s+(%[\w.-]+(?:#\d+)?)\s+to offset:\s*\[([^]]*)\].*?strides:\s*\[([^]]*)\]', expr)
+                    if view:
+                        src = self.tensor_registry.get(view[1])
+                        if src is None:
+                            raise ValueError(f'Unknown local reinterpret source: {view[1]}')
+                        offset = self._parse_bound(view[2].strip())
+                        strides = [self._parse_bound(x.strip()) for x in view[3].split(',') if x.strip()]
+                        tensor_ir.physical_address = {'hivm_local_view': local_address.map_view(
+                            local_address.descriptor(src),
+                            lambda parent: dict(parent,
+                                byte_offset=gm_address.expr('*', offset, tensor_ir.dtype.size),
+                                shape=list(shape),
+                                strides=[gm_address.expr('*', stride, tensor_ir.dtype.size) for stride in strides]))}
                 self.tensor_registry[var_name] = tensor_ir
                 return
 

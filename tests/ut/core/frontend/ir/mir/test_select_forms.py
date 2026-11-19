@@ -14,7 +14,7 @@ from core.frontend.dsl.builders import MirOpBuilder
 from core.frontend.ir.mir.core import MirOp, Value
 from core.frontend.ir.mir.effects import EffectKind, TensorRegion
 from core.frontend.ir.mir.verifier import VerificationError, verify_module, verify_op
-from ops.theo.common.adaptors.ttir.ttir_adapter import _parse_tensor_select
+from core.frontend.adaptor.ttir.operation_parser import _parse_tensor_select
 
 
 @pytest.mark.parametrize('count', [2, 3])

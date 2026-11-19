@@ -159,7 +159,7 @@ _VF_INTRINSIC_PREFIXES = (
 _VF_SSA_TOKEN = r'%[\w.-]+(?:#[0-9]+)?'
 
 
-def _scope_vector_function_lines(body_lines: list[str], *, scope_ifs: bool = False) -> list[str]:
+def _scope_vector_function_lines(body_lines: list[str], *, scope_ifs: bool = False, bindings: dict | None = None) -> list[str]:
     """Give nested-region SSA definitions distinct names before flattening VF IR."""
     output = list(body_lines)
     def rename(line, names):
@@ -172,10 +172,16 @@ def _scope_vector_function_lines(body_lines: list[str], *, scope_ifs: bool = Fal
         index = start
         while index < end:
             line = body_lines[index]
-            definition = re.match(r'\s*(%[\w.-]+(?::\d+)?(?:\s*,\s*%[\w.-]+)*)\s*=', line)
+            definition = re.match(r'\s*(%[\w.-]+(?::\d+)?(?:\s*,\s*%[\w.-]+(?::\d+)?)*)\s*=', line)
             if definition:
                 for raw in re.findall(r'%[\w.-]+', definition.group(1)):
                     names[raw] = raw + (f'__region{scope}' if scope else '')
+                    if bindings is not None:
+                        # Apply explicit source SSA bindings to every lexical definition.
+                        # Never copy computed registry values into another region.
+                        for key, value in list(bindings.items()):
+                            if key == raw or key.startswith(raw + '#'):
+                                bindings.setdefault(names[raw] + key[len(raw):], value)
             if scope_ifs and re.search(r'\bscf\.if\b', line) and line.rstrip().endswith('{'):
                 depth = 1
                 otherwise = None
@@ -681,6 +687,7 @@ def parse_dtype(dtype_str: str) -> DType:
         'hf32': DType.HF32,
         'f8': DType.FP8,
         'fp8': DType.FP8,
+        'i1': DType.BOOL,
         'i8': DType.INT8,
         'i16': DType.INT16,
         'i32': DType.INT32,

@@ -47,6 +47,8 @@ class TileOpCode(Enum):
     # EXP 定义采用 refactor 分支的 Ascend C API 名称版本（见下方 "Ascend C API TileOps" 段）
     SQRT = ("sqrt", [CoreUnit.VEC])
     RELU = ("relu", [CoreUnit.VEC])
+    REDUCE_MAX_WITH_INDEX = ("reduce_max_with_index", [CoreUnit.VEC])
+    DEINTERLEAVE = ("deinterleave", [CoreUnit.VEC])
     REDUCE_SUM = ("reduce_sum", [CoreUnit.VEC])
     REDUCE_MAX = ("reduce_max", [CoreUnit.VEC])
     REDUCE_MIN = ("reduce_min", [CoreUnit.VEC])

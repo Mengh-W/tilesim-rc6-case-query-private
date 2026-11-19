@@ -10,7 +10,7 @@ from pathlib import Path
 
 import tilesim as ts
 from ops.eng.adaptors.ttir.common.operator import EngTriton
-from ops.theo.common.adaptors.ttir.ttir_utils import TTIRExtraParam
+from core.frontend.adaptor.ttir.ttir_utils import TTIRExtraParam
 
 
 def run_example(output_dir=None):

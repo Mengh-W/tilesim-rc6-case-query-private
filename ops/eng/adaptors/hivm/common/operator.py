@@ -80,6 +80,14 @@ class EngHivm(BasicOperator, ABC):
         if FitParamKey.SCALAR_TIME not in fit_param:
             fit_param[FitParamKey.SCALAR_TIME] = fit_param_input.get('scalar_time', 0)
 
+    @classmethod
+    def op_input_convert(cls, op_input):
+        result = super().op_input_convert(op_input)
+        # HiVM SSA names are case-sensitive, unlike ordinary operator attributes.
+        if op_input.get('input_dict') is not None:
+            result.input_dict = dict(op_input['input_dict'])
+        return result
+
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         """动态形状赋值"""
         return self.op_input.input_dict

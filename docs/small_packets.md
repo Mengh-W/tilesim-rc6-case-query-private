@@ -165,3 +165,11 @@ hanguang 会在 worker 退出前，将每项详情分别复制到持久目录，
 $env:HANGUANG_SOURCE_ROOT = "D:\RemoteDev\hanguang"
 python -m pytest tests/ut/test_small_packets_hanguang.py -q
 ```
+
+### 重放预算与失败处理
+
+`options.small_packets` 支持 `max_candidate_evaluations`（默认 12）、`max_simulation_steps`（每次仿真默认 200000）和 `max_simulation_seconds`（每次仿真默认 60 秒）。原请求更严格的预算会被保留；普通性能预测不启用这些分析预算。时间限制为解释器检查点上的协作式限制，不能中断单个正在执行的原生调用。
+
+基线超限返回 `budget_exceeded`，不输出未完成的耗时。候选超限停止后续重放；不支持的候选记录在 `candidate_failures` 中并继续检查其他候选。已完整验证的最好方案始终保留，`search.stop_reason` 单独记录停止原因。没有候选验证成功时，`has_better_strategy` 为 null，检测结果仍保留。内部非预期异常继续向上传播。
+
+while 的 before/after 区域分别搜索 COPY 合并，禁止跨条件判断边界，合并 before 区域后同步修正 `before_count`。

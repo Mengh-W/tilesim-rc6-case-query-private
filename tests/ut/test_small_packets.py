@@ -19,7 +19,7 @@ from core.arch import ArchName, BuiltinHardwareTarget
 from core.common.backend_config import BackendConfig, resolve_backend
 from core.pipeline.basic_operator import OutputOptions
 from core.pipeline.triton.ttir_to_eng_sim import ttir_to_eng_sim
-from ops.theo.common.adaptors.ttir.ttir_utils import TTIRExtraParam
+from core.frontend.adaptor.ttir.ttir_utils import TTIRExtraParam
 from tilesim.bottleneck_analysis import BottleneckContext, analyze_bottlenecks
 from core.pipeline.basic_operator import OperatorResult
 from core.frontend.adaptor.hivm.hivm_to_ir import HIVMToIrBuilder
@@ -266,3 +266,54 @@ def test_worker_snapshot_is_remapped_to_original_without_mutating_mir(tmp_path, 
     assert str(snapshot) not in json.dumps(detail)
     assert result.mir_inputs[0].module.attrs["source_ir"]["file"] == str(snapshot)
     assert "SMALL_PACKET" in detail["annotated_ir"]
+
+
+def test_ttir_while_small_packets_report_original_lines(tmp_path):
+    text = "\n\n" + TTIR.read_text(encoding="utf-8")
+    text = text.replace(
+        "    %a = tt.load",
+        "    %zero = arith.constant 0 : i32\n"
+        "    %one = arith.constant 1 : i32\n"
+        "    scf.while (%i = %zero) : (i32) -> (i32, tensor<8xf32>) {\n"
+        "    %a = tt.load",
+    ).replace(
+        "    %b = tt.load",
+        "    %condition = arith.cmpi slt, %i, %one : i32\n"
+        "    scf.condition(%condition) %i, %a : i32, tensor<8xf32>\n"
+        "    } do {\n"
+        "    ^bb0(%j: i32, %loaded: tensor<8xf32>):\n"
+        "    %b = tt.load",
+    ).replace("%sum = arith.addf %a, %b", "%sum = arith.addf %loaded, %b")
+    text = text.replace(
+        "    tt.return",
+        "    %next = arith.addi %j, %one : i32\n"
+        "    scf.yield %next : i32\n"
+        "    }\n"
+        "    %tail = tt.load %ptr0 : tensor<8x!tt.ptr<f32>>\n"
+        "    tt.return",
+    )
+    source = tmp_path / "while.ttir"
+    source.write_text(text, encoding="utf-8")
+    backend = resolve_backend(BackendConfig(target=BuiltinHardwareTarget(ArchName.N910B1)))
+    param = TTIRExtraParam(ttir_path=str(source), output=OutputOptions(
+        retain_trace=False, retain_analysis_inputs=True, collect_small_packets=True,
+        output_dir=tmp_path))
+    result = ttir_to_eng_sim(text, backend, param=param)
+    assert result.mir_inputs[0].module.attrs["source_ir"]["text"] == text
+    report = result.tuning_result["small_packets"]
+    expected = {i for i, line in enumerate(text.splitlines(), 1)
+                if "tt.load" in line or "tt.store" in line}
+    assert {row["source"]["line"] for row in report["records"]} == expected
+    annotated = Path(report["annotated_ir_path"]).read_text(encoding="utf-8")
+    annotated_lines = annotated.splitlines()
+    marked = [annotated_lines[i + 1] for i, line in enumerate(annotated_lines)
+              if "SMALL_PACKET" in line]
+    assert len(marked) == len(expected)
+    assert all("tt.load" in line or "tt.store" in line for line in marked)
+    analysis = analyze_bottlenecks(
+        BottleneckContext(result, "ttir", mir_inputs=result.mir_inputs),
+        {"bottleneck_types": ["small_packets"]},
+    )
+    locations = [loc for finding in analysis["findings"] for loc in finding["locations"]]
+    assert locations
+    assert all(loc["line"] in expected for loc in locations)

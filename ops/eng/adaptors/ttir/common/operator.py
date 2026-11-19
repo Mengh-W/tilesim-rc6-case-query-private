@@ -9,7 +9,7 @@ from core.common import OpType, BackendType, op_registry
 from core.common.backend_config import CostModelSelection, FitParamKey, ResolvedBackend
 from core.pipeline.basic_operator import BasicOperator
 from core.pipeline.triton.ttir_to_eng_sim import ttir_to_eng_sim
-from ops.theo.common.adaptors.ttir.ttir_utils import TTIRExtraParam
+from core.frontend.adaptor.ttir.ttir_utils import TTIRExtraParam
 
 
 class TTIRModelLevel(Enum):
@@ -67,6 +67,15 @@ class EngTriton(BasicOperator, ABC):
 
         if FitParamKey.SCALAR_TIME not in fit_param:
             fit_param[FitParamKey.SCALAR_TIME] = fit_param_input.get('scalar_time', 0)
+
+    @classmethod
+    def op_input_convert(cls, op_input):
+        result = super().op_input_convert(op_input)
+        # TTIR SSA identifiers are case-sensitive; the generic operator input
+        # converter lowercases parameter names intended for ordinary operators.
+        if op_input.get('input_dict') is not None:
+            result.input_dict = dict(op_input['input_dict'])
+        return result
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         return self.op_input.input_dict
