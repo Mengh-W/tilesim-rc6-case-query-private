@@ -45,8 +45,7 @@ existing binding abstraction; it is not a literal CANN boolean.
   DT_FLOAT8_E4M3FN for FP8, DT_INT8 for INT8 and DT_FLOAT for FP32.
   The existing HF32-to-FP32 geometry mapping is retained. The compatibility
   `cube_throughput: [16, 32, 16]` encodes K in bytes, not compute throughput.
-  Work/cycle values are inherited A5 baseline assumptions, **not measured
-  9579 timings or timing values supplied by this INI**.
+  FP8/FP16/BF16/INT8/FP32 timing uses the CAModel fit described below.
 - Vector register width comes from CANN; the correspondence to every
   instruction's repeat is unvalidated. The existing A5 fallback
   `../910B1/vec_cycle_910B1.csv` supplies legacy A2/A3 timing, not calibrated
@@ -130,3 +129,24 @@ Use explicit `bandwidth_instruction` for MX and layout conversions. Read
 HIT/MISS blending is empirical; it does not make STORE accesses automatically
 use UB->L2. Full old calibration narratives and parameters are retained with
 raw fitting artifacts, not duplicated in this config directory.
+
+## Cube calibration
+
+Cube MAD calibration on 2026-11-11 uses CANN 9.1.0
+`msprof op simulator` with the exact SKU target and shared `dav_3510` runtime.
+For each of 9579, 9599 and 9582, all 7,216 MMAD/MMAD_MX instruction
+durations match `a5_mmad_v2` exactly. The 17 input-type cases include ordinary
+FP32/FP16/BF16/INT8/HiF8/FP8 and MXFP8/MXFP4 pairs. The fit is
+`25 + min(ceil(M/16), ceil(N/16)) * max(ceil(M/16), ceil(N/16), 3) * q`.
+Full FP32 uses q=K; FP16/BF16 use ceil(K/16); ordinary 8-bit uses ceil(K/32).
+MMAD_MX first rounds K up to 64, then divides by 32 (8-bit) or 64 (4-bit).
+The hardware API uses `VInst.MAD_MX`, logical K and the actual compute
+precision (`DType.FP4` or `DType.FP8`); FP4 storage is half a byte per element.
+Instruction K alignment and dtype timing granules are declared in YAML.
+Samples initialize L0C, disable GEMV and have no bias. HF32 preserves each
+target's unvalidated approximation through timing parameters.
+TileOp/frontend MX representation and cross-MAD issue overlap require
+separate integration; accumulation, bias and GEMV require validation.
+The shared Cube API also serves GEMM, convolution
+and theoretical tile estimates, so those callers receive the updated single
+MAD completion cost.

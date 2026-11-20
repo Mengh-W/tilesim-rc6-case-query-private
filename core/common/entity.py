@@ -527,6 +527,7 @@ class DType(Enum):
     """处理 `DType` 的职责。"""
     FP16 = (2, "FP16")
     FP8 = (1, "FP8")
+    FP4 = (0.5, "FP4")  # Packed storage: two FP4 elements per byte.
     INT8 = (1, "INT8")
     FP32 = (4, "FP32")
     HF32 = (4, "HF32")
@@ -553,6 +554,8 @@ class DType(Enum):
             return DType.FP32
         elif precision_str in {"FP8", "FLOAT8_E4M3FN", "FLOAT8"}:
             return DType.FP8
+        elif precision_str == "FP4":
+            return DType.FP4
         elif precision_str == "INT8":
             return DType.INT8
         elif precision_str == "BOOL":

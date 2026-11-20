@@ -319,7 +319,9 @@ BandwidthRequest
 `ConfiguredCubePredictor.predict()` 的执行顺序：
 
 ```text
-CubeRequest(M,K,N,dtype)
+CubeRequest(M,K,N,dtype,instruction=VInst.MAD)
+  -> 按指令枚举查询配置并校验精度组合
+  -> 按指令的 k_alignment 对齐逻辑 K
   -> 查询 dtype 的物理 fractal
   -> ceildiv 得到 M/K/N fractal 数量
   -> 计算 work_units
@@ -334,7 +336,31 @@ CubeRequest(M,K,N,dtype)
 | 模型 | 使用场景 |
 | --- | --- |
 | `periodic_tail_pipeline_v1` | 910B3 MMAD 周期尾表模型 |
-| `fractal_repeat_v1` | 910B1 的原始 repeat 模型；950PR_9599 使用 `a5_pr_mmad_v1` |
+| `a5_mmad_v2` | 9579、9599、9582 共用的 MMAD 和 MMAD_MX 完成周期模型 |
+| `fractal_repeat_v1` | 按物理分型数量乘每分型周期；910B4-1 使用此模型 |
+
+A5 的 MX 请求使用实际计算精度，不需要额外的位宽字段：
+
+```python
+CubeRequest(m=32, k=65, n=32, dtype=DType.FP4, instruction=VInst.MAD_MX)
+```
+
+`DType.FP4.size` 表示每元素半字节的打包存储大小；此枚举不代表所有
+前端、搬运路径和 vector 指令都已支持 FP4。这里新增的是硬件 Cube 预测入口。
+
+硬件参数在 cube YAML 中声明，`model` 仍位于 `cube` 根节点：
+
+| 参数 | 含义及单位 |
+| --- | --- |
+| `instructions.MAD_MX.k_alignment` | MX 的逻辑 K 发射对齐粒度，单位为元素 |
+| `instructions.<指令>.dtypes` | 该硬件配置允许预测的指令与精度组合 |
+| `dtypes.<精度>.fractal` | 存储分型的 M/K/N 元素数 |
+| `dtypes.<精度>.k_elements_per_work` | 每个吞吐工作量对应的 K 元素数 |
+| `startup_cycles` | 单条指令的固定启动开销，单位为 cycles |
+| `min_long_side_fractals` | M/N 长边的最低计费分型数 |
+
+K 对齐仅计算一次，存储分型和耗时模型共同使用该结果。未指定
+`k_alignment` 的历史配置按一个元素对齐，即保留原始逻辑 K。
 
 ### 5.3 Vector
 

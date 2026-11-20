@@ -23,7 +23,7 @@ def test_builtin_9579_has_sku_resources_in_bytes():
     assert config.kernel_launch_overhead is None
 
 
-def test_builtin_9579_connects_hardware_bandwidth_and_compute_fallbacks():
+def test_builtin_9579_connects_hardware_bandwidth_and_compute_models():
     config = load_arch_config(ArchName.N950PR_9579)
     gmub = config.performance_models["bandwidth"]["paths"]["GM->UB"]
     assert gmub["model"] == "percore_uniform_curve_v1"
@@ -43,8 +43,9 @@ def test_builtin_9579_connects_hardware_bandwidth_and_compute_fallbacks():
     assert store.total_bytes == 212992
     assert store.latency == pytest.approx(212992 / store.bandwidth)
     cube = config.performance.predict_cube(CubeRequest(16, 16, 16, DType.FP16))
-    assert cube.work_units == cube.cycles == 1
-    assert cube.latency == pytest.approx(1 / 1650)
+    assert cube.work_units == 1
+    assert cube.cycles == 28
+    assert cube.latency == pytest.approx(28 / 1650)
     vector = config.performance.predict_vector(VectorRequest("VADD", DType.FP16))
     assert vector.cycles > 0
     assert vector.latency == pytest.approx(vector.cycles / 1650)

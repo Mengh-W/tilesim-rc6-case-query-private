@@ -7,6 +7,7 @@ from typing import Any
 from core.arch.performance.registry import PERFORMANCE_FUNCTIONS
 from core.common.entity import DType
 from core.common.log_format import logging
+from core.common.vinst import VInst
 
 logger = logging.getLogger(__name__)
 
@@ -20,10 +21,13 @@ class CubeRequest:
     k: int
     n: int
     dtype: DType
+    instruction: VInst = VInst.MAD
 
     def __post_init__(self) -> None:
         if self.m <= 0 or self.k <= 0 or self.n <= 0:
             raise ValueError("Cube M, K, and N must be positive")
+        if self.instruction not in (VInst.MAD, VInst.MAD_MX):
+            raise ValueError(f"Unsupported Cube instruction {self.instruction!r}")
 
 
 @dataclass(frozen=True)
@@ -118,30 +122,24 @@ def _fractal_repeat(request: dict[str, Any], params: dict[str, Any]) -> float:
     return float(request["work_units"]) * float(request["cycles_per_work"])
 
 
-@PERFORMANCE_FUNCTIONS.register("a5_pr_mmad_v1")
-def _a5_pr_mmad(request: dict[str, Any], params: dict[str, Any]) -> float:
-    """Ascend950PR MMAD instruction-cycle model calibrated with CAModel.
+@PERFORMANCE_FUNCTIONS.register("a5_mmad_v2")
+def _a5_mmad_v2(request: dict[str, Any], params: dict[str, Any]) -> float:
+    """MAD completion cycles fitted on the 9579, 9599 and 9582 CAModels.
 
-    ``m_fractals`` and ``n_fractals`` are the 16x16 output tiles.  The K
-    direction is first folded into the dtype-specific ``k_work_units`` (one
-    unit for FP16/BF16 per K=16, one unit for INT8/FP8 per K=32).  PR then has
-    a fixed issue/drain cost plus one cycle per effective work unit.  Very
-    small M/N tiles have the measured setup correction.
-
-    The dtype-specific shape conversion and scale remain in the YAML profile;
-    this function deliberately contains no dtype or chip-name special cases.
+    M/N storage fractals and the original K are independent timing inputs.
+    Full-precision FP32 uses one K element per work unit, including K tails.
+    MMAD_MX aligns logical K to 64 and prices native 8-bit or packed 4-bit inputs.
+    The calibrated mode initializes L0C and disables GEMV and bias.
     """
     m_tiles = int(request["m_fractals"])
     n_tiles = int(request["n_fractals"])
-    k_units = int(request["k_work_units"])
-    scale = int(request["work_scale"])
-    small_enabled = bool(request["small_tile_enabled"])
-
-    effective_work = m_tiles * n_tiles * k_units
-    if small_enabled and m_tiles <= 2 and n_tiles <= 2:
-        # CAModel: +Qk for every small tile and another +Qk on the diagonal.
-        effective_work += k_units * (1 + int(m_tiles == n_tiles))
-    return float(params.get("startup_cycles", 25)) + scale * effective_work
+    timing_k = int(request["timing_k"])
+    k_elements_per_work = int(params["k_elements_per_work"])
+    k_work = (timing_k + k_elements_per_work - 1) // k_elements_per_work
+    work = min(m_tiles, n_tiles) * max(
+        m_tiles, n_tiles, int(params["min_long_side_fractals"])
+    ) * k_work
+    return float(params["startup_cycles"]) + float(params.get("work_scale", 1)) * work
 
 
 class ConfiguredCubePredictor:
@@ -155,6 +153,11 @@ class ConfiguredCubePredictor:
         self._clock_mhz = float(clock_mhz)
 
     def predict(self, request: CubeRequest) -> CubePrediction:
+        instruction_profiles = self._config.get("instructions", {VInst.MAD.name: {}})
+        try:
+            instruction_config = instruction_profiles[request.instruction.name]
+        except KeyError as exc:
+            raise ValueError(f"Cube profile does not support {request.instruction.name}") from exc
         dtype = request.dtype
         if dtype is DType.INT32:
             # Ascend AIC has no INT32-input cube compute mode: quantized GEMMs
@@ -172,29 +175,38 @@ class ConfiguredCubePredictor:
                     "Callers still account data-movement at INT32 width."
                 )
             dtype = DType.INT8
+        supported_dtypes = instruction_config.get("dtypes")
+        if supported_dtypes is not None and dtype.desc not in supported_dtypes:
+            raise ValueError(
+                f"Cube profile does not support {request.instruction.name} with {dtype.desc}"
+            )
         try:
             dtype_config = self._config["dtypes"][dtype.desc]
         except KeyError as exc:
             raise KeyError(f"No Cube performance configuration for dtype {dtype.desc}") from exc
+        params = dict(self._config)
+        params.pop("dtypes", None)
+        params.pop("instructions", None)
+        params.update(dtype_config)
+        params.update({key: value for key, value in instruction_config.items() if key != "dtypes"})
+        # K alignment is an instruction property; storage and timing share it.
+        # Legacy MAD profiles consume logical K directly (alignment of one element).
+        k_alignment = int(params.get("k_alignment", 1))
+        aligned_k = ((request.k + k_alignment - 1) // k_alignment) * k_alignment
         fractal_m, fractal_k, fractal_n = (int(value) for value in dtype_config["fractal"])
         m_fractals = math.ceil(request.m / fractal_m)
-        k_fractals = math.ceil(request.k / fractal_k)
+        k_fractals = math.ceil(aligned_k / fractal_k)
         n_fractals = math.ceil(request.n / fractal_n)
         physical_work = m_fractals * k_fractals * n_fractals
         work_units = physical_work * int(dtype_config.get("work_per_fractal", 1))
-        k_work_units = math.ceil(k_fractals / int(dtype_config.get("k_fractals_per_work", 1)))
-        params = dict(self._config)
-        params.pop("dtypes", None)
         cycles = PERFORMANCE_FUNCTIONS.evaluate(
             self._config["model"],
             {
+                "timing_k": aligned_k,
                 "work_units": work_units,
                 "m_fractals": m_fractals,
                 "k_fractals": k_fractals,
                 "n_fractals": n_fractals,
-                "k_work_units": k_work_units,
-                "work_scale": int(dtype_config.get("work_scale", 1)),
-                "small_tile_enabled": bool(dtype_config.get("small_tile_enabled", False)),
                 "cycles_per_work": float(dtype_config.get("cycles_per_work", 1.0)),
             },
             params,

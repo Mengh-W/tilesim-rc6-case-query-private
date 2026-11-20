@@ -226,6 +226,7 @@ class VInst(Enum):
 
     # ---- CUBE ----
     MAD = ("MAD", VInstClass.CUBE)
+    MAD_MX = ("MAD_MX", VInstClass.CUBE)
 
     # ---- FIXPIPE (AIC_FIXPIPE) ----
     # L0C -> L1
