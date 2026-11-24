@@ -5,9 +5,11 @@ in `ops/eng/rms_norm/a5/normal.py` and `split_d.py`. The dispatcher in `dsl.py`,
 tiling decisions, predicates, arithmetic and datatype specialization stay on the
 master implementation. This change describes buffer addresses and lifetimes.
 
-NORMAL allocates two slots for X, Y, partial reductions, sums and rstd. Batch
+NORMAL allocates two slots for X, Y and rstd. Batch
 `i` addresses slot `i % 2`, using the full allocated stride even for a short
-last batch. Gamma is loaded once into its existing single buffer.
+last batch. Gamma is loaded once. The partial reduction scratch is used only
+inside the reduction VF; the following Newton VF consumes the sums. Neither
+scratch buffer participates in DMA, so each has one slot shared across batches.
 
 SPLIT_D rotates X, gamma, Y and rstd. The X slot follows the former-pass transfer
 ordinal; the latter pass continues after the former transfers. Gamma and Y use

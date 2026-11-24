@@ -9,7 +9,7 @@ import pytest
 from core.arch import ArchName, BuiltinHardwareTarget
 from core.backend.tile_op_costmodel.entity import TileOpLatency
 from core.common.backend_config import CostModelSuite
-from core.common.entity import BackendType, CoreUnit, MemLoc, OpType
+from core.common.entity import BackendType, CoreUnit, DType, MemLoc, OpType
 from core.common.op_registry import op_registry
 from core.common.trace_export import write_chrome_trace
 from core.common.vinst import VInst
@@ -252,6 +252,29 @@ def test_supplied_shapes_select_bf16_normal_micro_api(shapes, row, col, ub_facto
 def test_rejected_a5_public_cases_raise_explicit_errors(op, match):
     with pytest.raises(ValueError, match=match):
         op._input_check()
+
+
+def test_normal_ub_allocations_fit_119_row_tile():
+    op = _dict_op([16384, 256], x_dtype="BF16", gamma_dtype="FP32", aiv_cores=72)
+    op._input_check()
+    symbols = op._dynamic_shape_assign()
+    assert symbols["UB_FACTOR"] == 119
+    func = dsl_to_mir(op.operator_dsl, symbols).funcs[0]
+    allocation_bytes = {}
+    for node in _walk_mir(func.body):
+        if not isinstance(node, MirOp) or node.op != "ts.alloc":
+            continue
+        buffer = node.outputs[0]
+        if buffer.attrs["mem_loc"] != MemLoc.UB:
+            continue
+        dtype = buffer.attrs["dtype"]
+        if not isinstance(dtype, DType):
+            dtype = DType.from_str(dtype.upper())
+        allocation_bytes[buffer.name] = math.prod(buffer.attrs["shape"]) * dtype.size
+    assert allocation_bytes == dict(
+        xa=121856, yo=121856, gl=1024, partial=3808, sums=512, rs=1024
+    )
+    assert sum(allocation_bytes.values()) <= 248 * 1024
 
 
 def test_explicit_aiv_core_count_drives_rms_tiling():

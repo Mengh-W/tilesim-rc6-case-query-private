@@ -369,14 +369,15 @@ def test_rms_native_dtype_fold_and_split_tail(monkeypatch, dtype, gamma_dtype, c
     from pathlib import Path
     from ops.eng.rms_norm.a5 import EngRmsNormA5
     target = CustomHardwareTarget(Path(__file__).resolve().parents[4] / 'core/config/arc_config/950PR_9579/950PR_9579.yaml')
-    op = EngRmsNormA5(OperatorInput(target=target, input_dict=dict(row=3, col=col,
+    rows = 5
+    op = EngRmsNormA5(OperatorInput(target=target, input_dict=dict(row=rows, col=col,
         input_dtype=dtype, gamma_dtype=gamma_dtype, epsilon=.125)))
     params = op._dynamic_shape_assign()
     split = op._tiling_result.mode == 'SPLIT_D'
     mod = importlib.import_module('ops.eng.rms_norm.a5.' + ('split_d' if split else 'normal'))
     rt = VectorRuntime()
     names = {'FP32':'float32', 'FP16':'float16', 'BF16':'bfloat16'}
-    params.update(T=rt, NUM_CORES=1, BLOCK_FACTOR=3, ROW_FACTOR=2,
+    params.update(T=rt, NUM_CORES=1, BLOCK_FACTOR=rows, ROW_FACTOR=2,
                   dtype_x=names[dtype], dtype_y=names[dtype],
                   dtype_gamma=names[gamma_dtype], dtype_rstd='float32')
     if not split:
@@ -385,7 +386,7 @@ def test_rms_native_dtype_fold_and_split_tail(monkeypatch, dtype, gamma_dtype, c
         if hasattr(mod, name):
             monkeypatch.setattr(mod, name, value)
     rng = np.random.default_rng(220)
-    x = rng.normal(size=(3, col)).astype(np.float32)
+    x = rng.normal(size=(rows, col)).astype(np.float32)
     x[:, -16:] *= 5
     g = rng.uniform(.5, 1.5, col).astype(np.float32)
     def convert(a, dtype):
@@ -395,7 +396,7 @@ def test_rms_native_dtype_fold_and_split_tail(monkeypatch, dtype, gamma_dtype, c
             return (a.view(np.uint32) & 0xffff0000).view(np.float32)
         return a
     x, g = convert(x, dtype), convert(g, gamma_dtype)
-    y, rs = np.zeros_like(x), np.zeros((3, 1), np.float32)
+    y, rs = np.zeros_like(x), np.zeros((rows, 1), np.float32)
     (mod.rmsnorm_split_d if split else mod.rmsnorm_normal)(x, g, y, rs)
     expected = 1 / np.sqrt(np.mean(x.astype(np.float32) ** 2, axis=1, keepdims=True) + .125)
     np.testing.assert_allclose(rs, expected, rtol=2e-6)
