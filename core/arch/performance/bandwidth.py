@@ -493,19 +493,109 @@ class ConfiguredBandwidthPredictor:
     def copy_service_us(self, request: BandwidthRequest) -> float:
         """Approximate payload service from the configured completion curve.
 
+        Gated quantized curves explicitly separate transfer from fading delay:
+        use their quantized transfer term, not a derivative across the gate.
         Twice the latency increment from D/2 to D removes a constant startup
-        term for an affine curve. Keep geometry, core count, instruction and
-        cache probability. Nonpositive increments (floors/nonmonotonic fits)
-        conservatively retain full latency. This is not an issue-time fit.
+        term for other curves. Keep geometry, core count, instruction and cache
+        probability. This decomposition is not an independently fitted issue time.
         """
-        from dataclasses import replace
+
         full = self.predict(request).latency
+        path = f"{request.src_mem.value}->{request.dst_mem.value}"
+        config = self._service_path_config(path, request)
+        h = request.l2_hit_probability
+        if h is None and request.src_mem == MemLoc.GM:
+            h = self._l2_hit_rate
+        hit_path = f"L2->{request.dst_mem.value}"
+        hit_config = (
+            self._service_path_config(hit_path, request)
+            if h is not None and hit_path in self._config["paths"]
+            else None
+        )
+        payload = self._gated_payload_curve(config)
+        hit_payload = (
+            self._gated_payload_curve(hit_config) if hit_config is not None else None
+        )
+        if payload is not None or hit_payload is not None:
+
+            def path_service(curve, payload_curve):
+                def latency(r, c):
+                    return (
+                        r.bytes_per_core
+                        * r.core_count
+                        / (
+                            self._predict_gbps(c, r)
+                            * _GBPS_TO_BYTES_PER_US
+                            * self._bandwidth_scale
+                        )
+                    )
+
+                completion = latency(request, curve)
+                if payload_curve is not None:
+                    return min(completion, latency(request, payload_curve))
+                if request.burst_len <= 1:
+                    return completion
+                half = replace(request, burst_len=request.burst_len // 2)
+                fraction = 1 - half.bytes_per_core / request.bytes_per_core
+                service = (completion - latency(half, curve)) / fraction
+                return (
+                    min(service, completion)
+                    if isfinite(service) and service > 0
+                    else completion
+                )
+
+            service = path_service(config, payload)
+            if hit_config is not None:
+                service = (1 - h) * service + h * path_service(hit_config, hit_payload)
+            return min(service, full)
         if request.burst_len <= 1:
             return full
         half = replace(request, burst_len=max(1, request.burst_len // 2))
         fraction = 1 - half.bytes_per_core / request.bytes_per_core
         service = (full - self.predict(half).latency) / fraction
         return min(service, full) if isfinite(service) and service > 0 else full
+
+    def _service_path_config(self, path: str, request: BandwidthRequest) -> dict:
+        config = self._config["paths"][path]
+        if request.instruction is not None and "instructions" in config:
+            config = config["instructions"][request.instruction]
+        return config
+
+    def _gated_payload_curve(self, config: dict) -> dict | None:
+        """Keep the configured quantization, rate and core interpolation intact.
+
+        Zero only the additive delay in T=q*ceil(D/q)/B + delay(D). The
+        original completion configuration is never modified. Other curve
+        families retain the existing service approximation.
+        """
+        model = config.get("model", self._config.get("model"))
+        if model == "percore_gated_quantized_latency_v1":
+            return {**config, "model": model, "t0_ns": 0.0, "latency_rise_ns": 0.0}
+        if model == "percore_uniform_curve_v1":
+            if config["curve_model"] != "percore_gated_quantized_latency_v1":
+                return None
+            if "per_core" in config:
+                return {
+                    **config,
+                    "per_core": {
+                        n: {**p, "t0_ns": 0.0, "latency_rise_ns": 0.0}
+                        for n, p in config["per_core"].items()
+                    },
+                }
+            return {
+                **config,
+                "core_groups": [
+                    {**p, "t0_ns": 0.0, "latency_rise_ns": 0.0}
+                    for p in config["core_groups"]
+                ],
+            }
+        if model == "percore_curve_table_v1":
+            entries = {
+                n: self._gated_payload_curve(p) for n, p in config["per_core"].items()
+            }
+            if entries and all(p is not None for p in entries.values()):
+                return {**config, "per_core": entries}
+        return None
 
     def set_bandwidth_scale(self, scale: float) -> None:
         if scale <= 0:
