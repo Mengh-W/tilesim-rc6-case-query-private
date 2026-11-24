@@ -88,7 +88,9 @@ def modulo_slots(O: T.Tensor((4,), "float32")):
 
 def test_modulo_slots_keep_only_actual_memory_dependencies():
     func = dsl_to_mir(modulo_slots).funcs[0]
-    plan = DefaultExecutionPlanner(cv_group_num=1, aiv_lanes_per_group=2).build_func(func)
+    plan = DefaultExecutionPlanner(cv_group_num=1, aiv_lanes_per_group=2).build_func(
+        func
+    )
     result = EventEvaluator(execution_plan=plan, retain_events=True).run_func(func)
     vf, disjoint, overlap = [e for e in result.events if e.op_code.value in {"vf_begin", "copy"}]
     assert vf.writes[0].offsets == (0,) and vf.writes[0].sizes == (2,)
@@ -112,7 +114,9 @@ def two_loop_contexts(O: T.Tensor((8,), "float32")):
 
 def test_read_write_contexts_are_collected_separately():
     func = dsl_to_mir(two_loop_contexts).funcs[0]
-    plan = DefaultExecutionPlanner(cv_group_num=1, aiv_lanes_per_group=2).build_func(func)
+    plan = DefaultExecutionPlanner(cv_group_num=1, aiv_lanes_per_group=2).build_func(
+        func
+    )
     result = EventEvaluator(execution_plan=plan, retain_events=True).run_func(func)
     vf = next(e for e in result.events if e.op_code.value == "vf_begin")
     assert vf.reads[0].sizes == (4,)

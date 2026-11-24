@@ -1,4 +1,5 @@
 """Execute the specialized DSL's vector arithmetic, independently of VF timing."""
+from pathlib import Path
 from contextlib import nullcontext
 from types import SimpleNamespace
 
@@ -7,6 +8,7 @@ import pytest
 
 from core.arch import CustomHardwareTarget
 from core.pipeline.basic_operator import OperatorInput
+from ops.eng.rms_norm.a5 import EngRmsNormA5
 from ops.eng.add_rms_norm.a5.operator import EngAddRmsNormA5
 import ops.eng.add_rms_norm.a5.split_d as aligned
 
@@ -236,20 +238,27 @@ def test_compiled_other_add_layouts_numerically(monkeypatch, col, rows, row_fact
 
 
 @pytest.mark.parametrize('col', [4096, 8192, 24576, 24640, 32768])
-def test_compiled_rms_layouts_numerically(monkeypatch, col):
+@pytest.mark.parametrize("rows", [3, 5])
+def test_compiled_rms_layouts_numerically(monkeypatch, col, rows):
     import importlib
     mod = importlib.import_module('ops.eng.rms_norm.a5.' + ('normal' if col <= 8192 else 'split_d'))
     fn = mod.rmsnorm_normal_bf16_fp32_gamma if col <= 8192 else mod.rmsnorm_split_d_bf16_fp32_gamma
-    rt = VectorRuntime()
-    for name, value in dict(T=rt, ROW=3, COL=col, NUM_CORES=1, BLOCK_FACTOR=3,
-                            EPSILON=.125, **({'UB_FACTOR': 2} if col <= 8192 else {'ROW_FACTOR': 64})).items():
-        monkeypatch.setattr(mod, name, value)
+    target = CustomHardwareTarget(Path(__file__).resolve().parents[4] / "core/config/arc_config/950PR_9579/950PR_9579.yaml")
+    op = EngRmsNormA5(OperatorInput(target=target, input_dict=dict(
+        row=rows, col=col, input_dtype="BF16", gamma_dtype="FP32", epsilon=.125)))
+    params = op._dynamic_shape_assign()
+    params.update(T=VectorRuntime(), NUM_CORES=1, BLOCK_FACTOR=rows, ROW_FACTOR=2)
+    if col <= 8192:
+        params["UB_FACTOR"] = 2
+    for name, value in params.items():
+        if hasattr(mod, name):
+            monkeypatch.setattr(mod, name, value)
     rng = np.random.default_rng(911)
-    x = rng.normal(size=(3, col)).astype(np.float32)
+    x = rng.normal(size=(rows, col)).astype(np.float32)
     x[:, -64:] *= 5
     x = (x.view(np.uint32) & 0xffff0000).view(np.float32)
     g = rng.uniform(.5, 1.5, col).astype(np.float32)
-    y, rs = np.zeros_like(x), np.zeros((3, 1), np.float32)
+    y, rs = np.zeros_like(x), np.zeros((rows, 1), np.float32)
     fn(x, g, y, rs)
     expected = 1 / np.sqrt(np.mean(x * x, axis=1, keepdims=True) + .125)
     np.testing.assert_allclose(rs, expected, rtol=2e-6)
