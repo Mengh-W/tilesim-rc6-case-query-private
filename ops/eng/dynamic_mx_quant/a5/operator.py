@@ -103,6 +103,7 @@ class EngDynamicMxQuant(EngineeringOperator):
             "ROWS_PER_UB": tiling.ub_row_normal_block_num,
             "ROW_UB_LOOPS": tiling.ub_row_loop_num,
             "COL_BLOCKS": tiling.ub_col_normal_block_num,
+            "MAX_UB_BLOCKS": tiling.max_ub_block_num,
             "VFSIM_OUT_DIR": _VFSIM_OUT_DIR,
         }
 

@@ -14,8 +14,9 @@ from core.frontend.dsl import T
     ROWS_PER_UB,
     ROW_UB_LOOPS,
     COL_BLOCKS,
+    MAX_UB_BLOCKS,
     VFSIM_OUT_DIR,
-) = T.define_symbol(10)
+) = T.define_symbol(11)
 
 
 
@@ -26,10 +27,15 @@ def dynamic_mx_quant_bf16_fp4(
     mxscale: T.Tensor((ROW, SCALE_COL), "int8"),
 ):
     with T.task("dynamic_mx_quant_tail_axis", grid=(USED_CORE_NUM,), core_type="AIV") as core_id:
+        # Arch35 InitBuffer sizes a slot for the maximum number of 32-value blocks.
+        x_slot_elements = MAX_UB_BLOCKS * 32
+        y_slot_bytes = x_slot_elements // 2
+        scale_slot_bytes = T.ceildiv(MAX_UB_BLOCKS, 128) * 128
+        x_ub = T.alloc.ub((2 * x_slot_elements,), "bfloat16")
         max_exp_ub = T.alloc.ub((ROWS_PER_UB * COL_BLOCKS,), "uint16")
         recip_scale_ub = T.alloc.ub((ROWS_PER_UB * COL_BLOCKS,), "uint16")
-        y_ub = T.alloc.ub((ROWS_PER_UB * COL_PACKED,), "int8")
-        scale_ub = T.alloc.ub((ROWS_PER_UB * SCALE_COL,), "int8")
+        y_ub = T.alloc.ub((2 * y_slot_bytes,), "int8")
+        scale_ub = T.alloc.ub((2 * scale_slot_bytes,), "int8")
 
         p = T.alloc.reg((128,), "bool", storage="PredicateRegister")
         valid = T.alloc.reg((128,), "bool", storage="PredicateRegister")
@@ -71,7 +77,11 @@ def dynamic_mx_quant_bf16_fp4(
             loop_2vf = T.ceildiv(total_blocks, 8)
             loop_1vf = T.ceildiv(total_blocks, 128)
 
-            x_ub = T.compute.data_copy_pad(
+            slot = ub_loop % 2
+            x_base = slot * x_slot_elements
+            y_base = slot * y_slot_bytes
+            scale_base = slot * scale_slot_bytes
+            T.compute.data_copy_pad(
                 x[row_start:row_end, 0:COL],
                 overload="ext_params",
                 block_count=active_rows,
@@ -80,17 +90,15 @@ def dynamic_mx_quant_bf16_fp4(
                 dst_stride=0,
                 is_pad=True,
                 right_padding=0,
-                shape=(ROWS_PER_UB * COL,),
-                dtype="bfloat16",
-                mem_loc="UB",
+                dst=x_ub[x_base:x_base + active_rows * COL],
                 pipeline_role="tail_axis_copy_in_bf16",
             )
 
-            with T.vf(vf_id="ComputeMaxExpOcpBf16", has_barrier=False):
+            with T.vf(vf_id="ComputeMaxExpOcpBf16", has_barrier=False, bound_memory_regions=True):
                 T.vinst.vbr(exp_mask, mask_s, form="b16")
                 T.vinst.pset_b16(p, pattern="PAT_ALL")
                 for i in T.serial(loop_2vf):
-                    T.vinst.vlds((x0, x1), x_ub[i * 256:i * 256 + 256], catalog_mode="DINTLV_B16")
+                    T.vinst.vlds((x0, x1), x_ub[x_base + i * 256:x_base + i * 256 + 256], catalog_mode="DINTLV_B16")
                     T.vinst.vand(extract0, x0, exp_mask, p, form="b16")
                     T.vinst.vand(extract1, x1, exp_mask, p, form="b16")
                     T.vinst.vmax(max_exp, extract0, extract1, p, form="uint16")
@@ -98,7 +106,7 @@ def dynamic_mx_quant_bf16_fp4(
                     T.vinst.vstui(max_exp_ub[i * 8:i * 8 + 8], max_exp, form="uint16", count=8, align_state_id="max_exp_store", align_state_operation="append")
                 T.vinst.vstai(max_exp_ub, form="uint16", align_state_id="max_exp_store", align_state_operation="consume")
             count = T.scalar(total_blocks)
-            with T.vf(vf_id="ComputeScaleOcp", has_barrier=False):
+            with T.vf(vf_id="ComputeScaleOcp", has_barrier=False, bound_memory_regions=True):
                 T.vinst.vbr(exp_mask, mask_s, form="b16")
                 T.vinst.vbr(max_value, max_s, form="b16")
                 T.vinst.vbr(scale_bias, bias_s, form="b16")
@@ -120,30 +128,32 @@ def dynamic_mx_quant_bf16_fp4(
                     T.vinst.vsel(half_scale, half_scale, nan_value, valid, form="b16")
                     T.vinst.vsel(scale_value, scale_value, fp8_nan, valid, form="b16")
                     T.vinst.vsel(half_scale, half_scale, zero, nonzero, form="b16")
-                    T.vinst.vsts(scale_ub[i * 128:i * 128 + 128], scale_value, p, form="uint16", catalog_mode="PK_B16")
+                    T.vinst.vsts(scale_ub[scale_base + i * 128:scale_base + i * 128 + 128], scale_value, p, form="uint16", catalog_mode="PK_B16")
                     T.vinst.vsel(half_scale, special_exp, half_scale, special, form="b16")
                     T.vinst.vsts(recip_scale_ub[i * 128:i * 128 + 128], half_scale, p, form="uint16")
-            with T.vf(vf_id="ComputeDataOptimizeBf16", has_barrier=False):
+            with T.vf(vf_id="ComputeDataOptimizeBf16", has_barrier=False, bound_memory_regions=True):
                 T.vinst.pset_b16(p, pattern="PAT_ALL")
                 for i in T.serial(loop_2vf):
-                    T.vinst.vlds((x0, x1), x_ub[i * 256:i * 256 + 256], catalog_mode="DINTLV_B16")
+                    T.vinst.vlds((x0, x1), x_ub[x_base + i * 256:x_base + i * 256 + 256], catalog_mode="DINTLV_B16")
                     T.vinst.vlds(half_scale_bf, recip_scale_ub[i * 8:i * 8 + 8], form="uint16", catalog_mode="E2B_B16")
                     T.vinst.vmul(b0, x0, half_scale_bf, p, form="bf16")
                     T.vinst.vmul(b1, x1, half_scale_bf, p, form="bf16")
                     T.vinst.vintlv((x0, x1), b0, b1, form="bf16")
                     T.vinst.vcvt_bf16_to_f4e2m1x2(q0, x0, p)
                     T.vinst.vcvt_bf16_to_f4e2m1x2(q1, x1, p)
-                    T.vinst.vsts(y_ub[i * 128:i * 128 + 64], q0, p, form="int8", catalog_mode="PK4_B32")
-                    T.vinst.vsts(y_ub[i * 128 + 64:i * 128 + 64 + 64], q1, p, form="int8", catalog_mode="PK4_B32")
+                    T.vinst.vsts(y_ub[y_base + i * 128:y_base + i * 128 + 64], q0, p, form="int8", catalog_mode="PK4_B32")
+                    T.vinst.vsts(y_ub[y_base + i * 128 + 64:y_base + i * 128 + 64 + 64], q1, p, form="int8", catalog_mode="PK4_B32")
 
             T.compute.data_copy_pad(
-                y_ub[0:active_rows * COL_PACKED], dst=y_packed[row_start:row_end, 0:COL_PACKED],
+                y_ub[y_base:y_base + active_rows * COL_PACKED], dst=y_packed[row_start:row_end, 0:COL_PACKED],
                 overload="ext_params", block_count=active_rows, block_len=COL_PACKED,
+                pipeline_role="tail_axis_copy_out_fp4_packed",
                 src_stride=0, dst_stride=0,
             )
             T.compute.data_copy_pad(
-                scale_ub[0:active_rows * SCALE_COL], dst=mxscale[row_start:row_end, 0:SCALE_COL],
+                scale_ub[scale_base:scale_base + active_rows * SCALE_COL], dst=mxscale[row_start:row_end, 0:SCALE_COL],
                 overload="ext_params", block_count=active_rows, block_len=SCALE_COL,
+                pipeline_role="tail_axis_copy_out_e8m0",
                 src_stride=0, dst_stride=0, padding_mode="Compact",
             )
 
