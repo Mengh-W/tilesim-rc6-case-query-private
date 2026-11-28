@@ -13,6 +13,48 @@ _GBPS_TO_BYTES_PER_US = 1000.0
 
 
 @dataclass(frozen=True)
+class SharedHBMConfig:
+    """Aggregate decimal GB/s; one total cap, with proportional scaling of native demand."""
+
+    capacity_GBs: float
+    allocation: str = "total_demand_proportional"
+    group_read_capacity_GBs: float | None = None
+    aic_write_capacity_GBs: float | None = None
+    aiv_write_capacity_GBs: float | None = None
+    scope: str = "all_groups"
+
+    def __post_init__(self):
+        if (
+            isinstance(self.capacity_GBs, bool)
+            or not isinstance(self.capacity_GBs, (int, float))
+            or not isfinite(self.capacity_GBs)
+            or self.capacity_GBs <= 0
+        ):
+            raise ValueError("shared_hbm.capacity_GBs must be positive and finite")
+        for name in (
+            "group_read_capacity_GBs",
+            "aic_write_capacity_GBs",
+            "aiv_write_capacity_GBs",
+        ):
+            value = getattr(self, name)
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not isfinite(value)
+                or value <= 0
+            ):
+                raise ValueError(
+                    f"shared_hbm.{name} must be positive and finite or None"
+                )
+        if self.scope != "all_groups":
+            raise ValueError(
+                "shared_hbm.scope must be all_groups"
+            )
+        if self.allocation != "total_demand_proportional":
+            raise ValueError("shared_hbm.allocation must be total_demand_proportional")
+
+
+@dataclass(frozen=True)
 class BandwidthRequest:
     burst: int
     burst_len: int

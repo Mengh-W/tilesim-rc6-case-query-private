@@ -161,9 +161,15 @@ def _trace_row(self, event: Event, timing: EventTiming) -> dict:
         "duration_model_key": event.duration_model_key,
         "resource": event.resource.unit.desc if event.resource else None,
         "resource_id": resource_key,
-        "cv_group": event.resource.cv_group if event.resource else event.attrs.get("cv_group"),
+        "cv_group": (
+            event.resource.cv_group if event.resource else event.attrs.get("cv_group")
+        ),
         "lane": event.resource.lane if event.resource else event.attrs.get("aiv_lane"),
-        "physical_core": event.resource.physical_core if event.resource else event.attrs.get("physical_core"),
+        "physical_core": (
+            event.resource.physical_core
+            if event.resource
+            else event.attrs.get("physical_core")
+        ),
         "start": timing.start,
         "end": timing.end,
         "duration": timing.duration,
@@ -179,10 +185,21 @@ def _trace_row(self, event: Event, timing: EventTiming) -> dict:
         },
         "small_pkt_transfer": {
             f"{path[0].name}_2_{path[1].name}": data_size
-            for path, data_size in (event.attrs.get("_small_pkt_transfer") or {}).items()
+            for path, data_size in (
+                event.attrs.get("_small_pkt_transfer") or {}
+            ).items()
         },
         "vector_chain": event.attrs.get("_vector_chain"),
-        **({"copy_pipeline": event.attrs["_copy_pipeline"]} if "_copy_pipeline" in event.attrs else {}),
+        **(
+            {"copy_pipeline": event.attrs["_copy_pipeline"]}
+            if "_copy_pipeline" in event.attrs
+            else {}
+        ),
+        **(
+            {"shared_hbm": event.attrs["_shared_hbm"]}
+            if "_shared_hbm" in event.attrs
+            else {}
+        ),
         "predecessors": [
             {"event_id": pred.event_id, "kind": pred.kind.value, "reason": pred.reason}
             for pred in event.predecessors

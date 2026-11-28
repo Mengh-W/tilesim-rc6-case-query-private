@@ -4,6 +4,7 @@ from core.arch.performance.bandwidth import (
     BandwidthPrediction,
     BandwidthRequest,
     ConfiguredBandwidthPredictor,
+    SharedHBMConfig,
 )
 from core.arch.performance.cube import CubePrediction, CubeRequest, ConfiguredCubePredictor
 from core.arch.performance.vector import ConfiguredVectorPredictor, VectorPrediction, VectorRequest
@@ -22,6 +23,10 @@ class ArchitecturePerformance:
         vec_states=None,
     ):
         bandwidth_config = models.get("bandwidth", {})
+        shared_hbm = bandwidth_config.get("shared_hbm")
+        self.shared_hbm = (
+            SharedHBMConfig(**shared_hbm) if shared_hbm is not None else None
+        )
         cube_config = models.get("cube", {})
         vector_config = models.get("vector", {})
         if not bandwidth_config or not cube_config:

@@ -32,7 +32,13 @@ def memory_slice(nodes):
             if node.op in {'ts.set_l2_cache_hint','ts.data_cache_clean_and_invalid','ts.set_atomic_add','ts.set_atomic_max','ts.set_atomic_min'}:
                 raise UnsupportedL2Access('shared L2 does not approximate cache/atomic controls')
             gm = any(e.region.mem_loc == MemLoc.GM for e in node.effects)
-            if gm or node.scalar_effect is not None or node.attrs.get('hivm_ssbuffer') or node.attrs.get('sync_type') in {'hivm.hir.sync_block_set', 'hivm.hir.sync_block_wait'}:
+            if (
+                gm
+                or node.scalar_effect is not None
+                or node.attrs.get("hivm_ssbuffer")
+                or node.attrs.get("sync_type")
+                in {"hivm.hir.sync_block_set", "hivm.hir.sync_block_wait"}
+            ):
                 if gm and node.op not in {'ts.copy', 'ts.data_copy', 'ts.data_copy_pad', 'ts.fixpipe'}:
                     raise UnsupportedL2Access(f'shared L2 unsupported GM operation: {node.op}')
                 result.append(node)
@@ -41,12 +47,19 @@ def memory_slice(nodes):
             spec = node.control if isinstance(node, WhileOp) else None
             if spec:
                 split = spec.before_count
-                before,after = memory_slice(node.body[:split]),memory_slice(node.body[split:])
+                before = memory_slice(node.body[:split])
+                after = memory_slice(node.body[split:])
                 result.append(replace(node,body=before+after,control=replace(spec,before_count=len(before))))
             else:
                 result.append(replace(node, body=memory_slice(node.body)))
         elif isinstance(node, IfOp):
-            result.append(replace(node, then_body=memory_slice(node.then_body), else_body=memory_slice(node.else_body)))
+            result.append(
+                replace(
+                    node,
+                    then_body=memory_slice(node.then_body),
+                    else_body=memory_slice(node.else_body),
+                )
+            )
     return result
 
 

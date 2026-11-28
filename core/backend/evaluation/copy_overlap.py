@@ -77,6 +77,10 @@ class CopyOverlapEvaluator(GraphEventEvaluator):
                 event.add_predecessor(self._flag_events[flag], PredecessorKind.SYNC, "wait flag completion")
 
     def _finish_event_preparation(self):
+        self._prepare_copy_order()
+        super()._finish_event_preparation()
+
+    def _prepare_copy_order(self):
         transfer_ops = {TileOpCode.COPY, TileOpCode.DATA_COPY, TileOpCode.DATA_COPY_PAD,
                         TileOpCode.FIXPIPE, TileOpCode.LOAD_DATA}
         for event in self._pending_events.values():
@@ -90,7 +94,6 @@ class CopyOverlapEvaluator(GraphEventEvaluator):
                 if p.kind == PredecessorKind.RESOURCE and p.reason == "same resource"
                 and p.event_id in self._overlap_events else p
                 for p in event.predecessors]
-        super()._finish_event_preparation()
 
     def _predecessor_ready(self, predecessor):
         t = self._timings[predecessor.event_id]
@@ -129,12 +132,11 @@ class CopyOverlapEvaluator(GraphEventEvaluator):
             accounting="service time; request lifetime in trace start/end")
         self._timings[event.id] = EventTiming(event.id, issue, end, end - issue)
 
-    def _service_duration(self, event, result):
-        """Split each physical transfer, retaining all other instruction costs."""
-        service = result.latency
-        payload_total = 0.0
+    @staticmethod
+    def _transfer_requests(event, result):
+        """Pair each physical payload with the request used by the bandwidth model."""
         probabilities = iter(event.attrs.get("_l2_probabilities", ()))
-        performance = self.duration_provider.arc_config.performance
+        local = {MemLoc.UB, MemLoc.L1, MemLoc.L0A, MemLoc.L0B, MemLoc.L0C}
         for inst in result.costmodel.get("transfer_instructions", ()):
             src, dst = MemLoc(inst["src_mem"]), MemLoc(inst["dst_mem"])
             h = next(probabilities, inst.get("l2_hit_probability")) if MemLoc.GM in {src, dst} else None
@@ -144,13 +146,19 @@ class CopyOverlapEvaluator(GraphEventEvaluator):
             size = int(inst.get("bytes", 0))
             if size <= 0 or count <= 0:
                 continue
-            local = {MemLoc.UB, MemLoc.L1, MemLoc.L0A, MemLoc.L0B, MemLoc.L0C}
-            request = BandwidthRequest(
+            yield size, BandwidthRequest(
                 burst=count, burst_len=max(1, (size + count - 1) // count),
                 src_mem=src, dst_mem=dst, core_type=event.resource.unit.core_type,
                 core_count=1 if src in local and dst in local else int(inst.get("core_count", 1)),
                 src_stride=int(inst.get("src_stride", 0)), dst_stride=int(inst.get("dst_stride", 0)),
                 instruction=inst.get("bandwidth_instruction"), l2_hit_probability=h)
+
+    def _service_duration(self, event, result):
+        """Split each physical transfer, retaining all other instruction costs."""
+        service = result.latency
+        payload_total = 0.0
+        performance = self.duration_provider.arc_config.performance
+        for _, request in self._transfer_requests(event, result):
             full = performance.predict_bandwidth(request).latency
             payload = performance.copy_service_us(request)
             payload_total += payload
