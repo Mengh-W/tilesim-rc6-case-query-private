@@ -23,7 +23,7 @@ class ExprEvaluator:
         self.dynamic_shape = dynamic_shape or {}
         self.env = env if env is not None else {}
 
-    def const_or_expr(self, value: ast.AST | Any) -> Any:
+    def const_or_expr(self, value: ast.AST | Any, *, fold_constants: bool = False) -> Any:
         """处理 `const_or_expr` 的职责。"""
         if value is None:
             return None
@@ -36,19 +36,19 @@ class ExprEvaluator:
             if expr in self.dynamic_shape:
                 return self.dynamic_shape[expr]
 
-            evaluated = self.eval_static_expr(expr)
+            evaluated = self.eval_static_expr(expr, fold_constants=fold_constants)
             if evaluated is not None:
                 return evaluated
 
             substituted = self.substitute_dynamic_symbols(self.substitute_local_symbols(expr))
-            evaluated = self.eval_static_expr(substituted)
+            evaluated = self.eval_static_expr(substituted, fold_constants=fold_constants)
             if evaluated is not None:
                 return evaluated
             return substituted
 
-    def eval_static_expr(self, expr: str) -> Any | None:
+    def eval_static_expr(self, expr: str, *, fold_constants: bool = False) -> Any | None:
         """处理 `eval_static_expr` 的职责。"""
-        if not self.dynamic_shape:
+        if not self.dynamic_shape and not fold_constants:
             return None
         try:
             return eval_static_expr(expr, self.dynamic_shape)

@@ -129,7 +129,7 @@ class GraphEventEvaluator(EventEvaluator):
         edges_by_src = self._edges_by_dst.get(subtask.id, {})
         for source in sorted(self._subtask_dependencies.get(subtask.id, set())):
             edges = edges_by_src.get(source)
-            frontiers = [self._frontiers[source]] if not edges else [
+            frontiers = [self._frontiers[source]] if edges is None else [
                 self._push_frontiers.get((str(edge.channel), edge.token, source), self._frontiers[source])
                 for edge in edges]
             for frontier in frontiers:

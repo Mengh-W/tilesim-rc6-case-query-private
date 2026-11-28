@@ -10,6 +10,7 @@ from core.common.op_registry import op_registry
 from core.common.trace_export import write_chrome_trace
 from core.frontend.dsl.ast_to_mir import dsl_to_mir
 from core.frontend.ir.mir.core import ForOp, IfOp, MirOp, TaskOp
+from core.backend.planning.channel_runtime import ChannelRuntime
 from core.backend.planning.subtask_graph import SubTaskGraph
 from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp
 from core.pipeline.basic_operator import OperatorExtraParam, OperatorInput
@@ -229,11 +230,30 @@ def test_sfa_split_g_graph_uses_two_cube_groups_per_query():
     assert len([s for s in graph.subtasks if s.task_name == "sfa_update_single"]) == 4
     assert not [s for s in graph.subtasks if s.task_name in {"sfa_update_first", "sfa_update_last"}]
     assert {s.cv_group for s in graph.subtasks if s.task_name == "sfa_bmm1"} == {0, 1}
+    pipe = graph.channels["v0_res_pipe"]
+    assert (pipe.producers, pipe.fanout, pipe.capacity, pipe.bind) == (4, 2, 3, "global")
+    assert pipe.attrs["fixed_slots"]
     assert all(
         len(subtask.pushes) == 1
         for subtask in graph.subtasks
         if subtask.task_name == "sfa_gather"
     )
+
+
+@pytest.mark.parametrize("g, cores", [(64, 1), (128, 2)])
+@pytest.mark.parametrize("queries", [1, 2])
+def test_sfa_gather_slot_uses_s2_order_only_for_one_query_per_group(g, cores, queries):
+    op = EngSparseFlashAttention(_op_input(
+        s1=queries, n1=g, aic_core_num=cores, aiv_core_num=2 * cores,
+        sparse_size=512, actual_kv_len=512, valid_sparse_count=512,
+    ))
+    func = dsl_to_mir(op.operator_dsl, op._dynamic_shape_assign()).funcs[0]
+    graph = SubTaskGraph.from_func(func, cv_group_num=cores, aiv_lanes_per_group=2, core_mapping=op.core_mapping)
+    runtime = ChannelRuntime(graph)
+    gathers = {task.index: task for task in graph.subtasks if task.task_name == "sfa_gather"}
+    assert runtime.can_run(gathers[0, 0, 0, 0])
+    assert runtime.can_run(gathers[0, 0, 1, 0])
+    assert runtime.can_run(gathers[0, 0, 3, 0]) == (queries > 1)
 
 
 def test_sfa_multi_tile_graph_has_online_state_dependencies():
@@ -263,12 +283,10 @@ def test_sfa_multi_tile_graph_has_online_state_dependencies():
         "sfa_update_next",
         "sfa_update_last",
     }
-    assert graph.channels["v0_res_pipe"].producers == 2
-    assert graph.channels["v0_res_pipe"].fanout == 1
-    assert "materialize" not in graph.channels["v0_res_pipe"].attrs
-    assert graph.channels["v0_res_split_pipe"].producers == 4
-    assert graph.channels["v0_res_split_pipe"].fanout == 2
-    assert graph.channels["v0_res_split_pipe"].bind == "global"
+    pipe = graph.channels["v0_res_pipe"]
+    assert (pipe.producers, pipe.fanout, pipe.capacity, pipe.bind) == (2, 1, 3, "global")
+    assert pipe.attrs["fixed_slots"]
+    assert "materialize" not in pipe.attrs
     assert graph.channels["q_l1_multi_pipe"].fanout == 3
     assert "materialize" not in graph.channels["selected_k_l1_pipe"].attrs
     assert graph.channels["score_pipe"].fanout == 2

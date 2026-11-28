@@ -34,3 +34,22 @@ class ChannelDef:
             raise ValueError("Channel producers must be positive")
         if self.mode == ChannelMode.FIFO and self.fanout != 1:
             raise ValueError("FIFO channel fanout must be 1")
+        ordered_tokens = self.attrs.get("ordered_tokens", False)
+        if type(ordered_tokens) is not bool:
+            raise ValueError("pipe ordered_tokens must be a boolean")
+        if ordered_tokens and not self.attrs.get("fixed_slots"):
+            raise ValueError("ordered_tokens requires fixed_slots=True")
+
+    def validate_stage(self, stage: int) -> None:
+        if type(stage) is not int or stage < 0:
+            raise ValueError("pipe stage must be a nonnegative integer")
+        if stage and (not self.attrs.get("fixed_slots") or self.mode != ChannelMode.FIFO or self.producers != 1):
+            raise ValueError("multiple stages require a single-producer fixed-slot QueuePipe")
+
+    def validate_push_fanout(self, fanout: Any, *, allow_expr: bool = False) -> None:
+        if self.mode != ChannelMode.BROADCAST:
+            raise ValueError("push fanout requires a BroadcastPipe")
+        if allow_expr and isinstance(fanout, str):
+            return
+        if type(fanout) is not int or not 1 <= fanout <= self.fanout:
+            raise ValueError(f"push fanout must be an integer in [1, {self.fanout}], got {fanout!r}")

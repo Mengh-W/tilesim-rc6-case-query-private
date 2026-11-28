@@ -131,6 +131,7 @@ class EngSparseFlashAttention(EngineeringOperator):
             "INDEX_TYPE": DType.INT32,
             "IS_FP16": int(shape["dtype"] is DType.FP16),
             "SM_SCALE": shape["scale_value"],
+            "WORKSPACE_GROUPS": max(1, self.op_input.aic_core_num // shape["g_parts"]),
         }
 
     def _shape_values(self) -> dict[str, Any]:

@@ -22,7 +22,6 @@ def _push(channel: str, token) -> MirOp:
 def _pop(channel: str, token, consumer=0) -> MirOp:
     return MirOp(
         op="ts.channel_pop",
-        outputs=[Value("data")],
         attrs={"channel": channel, "token": token, "consumer": consumer},
     )
 
@@ -51,10 +50,23 @@ def test_token_coverage_accepts_matched_tokens():
     verify_module(module)  # both popped tokens are produced -> ok
 
 
+@pytest.mark.parametrize(("channel", "stage", "message"), [
+    (ChannelDef("pipe", attrs={"fixed_slots": True}), -1, "nonnegative integer"),
+    (ChannelDef("pipe"), 1, "single-producer fixed-slot QueuePipe"),
+    (ChannelDef("pipe", producers=2, attrs={"fixed_slots": True}), 1, "single-producer"),
+])
+def test_verifier_rejects_invalid_channel_stage(channel, stage, message):
+    push = _push("pipe", 0)
+    push.attrs["stage"] = stage
+    with pytest.raises(VerificationError, match=message):
+        verify_module(_module_with_channel(channel, [push], []))
+
+
 def test_task_recurrence_accepts_previous_instance_token():
     module = Module([FuncOp("kernel", channels=[ChannelDef("state")], body=[
         TaskOp("seed", [], [], [_push("state", 0)]),
         TaskOp("step", [IndexVar("i")], [3], [_pop("state", "i"), _push("state", "i + 1")]),
+        TaskOp("finish", [], [], [_pop("state", 3)]),
     ])])
     verify_module(module)
     from core.backend.planning.subtask_graph import SubTaskGraph
@@ -62,6 +74,14 @@ def test_task_recurrence_accepts_previous_instance_token():
     assert graph.dependencies["step(0,)"] == {"seed()"}
     assert graph.dependencies["step(1,)"] == {"step(0,)"}
     assert graph.dependencies["step(2,)"] == {"step(1,)"}
+    assert graph.dependencies["finish()"] == {"step(2,)"}
+
+
+def test_empty_task_does_not_require_a_producer():
+    module = Module([FuncOp("kernel", channels=[ChannelDef("partial")], body=[
+        TaskOp("disabled", [IndexVar("i")], [0], [_pop("partial", 0)]),
+    ])])
+    verify_module(module)
 
 
 def test_token_coverage_rejects_unmatched_pop_token():
@@ -86,7 +106,7 @@ def test_token_coverage_skips_when_tokens_are_symbolic():
     verify_module(module)
 
 
-def test_token_coverage_skips_when_token_uses_serial_loop_index():
+def test_token_using_serial_loop_index_is_rejected_at_the_push():
     module = _module_with_channel(
         ChannelDef("pipe"),
         producer_body=[
@@ -100,7 +120,8 @@ def test_token_coverage_skips_when_token_uses_serial_loop_index():
         consumer_body=[_pop("pipe", 9)],
         producer_ranges=(2,),
     )
-    verify_module(module)
+    with pytest.raises(VerificationError, match="task 'producer'.*ts.channel_push.*channel 'pipe'.*outside loops"):
+        verify_module(module)
 
 
 def test_same_subtask_channel_bind_is_rejected():

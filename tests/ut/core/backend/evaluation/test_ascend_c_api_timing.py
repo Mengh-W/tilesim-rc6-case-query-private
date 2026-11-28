@@ -25,6 +25,34 @@ def provider():
     )))
 
 
+@T.prim_func
+def gelu_to_fixed_pipe():
+    pipe = T.QueuePipe("gelu_out", shape=(128,), dtype="float16", mem_loc="UB",
+                       capacity=1, fixed_slots=True)
+    with T.task("writer", grid=(1,), core_type="AIV") as t:
+        src = T.alloc.ub((128,), "float16")
+        scratch = T.alloc.ub((512,), "uint8")
+        T.compute.gelu(src, scratch, dst=pipe[0:128], data_size=128)
+        pipe.push(token=t, slot=0)
+    with T.task("reader", grid=(1,), core_type="AIV") as t:
+        pipe.pop(token=t)
+        T.compute.rsqrt(pipe[0:128], count=128)
+
+
+def test_fixed_gelu_output_operand_matches_write_effect():
+    func = dsl_to_mir(gelu_to_fixed_pipe).funcs[0]
+    plan = DefaultExecutionPlanner(cv_group_num=1, aiv_lanes_per_group=2).build_func(func)
+    result = EventEvaluator(cv_group_num=1, aiv_lanes_per_group=2, duration_provider=provider(),
+                            execution_plan=plan, retain_events=True).run_func(func)
+    event = next(e for e in result.events if e.op_code is TileOpCode.GELU)
+    # GELU writes both scratch and destination, but has only one output operand.
+    (output,) = event.attrs["_output_regions"]
+    destination = next(r for r in event.writes if r.attrs.get("workspace") == "gelu_out")
+    assert output.storage_key == destination.storage_key
+    assert output.attrs["workspace_slot"] == destination.attrs["workspace_slot"] == 0
+    assert (output.offsets, output.sizes) == (destination.offsets, destination.sizes)
+
+
 def rsqrt_event(count, *, env=None, barrier=False):
     return Event(
         id=0, op_code=TileOpCode.RSQRT, resource=ResourceId(CoreUnit.VEC, 0, 0),

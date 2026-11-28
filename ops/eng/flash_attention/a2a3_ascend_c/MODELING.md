@@ -37,18 +37,19 @@ Host 首先取 `requestedAIV=min(total_q,deviceAIV)`，常规 split=ceil(total_q
 |---|---|---|
 | load_k_pair / load_v_pair | AIC/MTE2 | 每个 head/CV 内相邻 query pair、每个 KV tile 各加载一次 K/V；不配对尾块加载一次 |
 | bmm1_qk | AIC | 每 query/KV tile 一次；Q→L1→L0A，K L1→L0B，按 baseN=128(D>64)或256(D≤64)拆 MMAD/Fixpipe |
-| vec1_first / mid / last | AIV | 每 query/KV tile；8 行左右 UB 子块：scale→FlashV2→CAST_ROUND→workspace_2 |
-| bmm2_pv | AIC | 每 query/KV tile；P→L1→L0A，V L1→L0B，默认 baseK=128；累加后 Fixpipe→workspace_3 |
+| vec1_first / mid / last | AIV | 每 query/KV tile；8 行左右 UB 子块：scale→FlashV2→CAST_ROUND→fa_mm1_stage1（P 视图） |
+| bmm2_pv | AIC | 每 query/KV tile；P→L1→L0A，V L1→L0B，默认 baseK=128；累加后 Fixpipe→fa_mm2 |
 | vec2_first / mid / last | AIV | 保存/重标定累计输出，最后除 sum、CAST_ROUND、写 attentionOut 和 softmaxSum |
 
 | 存储 | 显式传输与依赖 |
 |---|---|
-| workspace_1 | BMM1 L0C→GM，Vec1 GM→UB；整 KV tile 发布后消费 |
-| workspace_2 | Vec1 UB→GM，BMM2 GM→L1 |
-| workspace_3 | BMM2 L0C→GM，Vec2 GM→UB |
-| workspace_4 | Vec2 累积状态，显式 UB↔GM |
+| fa_mm1_stage1 | 同一固定槽 Queue 分两阶段发布同一 token。BMM1 发布 FP32 QK，Vec1 分行块读取，完成 cast 后通过半精度视图写回槽首并发布 P，BMM2 将 P 读入 L1 |
+| fa_mm2 | BMM2 L0C→GM，Vec2 GM→UB，每条 lane 各有 ping/pong 两槽 |
+| fa_vec2 | Vec2 累积状态，显式 UB↔GM，每条 lane 各有两槽 |
 | max/sum/rescale | UB 状态、每行 8 个 FP32；QueuePipe 只传递引用和依赖 |
-| K/V L1 cache | 同一 CV 的配对请求共用引用；QueuePipe 本身不增加搬运 |
+| K/V L1 cache | K 和 V 各用一条广播 pipe。成对 query 共享一次加载，单 query 在同一条 pipe 上以 `fanout=1` 发布，复用同一组 L1 槽 |
+
+arch22 内核按 query 和 KV tile 顺序递增 `taskId`，同一 lane 的 mm1/mm2 用 `taskId % 2` 选择 ping/pong 槽。DSL 的固定槽 pipe 以该遍历顺序生成 token，并按 token 升序复用各自的槽。
 
 BMM1 L0C 只分配 BLOCK_M×baseN，逐块 Fixpipe 后复用；不再将 BLOCK_M×1024 全分配到 L0C。LoadData 按 16×16/512B fractal 块计搬运，并建立真实 RAW/WAR 关系。条件 push/pop 在规划时只扫描实际分支。
 
@@ -71,8 +72,11 @@ DataCopy/Fixpipe API 有 CCE 展开，但搬运叶子依然复用带宽后端；
 ## 保留的近似
 
 1. K/V 的 L1 引用表示逻辑 KV tile，尚未还原 Matmul API 每个物理 L1 小块的双缓冲生命周期；不能据此证明完整 L1/UB 容量占用合法。
+   配对广播与单 query 队列各自回收其逻辑 tile。混合两种路径时，跨 pipe 的物理 L1 槽覆盖次序尚未验证。
 2. source Matmul Iterate/GetC 的请求队列、fake pair、标量控制、SetFlag/WaitFlag completion、preload 与 pipeline drain 未逐指令建模。当前 task 边界与整 tile token 会限制部分真实重叠。
 3. BMM2 baseK=128 是现有诊断默认值；完整 Matmul host tiling 未解码。MMAD 次数/主要 bytes 在两个 profiler 锚点得到交叉核对，不能外推为所有形状都已核对。
 4. GM/L2/NoC 带宽、Fixpipe 的启动与并发 completion 缺少独立、可推广的多核校准。保留已测原始数据，不用算子误差补偿系数修改它们。
 5. Vec1/Vec2 的部分 UB SSA writeback 和 broadcast 仍是保守表达；stride、内存 bank 与 scratch 生命周期不完全等价于源码。
 6. Cast 的曲线测的是串行 completion；当前配置接口仍将该曲线用于 issue/completion。未声称识别独立发射吞吐率。
+
+在支持的 arch22 ND 分支，QK 与 P 共用同一 CV、lane 和 ping/pong 槽。每槽按 128 个 FP32 元素对齐，P 视图使用当前 tile 的有效行数和列数。下轮 BMM1 首次覆盖同槽前等待上一轮 BMM2 最后一次读 P，该依赖在关闭 L2 时同样生效。

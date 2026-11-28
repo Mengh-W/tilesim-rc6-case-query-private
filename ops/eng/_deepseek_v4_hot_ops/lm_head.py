@@ -19,7 +19,7 @@ LM head 投影（TP 分片）：per-token INT8 量化 + TP sharded matmul + dequ
 输出张量：
   - logits[T, VOCAB_TP] BF16：本地 TP 分片的 logits（all-reduce 在算子入口类中做）
 
-跨 task 数据流（pipe 只做同步，数据通过显式 T.copy 写入 GM workspace）：
+跨 task 数据流（各 CV 组按四槽轮转 GM workspace）：
   - x_i8_pipe    : Task1(AIV) --[token=tc, fanout=n_tiles_mm]--> Task2(AIC)
   - x_scale_pipe : Task1(AIV) --[token=tc, fanout=n_tiles_mm]--> Task3(AIV)
   - logits_i32_pipe: Task2(AIC) --[token=tc*n_tiles_mm+nb]--> Task3(AIV)
@@ -54,28 +54,21 @@ def lm_head(
     logits: T.Tensor((T_TOKENS, VOCAB_TP), DTYPE_OUT),          # BF16 输出
 ):
     # ============== 跨 task 数据流 pipe ==============
-    # x_i8: AIV(quant) -> AIC(matmul)，同一 t 块被 n_tiles_mm 个 Task2 消费 -> BroadcastPipe
-    x_i8_pipe = T.BroadcastPipe(
-        capacity=4,
-        fanout=T.ceildiv(VOCAB_TP, N_TILE),
-        bind="same_cv_group",
-        workspace="x_i8_ws",
-        stage_count=4,
-    )
-    # x_scale: AIV(quant) -> AIV(dequant)，同一 t 块被 n_tiles_mm 个 Task3 消费 -> BroadcastPipe
-    x_scale_pipe = T.BroadcastPipe(
-        capacity=4,
-        fanout=T.ceildiv(VOCAB_TP, N_TILE),
-        bind="same_cv_group",
-        workspace="x_scale_ws",
-        stage_count=4,
-    )
+    n_tiles_mm = T.ceildiv(VOCAB_TP, N_TILE)
+    if n_tiles_mm == 1:
+        x_i8_pipe = T.QueuePipe("x_i8_ws", shape=(M_TILE, D), dtype="int8", capacity=4, fixed_slots=True)
+        x_scale_pipe = T.QueuePipe("x_scale_ws", shape=(M_TILE, 1), dtype="float32", capacity=4, fixed_slots=True)
+    else:
+        x_i8_pipe = T.BroadcastPipe("x_i8_ws", shape=(M_TILE, D), dtype="int8",
+                                    capacity=4, fanout=n_tiles_mm, fixed_slots=True)
+        x_scale_pipe = T.BroadcastPipe("x_scale_ws", shape=(M_TILE, 1), dtype="float32",
+                                       capacity=4, fanout=n_tiles_mm, fixed_slots=True)
     # logits_i32: AIC(matmul) -> AIV(dequant)，token=(tc,nb) 一一对应 -> QueuePipe
     logits_i32_pipe = T.QueuePipe(
-        capacity=4,
+        shape=(M_TILE, N_TILE), dtype="int32",
+        capacity=4, fixed_slots=True,
         bind="same_cv_group",
         workspace="logits_i32_ws",
-        stage_count=4,
     )
 
     # ============== Task 1: per-token INT8 量化（AIV） ==============
@@ -107,16 +100,12 @@ def lm_head(
         scale_max_ub = T.alloc.ub((1,), "float32")
         one_ub = T.alloc.ub((1,), "float32")
         amax_floor = T.compute.max(amax_ub[0:T_TILE, 0:1], eps_ub[0:1])
-        scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:T_TILE, 0:1])
-        scale_dq = T.compute.div(one_ub[0:1], scale_q[0:T_TILE, 0:1])
+        scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:T_TILE, 0:1], shape=(T_TILE, 1))
+        scale_dq = T.compute.div(one_ub[0:1], scale_q[0:T_TILE, 0:1], shape=(T_TILE, 1))
         # push x_scale 到 pipe（整块 [T_TILE, 1]，token=tc）
-        T.copy(scale_dq, x_scale_pipe)
-        x_scale_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4,
-            pipeline_stage=0,
-            pipeline_role="quant_write_x_scale_ws",
-        )
+        T.copy(scale_dq, x_scale_pipe,
+               pipeline_stage=0, pipeline_role="quant_write_x_scale_ws")
+        x_scale_pipe.push(token=tc, slot=tc % 4)
 
         # pass2: quantize x * scale_q → int32 → fp16 → int8，累加到 x_i8_ub 整块
         x_i8_ub = T.alloc.ub((T_TILE, D), "int8")
@@ -132,19 +121,14 @@ def lm_head(
             i8 = T.compute.cast(fp16[0:T_TILE, 0:K_TILE], dtype="int8")
             T.copy(i8[0:T_TILE, 0:K_TILE], x_i8_ub[0:T_TILE, d0:d0 + K_TILE])
         # push x_i8 整块 [T_TILE, D] 到 pipe（token=tc）
-        T.copy(x_i8_ub, x_i8_pipe)
-        x_i8_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4,
-            pipeline_stage=0,
-            pipeline_role="quant_write_x_i8_ws",
-        )
+        T.copy(x_i8_ub, x_i8_pipe,
+               pipeline_stage=0, pipeline_role="quant_write_x_i8_ws")
+        x_i8_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Task 2: lm_head matmul INT8×INT8→INT32（AIC） ==============
     # w_lm_head[VOCAB_TP, D] @ x_i8^T → logits_i32[T, VOCAB_TP]
     # M=T, N=VOCAB_TP, K=D；按 (M_TILE, N_TILE) 切分，K 维累加
     t_tiles_mm = T.ceildiv(T_TOKENS, M_TILE)
-    n_tiles_mm = T.ceildiv(VOCAB_TP, N_TILE)
     k_tiles_mm = T.ceildiv(D, K_TILE)
 
     with T.task(
@@ -159,19 +143,14 @@ def lm_head(
         n_size = n_end - n0
 
         # pop x_i8 整块 [M_TILE, D]（token=tc，consumer=nb 区分同一 t 块的 n 个消费者）
-        x_i8_token = x_i8_pipe.pop(
-            token=tc,
-            consumer=nb,
-            shape=(M_TILE, D),
-            dtype="int8",
-            mem_loc="GM",
-        )
+        if n_tiles_mm == 1:
+            x_i8_pipe.pop(token=tc)
+        else:
+            x_i8_pipe.pop(token=tc, consumer=nb)
         x_i8_l1 = T.alloc.l1((M_TILE, D), "int8")
         T.copy(
-            x_i8_token,
+            x_i8_pipe[0:M_TILE, 0:D],
             x_i8_l1[0:M_TILE, 0:D],
-            workspace="x_i8_ws",
-            workspace_slot=tc % 4,
             pipeline_stage=1,
             pipeline_role="matmul_read_x_i8_ws",
         )
@@ -201,13 +180,9 @@ def lm_head(
                 init=(kb == 0),
             )
         # push logits_i32[t, n_slice] 到 pipe（token=tc*n_tiles_mm+nb，一一对应）
-        T.copy(acc_l0c, logits_i32_pipe)
-        logits_i32_pipe.push(
-            token=tc * n_tiles_mm + nb,
-            workspace_slot=nb % 4,
-            pipeline_stage=1,
-            pipeline_role="matmul_write_logits_i32_ws",
-        )
+        T.copy(acc_l0c, logits_i32_pipe,
+               pipeline_stage=1, pipeline_role="matmul_write_logits_i32_ws")
+        logits_i32_pipe.push(token=tc * n_tiles_mm + nb, slot=nb % 4)
 
     # ============== Task 3: dequant（AIV） ==============
     # logits = logits_i32 * x_scale * w_scale → BF16
@@ -227,34 +202,22 @@ def lm_head(
         w_scale_ub = T.alloc.ub((N_TILE,), "float32")
         row_scale_ub = T.alloc.ub((M_TILE, 1), "float32")
         # pop logits_i32[t, n_slice]（token=tc*n_tiles_mm+nb，QueuePipe 一一对应）
-        logits_token = logits_i32_pipe.pop(
-            token=tc * n_tiles_mm + nb,
-            shape=(M_TILE, n_size),
-            dtype="int32",
-            mem_loc="GM",
-        )
+        logits_i32_pipe.pop(token=tc * n_tiles_mm + nb)
         T.copy(
-            logits_token,
+            logits_i32_pipe[0:M_TILE, 0:n_size],
             i32_ub[0:M_TILE, 0:n_size],
-            workspace="logits_i32_ws",
-            workspace_slot=nb % 4,
             pipeline_stage=2,
             pipeline_role="dequant_read_logits_i32_ws",
         )
         T.copy(w_scale[n0:n_end], w_scale_ub[0:n_size])
         # pop x_scale[t]（token=tc，consumer=nb 区分同一 t 块的 n 个消费者）
-        x_scale_token = x_scale_pipe.pop(
-            token=tc,
-            consumer=nb,
-            shape=(M_TILE, 1),
-            dtype="float32",
-            mem_loc="GM",
-        )
+        if n_tiles_mm == 1:
+            x_scale_pipe.pop(token=tc)
+        else:
+            x_scale_pipe.pop(token=tc, consumer=nb)
         T.copy(
-            x_scale_token,
+            x_scale_pipe[0:M_TILE, 0:1],
             row_scale_ub[0:M_TILE, 0:1],
-            workspace="x_scale_ws",
-            workspace_slot=tc % 4,
             pipeline_stage=1,
             pipeline_role="dequant_read_x_scale_ws",
         )

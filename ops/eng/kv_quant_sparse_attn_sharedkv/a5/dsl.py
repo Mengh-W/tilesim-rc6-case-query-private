@@ -34,7 +34,8 @@ from core.frontend.dsl import T
     S2_BASE,
     SM_SCALE,
     KV_TYPE,
-) = T.define_symbol(30)
+    CV_GROUPS,
+) = T.define_symbol(31)
 
 
 @T.prim_func
@@ -49,15 +50,26 @@ def kv_quant_sparse_attn_sharedkv(
     metadata: T.Tensor((1024,), "int32"),
     attention_out: T.Tensor((Q_ITEMS, N1, D_Q), "bfloat16"),
 ):
-    kv_workspace = T.BroadcastPipe(
-        "kvqsa_v0_workspace",
-        shape=(S2_BASE, D_KV),
-        dtype="bfloat16",
-        mem_loc="GM",
-        capacity=3,
-        producers=2,
-        fanout=2,
-        bind="same_cv_group",
+    workspace_groups = CV_GROUPS // G_PARTS
+    # Metadata assigns query ranges to cores. Within a query, vec0 visits S2 in order.
+    one_query_per_group = Q_ITEMS <= workspace_groups
+    # v0Res has one NZ tile per stage. Split-G peers read the same GM tile.
+    if G_PARTS == 1:
+        kv_workspace = T.QueuePipe(
+            "kvqsa_v0_workspace", shape=(D_KV // 16, S2_BASE, 16), dtype="bfloat16",
+            mem_loc="GM", capacity=3, producers=2, bind="same_cv_group", fixed_slots=True,
+            ordered_tokens=one_query_per_group,
+        )
+    else:
+        kv_workspace = T.BroadcastPipe(
+            "kvqsa_v0_workspace", shape=(D_KV // 16, S2_BASE, 16), dtype="bfloat16",
+            mem_loc="GM", capacity=3 * workspace_groups, producers=4, fanout=2, bind="global", fixed_slots=True,
+            ordered_tokens=one_query_per_group,
+        )
+    # Each AIC keeps three NZ tiles. LoadQK and both BMMs share each tile.
+    kv_l1_pipe = T.BroadcastPipe(
+        "kvqsa_l1_kv", shape=(S2_BASE * D_KV,), dtype="bfloat16", mem_loc="L1",
+        capacity=3, fanout=2, bind="same_cv_group", fixed_slots=True,
     )
     score_pipe = T.BroadcastPipe(
         "kvqsa_bmm1_ub",
@@ -108,42 +120,64 @@ def kv_quant_sparse_attn_sharedkv(
         "kvqsa_dequant_ori", grid=(Q_ITEMS, G_PARTS, ORI_TILES, 2), core_type="AIV"
     ) as (q, gp, kb, lane):
         k_start = kb * S2_BASE
-        k_end = T.min(k_start + S2_BASE, ORI_TOKENS)
-        k_count = k_end - k_start
-        lane_rows = T.ceildiv(k_count, 2)
-        lane_start = lane * lane_rows
-        lane_end = T.min(lane_start + lane_rows, k_count)
+        k_count = T.min(S2_BASE, ORI_TOKENS - kb * S2_BASE)
+        if G_PARTS == 1:
+            # CalProcSize rounds the first AIV's share up to two rows.
+            lane_rows = T.ceildiv(T.ceildiv(k_count, 2), 2) * 2
+            lane_start = T.min(lane * lane_rows, k_count)
+            lane_end = T.min(lane_start + lane_rows, k_count)
+        else:
+            # Split-G: divide S2 between the AIC pair, then its AIV lanes.
+            part_rows = T.min(T.ceildiv(k_count, 2), k_count - gp * T.ceildiv(k_count, 2))
+            part_start = gp * T.ceildiv(k_count, 2)
+            lane_rows = T.ceildiv(part_rows, 2)
+            lane_start = part_start + lane * lane_rows
+            lane_end = T.min(lane_start + lane_rows, part_start + part_rows)
         row_count = lane_end - lane_start
-        token = (q * G_PARTS + gp) * TOTAL_TILES + kb
-        packed_ub = T.compute.data_copy_pad(
-            ori_kv[0:1, k_start + lane_start:k_start + lane_end, 0:1, 0:D_PACK],
-            overload="ext_params", block_count=S2_BASE // 2, block_len=D_PACK,
-            shape=(lane_rows, D_PACK), dtype="int8", mem_loc="UB",
-            pipeline_role="vec0_ori_pa_gm_to_ub",
-        )
-        dequant_ub = T.alloc.ub((lane_rows, D_KV), "bfloat16")
-        packed_reg = T.alloc.reg((128,), "float16")
-        scale_reg = T.alloc.reg((64,), "float32")
-        value_reg = T.alloc.reg((64,), "float32")
-        output_reg = T.alloc.reg((64,), "float32")
-        output_b16_reg = T.alloc.reg((128,), "bfloat16")
-        with T.vf(vf_id="AntiquantVFImplFp8D448", source_branch="ori", has_barrier=False):
-            for row in T.serial(S2_BASE // 2):
-                for d_block in T.serial(4):
-                    T.vinst.vlds(packed_reg, packed_ub)
-                    T.vinst.vcvt_f16_to_f32(value_reg, packed_reg)
-                    T.vinst.vlds(scale_reg, packed_ub)
-                    T.vinst.vmul(output_reg, value_reg, scale_reg)
-                    T.vinst.vcvt_f32_to_f16(output_b16_reg, output_reg)
-                    T.vinst.vsts(dequant_ub, output_b16_reg)
-        T.compute.data_copy(
-            dequant_ub[0:row_count, 0:D_KV],
-            overload="params", count=(S2_BASE // 2) * D_KV,
-            shape=(S2_BASE // 2, D_KV), dtype="bfloat16", mem_loc="GM",
-            workspace="kvqsa_v0_workspace", workspace_slot=token * 2 + lane,
-            pipeline_role="vec0_ori_ub_to_v0_workspace",
-        )
-        kv_workspace.push(token=token)
+        token = q * TOTAL_TILES + kb
+        # Split-G peers share one allocation and stage. Four AIV producers
+        # write disjoint row ranges consumed by both AICs.
+        tile_ordinal = (q // workspace_groups) * TOTAL_TILES + kb
+        gm_slot = (q % workspace_groups) * 3 + tile_ordinal % 3
+        if row_count > 0:
+            packed_ub = T.compute.data_copy_pad(
+                ori_kv[0:1, k_start + lane_start:k_start + lane_end, 0:1, 0:D_PACK],
+                overload="ext_params", block_count=row_count, block_len=D_PACK,
+                shape=(lane_rows, D_PACK), dtype="int8", mem_loc="UB",
+                pipeline_role="vec0_ori_pa_gm_to_ub",
+            )
+            dequant_ub = T.alloc.ub((lane_rows, D_KV), "bfloat16")
+            packed_reg = T.alloc.reg((128,), "float16")
+            scale_reg = T.alloc.reg((64,), "float32")
+            value_reg = T.alloc.reg((64,), "float32")
+            output_reg = T.alloc.reg((64,), "float32")
+            output_b16_reg = T.alloc.reg((128,), "bfloat16")
+            with T.vf(vf_id="AntiquantVFImplFp8D448", source_branch="ori", has_barrier=False):
+                for row in T.serial(row_count):
+                    for d_block in T.serial(4):
+                        T.vinst.vlds(packed_reg, packed_ub)
+                        T.vinst.vcvt_f16_to_f32(value_reg, packed_reg)
+                        T.vinst.vlds(scale_reg, packed_ub)
+                        T.vinst.vmul(output_reg, value_reg, scale_reg)
+                        T.vinst.vcvt_f32_to_f16(output_b16_reg, output_reg)
+                        T.vinst.vsts(dequant_ub, output_b16_reg)
+            aligned_rows = T.ceildiv(k_count, 16) * 16
+            # CopyOutKvUb2Gm emits at most 16 rows per feature block.
+            # DataCopyPad preserves that DMA geometry and expresses the GM
+            # gap in bytes (one NZ bf16 row is 32 B); UB gaps use 32 B blocks.
+            for chunk in T.serial(T.ceildiv(row_count, 16)):
+                chunk_start = chunk * 16
+                chunk_rows = T.min(16, row_count - chunk_start)
+                gm_row = lane_start + chunk_start
+                T.compute.data_copy_pad(
+                    dequant_ub[chunk_start:chunk_start + chunk_rows, 0:D_KV],
+                    dst=kv_workspace[0:D_KV // 16, gm_row:gm_row + chunk_rows, 0:16],
+                    overload="ext_params", block_count=D_KV // 16, block_len=chunk_rows * 32,
+                    src_stride=17 - chunk_rows, dst_stride=(aligned_rows - chunk_rows) * 32,
+                    gm_strides=(aligned_rows * 16, 16, 1),
+                    pipeline_role="vec0_ori_ub_to_v0_workspace",
+                )
+        kv_workspace.push(token=token, slot=gm_slot)
 
     # ProcessVec0, compressed/sparse cache.  Sparse address calculation remains
     # visible as a separate VF before the same packed-KV dequantization stage.
@@ -151,60 +185,103 @@ def kv_quant_sparse_attn_sharedkv(
         "kvqsa_dequant_cmp", grid=(Q_ITEMS, G_PARTS, CMP_TILES, 2), core_type="AIV"
     ) as (q, gp, cb, lane):
         k_start = cb * S2_BASE
-        k_end = T.min(k_start + S2_BASE, CMP_TOKENS)
-        k_count = k_end - k_start
-        lane_rows = T.ceildiv(k_count, 2)
-        lane_start = lane * lane_rows
-        lane_end = T.min(lane_start + lane_rows, k_count)
+        k_count = T.min(S2_BASE, CMP_TOKENS - cb * S2_BASE)
+        if G_PARTS == 1:
+            # CalProcSize rounds the first AIV's share up to two rows.
+            lane_rows = T.ceildiv(T.ceildiv(k_count, 2), 2) * 2
+            lane_start = T.min(lane * lane_rows, k_count)
+            lane_end = T.min(lane_start + lane_rows, k_count)
+        else:
+            # Split-G: divide S2 between the AIC pair, then its AIV lanes.
+            part_rows = T.min(T.ceildiv(k_count, 2), k_count - gp * T.ceildiv(k_count, 2))
+            part_start = gp * T.ceildiv(k_count, 2)
+            lane_rows = T.ceildiv(part_rows, 2)
+            lane_start = part_start + lane * lane_rows
+            lane_end = T.min(lane_start + lane_rows, part_start + part_rows)
         row_count = lane_end - lane_start
         kb = ORI_TILES + cb
+        token = q * TOTAL_TILES + kb
+        tile_ordinal = (q // workspace_groups) * TOTAL_TILES + kb
+        gm_slot = (q % workspace_groups) * 3 + tile_ordinal % 3
+        if row_count > 0:
+            sparse_ub = T.compute.data_copy_pad(
+                cmp_sparse_indices[q:q + 1, 0:1, k_start + lane_start:k_start + lane_end],
+                overload="ext_params", block_count=1, block_len=row_count * 4,
+                shape=(lane_rows,), dtype="int32", mem_loc="UB",
+                pipeline_role="vec0_sparse_indices_gm_to_ub",
+            )
+            table_ub = T.compute.data_copy_pad(
+                cmp_block_table[0:1, 0:CMP_MAX_BLOCKS],
+                overload="ext_params", block_count=1, block_len=CMP_MAX_BLOCKS * 4,
+                shape=(CMP_MAX_BLOCKS,), dtype="int32", mem_loc="UB",
+                pipeline_role="vec0_cmp_block_table_gm_to_ub",
+            )
+            addr_reg = T.alloc.reg((64,), "int32")
+            with T.vf(vf_id="GetKVPhyAddrVFImpl", has_barrier=False):
+                T.vinst.vlds(addr_reg, sparse_ub)
+                T.vinst.vlds(addr_reg, table_ub)
+                T.vinst.vadds(addr_reg, addr_reg, scalar=0)
+            packed_ub = T.compute.data_copy_pad(
+                cmp_kv[0:1, k_start + lane_start:k_start + lane_end, 0:1, 0:D_PACK],
+                overload="ext_params", block_count=row_count, block_len=D_PACK,
+                shape=(lane_rows, D_PACK), dtype="int8", mem_loc="UB",
+                pipeline_role="vec0_cmp_pa_gather_gm_to_ub",
+            )
+            dequant_ub = T.alloc.ub((lane_rows, D_KV), "bfloat16")
+            packed_reg = T.alloc.reg((128,), "float16")
+            scale_reg = T.alloc.reg((64,), "float32")
+            value_reg = T.alloc.reg((64,), "float32")
+            output_reg = T.alloc.reg((64,), "float32")
+            output_b16_reg = T.alloc.reg((128,), "bfloat16")
+            with T.vf(vf_id="AntiquantVFImplFp8D448", source_branch="cmp", has_barrier=False):
+                for row in T.serial(row_count):
+                    for d_block in T.serial(4):
+                        T.vinst.vlds(packed_reg, packed_ub)
+                        T.vinst.vcvt_f16_to_f32(value_reg, packed_reg)
+                        T.vinst.vlds(scale_reg, packed_ub)
+                        T.vinst.vmul(output_reg, value_reg, scale_reg)
+                        T.vinst.vcvt_f32_to_f16(output_b16_reg, output_reg)
+                        T.vinst.vsts(dequant_ub, output_b16_reg)
+            aligned_rows = T.ceildiv(k_count, 16) * 16
+            # CopyOutKvUb2Gm emits at most 16 rows per feature block.
+            # DataCopyPad preserves that DMA geometry and expresses the GM
+            # gap in bytes (one NZ bf16 row is 32 B); UB gaps use 32 B blocks.
+            for chunk in T.serial(T.ceildiv(row_count, 16)):
+                chunk_start = chunk * 16
+                chunk_rows = T.min(16, row_count - chunk_start)
+                gm_row = lane_start + chunk_start
+                T.compute.data_copy_pad(
+                    dequant_ub[chunk_start:chunk_start + chunk_rows, 0:D_KV],
+                    dst=kv_workspace[0:D_KV // 16, gm_row:gm_row + chunk_rows, 0:16],
+                    overload="ext_params", block_count=D_KV // 16, block_len=chunk_rows * 32,
+                    src_stride=17 - chunk_rows, dst_stride=(aligned_rows - chunk_rows) * 32,
+                    gm_strides=(aligned_rows * 16, 16, 1),
+                    pipeline_role="vec0_cmp_ub_to_v0_workspace",
+                )
+        kv_workspace.push(token=token, slot=gm_slot)
+
+    # Each AIC loads one KV tile; both BMMs use its local copy.
+    with T.task("kvqsa_load_qk", grid=(Q_ITEMS, G_PARTS, TOTAL_TILES), core_type="AIC") as (q, gp, kb):
         token = (q * G_PARTS + gp) * TOTAL_TILES + kb
-        sparse_ub = T.compute.data_copy_pad(
-            cmp_sparse_indices[q:q + 1, 0:1, k_start + lane_start:k_start + lane_end],
-            overload="ext_params", block_count=1, block_len=(S2_BASE // 2) * 4,
-            shape=(lane_rows,), dtype="int32", mem_loc="UB",
-            pipeline_role="vec0_sparse_indices_gm_to_ub",
-        )
-        table_ub = T.compute.data_copy_pad(
-            cmp_block_table[0:1, 0:CMP_MAX_BLOCKS],
-            overload="ext_params", block_count=1, block_len=CMP_MAX_BLOCKS * 4,
-            shape=(CMP_MAX_BLOCKS,), dtype="int32", mem_loc="UB",
-            pipeline_role="vec0_cmp_block_table_gm_to_ub",
-        )
-        addr_reg = T.alloc.reg((64,), "int32")
-        with T.vf(vf_id="GetKVPhyAddrVFImpl", has_barrier=False):
-            T.vinst.vlds(addr_reg, sparse_ub)
-            T.vinst.vlds(addr_reg, table_ub)
-            T.vinst.vadds(addr_reg, addr_reg, scalar=0)
-        packed_ub = T.compute.data_copy_pad(
-            cmp_kv[0:1, k_start + lane_start:k_start + lane_end, 0:1, 0:D_PACK],
-            overload="ext_params", block_count=S2_BASE // 2, block_len=D_PACK,
-            shape=(lane_rows, D_PACK), dtype="int8", mem_loc="UB",
-            pipeline_role="vec0_cmp_pa_gather_gm_to_ub",
-        )
-        dequant_ub = T.alloc.ub((lane_rows, D_KV), "bfloat16")
-        packed_reg = T.alloc.reg((128,), "float16")
-        scale_reg = T.alloc.reg((64,), "float32")
-        value_reg = T.alloc.reg((64,), "float32")
-        output_reg = T.alloc.reg((64,), "float32")
-        output_b16_reg = T.alloc.reg((128,), "bfloat16")
-        with T.vf(vf_id="AntiquantVFImplFp8D448", source_branch="cmp", has_barrier=False):
-            for row in T.serial(S2_BASE // 2):
-                for d_block in T.serial(4):
-                    T.vinst.vlds(packed_reg, packed_ub)
-                    T.vinst.vcvt_f16_to_f32(value_reg, packed_reg)
-                    T.vinst.vlds(scale_reg, packed_ub)
-                    T.vinst.vmul(output_reg, value_reg, scale_reg)
-                    T.vinst.vcvt_f32_to_f16(output_b16_reg, output_reg)
-                    T.vinst.vsts(dequant_ub, output_b16_reg)
-        T.compute.data_copy(
-            dequant_ub[0:row_count, 0:D_KV],
-            overload="params", count=(S2_BASE // 2) * D_KV,
-            shape=(S2_BASE // 2, D_KV), dtype="bfloat16", mem_loc="GM",
-            workspace="kvqsa_v0_workspace", workspace_slot=token * 2 + lane,
-            pipeline_role="vec0_cmp_ub_to_v0_workspace",
-        )
-        kv_workspace.push(token=token)
+        tile_ordinal = (q // workspace_groups) * TOTAL_TILES + kb
+        l1_slot = tile_ordinal % 3
+        k_count = (T.min(S2_BASE, ORI_TOKENS - kb * S2_BASE) if kb < ORI_TILES
+                   else T.min(S2_BASE, CMP_TOKENS - (kb - ORI_TILES) * S2_BASE))
+        aligned_rows = T.ceildiv(k_count, 16) * 16
+        if G_PARTS == 1:
+            kv_workspace.pop(token=q * TOTAL_TILES + kb)
+        else:
+            kv_workspace.pop(token=q * TOTAL_TILES + kb, consumer=gp)
+        half_elems = aligned_rows * (D_KV // 2)
+        for half in T.serial(2):
+            d_block = half * (D_KV // 32)
+            T.compute.data_copy(
+                kv_workspace[d_block:d_block + D_KV // 32, 0:aligned_rows, 0:16],
+                dst=kv_l1_pipe[half * half_elems:(half + 1) * half_elems],
+                overload="params", count=half_elems,
+                gm_strides=(aligned_rows * 16, 16, 1), pipeline_role="cube_v0_workspace_to_l1",
+            )
+        kv_l1_pipe.push(token=token, slot=l1_slot)
 
     # Cube BMM1: Q @ dequantized shared K.  The source splits K=512 into two
     # 256-wide halves and lowers each half through LoadData + MMAD.
@@ -213,12 +290,10 @@ def kv_quant_sparse_attn_sharedkv(
         g_end = T.min(g_start + G_TILE, N1)
         g_count = g_end - g_start
         token = (q * G_PARTS + gp) * TOTAL_TILES + kb
-        kv_workspace.pop(token=token, consumer=0)
-        kv_l1 = T.compute.data_copy(
-            kv_workspace[0:S2_BASE, 0:D_KV], overload="params",
-            count=S2_BASE * D_KV, shape=(S2_BASE, D_KV), dtype="bfloat16", mem_loc="L1",
-            pipeline_role="cube_v0_workspace_to_l1",
-        )
+        k_count = (T.min(S2_BASE, ORI_TOKENS - kb * S2_BASE) if kb < ORI_TILES
+                   else T.min(S2_BASE, CMP_TOKENS - (kb - ORI_TILES) * S2_BASE))
+        aligned_rows = T.ceildiv(k_count, 16) * 16
+        kv_l1_pipe.pop(token=token, consumer=0)
         q_l1 = T.compute.data_copy(
             query[q:q + 1, g_start:g_end, 0:D_Q], overload="nd2nz",
             nd_num=1, n_value=G_TILE, d_value=D_Q, src_d_value=D_Q,
@@ -234,7 +309,7 @@ def kv_quant_sparse_attn_sharedkv(
                 pipeline_role="substitute_cube_q_load_data_2d",
             )
             k_half = T.compute.load_data_with_transpose(
-                kv_l1[0:S2_BASE, d_start:d_start + 256], overload="v1",
+                kv_l1_pipe[d_start * aligned_rows:(d_start + 256) * aligned_rows], overload="v1",
                 repeat_time=1, shape=(S2_BASE, 256), dtype="bfloat16", mem_loc="L0B",
                 pipeline_role="cube_k_load_data_transpose",
             )
@@ -366,20 +441,18 @@ def kv_quant_sparse_attn_sharedkv(
     # Cube BMM2: P @ V, where the shared dequantized K is also V.
     with T.task("kvqsa_bmm2", grid=(Q_ITEMS, G_PARTS, TOTAL_TILES), core_type="AIC") as (q, gp, kb):
         token = (q * G_PARTS + gp) * TOTAL_TILES + kb
+        k_count = (T.min(S2_BASE, ORI_TOKENS - kb * S2_BASE) if kb < ORI_TILES
+                   else T.min(S2_BASE, CMP_TOKENS - (kb - ORI_TILES) * S2_BASE))
+        aligned_rows = T.ceildiv(k_count, 16) * 16
         probability_pipe.pop(token=token)
-        kv_workspace.pop(token=token, consumer=1)
+        kv_l1_pipe.pop(token=token, consumer=1)
         p_l0a = T.compute.load_data(
             probability_pipe[0:G_TILE, 0:S2_BASE], overload="3d_v2", repeat_time=1,
             shape=(G_TILE, S2_BASE), dtype="bfloat16", mem_loc="L0A",
             pipeline_role="substitute_cube_probability_load_data_2d",
         )
-        v_l1 = T.compute.data_copy(
-            kv_workspace[0:S2_BASE, 0:D_KV], overload="params", count=S2_BASE * D_KV,
-            shape=(S2_BASE, D_KV), dtype="bfloat16", mem_loc="L1",
-            pipeline_role="cube_v0_workspace_to_l1_bmm2",
-        )
         v_l0b = T.compute.load_data(
-            v_l1, overload="3d_v2", repeat_time=1,
+            kv_l1_pipe[0:aligned_rows * D_KV], overload="3d_v2", repeat_time=1,
             shape=(S2_BASE, D_KV), dtype="bfloat16", mem_loc="L0B",
             pipeline_role="substitute_cube_value_load_data_2d",
         )

@@ -1,6 +1,7 @@
 """Algorithm, physical-address and end-to-end SDCM regressions."""
 from dataclasses import replace
 import importlib.util
+import inspect
 from pathlib import Path
 import random
 import sys
@@ -8,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import core.backend.evaluation.l2_evaluation as l2_evaluation
 from core.arch import ArchName, BuiltinHardwareTarget
 from core.arch.config import L2SDCMConfig
 from core.arch.performance import BandwidthRequest
@@ -184,12 +186,259 @@ def repeated_copy(A:T.Tensor((256,),"float16"), O:T.Tensor((256,),"float16")):
         T.copy(local,O[core*64:core*64+64])
 
 
-def run_dsl(dsl=repeated_copy, *, suite="plain", trace=True, fast=False, enabled=True):
+def run_dsl(dsl=repeated_copy, *, suite="plain", trace=True, fast=False, enabled=True, dynamic_shape=None):
     b = backend(suite,enabled)
-    module = dsl_to_mir(dsl)
+    module = dsl_to_mir(dsl, dynamic_shape)
     plan = DefaultExecutionPlanner(cv_group_num=b.cv_group_num,aiv_lanes_per_group=b.aiv_lanes_per_group).build_func(module.funcs[0])
     return evaluate(module, EvaluationRequest(backend=b,execution=plan,options=EvalOptions(
         retain_trace=trace,fast_mode=fast,critical_core_only=fast,collect_debug_timeline=trace)))
+
+
+@T.prim_func
+def fixed_slot_copies(A: T.Tensor((16,), "float16")):
+    pipe = T.BroadcastPipe("tiles", shape=(16,), dtype="float16", mem_loc="GM",
+                           capacity=3, fanout=2, bind="same_cv_group", fixed_slots=True)
+    with T.task("writer", grid=(4,), core_type="AIV") as tile:
+        ub = T.alloc.ub((16,), "float16")
+        T.copy(A[0:16], ub)
+        T.copy(ub, pipe[0:16])
+        pipe.push(token=tile, slot=tile % 3)
+    with T.task("slice_reader", grid=(4,), core_type="AIV") as tile:
+        ub = T.alloc.ub((16,), "float16")
+        pipe.pop(token=tile, consumer=0)
+        T.copy(pipe[0:16], ub)
+    with T.task("second_reader", grid=(4,), core_type="AIV") as tile:
+        ub = T.alloc.ub((16,), "float16")
+        pipe.pop(token=tile, consumer=1)
+        T.copy(pipe[0:16], ub)
+
+
+def test_fixed_slot_transfers_use_push_slot_and_wait_for_both_readers(monkeypatch):
+    copies = {}
+
+    def collect(event, *args, **kwargs):
+        transfers = extract_l2_transfers(event, *args, **kwargs)
+        for transfer in transfers:
+            if transfer.storage[0] == "tiles":
+                regions = event.writes if transfer.kind == "write" else event.reads
+                gm = next(r for r in regions if r.attrs.get("workspace") == "tiles")
+                assert gm.attrs["workspace_slot"] == transfer.storage[2]
+                copies[event.subtask_id] = transfer
+        return transfers
+
+    monkeypatch.setattr(l2_evaluation, "extract_l2_transfers", collect)
+    module = dsl_to_mir(fixed_slot_copies)
+    b = resolve_backend(BackendConfig(
+        target=BuiltinHardwareTarget(ArchName.N910B3, aic_core_num=1, aiv_core_num=2),
+        costmodel=CostModelSelection(suite="plain", fallback_suite=None),
+        eval_config=EvalConfig(l2_cache=L2CachePolicy("sdcm", on_unsupported="error"))))
+    plan = DefaultExecutionPlanner(cv_group_num=b.cv_group_num, aiv_lanes_per_group=b.aiv_lanes_per_group)
+    result = evaluate(module, EvaluationRequest(backend=b, execution=plan.build_func(module.funcs[0])))
+    assert result.tuning_result["l2_cache"]["status"] == "modeled"
+    timings = {row["event_id"]: row for row in result.trace}
+    for tile, slot in enumerate((0, 1, 2, 0)):
+        for task, kind in (("writer", "write"), ("slice_reader", "read"), ("second_reader", "read")):
+            transfer = copies[f"{task}({tile},)"]
+            assert transfer.kind == kind
+            assert transfer.storage == ("tiles", 0, slot)
+            assert transfer.spans == ((0, 32),)
+    first, second = sorted((0, 3), key=lambda tile: timings[copies[f"writer({tile},)"].key[0]]["start"])
+    next_write = timings[copies[f"writer({second},)"].key[0]]["start"]
+    for reader in ("slice_reader", "second_reader"):
+        assert timings[copies[f"{reader}({first},)"].key[0]]["end"] <= next_write
+
+
+@T.prim_func
+def fixed_ub_to_gm(A: T.Tensor((16,), "float16")):
+    ub_pipe = T.QueuePipe("local_tiles", shape=(16,), dtype="float16", mem_loc="UB",
+                          capacity=1, fixed_slots=True)
+    gm_pipe = T.QueuePipe("gm_tiles", shape=(16,), dtype="float16", mem_loc="GM",
+                          capacity=3, fixed_slots=True)
+    with T.task("load", grid=(1,), core_type="AIV") as tile:
+        T.copy(A[0:16], ub_pipe[0:16])
+        ub_pipe.push(token=tile, slot=0)
+    with T.task("store", grid=(1,), core_type="AIV") as tile:
+        ub_pipe.pop(token=tile)
+        T.copy(ub_pipe[0:16], gm_pipe[0:16])
+        gm_pipe.push(token=tile, slot=2)
+    with T.task("reload", grid=(1,), core_type="AIV") as tile:
+        gm_pipe.pop(token=tile)
+        ub = T.alloc.ub((16,), "float16")
+        T.copy(gm_pipe[0:16], ub)
+
+
+def test_fixed_ub_to_gm_uses_destination_slot_for_cache():
+    result = run_dsl(fixed_ub_to_gm)
+    assert result.l2_statistics.read_access_bytes == 64
+    # Reading A is cold. Reloading the 32 bytes just written to GM slot 2 hits.
+    assert result.l2_statistics.read_hit_bytes == 32
+
+
+@T.prim_func
+def pipe_copy_roundtrip():
+    p = T.QueuePipe("gm_tiles", shape=(16,), capacity=3, fixed_slots=True)
+    with T.task("writer", grid=(1,), core_type="AIV") as tile:
+        ub = T.alloc.ub((16,), "float16")
+        T.copy(ub, p[0:16])
+        p.push(token=tile, slot=2)
+    with T.task("reader", grid=(1,), core_type="AIV") as tile:
+        p.pop(token=tile)
+        ub = T.alloc.ub((16,), "float16")
+        rows = p[0:16]
+        T.copy(rows, ub)
+
+
+def test_pipe_copy_roundtrip_inherits_the_published_slot():
+    result = run_dsl(pipe_copy_roundtrip)
+    assert result.l2_statistics.read_access_bytes == result.l2_statistics.read_hit_bytes == 32
+
+
+@T.prim_func
+def pipe_view_to_smaller_tile():
+    p = T.QueuePipe("tile", shape=(2, 8), dtype="float32", fixed_slots=True)
+    with T.task("writer", grid=(1,), core_type="AIV") as t:
+        src = T.alloc.ub((2, 8), "float32")
+        T.copy(src, p[0:2, 0:8])
+        p.push(token=t, slot=0)
+    with T.task("reader", grid=(1,), core_type="AIV") as t:
+        p.pop(token=t)
+        source = p.view(dtype="float16", strides=(12, 1))
+        dst = T.alloc.ub((2, 4), "float16")
+        T.copy(source[0:2, 0:4], dst)
+
+
+@pytest.fixture
+def pipe_transfer_spans(monkeypatch):
+    spans = {}
+
+    def collect(event, *args, **kwargs):
+        transfers = extract_l2_transfers(event, *args, **kwargs)
+        for transfer in transfers:
+            spans[event.task_id, transfer.kind] = transfer.spans
+        return transfers
+
+    monkeypatch.setattr(l2_evaluation, "extract_l2_transfers", collect)
+    return spans
+
+
+def test_l2_pipe_view_slice_preserves_source_strides(pipe_transfer_spans):
+    result = run_dsl(pipe_view_to_smaller_tile)
+    assert pipe_transfer_spans["reader", "read"] == ((0, 8), (24, 32))
+    assert result.l2_statistics.read_access_bytes == 16
+
+
+@T.prim_func
+def oversized_pipe_write():
+    p = T.QueuePipe("tile", shape=(32,), dtype="float16", fixed_slots=True)
+    with T.task("writer", grid=(1,), core_type="AIV") as t:
+        ub = T.alloc.ub((32,), "float16")
+        T.compute.data_copy(ub, dst=p[8:16], overload="count", count=32)
+        p.push(token=t, slot=0)
+    with T.task("reader", grid=(1,), core_type="AIV") as t:
+        p.pop(token=t)
+        ub = T.alloc.ub((16,), "float16")
+        T.compute.data_copy(p[8:16], dst=ub, overload="count", count=16)
+
+
+@pytest.mark.parametrize("cache_enabled", [False, True])
+def test_pipe_dma_can_extend_beyond_declared_shape(cache_enabled, pipe_transfer_spans):
+    result = run_dsl(oversized_pipe_write, suite="ascend_c_api", enabled=cache_enabled)
+    if cache_enabled:
+        assert pipe_transfer_spans["writer", "write"] == ((16, 80),)
+        assert result.l2_statistics.write_access_bytes == 64
+
+
+@pytest.mark.parametrize("address", ["slot=1", "gm_slot=2", "workspace_slot=2", 'gm_allocation="another_alloc"'])
+@pytest.mark.parametrize("call", ["T.copy(ub, p[0:16])", "T.copy(rows, ub)"])
+def test_dsl_pipe_copy_rejects_address_overrides(monkeypatch, address, call):
+    source = inspect.getsource(pipe_copy_roundtrip).replace(call, f"{call[:-1]}, {address})")
+    monkeypatch.setattr("core.frontend.dsl.ast_to_mir.inspect.getsource", lambda _: source)
+    with pytest.raises(ValueError, match=f"cannot override {address.split('=')[0]}"):
+        run_dsl(pipe_copy_roundtrip)
+
+
+@pytest.mark.parametrize("override", ["gm_slot", "workspace_slot"])
+def test_fixed_gm_slot_rejects_conflicting_copy_override(override):
+    module = dsl_to_mir(fixed_ub_to_gm)
+    store = next(task for task in module.funcs[0].body if getattr(task, "name", None) == "store")
+    copy = next(op for op in store.body if op.op == "ts.copy")
+    copy.attrs[override] = 1
+    b = backend()
+    plan = DefaultExecutionPlanner(cv_group_num=b.cv_group_num, aiv_lanes_per_group=b.aiv_lanes_per_group)
+    with pytest.raises(ValueError, match=rf"{override}=1 conflicts with fixed slot 2"):
+        evaluate(module, EvaluationRequest(backend=b, execution=plan.build_func(module.funcs[0])))
+
+
+READ_START = T.define_symbol(1)
+
+
+@T.prim_func
+def fixed_ub_readback(A: T.Tensor((16,), "float16"), B: T.Tensor((16,), "float16")):
+    p = T.QueuePipe("stage", shape=(32,), mem_loc="UB", fixed_slots=True)
+    with T.task("writer", grid=(1,), core_type="AIV") as tile:
+        T.copy(A[0:16], p[0:16])
+        T.copy(p[READ_START:READ_START + 16], B[0:16])
+        p.push(token=tile, slot=0)
+    with T.task("consumer", grid=(1,), core_type="AIV") as tile:
+        p.pop(token=tile)
+        ub = T.alloc.ub((16,), "float16")
+        T.copy(p[0:16], ub)
+
+
+@pytest.mark.parametrize("read_start", [0, 16], ids=["overlapping", "disjoint"])
+def test_producer_readback_obeys_range_dependencies_within_fixed_slot(monkeypatch, read_start):
+    regions = {}
+
+    def collect(event, *args, **kwargs):
+        if event.task_id == "writer":
+            for region in (*event.reads, *event.writes):
+                if region.attrs.get("workspace") == "stage":
+                    regions[event.id] = region
+        return extract_l2_transfers(event, *args, **kwargs)
+
+    monkeypatch.setattr(l2_evaluation, "extract_l2_transfers", collect)
+    result = run_dsl(fixed_ub_readback, dynamic_shape={"READ_START": read_start})
+    writer, readback = [row for row in result.trace if row["event_id"] in regions]
+    first, second = regions[writer["event_id"]], regions[readback["event_id"]]
+    assert first.storage_key == second.storage_key
+    assert first.attrs["workspace_slot"] == second.attrs["workspace_slot"] == 0
+    assert first.offsets == (0,)
+    assert second.offsets == (read_start,)
+    assert first.sizes == second.sizes == (16,)
+    if read_start == 0:
+        assert writer["end"] <= readback["start"]
+    else:
+        assert writer["resource_id"] != readback["resource_id"]
+        assert max(writer["start"], readback["start"]) < min(writer["end"], readback["end"])
+
+
+@T.prim_func
+def add_captured_slots(A: T.Tensor((16,), "float16")):
+    p = T.QueuePipe("stage", shape=(16,), mem_loc="UB", capacity=2, fixed_slots=True, bind="global")
+    with T.task("writer", grid=(2,), core_type="AIV") as tile:
+        T.copy(A[0:16], p[0:16])
+        p.push(token=tile, slot=1 - tile)
+    with T.task("combine", grid=(1,), core_type="AIV") as tile:
+        p.pop(token=0)
+        first = p.view(dtype="float16")
+        p.pop(token=1)
+        second = p.view(dtype="float16")
+        combined = T.compute.add(first, second, shape=(16,))
+
+
+def test_two_popped_views_keep_their_own_fixed_slots_and_dependencies(monkeypatch):
+    events = {}
+
+    def collect(event, *args, **kwargs):
+        events[event.subtask_id] = event
+        return extract_l2_transfers(event, *args, **kwargs)
+
+    monkeypatch.setattr(l2_evaluation, "extract_l2_transfers", collect)
+    run_dsl(add_captured_slots)
+    add = events["combine(0,)"]
+    assert [(r.attrs["token"], r.attrs["workspace_slot"]) for r in add.reads] == [(0, 1), (1, 0)]
+    predecessors = {pred.event_id for pred in add.predecessors}
+    assert {events["writer(0,)"].id, events["writer(1,)"].id} <= predecessors
 
 
 def test_online_repeatability_fast_and_trace_independence():

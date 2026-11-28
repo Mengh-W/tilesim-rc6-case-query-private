@@ -105,7 +105,7 @@ class VerifyOptions:
 
 ### 3.3 Channel Flow（`_verify_channel_flow`）
 
-遍历函数体（递归进入 task/for/if），收集所有 `ts.channel_push` / `ts.channel_pop` 访问，按 channel 分组校验。同一 Task 不允许对同一 channel 同时执行 push 和 pop；具体 token 覆盖关系由 channel verifier 统一校验。
+遍历函数体（递归进入 task/for/if），收集所有 `ts.channel_push` / `ts.channel_pop` 访问，按 channel 分组校验。同一 Task 可以先消费旧 token 再发布新 token。具体 token 覆盖关系由 channel verifier 统一校验。
 
 **R-FLOW-01 pop 无 producer**
 - 触发：某 channel 有 pop、无 push，且 `channel.attrs.external` 不为真。

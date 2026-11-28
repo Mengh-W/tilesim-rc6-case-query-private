@@ -204,7 +204,7 @@ l2_model_sdcm:
 
 普通输入使用共享 `storage_key`，不加 core id。地址使用 `raw_shape` 行主序，或显式 `physical_strides`（元素单位）/`byte_strides`（字节单位）。DSL 的 `T.Tensor(..., strides=(...))` 声明物理步长；COPY 支持 scalar GM 起始地址和 `valid_shape`。
 
-Workspace 的物理身份与依赖 token 分离。必须声明 `workspace_slot` 或搬运操作的 `gm_slot`；不能从 token 或 Pipe capacity 推测 slot。操作可用 `gm_allocation="..."` 声明跨 workspace 句柄共用的实际 allocation，用 `gm_strides=(...)` 覆盖 GM 视图的物理元素步长。这些信息只描述地址，保留原依赖 alias。`same_cv_group` 的 workspace 身份包含 CV group；lane 私有 allocation 可编码到 slot。
+固定槽数据 pipe 由生产者用 `push(token=t, slot=s)` 指定槽号，消费者从匹配的 token 继承。普通 workspace 搬运可用 `workspace_slot` 或 `gm_slot` 描述槽，或用 `gm_allocation` 声明共享的物理分配；涉及 pipe 端点的 `T.copy` 会拒绝这些参数及 `slot`，读写都使用 pipe 上声明的 workspace。`gm_strides` 描述 GM 视图的物理元素步长。`same_cv_group` 的物理身份包含 CV group，lane 私有 allocation 可编码到 slot。
 
 FA 的地址注解来自本地 Ascend C 内核 `cann/ops-transformer/attention/flash_attention_score/op_kernel/arch22/flash_attention_score_s1s2_bn2gs1.h` 的 `InitInput`、`Process` 和 `SetExtraInfo`：
 

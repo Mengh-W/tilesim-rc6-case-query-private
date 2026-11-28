@@ -43,7 +43,7 @@ print(result.latency, result.data_transfer, op.tiling_summary)
 | activation | 同 CV group 的 AIV lane 0 | 等待本核 MM1 全部输出；DataCopyPad GM→UB；Gelu；DataCopyPad UB→GM |
 | matmul2 | AIC，重新 KernelTiling 的 P2 个核 | 等待全部 activation producer；第二次 Matmul；Fixpipe 写 Y |
 
-910B1 launch 为 24 AIC + 24 AIV（1:1），有些核无有效任务。`T.Pipe` 表示 MM1 本核 ready，`T.BroadcastPipe(producers=P1,fanout=P2)` 表示源码全局就绪。token 本身不增加 payload 搬运；未校准 SyncAll 额外耗时。
+910B1 launch 为 24 AIC + 24 AIV（1:1），有些核无有效任务。`T.QueuePipe` 表示 MM1 本核 ready，`T.BroadcastPipe(producers=P1,fanout=P2)` 表示源码全局就绪。token 本身不增加 payload 搬运；未校准 SyncAll 额外耗时。
 
 L1 按 stepKa/stepKb 分段，L1/L0 用两个槽建立覆盖写与读取的依赖。baseN=256，baseK 根据 L0B 推导；M≤16/64 时 baseM=16/64，其他情况按 L0A/L0C 推导。Elewise1 使用 UB baseM/baseN，整行可容纳时 Elewise2 使用连续块。M 尾块只搬实际行，L1→L0 按 16 对齐物理范围计数。
 

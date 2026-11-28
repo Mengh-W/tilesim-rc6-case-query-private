@@ -8,7 +8,7 @@ from core.frontend.ir.mir.scalar import ScalarAssign, ScalarSnapshot
 
 from typing import Any
 
-from core.backend.planning.subtask_graph import SubTask
+from core.backend.planning.subtask_graph import ChannelAccess, SubTask
 from core.backend.evaluation.memory_geometry import gm_spans
 from core.backend.evaluation.vf_region_bounds import bound_vf_region
 from core.common.entity import CoreUnit, MemLoc
@@ -159,7 +159,11 @@ def _op_needs_symbol_env(self, op: MirOp) -> bool:
         for key in keys
     )
 
-def _event_from_op(self, op: MirOp, subtask: SubTask, loop_env: dict[str, Any] | None = None) -> Event | None:
+def _event_from_op(
+    self, op: MirOp, subtask: SubTask, loop_env: dict[str, Any] | None = None, *,
+    fixed_reads: dict[str, ChannelAccess] | None = None,
+    fixed_writes: dict[str, ChannelAccess] | None = None,
+) -> Event | None:
     """处理 `_event_from_op` 的职责。"""
     if op.op == "ts.channel_push":
         return self._event_from_channel_push(op, subtask, loop_env)
@@ -171,22 +175,16 @@ def _event_from_op(self, op: MirOp, subtask: SubTask, loop_env: dict[str, Any] |
     op_code = op_def.op_code if op_def is not None else TileOpCode.from_str(op.op.removeprefix("ts."))
     resource = self._resource_from_op(op, subtask, op_def.core_units if op_def is not None else (), loop_env)
     aiv_lane = resource.lane if resource is not None and resource.unit.core_type.desc == "AIV" else None
-    reads = [self._bind_region(effect.region, subtask, loop_env, aiv_lane) for effect in op.effects if effect.reads]
-    writes = [self._bind_region(effect.region, subtask, loop_env, aiv_lane) for effect in op.effects if effect.writes]
-    # Phase 4.3 followup: pop value 的 workspace slot alias 传递到 read region,
-    # 让后续 copy(pop_value, dst) 能与 channel_push 的 write region 建立 RAW 依赖.
-    # 原则: task 间生产消费由 push/pop 表达, copy 只负责搬运, alias 由 pop value 继承.
-    reads = self._apply_workspace_alias(op.inputs, reads, subtask, loop_env)
-    # Task-level pipe sync: writes into a pipe tensor handle get a stable
-    # workspace identity. Cross-task synchronization is handled only by
-    # push/pop, not by workspace memory matching.
-    writes = [self._rebase_workspace_write_region(region, subtask, loop_env) for region in writes]
+    reads = [self._bind_region(effect.region, subtask, loop_env, aiv_lane, fixed_reads, read=True)
+             for effect in op.effects if effect.reads]
+    writes = [self._bind_region(effect.region, subtask, loop_env, aiv_lane, fixed_writes)
+              for effect in op.effects if effect.writes]
     input_regions = reads if len(reads) == len(op.inputs) else [
-        self._bind_region(self._region_from_value(value), subtask, loop_env, aiv_lane)
+        self._bind_region(self._region_from_value(value), subtask, loop_env, aiv_lane, fixed_reads, read=True)
         for value in op.inputs
     ]
     output_regions = writes if len(writes) == len(op.outputs) else [
-        self._bind_region(self._region_from_value(value), subtask, loop_env, aiv_lane)
+        self._bind_region(self._region_from_value(value), subtask, loop_env, aiv_lane, fixed_writes)
         for value in op.outputs
     ]
     if subtask.task_attrs.get('hivm_strict_semantics') and op_code in {
@@ -195,7 +193,20 @@ def _event_from_op(self, op: MirOp, subtask: SubTask, loop_env: dict[str, Any] |
         for region in input_regions + output_regions:
             if any(not isinstance(d, int) or isinstance(d, bool) or d < 0 for d in region.sizes):
                 raise ValueError(f'Unresolved/negative HiVM extent for {op.op} {region.base}: {str(region.sizes)[:512]}')
-    workspace_attrs = self._workspace_attrs_from_regions(reads + writes)
+    regions = reads + writes
+    if fixed_writes and subtask.pops:
+        # A new token can read back its own writes. Inside one token, a task
+        # may still read further chunks of its input stage after a write.
+        for region in writes:
+            channel = region.attrs.get("channel")
+            access = fixed_writes.get(channel)
+            if access and any(pop.channel == channel and pop.workspace_slot == access.workspace_slot
+                              and pop.token != access.token for pop in subtask.pops):
+                fixed_reads[channel] = access
+    if fixed_reads or fixed_writes:
+        # A DMA between two pipes uses its GM operand for cache lookup.
+        regions.sort(key=lambda r: r.mem_loc != MemLoc.GM)
+    workspace_attrs = self._workspace_attrs_from_regions(regions)
     eval_env = (
         self._event_eval_env(subtask, loop_env)
         if op_def is not None and (op_def.costmodel_key == "VF" or self._op_needs_symbol_env(op))
@@ -222,6 +233,22 @@ def _event_from_op(self, op: MirOp, subtask: SubTask, loop_env: dict[str, Any] |
         attrs["_eval_env"] = eval_env
     if op.attrs.get("gm_slot") is not None:
         attrs["gm_slot"] = self._eval_region_dim(op.attrs["gm_slot"], subtask, loop_env)
+    if fixed_reads or fixed_writes:
+        for field in ("gm_slot", "workspace_slot"):
+            if op.attrs.get(field) is None:
+                continue
+            for region in regions:
+                if not region.attrs.get("fixed_slots"):
+                    continue
+                if region.mem_loc != MemLoc.GM and (
+                    field == "gm_slot" or region.attrs["channel"] != attrs.get("channel")
+                ):
+                    continue
+                if attrs[field] != region.attrs["workspace_slot"]:
+                    raise ValueError(
+                        f"{field}={attrs[field]} conflicts with fixed slot {region.attrs['workspace_slot']} "
+                        f"of pipe {region.attrs['channel']}"
+                    )
     if op_code == TileOpCode.COPY and op.attrs.get("valid_shape") is not None:
         attrs["valid_shape"] = tuple(self._eval_region_dim(x, subtask, loop_env) for x in op.attrs["valid_shape"])
     if op.attrs.get("gm_strides") is not None:
@@ -311,6 +338,8 @@ def _bind_region(
     subtask: SubTask,
     loop_env: dict[str, Any] | None = None,
     aiv_lane: int | None = None,
+    fixed_accesses: dict[str, ChannelAccess] | None = None,
+    *, read: bool = False,
 ) -> TensorRegion:
     """绑定region相关内容。"""
     bounds = bound_vf_region(
@@ -325,7 +354,8 @@ def _bind_region(
         )
     else:
         offsets, sizes = bounds
-    if region.mem_loc.value == "GM":
+    channel = self._graph.channels.get(region.attrs.get("channel")) if self._graph else None
+    if region.mem_loc == MemLoc.GM or region.attrs.get("workspace_handle") or (channel and channel.attrs.get("fixed_slots")):
         attrs = dict(region.attrs)
         while "gm_selection" in attrs:
             condition, yes, no = attrs.pop("gm_selection")
@@ -335,7 +365,12 @@ def _bind_region(
                 attrs[name] = self._eval_region_dim(attrs[name], subtask, loop_env)
         for name in ("raw_shape", "byte_strides", "physical_strides", "cache_slice_steps"):
             if name in attrs:
-                attrs[name] = tuple(self._eval_region_dim(x, subtask, loop_env) for x in attrs[name])
+                attrs[name] = tuple(self._eval_region_dim(x, subtask, loop_env, preserve_type=attrs.get("workspace_view", False))
+                                    for x in attrs[name])
+        if attrs.get("workspace_view"):
+            for name, field in (("shape", "raw_shape"), ("strides", "physical_strides")):
+                if any(type(value) is not int or value <= 0 for value in attrs.get(field, ())):
+                    raise ValueError(f"pipe view {name} must resolve to positive integers: {attrs[field]!r}")
         alias_set = region.alias_set
         if "workspace" in attrs:
             token = attrs.get("token")
@@ -346,13 +381,31 @@ def _bind_region(
             if workspace_slot is not None:
                 workspace_slot = self._eval_region_dim(workspace_slot, subtask, loop_env)
                 attrs["workspace_slot"] = workspace_slot
-            workspace = attrs.get("workspace") or region.base
-            channel = attrs.get("channel")
-            alias_set = self._workspace_alias(
-                str(workspace), workspace_slot, subtask, str(channel) if channel is not None else None, token=token
-            )
-            channel_def = self._graph.channels.get(channel) if self._graph and channel else None
-            attrs["cache_cv_group"] = subtask.cv_group if channel_def and channel_def.bind == "same_cv_group" else None
+            channel_name = attrs.get("channel")
+            channel = self._graph.channels.get(channel_name) if self._graph else None
+            if channel and channel.attrs.get("fixed_slots") and fixed_accesses is not None:
+                if channel_name not in fixed_accesses:
+                    raise ValueError(f"Fixed-slot pipe {channel_name} has no matching push or pop in {subtask.id}")
+                access = fixed_accesses[channel_name]
+                if read and token is not None and access.token != token:
+                    # Views captured after different pops may be inputs of one
+                    # instruction. A subsequent write to the same slot takes
+                    # precedence because the old bytes were overwritten.
+                    for pop in subtask.pops:
+                        if pop.channel == channel_name and pop.token == token:
+                            if pop.workspace_slot != access.workspace_slot or access in subtask.pops:
+                                access = pop
+                            break
+                if workspace_slot is not None and workspace_slot != access.workspace_slot:
+                    raise ValueError(f"workspace_slot={workspace_slot} conflicts with fixed slot "
+                                     f"{access.workspace_slot} of pipe {channel_name}")
+                workspace_slot = access.workspace_slot
+                attrs.update(workspace_slot=workspace_slot, token=access.token, stage=access.stage, fixed_slots=True)
+                # Different tokens can reuse the same physical storage.
+                token = None
+            alias_set = self._workspace_alias(str(attrs.get("workspace") or region.base), workspace_slot, subtask,
+                                              channel_name, token=token)
+            attrs["cache_cv_group"] = subtask.cv_group if channel and channel.bind == "same_cv_group" else None
         if "gm_allocation" in attrs and "workspace" not in attrs:
             # SSA view names are not allocation identities. The same view can
             # also point at a different byte offset on every loop iteration.
@@ -415,8 +468,9 @@ def _bind_region(
         attrs=attrs,
     )
 
-def _eval_region_dim(self, value: Any, subtask: SubTask, loop_env: dict[str, Any] | None = None) -> Any:
-    """处理 `_eval_region_dim` 的职责。"""
+def _eval_region_dim(self, value: Any, subtask: SubTask, loop_env: dict[str, Any] | None = None, *,
+                     preserve_type: bool = False) -> Any:
+    """Evaluate a dimension, retaining its expression type when checking a view declaration."""
     if isinstance(value, (int, float)):
         return value
     if not isinstance(value, str):
@@ -440,7 +494,7 @@ def _eval_region_dim(self, value: Any, subtask: SubTask, loop_env: dict[str, Any
         # such as ``PIPE_V_arith.select(...)``.  They are identities, not
         # arithmetic dimensions, and therefore need not be valid Python.
         return self.symbols.resolve(value)
-    return int(evaluated) if isinstance(evaluated, int) else evaluated
+    return int(evaluated) if isinstance(evaluated, int) and not preserve_type else evaluated
 
 def _event_eval_env(self, subtask: SubTask, loop_env: dict[str, Any] | None = None) -> dict[str, Any]:
     """处理 `_event_eval_env` 的职责。"""
@@ -454,65 +508,6 @@ def _event_eval_env(self, subtask: SubTask, loop_env: dict[str, Any] | None = No
         env.update(subtask.index_env)
         return env
     return self._static_ns
-
-def _apply_workspace_alias(self, inputs: list, reads: list[TensorRegion], subtask: SubTask, loop_env: dict[str, Any] | None = None) -> list[TensorRegion]:
-    """让 pop value 的 workspace slot alias 传递到后续 copy/read 的 read region.
-
-    pop value 自带 workspace/token/workspace_slot attrs (由 _lower_pipe_call 注入).
-    后续 copy(pop_value, dst) 的 reads[0] 是 pop_value 的 region, 默认无 alias_set.
-    本方法生成与 workspace write 一致的 alias_set, 让 task 内 RAW 分析能匹配。
-    task 间顺序仍然只由 push/pop 决定。
-    """
-    if not inputs or len(inputs) != len(reads):
-        return reads
-    new_reads = []
-    for value, region in zip(inputs, reads):
-        ws = value.attrs.get("workspace")
-        ws_slot = value.attrs.get("workspace_slot")
-        token = value.attrs.get("token")
-        if ws and (ws_slot is not None or token is not None):
-            slot = self._eval_region_dim(ws_slot, subtask, loop_env) if ws_slot is not None else None
-            bound_token = self._eval_region_dim(token, subtask, loop_env) if token is not None else None
-            channel_name = value.attrs.get("channel")
-            alias = self._workspace_alias(str(ws), slot, subtask, channel_name, token=bound_token)
-            new_reads.append(TensorRegion(
-                base=region.base,
-                offsets=region.offsets,
-                sizes=region.sizes,
-                mem_loc=region.mem_loc,
-                dtype=region.dtype,
-                layout=region.layout,
-                alias_set=alias,
-                attrs={**region.attrs, "workspace": ws, "workspace_slot": slot, "token": bound_token},
-            ))
-        else:
-            new_reads.append(region)
-    return new_reads
-
-def _rebase_workspace_write_region(
-    self, region: TensorRegion, subtask: SubTask, loop_env: dict[str, Any] | None = None
-) -> TensorRegion:
-    """处理 `_rebase_workspace_write_region` 的职责。"""
-    if region.mem_loc != MemLoc.GM:
-        return region
-    workspace = region.attrs.get("workspace")
-    ws_slot = region.attrs.get("workspace_slot")
-    token = region.attrs.get("token")
-    if not workspace or (ws_slot is None and token is None):
-        return region
-    slot = self._eval_region_dim(ws_slot, subtask, loop_env) if ws_slot is not None else None
-    bound_token = self._eval_region_dim(token, subtask, loop_env) if token is not None else None
-    alias = self._workspace_alias(str(workspace), slot, subtask, region.attrs.get("channel"), token=bound_token)
-    return TensorRegion(
-        base=region.base,
-        offsets=region.offsets,
-        sizes=region.sizes,
-        mem_loc=region.mem_loc,
-        dtype=region.dtype,
-        layout=region.layout,
-        alias_set=alias,
-        attrs={**region.attrs, "workspace_slot": slot, "token": bound_token},
-    )
 
 def _workspace_alias(
     self,
@@ -591,7 +586,15 @@ def _region_from_value(self, value) -> TensorRegion:
     region = value.attrs.get("region") or {}
     offsets = tuple(region.get("offsets") or [0] * len(shape))
     sizes = tuple(region.get("sizes") or shape)
-    return TensorRegion(value.origin_name or value.name, offsets, sizes, mem_loc, value.attrs.get("dtype", "float16"), attrs=dict(region.get("attrs", {})))
+    attrs = dict(region.get("attrs", {}))
+    channel = self._graph.channels.get(value.attrs.get("channel")) if self._graph else None
+    if value.attrs.get("workspace_handle") or (channel and channel.attrs.get("fixed_slots")):
+        # Preserve pipe metadata when scratch effects outnumber the actual operands.
+        for key in ("workspace", "workspace_handle", "workspace_view", "channel", "token", "stage", "raw_shape",
+                    "physical_strides", "byte_strides", "cache_slice_steps", "cache_nested_slice"):
+            if key in value.attrs:
+                attrs[key] = value.attrs[key]
+    return TensorRegion(value.origin_name or value.name, offsets, sizes, mem_loc, value.attrs.get("dtype", "float16"), attrs=attrs)
 
 
 def _snapshot_elements(source, start, count, metadata):

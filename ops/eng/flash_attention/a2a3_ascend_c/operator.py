@@ -18,7 +18,7 @@ from typing import Any
 from core.arch.loader import load_arc_config
 from core.common.backend_config import CostModelSelection, CostModelSuite
 from core.backend.planning.core_mapping import CoreBinding, MappingContext
-from core.common.backend_config import EvalConfig
+from core.common.backend_config import EvalConfig, ResolvedBackend
 from core.common.entity import BackendType, DType, OpType
 from core.common.op_registry import op_registry
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
@@ -223,6 +223,10 @@ class EngFlashAttentionAscendC(EngineeringOperator):
         vec2_s1_block = min(1024 // dd * 8, s["block_m"]) if dd > 64 else s["block_m"]
         layout = str((self.op_input.input_dict or {}).get(
             "layout", self.op_input.layout_format or "BSND")).upper()
+        backend = ResolvedBackend(self.op_input.hardware, self.costmodel_selection, self._set_eval_config())
+        total_q = s["b"] * s["n"] * _ceildiv(s["s1"], s["block_m"])
+        lanes = backend.aiv_lanes_per_group
+        split_factor = _ceildiv(total_q, min(total_q, backend.cv_group_num * lanes))
         return {
             "GM_ROW_STRIDE": s["n"] * dd if layout == "BSND" else dd,
             "GM_Q_HEAD_STRIDE": dd if layout == "BSND" else s["s1"] * dd,
@@ -234,7 +238,7 @@ class EngFlashAttentionAscendC(EngineeringOperator):
             "PIPE_CAP": s["pipe_cap"], "SCALE": (1.0 / dd) ** 0.5,
             "SM_DIM": SOFTMAX_REDUCE_DIM,
             "BMM1_BASE_N": bmm1_base_n, "BMM2_BASE_K": bmm2_base_k,
-            "CORE_SPAN": self.tiling_summary["split_factor"] * (1 if self._enable_l1_reuse(s) else 2),
+            "CORE_SPAN": split_factor * lanes,
             "L1_REUSE": self._enable_l1_reuse(s),
             "VEC1_S1_BLOCK": vec1_s1_block, "VEC2_S1_BLOCK": vec2_s1_block,
         }

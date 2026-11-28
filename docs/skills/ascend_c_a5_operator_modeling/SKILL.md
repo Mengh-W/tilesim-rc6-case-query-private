@@ -156,10 +156,11 @@ description: 在 TileSim 中建立、审计和修复 A5/Ascend 950 算子工程�
 - 用 `T.task` 和 `grid` 表达任务与分核，用 `T.serial` 表达 task 内串行 tile 循环。
 - 用 `T.alloc.l1/l0a/l0b/l0c/ub` 表达局部存储。
 - 源码明确调用且已建模的 `DataCopy`、`DataCopyPad`、`Fixpipe`、`LoadData` 等 Ascend C API，使用各自的 `T.compute.<api>` 以进入正确 handler；只有源码表达普通数据移动、没有对应公开 API 调用，或该事件明确采用 generic costmodel 时才使用 `T.copy`。两者都不表达 task 间依赖；CUBE、其他公开 Ascend C API 和非 VF 计算同样按已确认映射使用对应 TileOp。
-- 跨 task 的生产消费必须使用 `T.QueuePipe`/`T.BroadcastPipe` 的 `push/pop` 表达依赖；`push/pop` 不得传入、返回或隐式物化数据。
+- 按源码的真实缓冲定义数据 pipe。分别记录存储层级、每槽分配的 shape/dtype、尾块的有效范围、共享该缓冲的核或 lane，以及缓冲深度。例如 GM 搬入 L1 后供两个计算阶段复用，应各自读取同一份 L1 数据。
+- `push/pop` 同步同一块数据的生产和消费。一个读者用 `T.QueuePipe`，多个读者共用一份数据用 `T.BroadcastPipe(fanout=n)`，每个读者显式指定不同的 `consumer`，即使它们在同一 AIC 上执行。多个任务分片写出一份数据时设 `producers=m`，用实际写切片覆盖有效范围；m、n 都不表示缓冲深度。不要用没有对应数据缓冲的完成计数 pipe 补偿遗漏的读写。
 - 从数据流反向审计依赖：每个跨 task 读、覆盖写、共享 workspace tensor 和最终输出 WAW 都必须有匹配 token；终止 writer 没有消费者时不得制造悬空 token。
 - 同一 task 实例对同一 pipe 最多一次 `push`、最多一次 `pop`，并直接位于 task 层。状态转换 task 可以 pop 一次旧 token 再 push 一次新 token；若 task 内循环需要多个 token，调整 task grid/token 域以匹配源逻辑 tile，不得在 `T.serial` 或运行时 `if` 中重复 channel 访问。
-- pipe 定义处必须声明共享 workspace tensor 的 `shape/dtype/mem_loc`；生产者和消费者用 `pipe[...]` 切片表达同一逻辑存储。真实 GM/L1/UB/L0 路径必须由显式 `T.copy` 或有对应内存流水 costmodel 的 TileOp 表达。
+- 原生 kernel 用固定槽时，设置 `fixed_slots=True`。同一 token 的所有生产者用 `push(token=t, slot=s)` 指定同一槽，首次写入前取得该槽。消费者独立 `pop` 后从 token 继承槽号，通过 `pipe[...]` 读有效范围。`capacity` 限制绑定范围内存活的 token 数。默认按就绪顺序取得空槽；仅当原生循环要求同槽按整数 token 升序复用时，设置 `ordered_tokens=True`。用实际事件核对各组的槽号、有效字节和时间，确认最后一个读者结束后才复用整槽。
 - 禁止使用 `push(value=...)`、把 `pop(...)` 赋值给数据变量，或用隐式物化代替显式 copy。同步 token 与 memory event 必须分别可见。
 - 详细模式、A5 FIXPIPE/GM workspace 示例和测试断言见[建模检查清单的 Data Movement And Synchronization](references/modeling_checklist.md#数据搬运和同步)。
 - 为单/多数据块、初始化/循环主体/收尾块、跨核切分与合并、预取、状态更新、双缓冲/多缓冲、可选输出和退化路径保留正确的任务数、流量和依赖。

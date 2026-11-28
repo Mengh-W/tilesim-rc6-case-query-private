@@ -154,8 +154,8 @@ For accuracy work against CAModel traces that expose MMAD, MTE1, and FIXPIPE eve
 On the target NPU, a CV group can be modeled as `1 AIC + 2 AIV`. If AIC produces one intermediate result and both AIV0 and AIV1 consume it, do not rely on workspace address aliasing to infer dependencies. Use a pipe:
 
 ```python
-score_pipe = T.Pipe("score_workspace", shape=(BM, BN), dtype="float32",
-                    capacity=2, bind="same_cv_group")
+score_pipe = T.BroadcastPipe("score_workspace", shape=(BM, BN), dtype="float32",
+                             capacity=2, fanout=2, bind="same_cv_group")
 
 with T.task("qk", grid=(tiles,), core_type="AIC") as i:
     score_l0c = T.alloc.l0c((BM, BN), "float32")
@@ -165,8 +165,11 @@ with T.task("qk", grid=(tiles,), core_type="AIC") as i:
 
 with T.task("softmax", grid=(tiles, 2), core_type="AIV") as (i, lane):
     score_pipe.pop(token=i, consumer=lane)
-    score_ub = T.alloc.ub((T.ceildiv(BM, 2), BN), "float32")
-    T.copy(score_pipe[0:T.ceildiv(BM, 2), 0:BN], score_ub)
+    rows = T.ceildiv(BM, 2)
+    start = lane * rows
+    end = T.min(start + rows, BM)
+    score_ub = T.alloc.ub((rows, BN), "float32")
+    T.copy(score_pipe[start:end, 0:BN], score_ub[0:end - start, 0:BN])
 ```
 
 There are two separate meanings here:
@@ -319,7 +322,7 @@ Costmodel coverage:
 | `T.gemm_v0(a, b, c)` | `T.compute.gemm(a, b, c)` |
 | `T.alloc_ub(shape, dtype)` | `T.alloc.ub(shape, dtype)` |
 | `T.barrier_all()` | `T.sync.barrier_all()` |
-| `T.copy(workspace, ub)` as CV sync | `pipe.pop(...)`, then `T.copy(pop_value, ub, ...)` |
+| `T.copy(workspace, ub)` as CV sync | `pipe.pop(...)`, then `T.copy(pipe[0:m, 0:n], ub)` |
 | `@T.prim_func` inside operator entry class files | Put kernels under `ops/eng/<op>/<arch>/dsl.py**` |
 
 ## Minimal Verification

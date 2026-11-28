@@ -105,6 +105,7 @@ def verify_func(func: FuncOp, *, options: VerifyOptions | None = None):
             _fail(ctx, f"duplicate symbol name: {symbol.name}")
         symbol_names.add(symbol.name)
     channels = _verify_channels(func, ctx)
+    verify_task_structure(func.body, ctx)
     _verify_channel_flow(func.body, channels, ctx)
     _verify_body(func.body, channels, ctx, options)
 
@@ -143,7 +144,13 @@ def _verify_body(
     """验证body相关内容。"""
     for node in body:
         if isinstance(node, TaskOp):
-            verify_task(node, channels, ctx=ctx, options=options)
+            task_ctx = ctx.child(task=node.name, loc=node.loc)
+            if len(node.indices) != len(node.ranges):
+                _fail(task_ctx, f"indices/ranges mismatch: {len(node.indices)} != {len(node.ranges)}")
+            core_type = str(node.attrs.get("core_type", "AIV")).upper()
+            if core_type not in VALID_TASK_CORE_TYPES:
+                _fail(task_ctx, f"invalid core_type: {core_type}")
+            _verify_body(node.body, channels, task_ctx, options)
         elif isinstance(node, ForOp):
             _verify_scalar_contract(node, ctx.child(loc=node.loc))
             _verify_body(node.body, channels, ctx.child(loc=node.loc), options)
@@ -164,27 +171,28 @@ def verify_task(
     options: VerifyOptions | None = None,
 ):
     """验证task相关内容。"""
-    ctx = (ctx or VerifyContext()).child(task=task.name, loc=task.loc)
+    ctx = ctx or VerifyContext()
     options = options or VerifyOptions()
-    if len(task.indices) != len(task.ranges):
-        _fail(ctx, f"indices/ranges mismatch: {len(task.indices)} != {len(task.ranges)}")
-    core_type = str(task.attrs.get("core_type", "AIV")).upper()
-    if core_type not in VALID_TASK_CORE_TYPES:
-        _fail(ctx, f"invalid core_type: {core_type}")
-    _verify_task_structure(task.body, ctx)
-    _verify_body(task.body, channels or {}, ctx, options)
+    verify_task_structure(task.body, ctx.child(task=task.name, loc=task.loc))
+    _verify_body([task], channels or {}, ctx, options)
 
 
-def _verify_task_structure(body: list[MirNode], ctx: VerifyContext):
-    """验证task structure相关内容。"""
+def verify_task_structure(body: list[MirNode], ctx: VerifyContext, *, in_loop: bool = False):
+    """Check task boundaries before expanding instances or selecting branches."""
     for node in body:
         if isinstance(node, TaskOp):
-            _fail(ctx.child(task=node.name, loc=node.loc), "TaskOp must be at function top level")
-        if isinstance(node, ForOp):
-            _verify_task_structure(node.body, ctx.child(loc=node.loc))
+            task_ctx = ctx.child(task=node.name, loc=node.loc)
+            if ctx.task is not None:
+                _fail(task_ctx, "TaskOp must be at function top level")
+            verify_task_structure(node.body, task_ctx, in_loop=in_loop)
+        elif isinstance(node, ForOp):
+            verify_task_structure(node.body, ctx.child(loc=node.loc), in_loop=True)
         elif isinstance(node, IfOp):
-            _verify_task_structure(node.then_body, ctx.child(loc=node.loc))
-            _verify_task_structure(node.else_body, ctx.child(loc=node.loc))
+            verify_task_structure(node.then_body, ctx.child(loc=node.loc), in_loop=in_loop)
+            verify_task_structure(node.else_body, ctx.child(loc=node.loc), in_loop=in_loop)
+        elif in_loop and isinstance(node, MirOp) and node.op in {"ts.channel_push", "ts.channel_pop"}:
+            _fail(ctx.child(op=node.op, channel=node.attrs.get("channel"), loc=node.loc),
+                  "Place pipe push/pop at task scope, outside loops")
 
 
 def _verify_scalar_contract(node: MirOp | ForOp, ctx: VerifyContext):
@@ -245,10 +253,8 @@ def _verify_operand_count(
     op_def = get_op_def(op.op)
     if op_def.input_count_options and len(op.inputs) not in op_def.input_count_options:
         _fail(ctx, f"input count mismatch: {len(op.inputs)} not in {op_def.input_count_options}")
-    if not op_def.input_count_options and not op_def.variadic_inputs and op.op != "ts.channel_push" and len(op.inputs) != len(expected_inputs):
+    if not op_def.input_count_options and not op_def.variadic_inputs and len(op.inputs) != len(expected_inputs):
         _fail(ctx, f"input count mismatch: {len(op.inputs)} != {len(expected_inputs)}")
-    if op.op == "ts.channel_push" and len(op.inputs) > len(expected_inputs):
-        _fail(ctx, f"input count mismatch: {len(op.inputs)} > {len(expected_inputs)}")
     if not op_def.variadic_outputs and len(op.outputs) != len(expected_outputs):
         _fail(ctx, f"output count mismatch: {len(op.outputs)} != {len(expected_outputs)}")
 
@@ -311,6 +317,12 @@ def _verify_channel_op(op: MirOp, channels: dict[str, ChannelDef], ctx: VerifyCo
     channel_ctx = ctx.child(channel=channel_name)
     if channel_name not in channels:
         _fail(channel_ctx, "unknown channel")
+    try:
+        channels[channel_name].validate_stage(op.attrs.get("stage", 0))
+        if op.attrs.get("fanout") is not None:
+            channels[channel_name].validate_push_fanout(op.attrs["fanout"], allow_expr=True)
+    except ValueError as exc:
+        _fail(channel_ctx, str(exc))
 
 
 def _verify_aiv_lane(op: MirOp, ctx: VerifyContext, options: VerifyOptions):
@@ -400,12 +412,13 @@ def _verify_channel_flow(body: list[MirNode], channels: dict[str, ChannelDef], c
             _fail(channel_ctx, "pop has no producer; mark channel attrs external=True to allow external input")
         if pops and not pushes and channel.attrs.get("external"):
             continue
-        if channel.mode is ChannelMode.BROADCAST and pops:
+        # Distinct publications can have different reader IDs. Verify exact counts
+        # per token after task indices and binding domains are resolved by planning.
+        if channel.mode is ChannelMode.BROADCAST and pops and all(a.op.attrs.get("fanout") is None for a in pushes):
             consumers = _static_consumers(channel, pops)
-            if consumers is not None and len(consumers) != channel.fanout:
+            if consumers is not None and len(consumers) < channel.fanout:
                 _fail(channel_ctx, f"broadcast fanout {channel.fanout} does not match consumers {sorted(consumers)}")
         _verify_token_coverage(channel, pushes, pops, channel_ctx)
-        _verify_token_value_types(pushes, pops, channel_ctx)
 
 
 def _verify_token_coverage(
@@ -426,41 +439,6 @@ def _verify_token_coverage(
         _fail(ctx, f"pop token(s) {unmatched} have no matching producer")
 
 
-def _verify_token_value_types(
-    pushes: list[_ChannelAccessCtx],
-    pops: list[_ChannelAccessCtx],
-    ctx: VerifyContext,
-):
-    """验证token value types相关内容。"""
-    producers: dict[int, list[MirOp]] = {}
-    for access in pushes:
-        tokens = _expand_static_consumer(access.op.attrs.get("token"), access.task)
-        if tokens is None:
-            return
-        for token in tokens:
-            producers.setdefault(token, []).append(access.op)
-    for access in pops:
-        tokens = _expand_static_consumer(access.op.attrs.get("token"), access.task)
-        if tokens is None:
-            return
-        value = access.op.outputs[0] if access.op.outputs else None
-        if value is None:
-            continue
-        for token in tokens:
-            for producer in producers.get(token, ()):
-                source = producer.inputs[0] if producer.inputs else None
-                if source is None:
-                    continue
-                source_shape = source.attrs.get("shape")
-                value_shape = value.attrs.get("shape")
-                if source_shape is not None and value_shape is not None and source_shape != value_shape:
-                    _fail(ctx, f"token {token} shape mismatch: push {source_shape} != pop {value_shape}")
-                source_dtype = source.attrs.get("dtype")
-                value_dtype = value.attrs.get("dtype")
-                if source_dtype is not None and value_dtype is not None and str(source_dtype) != str(value_dtype):
-                    _fail(ctx, f"token {token} dtype mismatch: push {source_dtype} != pop {value_dtype}")
-
-
 @dataclass(frozen=True)
 class _ChannelAccessCtx:
     """处理 `_ChannelAccessCtx` 的职责。"""
@@ -472,9 +450,8 @@ def _iter_channel_accesses(nodes: list[MirNode], task: TaskOp | None = None):
     """遍历channel accesses相关内容。"""
     for node in nodes:
         if isinstance(node, TaskOp):
-            yield from _iter_channel_accesses(node.body, node)
-        elif isinstance(node, ForOp):
-            yield from _iter_channel_accesses(node.body, task)
+            if all(_static_int(extent) != 0 for extent in node.ranges):
+                yield from _iter_channel_accesses(node.body, node)
         elif isinstance(node, IfOp):
             yield from _iter_channel_accesses(node.then_body, task)
             yield from _iter_channel_accesses(node.else_body, task)

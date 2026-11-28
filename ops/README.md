@@ -183,7 +183,7 @@ IR adaptors for the theoretical path live under `ops/theo/common/adaptors/`
 - AIC/AIV producer-consumer communication must use `QueuePipe` or
   `BroadcastPipe` plus `push/pop`. Do not use ad hoc GM workspace `copy` to
   express CV synchronization.
-- Materialized pipe traffic may still use `T.copy(pop_value, local_buffer, ...)`
+- Materialized pipe traffic may still use `T.copy(pipe[...], local_buffer, ...)`
   to model the workspace read cost. The dependency must come from `pop`, not
   from address aliasing.
 - Use `bind="same_cv_group"` for inter-task CV communication and

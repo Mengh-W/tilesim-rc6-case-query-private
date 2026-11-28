@@ -176,7 +176,7 @@ PyPTO 用 `pl.dynamic("T_DYN")` 同时支持 decode（T=B*S=8）和 prefill（T=
 
 1. **近似策略一致性**：检查各算子是否严格遵循 PyPTO API 近似表（特别是 `valid_shape` 标注、`init=(kb==0)` 累加模式）
 2. **task 切分合理性**：AIC（cube）/AIV（vec）划分是否符合 PyPTO 源码调度意图
-3. **pipe/materialized workspace**：跨 task 中间结果需通过 `QueuePipe` / `BroadcastPipe` 的 `push/pop` 表达依赖，materialized workspace 只表达搬运成本 —— 检查 token、fanout、workspace slot 和 shape 是否正确
+3. 每个 CV 组使用独立的四槽 workspace。生产者按原槽号表达式发布 `push(token=..., slot=...)`，读者按 token 取同一槽里的有效切片。多组运行这些 DSL 时，可向 `tilesim.simulate_operator` 传入 `core_mapping=AxisMapping(cv_group_dim="tc")`（`AxisMapping` 位于 `core.backend.planning`），使同一 `tc` 的生产和消费落在同一组。
 4. **符号默认值**：`T.define_symbol(N)` 声明的符号需调用方注入，检查是否覆盖所有可调参数
 5. **HCA 与 SWA 的差异**：HCA 的 `gather_kv` task 和 `SPARSE_BLOCKS` 符号化是否正确表达
 6. **expert_routed/shared 的 7 stage**：SwiGLU（silu(gate)*up）+ A8 requant 流程是否完整

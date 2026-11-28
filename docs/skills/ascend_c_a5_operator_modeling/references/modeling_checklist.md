@@ -505,6 +505,7 @@ Chrome/Perfetto trace 用于可视化。若下游脚本需要原始 TileSim even
 - [ ] 当前 VFSim 的 dtype/operand form/predicate/多输出/状态已实际验证；adapter stub 与真实 VFSim smoke 分离。
 - [ ] 已核对配置身份，并分开记录 device、launch、active 三种核心数。
 - [ ] 所有 memory path 的对外搬运与内部读写/复用量有公式，所有跨 task 数据有 pipe 依赖。
+- [ ] 按[数据 pipe 检查清单](../../../guides/cv_pipe_modeling_guide.md#检查清单)核对单槽物理地址、满组与尾组的实际读者和跨 CV 组映射。用超过槽数的 tile 验证最后一次读取与下一轮同槽写入的时序。
 - [ ] 已从共享 workspace tensor、显式 tensor 读写和输出覆盖反向枚举 RAW/WAR/WAW；所有 task 间依赖都有匹配的 push/pop，没有漏边或悬空 token。
 - [ ] 所有 `push/pop` 只表达依赖：没有 `push(value=...)`、没有把 `pop(...)` 返回值当数据、所有 `ts.channel_push.inputs` 为空。
 - [ ] 每个 task 实例对同一 pipe 最多一个直接 push 和一个直接 pop；除一次 pop 旧 token 加一次 push 新 token 的状态转换外，没有循环内或运行时条件分支内的重复 channel 访问。

@@ -20,14 +20,14 @@
 
 3. **TileOp 表达保持简单**
    - 当前公开 DSL 用 `T.copy` 表达搬运/fixpipe，用 `T.compute.xxx` 表达计算 TileOp，用 `T.sync.xxx` 表达显式同步。
-   - `T.xxx` 顶层只保留结构化 DSL 或高阶语义入口，例如 `T.Tensor`、`T.task`、`T.serial`、`T.ceildiv`、`T.Pipe`、`T.QueuePipe`、`T.BroadcastPipe`。
+   - `T.xxx` 顶层只保留结构化 DSL 或高阶语义入口，例如 `T.Tensor`、`T.task`、`T.serial`、`T.ceildiv`、`T.QueuePipe`、`T.BroadcastPipe`。
    - 如果一个调用会生成可计时硬件事件，必须能 lowering 到明确的 TS-MIR op，并有真实 costmodel 或明确 placeholder 标记。
 
 4. **工程可达模型要表达调度与同步**
    - 使用 Task/SubTask/Channel/Buffer 关系表达生产者消费者，而不是依赖复杂 workspace 地址反推。
    - 对 NPU CV group，明确 AIC、AIV0、AIV1 的 lane 关系。
    - AIC push 一次、AIV 多 lane pop 多次时，用 channel token 或 multicast/consumer 计数表达同步语义。
-   - 跨 AIC/AIV task 的中间结果禁止只用裸 GM tensor 猜依赖；必须用 `T.Pipe`/`T.QueuePipe`/`T.BroadcastPipe` 的 `push/pop` 建模同步。真实搬运用 `T.copy(..., pipe[...])` / `T.copy(pipe[...], ...)` 表达。
+   - 跨 AIC/AIV task 的中间结果禁止只用裸 GM tensor 猜依赖；必须用 `T.QueuePipe`/`T.BroadcastPipe` 的 `push/pop` 建模同步。真实搬运用 `T.copy(..., pipe[...])` / `T.copy(pipe[...], ...)` 表达。
 
 5. **理论极限模型不强制表达 Task**
    - 理论极限关注数据量、计算量、cache 复用和 roofline 式下界。
@@ -98,7 +98,7 @@ PYTHONPATH=. python scripts/maintenance/generate_tileop_coverage.py --check
 - 用 `T.task(...)` 表达外层调度域。
 - 用 task 属性表达 `AIC`、`AIV`、`MIX`，不要额外引入无意义的 Scope 层。
 - 用 `T.alloc.l1/l0a/l0b/l0c/ub` 表达 L1、L0A、L0B、L0C、UB 等局部存储。
-- 用 `T.Pipe` / `T.QueuePipe` / `T.BroadcastPipe` 的 `push/pop` 表达 CV 间同步；用 `pipe[...]` 表达 pipe workspace 的 copy 地址。
+- 用 `T.QueuePipe` / `T.BroadcastPipe` 的 `push/pop` 表达 CV 间同步；用 `pipe[...]` 表达 pipe workspace 的 copy 地址。
 - 用 `T.copy`、`T.compute.gemm/mmad/exp/reduce_sum` 等表达实际硬件事件。
 
 如果参考写法里存在 lowering 后才出现的指令，不要盲目假设高阶 DSL 一定一一对应硬件指令。需要通过 trace 或 generated source 确认。

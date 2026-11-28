@@ -8,16 +8,40 @@ import textwrap
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from core.common.entity import DType, MemLoc, VfMembarType
+from core.common.affine_expr import fold_affine_expr
+from core.common.entity import DType, MemLoc, VfMembarType, VfMemoryAccess
 from core.common.vinst import VInst
 from core.frontend.dsl.builders import MirOpBuilder
 from core.frontend.dsl.expr import ExprEvaluator, expr_to_source
+from core.frontend.dsl.language import T, _Pipe
 from core.frontend.dsl.region import RegionLowering
 from core.frontend.ir.mir.channel import ChannelDef, ChannelMode
 from core.frontend.ir.mir.core import ForOp, FuncOp, IfOp, IndexVar, MirNode, MirOp, Module, SourceLoc, TaskOp, Value
 from core.frontend.ir.mir.effects import Effect, TensorRegion
 from core.frontend.ir.mir.op_defs import get_op_def
 from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp, VfMembarOp, VfNode, VfSegment
+
+
+# Bind the AST against the public Python signatures before evaluating expressions.
+_PIPE_SIGNATURES = {
+    "QueuePipe": inspect.signature(T.QueuePipe),
+    "BroadcastPipe": inspect.signature(T.BroadcastPipe),
+    "view": inspect.signature(_Pipe().view),
+    "push": inspect.signature(_Pipe().push),
+    "pop": inspect.signature(_Pipe().pop),
+}
+
+
+def _pipe_arguments(call: ast.Call, method: str) -> dict:
+    if any(isinstance(arg, ast.Starred) for arg in call.args):
+        raise ValueError(f"{method} requires explicit positional arguments")
+    kwargs = {kw.arg: kw.value for kw in call.keywords}
+    if None in kwargs or len(kwargs) != len(call.keywords):
+        raise ValueError(f"{method} requires explicit, unique keyword arguments")
+    try:
+        return _PIPE_SIGNATURES[method].bind(*call.args, **kwargs).arguments
+    except TypeError as exc:
+        raise ValueError(f"Invalid {method} call: {exc}") from exc
 
 
 _ALLOC_NAMESPACE_MEM = {
@@ -255,15 +279,19 @@ class DslLowerer:
             return self._lower_multi_output_api(call, targets, self._loc(stmt))
 
         target = self._name(stmt.targets[0])
-        if isinstance(stmt.value, ast.Call) and self._is_t_call(stmt.value, {"QueuePipe", "BroadcastPipe", "Pipe"}):
+        if isinstance(stmt.value, ast.Call) and self._is_t_call(stmt.value, {"Pipe"}):
+            raise ValueError("T.Pipe was removed; use T.QueuePipe")
+        if isinstance(stmt.value, ast.Call) and self._is_t_call(stmt.value, {"QueuePipe", "BroadcastPipe"}):
             channel = self._lower_channel(target, stmt.value)
             self.channels[target] = channel
             shape = self._kw(stmt.value, "shape", None)
+            if isinstance(shape, ast.Constant) and shape.value is None:
+                shape = None
             dtype = self._kw(stmt.value, "dtype", None)
             mem_loc = self._kw(stmt.value, "mem_loc", "GM")
             self.env[target] = Value(target, attrs={
                 "shape": self._as_list(shape) if shape is not None else [],
-                "dtype": self._const_or_expr(dtype) if dtype is not None else "float16",
+                "dtype": self._expr_eval.const_or_expr(dtype, fold_constants=True) if dtype is not None else "float16",
                 "mem_loc": self._const_or_expr(mem_loc),
                 "channel": channel.name,
                 "workspace": channel.attrs.get("workspace", channel.name),
@@ -398,7 +426,9 @@ class DslLowerer:
                 region["sizes"] = shape
                 base_region = base.attrs.get("region") or {}
                 region["storage_shape"] = base_region.get("storage_shape", base.attrs.get("shape", []))
-                if base_region.get("offsets"):
+                if base.attrs.get("workspace_view"):
+                    region["storage_shape"] = value.attrs.get("raw_shape", region["storage_shape"])
+                elif base_region.get("offsets"):
                     region["offsets"] = [f"({a}) + ({b})" for a, b in zip(base_region["offsets"], region["offsets"])]
                 value = Value(ast.unparse(expr), type=value.type, origin_name=value.origin_name,
                               attrs={**value.attrs, "shape": shape, "region": region})
@@ -437,7 +467,16 @@ class DslLowerer:
             raise ValueError(f"VF instruction {name!r} requires an explicit scalar operand (scalar=...)")
         if predicate is not None:
             srcs.append(predicate)
-        return VfInstOp(inst=inst, src=srcs, dst=dsts, config=config or None)
+        accesses = []
+        for kind, operands in (("read", srcs), ("write", dsts)):
+            for value in operands:
+                strides = value.attrs.get("physical_strides")
+                offsets = (value.attrs.get("region") or {}).get("offsets")
+                if strides and offsets and value.attrs.get("mem_loc") in (MemLoc.UB, "UB"):
+                    # VFSim takes a linear element address for a non-contiguous UB layout.
+                    terms = [f"({i}) * ({s})" for i, s in zip(offsets, strides, strict=True)]
+                    accesses.append(VfMemoryAccess(value.name, kind, offset=fold_affine_expr(" + ".join(terms))))
+        return VfInstOp(inst=inst, src=srcs, dst=dsts, config=config or None, memory_accesses=tuple(accesses))
 
     def _lower_vf_for(self, stmt: ast.For) -> VfLoopOp:
         """下沉vf for相关内容。"""
@@ -552,11 +591,25 @@ class DslLowerer:
 
         pipe_name, method = self._pipe_method(call)
         if pipe_name is not None:
+            if method == "view":
+                if target is None:
+                    raise ValueError("pipe.view must be assigned to a name")
+                if target in self.channels:
+                    raise ValueError("pipe.view must use a distinct name from a pipe")
+                self.env[target] = self._region_lowering.pipe_view(
+                    target, self.env[pipe_name], _pipe_arguments(call, method),
+                )
+                return []
             return self._lower_pipe_call(pipe_name, method, call, target, loc)
 
         if self._is_t_call(call, {"copy"}):
             src = self._value(call.args[0], hint=self._shape_hint(call.args[1]))
             dst = self._value(call.args[1], hint=self._shape_hint(call.args[0]))
+            if src.attrs.get("workspace_handle") or dst.attrs.get("workspace_handle"):
+                for kw in call.keywords:
+                    if kw.arg in {"slot", "gm_slot", "workspace_slot", "gm_allocation"}:
+                        raise ValueError(f"T.copy of a pipe workspace cannot override {kw.arg}. "
+                                         "Declare the workspace on the pipe and select a fixed slot with push(slot=...)")
             return self._op("ts.copy", [src], [dst], self._perf_attrs(call), loc)
 
         if self._is_t_call(call, {"scatter"}):
@@ -1181,73 +1234,72 @@ class DslLowerer:
 
     def _lower_channel(self, name: str, call: ast.Call) -> ChannelDef:
         """下沉channel相关内容。"""
-        mode = ChannelMode.BROADCAST if self._attr_name(call.func) == "BroadcastPipe" else ChannelMode.FIFO
-        fanout = int(self._const_or_expr(self._kw(call, "fanout", 1 if mode == ChannelMode.FIFO else 2)))
-        producers = int(self._const_or_expr(self._kw(call, "producers", 1)))
-        workspace_default = call.args[0] if call.args else name
-        workspace = self._const_or_expr(self._kw(call, "workspace", workspace_default))
-        stage_count = self._const_or_expr(self._kw(call, "stage_count", None))
+        method = self._attr_name(call.func)
+        args = _pipe_arguments(call, method)
+        mode = ChannelMode.BROADCAST if method == "BroadcastPipe" else ChannelMode.FIFO
+        fanout = self._const_or_expr(args.get("fanout", 2 if mode == ChannelMode.BROADCAST else 1))
+        producers = self._const_or_expr(args.get("producers", 1))
+        capacity = self._const_or_expr(args.get("capacity", fanout))
+        if any(type(n) is not int or n <= 0 for n in (capacity, producers, fanout)):
+            raise ValueError(f"{method} capacity, producers and fanout must be positive integers")
+        if mode == ChannelMode.BROADCAST and fanout < 2:
+            raise ValueError("BroadcastPipe requires at least two readers")
+        bind = self._const_or_expr(args.get("bind", "same_cv_group"))
+        if bind not in ("same_cv_group", "global"):
+            raise ValueError(f"Invalid pipe bind: {bind}")
+        fixed_slots = self._const_or_expr(args.get("fixed_slots", False))
+        if type(fixed_slots) is not bool:
+            raise ValueError("pipe fixed_slots must be a boolean")
+        attrs = {"workspace": self._const_or_expr(args.get("workspace", name))}
+        if fixed_slots:
+            attrs["fixed_slots"] = True
+        ordered_tokens = self._const_or_expr(args.get("ordered_tokens", False))
+        if ordered_tokens is not False:
+            attrs["ordered_tokens"] = ordered_tokens
         return ChannelDef(
-            name=name,
-            mode=mode,
-            capacity=int(self._const_or_expr(self._kw(call, "capacity", fanout))),
-            fanout=fanout,
-            producers=producers,
-            bind=str(self._const_or_expr(self._kw(call, "bind", "same_cv_group"))),
-            attrs={
-                "workspace": str(workspace),
-                "stage_count": stage_count,
-            },
+            name=name, mode=mode, capacity=capacity, fanout=fanout, producers=producers, bind=bind,
+            attrs=attrs,
         )
 
-    def _lower_pipe_call(self, pipe_name: str, method: str, call: ast.Call, target: str | None, loc: SourceLoc | None) -> MirOp | None:
-        """下沉pipe call相关内容。"""
-        channel = self.channels.get(pipe_name)
-        if channel is None:
-            raise ValueError(f"Unknown pipe '{pipe_name}'")
-        token = self._const_or_expr(self._kw(call, "token", call.args[0] if call.args else 0))
-        aiv_lane = self._const_or_expr(self._kw(call, "aiv_lane", None))
+    def _lower_pipe_call(self, pipe_name: str, method: str, call: ast.Call, target: str | None, loc: SourceLoc | None) -> MirOp:
+        channel = self.channels[pipe_name]
         if method == "workspace":
             raise NotImplementedError("pipe.workspace(...) was removed; use pipe[...] as the workspace tensor")
+        if method not in ("push", "pop"):
+            raise ValueError(f"Unsupported pipe method: {method}")
+        args = _pipe_arguments(call, method)
+        if target is not None:
+            raise ValueError(f"pipe.{method} is a synchronization statement; read data from {pipe_name}[...]")
+        token = self._const_or_expr(args.get("token", 0))
+        stage = self._expr_eval.const_or_expr(args.get("stage", 0), fold_constants=True)
+        channel.validate_stage(stage)
+        attrs = {"channel": channel.name, "token": token, "stage": stage}
         if method == "push":
-            value_expr = self._kw(call, "value", call.args[1] if len(call.args) > 1 else None)
-            if value_expr is not None:
-                raise ValueError("pipe.push only carries synchronization; use T.copy(value, pipe) before push")
-            attrs = {
-                "channel": channel.name,
-                "token": token,
-                "workspace": str(self._const_or_expr(self._kw(call, "workspace", channel.attrs.get("workspace", channel.name)))),
-                "workspace_slot": self._const_or_expr(self._kw(call, "workspace_slot", None)),
-                "pipeline_stage": self._const_or_expr(self._kw(call, "pipeline_stage", None)),
-                "pipeline_role": self._const_or_expr(self._kw(call, "pipeline_role", None)),
-            }
-            if aiv_lane is not None:
-                attrs["aiv_lane"] = aiv_lane
-            return self._op("ts.channel_push", [], [], attrs, loc)
-        if method == "pop":
-            out_name = target or self._fresh("token")
-            workspace = str(self._const_or_expr(self._kw(call, "workspace", channel.attrs.get("workspace", channel.name))))
-            workspace_slot = self._const_or_expr(self._kw(call, "workspace_slot", None))
-            value_attrs = {"channel": channel.name, "token": token, "workspace": workspace}
-            if workspace_slot is not None:
-                value_attrs["workspace_slot"] = workspace_slot
-            shape = self._kw(call, "shape", None)
-            dtype = self._kw(call, "dtype", None)
-            mem_loc = self._kw(call, "mem_loc", None)
-            if shape is not None:
-                value_attrs["shape"] = self._as_list(shape)
-            if dtype is not None:
-                value_attrs["dtype"] = self._const_or_expr(dtype)
-            if mem_loc is not None:
-                value_attrs["mem_loc"] = self._const_or_expr(mem_loc)
-            value = Value(out_name, attrs=value_attrs)
-            self.env[out_name] = value
-            consumer = self._kw(call, "consumer", None)
-            attrs = {"channel": channel.name, "token": token, "consumer": self._const_or_expr(consumer)}
-            if aiv_lane is not None:
-                attrs["aiv_lane"] = aiv_lane
-            return self._op("ts.channel_pop", [], [value], attrs, loc)
-        raise NotImplementedError(f"Unsupported pipe method: {method}")
+            if "fanout" in args:
+                fanout = self._const_or_expr(args["fanout"])
+                channel.validate_push_fanout(fanout, allow_expr=not isinstance(args["fanout"], ast.Constant))
+                attrs["fanout"] = fanout
+            if bool(channel.attrs.get("fixed_slots")) != ("slot" in args):
+                raise ValueError("slot must be supplied exactly when fixed_slots=True")
+            if "slot" in args:
+                slot = self._const_or_expr(args["slot"])
+                if isinstance(args["slot"], ast.Constant) or not isinstance(slot, str):
+                    if type(slot) is not int or slot < 0:
+                        raise ValueError("pipe slot must be a nonnegative integer")
+                attrs["workspace_slot"] = slot
+        else:
+            if (channel.mode == ChannelMode.BROADCAST) != ("consumer" in args):
+                raise ValueError("consumer must be supplied exactly for BroadcastPipe")
+            if "consumer" in args:
+                consumer = self._const_or_expr(args["consumer"])
+                if isinstance(args["consumer"], ast.Constant) or not isinstance(consumer, str):
+                    if type(consumer) is not int:
+                        raise ValueError("consumer must be an integer reader ID")
+                attrs["consumer"] = consumer
+            # Slices captured after this pop keep its token across subsequent pops.
+            handle = self.env[pipe_name]
+            self.env[pipe_name] = replace(handle, attrs={**handle.attrs, "token": token, "stage": stage})
+        return self._op(f"ts.channel_{method}", [], [], attrs, loc)
 
     def _op(self, name: str, inputs: list[Value], outputs: list[Value], attrs: dict[str, Any], loc: SourceLoc | None) -> MirOp:
         """处理 `_op` 的职责。"""
@@ -1255,6 +1307,10 @@ class DslLowerer:
 
     def _value(self, expr: ast.AST | None, hint: list[Any] | None = None) -> Value:
         """处理 `_value` 的职责。"""
+        if isinstance(expr, ast.Call):
+            pipe, method = self._pipe_method(expr)
+            if pipe is not None and method != "view":
+                raise ValueError("pipe methods are synchronization statements; read data from pipe[...]")
         return self._region_lowering.value(expr, hint)
 
     def _region(self, value: Value) -> TensorRegion:

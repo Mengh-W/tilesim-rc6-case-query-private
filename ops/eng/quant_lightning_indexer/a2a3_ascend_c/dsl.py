@@ -61,33 +61,42 @@ def quant_lightning_indexer(
     # Both source workspaces are double-buffered.  The pipe markers replace the
     # CrossCoreSetFlag/CrossCoreWaitFlag handshakes, while all data movement is
     # still emitted explicitly below.
-    weight_pipe = T.Pipe(
+    weight_pipe = T.QueuePipe(
         "qli_weight_workspace",
-        shape=(2, M_BASE, BLOCK_CUBE),
+        shape=(M_BASE, BLOCK_CUBE),
         dtype="float16",
         mem_loc="GM",
-        capacity=PIPE_CAP,
-        stage_count=B * QUERY_GROUPS_PER_BATCH * FRAGMENTS_PER_GROUP,
+        capacity=PIPE_CAP, fixed_slots=True,
         bind="same_cv_group",
     )
+    # Query and scaled weights stay in L1 for all S2 tiles of this fragment.
+    if TILES_PER_FRAGMENT == 1:
+        query_l1_pipe = T.QueuePipe(shape=(M_BASE, HEAD_DIM), dtype="int8", mem_loc="L1", capacity=1)
+        weight_l1_pipe = T.QueuePipe(shape=(M_BASE, BLOCK_CUBE), dtype="float16", mem_loc="L1", capacity=1)
+    else:
+        query_l1_pipe = T.BroadcastPipe(shape=(M_BASE, HEAD_DIM), dtype="int8", mem_loc="L1",
+                                        capacity=1, fanout=TILES_PER_FRAGMENT)
+        weight_l1_pipe = T.BroadcastPipe(shape=(M_BASE, BLOCK_CUBE), dtype="float16", mem_loc="L1",
+                                         capacity=1, fanout=TILES_PER_FRAGMENT)
     score_pipe = T.BroadcastPipe(
         "qli_mm1_workspace",
-        shape=(2, S1_BASE, S2_BASE),
+        shape=(S1_BASE, S2_BASE),
         dtype="float32",
         mem_loc="GM",
-        capacity=2 * PIPE_CAP,
-        stage_count=B * QUERY_GROUPS_PER_BATCH * FRAGMENTS_PER_GROUP * TILES_PER_FRAGMENT,
+        capacity=2, fixed_slots=True, ordered_tokens=True,
         fanout=2,
         bind="same_cv_group",
     )
-    partial_topk_pipe = T.Pipe(
+    # ProcessVec1 retains a sorted proposal list for each real query row in its lane.
+    proposal_pipe = T.QueuePipe(shape=(T.ceildiv(S1_BASE, 2), 2 * BASE_TOPK),
+                                dtype="float32", mem_loc="UB", capacity=2)
+    partial_topk_pipe = T.QueuePipe(
         "qli_partial_topk_workspace",
         shape=(S1_BASE, 2 * BASE_TOPK),
         dtype="float32",
         mem_loc="GM",
         capacity=B * QUERY_GROUPS_PER_BATCH * 2 * FRAGMENTS_PER_GROUP,
-        stage_count=B * QUERY_GROUPS_PER_BATCH * 2 * FRAGMENTS_PER_GROUP,
-        bind="global",
+        bind="global", fixed_slots=True,
     )
 
     # ProcessVec0: only AIV lane 0 executes this stage in arch22.
@@ -100,7 +109,6 @@ def quant_lightning_indexer(
         element_count = q_count * Q_HEADS
         group_token = b * QUERY_GROUPS_PER_BATCH + qg
         fragment_token = group_token * FRAGMENTS_PER_GROUP + fragment
-        slot = fragment_token * 2 + fragment % 2
 
         weights_ub = T.compute.data_copy_pad(
             Weights[b, q_start:q_end, 0:Q_HEADS],
@@ -135,43 +143,27 @@ def quant_lightning_indexer(
             shape=(M_BASE, BLOCK_CUBE),
             dtype="float16",
         )
-        weight_workspace = T.compute.data_copy_pad(
-            broadcast_weight,
+        T.compute.data_copy_pad(
+            broadcast_weight, dst=weight_pipe[0:M_BASE, 0:BLOCK_CUBE],
             overload="params",
             block_count=1,
             block_len=M_BASE * BLOCK_CUBE * 2,
-            shape=(M_BASE, BLOCK_CUBE),
-            dtype="float16",
-            mem_loc="GM",
-            workspace="qli_weight_workspace",
-            workspace_slot=slot,
             pipeline_role="vec0_weight_ub_to_workspace",
         )
-        weight_pipe.push(
-            token=fragment_token,
-            workspace_slot=slot,
-        )
+        # SplitCore assigns one fragment per modeled CV group; its first local iteration is zero.
+        weight_pipe.push(token=fragment_token, slot=0)
 
-    # ComputeMm1: one persistent AIC task reuses query/weight L1 across S2 tiles.
+    # ComputeMm1 loads Q and scaled weights once on the first S2 iteration.
     with T.task(
-        "qli_cube_mm1", grid=(B, QUERY_GROUPS_PER_BATCH, FRAGMENTS_PER_GROUP), core_type="AIC"
+        "qli_cube_load_inputs", grid=(B, QUERY_GROUPS_PER_BATCH, FRAGMENTS_PER_GROUP), core_type="AIC"
     ) as (b, qg, fragment):
         q_start = qg * S1_BASE
         q_end = T.min(q_start + S1_BASE, Q_SEQ)
-        q_count = q_end - q_start
-        m_count = q_count * Q_HEADS
         group_token = b * QUERY_GROUPS_PER_BATCH + qg
         fragment_token = group_token * FRAGMENTS_PER_GROUP + fragment
-        slot = fragment_token * 2 + fragment % 2
 
-        weight_workspace = weight_pipe.pop(
-            token=fragment_token,
-            shape=(M_BASE, BLOCK_CUBE),
-            dtype="float16",
-            mem_loc="GM",
-            workspace_slot=slot,
-        )
-        query_l1 = T.compute.data_copy(
+        weight_pipe.pop(token=fragment_token)
+        T.compute.data_copy(
             Query[b, q_start:q_end, 0:Q_HEADS, 0:HEAD_DIM],
             overload="nd2nz",
             nd_num=1,
@@ -179,22 +171,32 @@ def quant_lightning_indexer(
             d_value=HEAD_DIM,
             src_d_value=HEAD_DIM,
             dst_nz_n_stride=1,
-            shape=(M_BASE, HEAD_DIM),
-            dtype="int8",
-            mem_loc="L1",
+            dst=query_l1_pipe[0:M_BASE, 0:HEAD_DIM],
             pipeline_role="cube_query_nd2nz",
         )
-        weight_l1 = T.compute.data_copy(
-            weight_workspace,
+        T.compute.data_copy(
+            weight_pipe[0:M_BASE, 0:BLOCK_CUBE],
             overload="params",
             count=M_BASE * BLOCK_CUBE,
-            shape=(M_BASE, BLOCK_CUBE),
-            dtype="float16",
-            mem_loc="L1",
-            workspace_slot=slot,
+            dst=weight_l1_pipe[0:M_BASE, 0:BLOCK_CUBE],
             pipeline_role="cube_weight_workspace_to_l1",
         )
 
+        query_l1_pipe.push(token=fragment_token)
+        weight_l1_pipe.push(token=fragment_token)
+
+    with T.task(
+        "qli_cube_mm1", grid=(B, QUERY_GROUPS_PER_BATCH, FRAGMENTS_PER_GROUP, TILES_PER_FRAGMENT), core_type="AIC"
+    ) as (b, qg, fragment, local_kt):
+        q_start = qg * S1_BASE
+        m_count = T.min(S1_BASE, Q_SEQ - q_start) * Q_HEADS
+        fragment_token = (b * QUERY_GROUPS_PER_BATCH + qg) * FRAGMENTS_PER_GROUP + fragment
+        if TILES_PER_FRAGMENT == 1:
+            query_l1_pipe.pop(token=fragment_token)
+            weight_l1_pipe.pop(token=fragment_token)
+        else:
+            query_l1_pipe.pop(token=fragment_token, consumer=local_kt)
+            weight_l1_pipe.pop(token=fragment_token, consumer=local_kt)
         q_l0a = T.alloc.l0a((L0_M, HEAD_DIM), "int8")
         k_l0b = T.alloc.l0b((L0_N, HEAD_DIM), "int8")
         qk_l0c = T.alloc.l0c((L0_M, L0_N), "int32")
@@ -202,136 +204,127 @@ def quant_lightning_indexer(
         s_l0b = T.alloc.l0b((Q_HEADS, L0_N), "float16")
         result_l0c = T.alloc.l0c((BLOCK_CUBE, L0_N), "float32")
 
-        for local_kt in T.serial(TILES_PER_FRAGMENT):
-            kt = fragment * TILES_PER_FRAGMENT + local_kt
-            k_start = kt * S2_BASE
-            k_end = T.min(k_start + S2_BASE, K_SEQ)
-            k_count = k_end - k_start
-            score_slot = fragment_token * 2 + local_kt % 2
-            key_l1 = T.compute.data_copy(
-                Key[b, k_start:k_end, 0:1, 0:HEAD_DIM],
-                overload="nd2nz",
-                nd_num=1,
-                n_value=S2_BASE,
-                d_value=HEAD_DIM,
-                src_d_value=HEAD_DIM,
-                dst_nz_n_stride=1,
-                shape=(S2_BASE, HEAD_DIM),
-                dtype="int8",
-                mem_loc="L1",
-                pipeline_role="cube_key_nd2nz",
-            )
-            n_blocks = T.ceildiv(k_count, L0_N)
-            m_blocks = M_BASE // L0_M
+        kt = fragment * TILES_PER_FRAGMENT + local_kt
+        k_start = kt * S2_BASE
+        k_end = T.min(k_start + S2_BASE, K_SEQ)
+        k_count = k_end - k_start
+        key_l1 = T.compute.data_copy(
+            Key[b, k_start:k_end, 0:1, 0:HEAD_DIM],
+            overload="nd2nz",
+            nd_num=1,
+            n_value=S2_BASE,
+            d_value=HEAD_DIM,
+            src_d_value=HEAD_DIM,
+            dst_nz_n_stride=1,
+            shape=(S2_BASE, HEAD_DIM),
+            dtype="int8",
+            mem_loc="L1",
+            pipeline_role="cube_key_nd2nz",
+        )
+        n_blocks = T.ceildiv(k_count, L0_N)
+        m_blocks = M_BASE // L0_M
 
-            for nb in T.serial(n_blocks):
-                n_start = nb * L0_N
-                n_end = T.min(n_start + L0_N, k_count)
-                n_count = n_end - n_start
-                # LoadData2D for key is not modeled yet; this generic L1->L0B
-                # copy is the explicit, documented substitute.
-                T.copy(
-                    key_l1[n_start:n_end, 0:HEAD_DIM],
-                    k_l0b[0:L0_N, 0:HEAD_DIM],
-                    pipeline_role="substitute_load_data_2d_key",
+        for nb in T.serial(n_blocks):
+            n_start = nb * L0_N
+            n_end = T.min(n_start + L0_N, k_count)
+            n_count = n_end - n_start
+            # LoadData2D for key is not modeled yet; this generic L1->L0B
+            # copy is the explicit, documented substitute.
+            T.copy(
+                key_l1[n_start:n_end, 0:HEAD_DIM],
+                k_l0b[0:L0_N, 0:HEAD_DIM],
+                pipeline_role="substitute_load_data_2d_key",
+            )
+
+            for mb in T.serial(m_blocks):
+                m_start = mb * L0_M
+                m_end = T.min(m_start + L0_M, m_count)
+                q_l0a_block = T.compute.load_data(
+                    query_l1_pipe[m_start:m_end, 0:HEAD_DIM],
+                    overload="3d_v2",
+                    repeat_time=1,
+                    is_set_fmatrix=True,
+                    l1_h=8,
+                    l1_w=BLOCK_CUBE,
+                    pad_list=[0, 0, 0, 255],
+                    shape=(L0_M, HEAD_DIM),
+                    dtype="int8",
+                    mem_loc="L0A",
+                    pipeline_role="cube_query_load3d",
+                )
+                T.compute.gemm(
+                    q_l0a_block,
+                    k_l0b,
+                    qk_l0c,
+                    transpose_b=True,
+                    init=True,
+                )
+                qk_half = T.compute.fixpipe(
+                    qk_l0c,
+                    format="NZ",
+                    n_size=L0_N,
+                    m_size=L0_M,
+                    src_stride=L0_M,
+                    dst_stride=L0_M,
+                    en_relu=True,
+                    quant_pre="DEQF16",
+                    deq_scalar=981467136,
+                    shape=(L0_M, L0_N),
+                    dtype="float16",
+                    mem_loc="L1",
+                    pipeline_role="cube_qk_fixpipe_to_l1",
                 )
 
-                for mb in T.serial(m_blocks):
-                    m_start = mb * L0_M
-                    m_end = T.min(m_start + L0_M, m_count)
-                    q_l0a_block = T.compute.load_data(
-                        query_l1[m_start:m_end, 0:HEAD_DIM],
+                # The source runs one 16xN weighted MMAD for every query row
+                # covered by this 128-row QK block.
+                rows_in_m_block = 2
+                for qr_local in T.serial(rows_in_m_block):
+                    q_row = mb * 2 + qr_local
+                    T.copy(
+                        weight_l1_pipe[q_row * Q_HEADS:(q_row + 1) * Q_HEADS, 0:BLOCK_CUBE],
+                        w_l0a[0:BLOCK_CUBE, 0:Q_HEADS],
+                        pipeline_role="substitute_load_data_2d_weight",
+                    )
+                    score_l0b = T.compute.load_data(
+                        qk_half[qr_local * Q_HEADS:(qr_local + 1) * Q_HEADS, 0:n_count],
                         overload="3d_v2",
                         repeat_time=1,
                         is_set_fmatrix=True,
                         l1_h=8,
                         l1_w=BLOCK_CUBE,
                         pad_list=[0, 0, 0, 255],
-                        shape=(L0_M, HEAD_DIM),
-                        dtype="int8",
-                        mem_loc="L0A",
-                        pipeline_role="cube_query_load3d",
+                        shape=(Q_HEADS, L0_N),
+                        dtype="float16",
+                        mem_loc="L0B",
+                        pipeline_role="cube_score_load3d",
                     )
                     T.compute.gemm(
-                        q_l0a_block,
-                        k_l0b,
-                        qk_l0c,
-                        transpose_b=True,
+                        w_l0a,
+                        score_l0b,
+                        result_l0c,
                         init=True,
                     )
-                    qk_half = T.compute.fixpipe(
-                        qk_l0c,
-                        format="NZ",
+                    T.compute.fixpipe(
+                        result_l0c,
+                        format="ROW_MAJOR",
                         n_size=L0_N,
-                        m_size=L0_M,
-                        src_stride=L0_M,
-                        dst_stride=L0_M,
-                        en_relu=True,
-                        quant_pre="DEQF16",
-                        deq_scalar=981467136,
-                        shape=(L0_M, L0_N),
-                        dtype="float16",
-                        mem_loc="L1",
-                        pipeline_role="cube_qk_fixpipe_to_l1",
+                        m_size=1,
+                        src_stride=BLOCK_CUBE,
+                        dst_stride=S2_BASE,
+                        nd_num=1,
+                        src_nd_stride=BLOCK_CUBE,
+                        dst_nd_stride=S2_BASE,
+                        quant_pre="NoQuant",
+                        dst=score_pipe[q_row:q_row + 1, n_start:n_end],
+                        pipeline_role="cube_mm1_fixpipe_to_workspace",
                     )
 
-                    # The source runs one 16xN weighted MMAD for every query row
-                    # covered by this 128-row QK block.
-                    rows_in_m_block = 2
-                    for qr_local in T.serial(rows_in_m_block):
-                        q_row = mb * 2 + qr_local
-                        T.copy(
-                            weight_l1[q_row * Q_HEADS:(q_row + 1) * Q_HEADS, 0:BLOCK_CUBE],
-                            w_l0a[0:BLOCK_CUBE, 0:Q_HEADS],
-                            pipeline_role="substitute_load_data_2d_weight",
-                        )
-                        score_l0b = T.compute.load_data(
-                            qk_half[qr_local * Q_HEADS:(qr_local + 1) * Q_HEADS, 0:n_count],
-                            overload="3d_v2",
-                            repeat_time=1,
-                            is_set_fmatrix=True,
-                            l1_h=8,
-                            l1_w=BLOCK_CUBE,
-                            pad_list=[0, 0, 0, 255],
-                            shape=(Q_HEADS, L0_N),
-                            dtype="float16",
-                            mem_loc="L0B",
-                            pipeline_role="cube_score_load3d",
-                        )
-                        T.compute.gemm(
-                            w_l0a,
-                            score_l0b,
-                            result_l0c,
-                            init=True,
-                        )
-                        score_block = T.compute.fixpipe(
-                            result_l0c,
-                            format="ROW_MAJOR",
-                            n_size=L0_N,
-                            m_size=1,
-                            src_stride=BLOCK_CUBE,
-                            dst_stride=S2_BASE,
-                            nd_num=1,
-                            src_nd_stride=BLOCK_CUBE,
-                            dst_nd_stride=S2_BASE,
-                            quant_pre="NoQuant",
-                            shape=(1, L0_N),
-                            dtype="float32",
-                            mem_loc="GM",
-                            workspace="qli_mm1_workspace",
-                            workspace_slot=score_slot,
-                            pipeline_role="cube_mm1_fixpipe_to_workspace",
-                        )
-
-            score_pipe.push(
-                token=fragment_token * TILES_PER_FRAGMENT + local_kt,
-                workspace_slot=score_slot,
-            )
+        score_pipe.push(token=fragment_token * TILES_PER_FRAGMENT + local_kt, slot=local_kt % 2)
 
     # ProcessVec1: the two AIV lanes own the upper/lower half of S1_BASE.
     with T.task(
-        "qli_vec1_topk", grid=(B, QUERY_GROUPS_PER_BATCH, 2, FRAGMENTS_PER_GROUP), core_type="AIV"
-    ) as (b, qg, lane, fragment):
+        "qli_vec1_topk", grid=(B, QUERY_GROUPS_PER_BATCH, 2, FRAGMENTS_PER_GROUP, TILES_PER_FRAGMENT), core_type="AIV"
+    ) as (b, qg, lane, fragment, local_kt):
         q_start = qg * S1_BASE
         q_end = T.min(q_start + S1_BASE, Q_SEQ)
         q_count = q_end - q_start
@@ -342,167 +335,159 @@ def quant_lightning_indexer(
         group_token = b * QUERY_GROUPS_PER_BATCH + qg
         fragment_token = group_token * FRAGMENTS_PER_GROUP + fragment
 
-        global_proposals = T.compute.duplicate(
-            -1.0,
-            count=2 * BASE_TOPK,
-            shape=(1, 2 * BASE_TOPK),
-            dtype="float32",
-            mem_loc="UB",
-        )
-        for local_kt in T.serial(TILES_PER_FRAGMENT):
-            kt = fragment * TILES_PER_FRAGMENT + local_kt
-            k_start = kt * S2_BASE
-            k_end = T.min(k_start + S2_BASE, K_SEQ)
-            tile_k_count = k_end - k_start
-            score_slot = fragment_token * 2 + local_kt % 2
-            score_workspace = score_pipe.pop(
-                token=fragment_token * TILES_PER_FRAGMENT + local_kt,
-                consumer=lane,
-                shape=(S1_BASE, S2_BASE),
+        state_token = (fragment_token * 2 + lane) * TILES_PER_FRAGMENT + local_kt
+        if local_kt > 0:
+            proposal_pipe.pop(token=T.max(0, state_token - 1))
+        else:
+            initial_proposals = T.compute.duplicate(
+                -1.0, count=lane_rows * 2 * BASE_TOPK,
+                shape=(lane_rows, 2 * BASE_TOPK), dtype="float32", mem_loc="UB",
+            )
+        kt = fragment * TILES_PER_FRAGMENT + local_kt
+        k_start = kt * S2_BASE
+        k_end = T.min(k_start + S2_BASE, K_SEQ)
+        tile_k_count = k_end - k_start
+        score_pipe.pop(token=fragment_token * TILES_PER_FRAGMENT + local_kt, consumer=lane)
+
+        for row in T.serial(rows):
+            # sparse_mode=3 is the lower-triangular branch.  The source
+            # computes the valid sequence end independently for every
+            # query row, while MM1 still materializes the complete S2
+            # base block.  All supported comparison cases keep every row
+            # in the same S2 tile domain, so this count is positive here.
+            query_row = q_start + row_start + row
+            row_valid_k = T.min(K_SEQ, K_SEQ - CAUSAL * (Q_SEQ - query_row - 1))
+            k_count = T.min(tile_k_count, row_valid_k - k_start)
+            score_ub = T.compute.data_copy_pad(
+                score_pipe[row_start + row:row_start + row + 1, 0:k_count],
+                overload="ext_params",
+                block_count=1,
+                shape=(1, k_count),
                 dtype="float32",
-                mem_loc="GM",
-                workspace_slot=score_slot,
+                mem_loc="UB",
+                pipeline_role="vec1_score_workspace_to_ub",
+            )
+            key_scale_half = T.compute.data_copy_pad(
+                KeyScale[b, k_start:k_start + k_count, 0:1],
+                overload="ext_params",
+                block_count=1,
+                shape=(1, k_count),
+                dtype="float16",
+                mem_loc="UB",
+                pipeline_role="vec1_key_scale_gm_to_ub",
+            )
+            key_scale = T.compute.cast(
+                key_scale_half,
+                shape=(1, k_count),
+                dtype="float32",
+            )
+            scaled_score = T.compute.mul(
+                score_ub,
+                key_scale,
+                shape=(1, k_count),
             )
 
-            for row in T.serial(rows):
-                # sparse_mode=3 is the lower-triangular branch.  The source
-                # computes the valid sequence end independently for every
-                # query row, while MM1 still materializes the complete S2
-                # base block.  All supported comparison cases keep every row
-                # in the same S2 tile domain, so this count is positive here.
-                query_row = q_start + row_start + row
-                row_valid_k = T.min(K_SEQ, K_SEQ - CAUSAL * (Q_SEQ - query_row - 1))
-                k_count = T.min(tile_k_count, row_valid_k - k_start)
-                score_ub = T.compute.data_copy_pad(
-                    score_workspace[row_start + row:row_start + row + 1, 0:k_count],
-                    overload="ext_params",
-                    block_count=1,
-                    shape=(1, k_count),
-                    dtype="float32",
-                    mem_loc="UB",
-                    workspace_slot=score_slot,
-                    pipeline_role="vec1_score_workspace_to_ub",
-                )
-                key_scale_half = T.compute.data_copy_pad(
-                    KeyScale[b, k_start:k_start + k_count, 0:1],
-                    overload="ext_params",
-                    block_count=1,
-                    shape=(1, k_count),
-                    dtype="float16",
-                    mem_loc="UB",
-                    pipeline_role="vec1_key_scale_gm_to_ub",
-                )
-                key_scale = T.compute.cast(
-                    key_scale_half,
-                    shape=(1, k_count),
-                    dtype="float32",
-                )
-                scaled_score = T.compute.mul(
-                    score_ub,
-                    key_scale,
-                    shape=(1, k_count),
-                )
+            # INT32 Duplicate/Adds and ArithProgression still reuse FP32
+            # operations. Sort32 and MrgSort follow the arch22 proposal
+            # sorting structure; ExtractIndex uses the dav_c220 GatherMask.
+            padded_score = T.compute.duplicate(
+                -3.4e38,
+                count=S2_BASE,
+                shape=(1, S2_BASE),
+                dtype="float32",
+                mem_loc="UB",
+            )
+            sortable_score = T.compute.adds(
+                scaled_score,
+                scalar=0.0,
+                shape=(1, k_count),
+            )
+            index_seed = T.compute.duplicate(
+                -1.0,
+                count=S2_BASE,
+                shape=(1, S2_BASE),
+                dtype="float32",
+                mem_loc="UB",
+            )
+            index_sequence = T.compute.adds(
+                index_seed,
+                scalar=k_start,
+                shape=(1, k_count),
+            )
+            sorted_proposals = T.compute.sort32(
+                sortable_score,
+                index_sequence,
+                repeat_time=S2_BASE // 32,
+                shape=(1, 2 * S2_BASE),
+                dtype="float32",
+            )
 
-                # INT32 Duplicate/Adds and ArithProgression still reuse FP32
-                # operations. Sort32 and MrgSort follow the arch22 proposal
-                # sorting structure; ExtractIndex uses the dav_c220 GatherMask.
-                padded_score = T.compute.duplicate(
-                    -3.4e38,
-                    count=S2_BASE,
-                    shape=(1, S2_BASE),
-                    dtype="float32",
-                    mem_loc="UB",
-                )
-                sortable_score = T.compute.adds(
-                    scaled_score,
-                    scalar=0.0,
-                    shape=(1, k_count),
-                )
-                index_seed = T.compute.duplicate(
-                    -1.0,
-                    count=S2_BASE,
-                    shape=(1, S2_BASE),
-                    dtype="float32",
-                    mem_loc="UB",
-                )
-                index_sequence = T.compute.adds(
-                    index_seed,
-                    scalar=k_start,
-                    shape=(1, k_count),
-                )
-                sorted_proposals = T.compute.sort32(
-                    sortable_score,
-                    index_sequence,
-                    repeat_time=S2_BASE // 32,
-                    shape=(1, 2 * S2_BASE),
-                    dtype="float32",
-                )
-
-                # SortAll repeatedly merges four ordered proposal queues. Each
-                # full stage divides the queue count by four; the final stage
-                # consumes two, three, or four queues according to valid_bit.
-                for _ in T.serial(SORT_STAGE0_ENABLED):
-                    sorted_proposals = T.compute.mrg_sort(
-                        sorted_proposals,
-                        sorted_proposals,
-                        sorted_proposals,
-                        sorted_proposals,
-                        element_lengths=(
-                            SORT_STAGE0_LENGTH,
-                            SORT_STAGE0_LENGTH,
-                            SORT_STAGE0_LENGTH,
-                            SORT_STAGE0_LENGTH,
-                        ),
-                        repeat_times=SORT_STAGE0_REPEAT,
-                        valid_bit=15,
-                        shape=(1, 2 * S2_BASE),
-                        dtype="float32",
-                    )
-                for _ in T.serial(SORT_STAGE1_ENABLED):
-                    sorted_proposals = T.compute.mrg_sort(
-                        sorted_proposals,
-                        sorted_proposals,
-                        sorted_proposals,
-                        sorted_proposals,
-                        element_lengths=(
-                            SORT_STAGE1_LENGTH,
-                            SORT_STAGE1_LENGTH,
-                            SORT_STAGE1_LENGTH,
-                            SORT_STAGE1_LENGTH,
-                        ),
-                        repeat_times=SORT_STAGE1_REPEAT,
-                        valid_bit=15,
-                        shape=(1, 2 * S2_BASE),
-                        dtype="float32",
-                    )
-                final_element_count = 32 * (4 ** SORT_FULL_MERGE_STAGES)
+            # SortAll repeatedly merges four ordered proposal queues. Each
+            # full stage divides the queue count by four; the final stage
+            # consumes two, three, or four queues according to valid_bit.
+            for _ in T.serial(SORT_STAGE0_ENABLED):
                 sorted_proposals = T.compute.mrg_sort(
                     sorted_proposals,
                     sorted_proposals,
                     sorted_proposals,
                     sorted_proposals,
                     element_lengths=(
-                        final_element_count,
-                        final_element_count,
-                        final_element_count,
-                        final_element_count,
+                        SORT_STAGE0_LENGTH,
+                        SORT_STAGE0_LENGTH,
+                        SORT_STAGE0_LENGTH,
+                        SORT_STAGE0_LENGTH,
                     ),
-                    repeat_times=1,
-                    valid_bit=(1 << SORT_FINAL_QUEUES) - 1,
+                    repeat_times=SORT_STAGE0_REPEAT,
+                    valid_bit=15,
                     shape=(1, 2 * S2_BASE),
                     dtype="float32",
                 )
-                for _ in T.serial(SORT_NEEDS_COPY):
-                    sorted_proposals = T.compute.data_copy_ub2ub(
-                        sorted_proposals,
-                        block_count=1,
-                        block_len=S2_BASE // 4,
-                        shape=(1, 2 * S2_BASE),
-                        dtype="float32",
-                    )
+            for _ in T.serial(SORT_STAGE1_ENABLED):
+                sorted_proposals = T.compute.mrg_sort(
+                    sorted_proposals,
+                    sorted_proposals,
+                    sorted_proposals,
+                    sorted_proposals,
+                    element_lengths=(
+                        SORT_STAGE1_LENGTH,
+                        SORT_STAGE1_LENGTH,
+                        SORT_STAGE1_LENGTH,
+                        SORT_STAGE1_LENGTH,
+                    ),
+                    repeat_times=SORT_STAGE1_REPEAT,
+                    valid_bit=15,
+                    shape=(1, 2 * S2_BASE),
+                    dtype="float32",
+                )
+            final_element_count = 32 * (4 ** SORT_FULL_MERGE_STAGES)
+            sorted_proposals = T.compute.mrg_sort(
+                sorted_proposals,
+                sorted_proposals,
+                sorted_proposals,
+                sorted_proposals,
+                element_lengths=(
+                    final_element_count,
+                    final_element_count,
+                    final_element_count,
+                    final_element_count,
+                ),
+                repeat_times=1,
+                valid_bit=(1 << SORT_FINAL_QUEUES) - 1,
+                shape=(1, 2 * S2_BASE),
+                dtype="float32",
+            )
+            for _ in T.serial(SORT_NEEDS_COPY):
+                sorted_proposals = T.compute.data_copy_ub2ub(
+                    sorted_proposals,
+                    block_count=1,
+                    block_len=S2_BASE // 4,
+                    shape=(1, 2 * S2_BASE),
+                    dtype="float32",
+                )
 
+            if local_kt == 0:
                 merged_proposals = T.compute.mrg_sort(
-                    global_proposals,
+                    initial_proposals[row:row + 1, 0:2 * BASE_TOPK],
                     sorted_proposals,
                     sorted_proposals,
                     sorted_proposals,
@@ -512,35 +497,43 @@ def quant_lightning_indexer(
                     shape=(1, 2 * (BASE_TOPK + S2_BASE)),
                     dtype="float32",
                 )
-                global_proposals = T.compute.data_copy_ub2ub(
-                    merged_proposals,
-                    block_count=1,
-                    block_len=BASE_TOPK // 4,
-                    shape=(1, 2 * BASE_TOPK),
+            else:
+                merged_proposals = T.compute.mrg_sort(
+                    proposal_pipe[row:row + 1, 0:2 * BASE_TOPK],
+                    sorted_proposals,
+                    sorted_proposals,
+                    sorted_proposals,
+                    element_lengths=(BASE_TOPK, S2_BASE, 0, 0),
+                    repeat_times=1,
+                    valid_bit=3,
+                    shape=(1, 2 * (BASE_TOPK + S2_BASE)),
                     dtype="float32",
                 )
+            T.compute.data_copy(
+                merged_proposals[0:1, 0:2 * BASE_TOPK],
+                dst=proposal_pipe[row:row + 1, 0:2 * BASE_TOPK],
+                overload="params", block_count=1, block_len=BASE_TOPK // 4,
+            )
 
-        for _ in T.serial(LD_ENABLED):
+        if local_kt + 1 < TILES_PER_FRAGMENT:
+            proposal_pipe.push(token=state_token)
+        if LD_ENABLED == 1 and local_kt + 1 == TILES_PER_FRAGMENT:
             partial_token = fragment_token * 2 + lane
             for row in T.serial(rows):
-                partial_workspace = T.compute.data_copy_pad(
-                    global_proposals,
+                T.compute.data_copy_pad(
+                    proposal_pipe[row:row + 1, 0:2 * BASE_TOPK],
                     overload="params",
                     block_count=1,
                     block_len=2 * BASE_TOPK * 4,
-                    shape=(1, 2 * BASE_TOPK),
-                    dtype="float32",
-                    mem_loc="GM",
-                    workspace="qli_partial_topk_workspace",
-                    workspace_slot=partial_token,
+                    dst=partial_topk_pipe[row_start + row:row_start + row + 1, 0:2 * BASE_TOPK],
                     pipeline_role="vec1_partial_topk_to_workspace",
                 )
-            partial_topk_pipe.push(token=partial_token, workspace_slot=partial_token)
+            partial_topk_pipe.push(token=partial_token, slot=partial_token)
 
-        for _ in T.serial(1 - LD_ENABLED):
+        if LD_ENABLED == 0 and local_kt + 1 == TILES_PER_FRAGMENT:
             for row in T.serial(rows):
                 global_indices = T.compute.gather_mask(
-                    global_proposals,
+                    proposal_pipe[row:row + 1, 0:2 * BASE_TOPK],
                     src1_pattern=2,
                     reduce_mode=False,
                     mask=0,
@@ -553,14 +546,12 @@ def quant_lightning_indexer(
                     pipeline_role="vec1_extract_index",
                 )
 
-            # The current Python DSL cannot bind the return-form DataCopyPad API to
-            # an existing output region.  Keep the output dependency explicit with
-            # generic COPY; the substitution is recorded in MODELING.md.
-            T.copy(
-                global_indices[0:1, 0:SPARSE_COUNT],
-                SparseIndices[b, q_start + row_start:q_start + row_end, 0:1, 0:SPARSE_COUNT],
-                pipeline_role="substitute_output_data_copy_pad",
-            )
+                output_row = q_start + row_start + row
+                T.copy(
+                    global_indices[0:1, 0:SPARSE_COUNT],
+                    SparseIndices[b, output_row:output_row + 1, 0:1, 0:SPARSE_COUNT],
+                    pipeline_role="substitute_output_data_copy_pad",
+                )
 
     # ProcessDecode/ProcessLD: when SplitCore assigns the two S2 fragments of
     # one query group to different CV groups, the first group merges both
@@ -580,20 +571,10 @@ def quant_lightning_indexer(
         first_fragment = group_token * FRAGMENTS_PER_GROUP
         first_token = first_fragment * 2 + lane
         second_token = (first_fragment + 1) * 2 + lane
-        first_partial = partial_topk_pipe.pop(
-            token=first_token,
-            shape=(S1_BASE, 2 * BASE_TOPK),
-            dtype="float32",
-            mem_loc="GM",
-            workspace_slot=first_token,
-        )
-        second_partial = partial_topk_pipe.pop(
-            token=second_token,
-            shape=(S1_BASE, 2 * BASE_TOPK),
-            dtype="float32",
-            mem_loc="GM",
-            workspace_slot=second_token,
-        )
+        partial_topk_pipe.pop(token=first_token)
+        first_partial = partial_topk_pipe[:, :]
+        partial_topk_pipe.pop(token=second_token)
+        second_partial = partial_topk_pipe[:, :]
         for row in T.serial(rows):
             merged_partial = T.compute.mrg_sort(
                 first_partial[row_start + row:row_start + row + 1, 0:2 * BASE_TOPK],

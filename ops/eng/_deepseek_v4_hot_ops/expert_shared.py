@@ -24,7 +24,7 @@ MoE 共享专家 SwiGLU FFN（W8A8 量化 + A8 requant），所有 token 都走�
   out[T,D] BF16            - 共享专家 FFN 输出（与路由专家求和在 moe.py 中做）
   act_scale[T,1] FP32      - per-token INT8 scale（x 量化产生，供下游对齐/调试）
 
-跨 task 数据流（pipe 只做同步，数据通过显式 T.copy 写入 GM workspace）：
+跨 task 数据流（各 CV 组按四槽轮转 GM workspace）：
   - x_i8_pipe       : Task1(AIV) --[token=tc, fanout=2]--> Task2(AIC, consumer=0) & Task3(AIC, consumer=1)
   - gate_i32_pipe   : Task2(AIC) --[token=tc]--> Task4(AIV)
   - up_i32_pipe     : Task3(AIC) --[token=tc]--> Task4(AIV)
@@ -72,38 +72,45 @@ def expert_shared(
     # ============== 跨 task 数据流 pipe ==============
     # x_i8: AIV(quant) -> AIC(gate_mm, consumer=0) & AIC(up_mm, consumer=1)，一对多 -> BroadcastPipe
     x_i8_pipe = T.BroadcastPipe(
-        capacity=4, fanout=2, bind="same_cv_group",
-        workspace="sh_x_i8_ws", stage_count=4,
+        shape=(SH_M_TILE, D), dtype="int8",
+        capacity=4, fixed_slots=True, fanout=2, bind="same_cv_group",
+        workspace="sh_x_i8_ws",
     )
     # gate_i32: AIC(gate_mm) -> AIV(gate_up_act)，一对一 -> QueuePipe
     gate_i32_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="sh_gate_i32_ws", stage_count=4,
+        shape=(SH_M_TILE, MOE_INTER), dtype="int32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="sh_gate_i32_ws",
     )
     # up_i32: AIC(up_mm) -> AIV(gate_up_act)，一对一 -> QueuePipe
     up_i32_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="sh_up_i32_ws", stage_count=4,
+        shape=(SH_M_TILE, MOE_INTER), dtype="int32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="sh_up_i32_ws",
     )
     # h_fp32: AIV(gate_up_act) -> AIV(h_quant)，一对一 -> QueuePipe
     h_fp32_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="sh_h_fp32_ws", stage_count=4,
+        shape=(SH_M_TILE, MOE_INTER), dtype="float32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="sh_h_fp32_ws",
     )
     # h_i8: AIV(h_quant) -> AIC(w2_mm)，一对一 -> QueuePipe
     h_i8_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="sh_h_i8_ws", stage_count=4,
+        shape=(SH_M_TILE, MOE_INTER), dtype="int8",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="sh_h_i8_ws",
     )
     # h_scale: AIV(h_quant) -> AIV(w2_dequant)，一对一 -> QueuePipe
     h_scale_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="sh_h_scale_ws", stage_count=4,
+        shape=(SH_M_TILE, 1), dtype="float32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="sh_h_scale_ws",
     )
     # out_i32: AIC(w2_mm) -> AIV(w2_dequant)，一对一 -> QueuePipe
     out_i32_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="sh_out_i32_ws", stage_count=4,
+        shape=(SH_M_TILE, D), dtype="int32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="sh_out_i32_ws",
     )
 
     t_tiles = T.ceildiv(T_TOKENS, SH_M_TILE)
@@ -142,7 +149,7 @@ def expert_shared(
         eps_ub = T.alloc.ub((1,), "float32")
         scale_max_ub = T.alloc.ub((1,), "float32")
         amax_floor = T.compute.max(amax_ub[0:SH_M_TILE, 0:1], eps_ub[0:1])
-        scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:SH_M_TILE, 0:1])
+        scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:SH_M_TILE, 0:1], shape=(SH_M_TILE, 1))
         T.copy(scale_q[0:SH_M_TILE, 0:1], act_scale[t0:t0 + SH_M_TILE, 0:1])
         # pass2: 量化 x -> x_i8，累加到整块 x_i8_ub
         x_i8_ub = T.alloc.ub((SH_M_TILE, D), "int8")
@@ -162,12 +169,9 @@ def expert_shared(
             i8 = T.compute.cast(fp16[0:SH_M_TILE, 0:QUANT_TILE], dtype="int8")
             T.copy(i8[0:SH_M_TILE, 0:QUANT_TILE], x_i8_ub[0:SH_M_TILE, n0:n0 + QUANT_TILE])
         # push x_i8 整块 [SH_M_TILE, D] 到 pipe（token=tc，BroadcastPipe fanout=2）
-        T.copy(x_i8_ub, x_i8_pipe)
-        x_i8_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=0,
-            pipeline_role="x_quant_write_x_i8_ws",
-        )
+        T.copy(x_i8_ub, x_i8_pipe,
+               pipeline_stage=0, pipeline_role="x_quant_write_x_i8_ws")
+        x_i8_pipe.push(token=tc, slot=tc % 4)
 
     # ============== stage 2: gate proj matmul (INT8×INT8→INT32) ==============
     # x_i8[T,D] @ w1_i8[INTER,D]^T -> gate_i32[T,INTER]
@@ -178,13 +182,10 @@ def expert_shared(
         core_type="AIC",
     ) as (tc,):
         # pop x_i8 整块 [SH_M_TILE, D]（consumer=0：gate_proj 消费者）
-        x_i8_token = x_i8_pipe.pop(
-            token=tc, consumer=0, shape=(SH_M_TILE, D), dtype="int8", mem_loc="GM",
-        )
+        x_i8_pipe.pop(token=tc, consumer=0)
         x_i8_l1 = T.alloc.l1((SH_M_TILE, D), "int8")
         T.copy(
-            x_i8_token, x_i8_l1[0:SH_M_TILE, 0:D],
-            workspace="sh_x_i8_ws", workspace_slot=tc % 4,
+            x_i8_pipe[0:SH_M_TILE, 0:D], x_i8_l1[0:SH_M_TILE, 0:D],
             pipeline_stage=1, pipeline_role="gate_mm_read_x_i8_ws",
         )
         # 整行 L0C [SH_M_TILE, MOE_INTER]，n_slice gemm 输出到对应列切片
@@ -208,12 +209,9 @@ def expert_shared(
                     init=(kb == 0),
                 )
         # push gate_i32 整行 [SH_M_TILE, MOE_INTER]（AIC push value 必须是 L0C）
-        T.copy(gate_i32_l0c, gate_i32_pipe)
-        gate_i32_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=1,
-            pipeline_role="gate_mm_write_gate_i32_ws",
-        )
+        T.copy(gate_i32_l0c, gate_i32_pipe,
+               pipeline_stage=1, pipeline_role="gate_mm_write_gate_i32_ws")
+        gate_i32_pipe.push(token=tc, slot=tc % 4)
 
     # ============== stage 3: up proj matmul (INT8×INT8→INT32) ==============
     # x_i8[T,D] @ w3_i8[INTER,D]^T -> up_i32[T,INTER]
@@ -223,13 +221,10 @@ def expert_shared(
         core_type="AIC",
     ) as (tc,):
         # pop x_i8 整块 [SH_M_TILE, D]（consumer=1：up_proj 消费者）
-        x_i8_token = x_i8_pipe.pop(
-            token=tc, consumer=1, shape=(SH_M_TILE, D), dtype="int8", mem_loc="GM",
-        )
+        x_i8_pipe.pop(token=tc, consumer=1)
         x_i8_l1 = T.alloc.l1((SH_M_TILE, D), "int8")
         T.copy(
-            x_i8_token, x_i8_l1[0:SH_M_TILE, 0:D],
-            workspace="sh_x_i8_ws", workspace_slot=tc % 4,
+            x_i8_pipe[0:SH_M_TILE, 0:D], x_i8_l1[0:SH_M_TILE, 0:D],
             pipeline_stage=2, pipeline_role="up_mm_read_x_i8_ws",
         )
         up_i32_l0c = T.alloc.l0c((SH_M_TILE, MOE_INTER), "int32")
@@ -249,12 +244,9 @@ def expert_shared(
                     up_i32_l0c[0:SH_M_TILE, n0:n0 + SH_INTER_TILE],
                     init=(kb == 0),
                 )
-        T.copy(up_i32_l0c, up_i32_pipe)
-        up_i32_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=2,
-            pipeline_role="up_mm_write_up_i32_ws",
-        )
+        T.copy(up_i32_l0c, up_i32_pipe,
+               pipeline_stage=2, pipeline_role="up_mm_write_up_i32_ws")
+        up_i32_pipe.push(token=tc, slot=tc % 4)
 
     # ============== stage 4: dequant + SwiGLU -> h_fp32 ==============
     # gate_i32 * act_scale * w1_scale -> gate_fp32
@@ -269,23 +261,17 @@ def expert_shared(
         t0 = tc * SH_M_TILE
 
         # pop gate_i32 整块 [SH_M_TILE, MOE_INTER]
-        gate_i32_token = gate_i32_pipe.pop(
-            token=tc, shape=(SH_M_TILE, MOE_INTER), dtype="int32", mem_loc="GM",
-        )
+        gate_i32_pipe.pop(token=tc)
         gate_i32_ub = T.alloc.ub((SH_M_TILE, MOE_INTER), "int32")
         T.copy(
-            gate_i32_token, gate_i32_ub[0:SH_M_TILE, 0:MOE_INTER],
-            workspace="sh_gate_i32_ws", workspace_slot=tc % 4,
+            gate_i32_pipe[0:SH_M_TILE, 0:MOE_INTER], gate_i32_ub[0:SH_M_TILE, 0:MOE_INTER],
             pipeline_stage=3, pipeline_role="act_read_gate_i32_ws",
         )
         # pop up_i32 整块 [SH_M_TILE, MOE_INTER]
-        up_i32_token = up_i32_pipe.pop(
-            token=tc, shape=(SH_M_TILE, MOE_INTER), dtype="int32", mem_loc="GM",
-        )
+        up_i32_pipe.pop(token=tc)
         up_i32_ub = T.alloc.ub((SH_M_TILE, MOE_INTER), "int32")
         T.copy(
-            up_i32_token, up_i32_ub[0:SH_M_TILE, 0:MOE_INTER],
-            workspace="sh_up_i32_ws", workspace_slot=tc % 4,
+            up_i32_pipe[0:SH_M_TILE, 0:MOE_INTER], up_i32_ub[0:SH_M_TILE, 0:MOE_INTER],
             pipeline_stage=3, pipeline_role="act_read_up_i32_ws",
         )
         # act_scale 由 stage1 写入 GM 输出张量，stage1->stage4 经 pipe 链 happens-before
@@ -332,12 +318,9 @@ def expert_shared(
             gated = T.compute.mul(silu[0:SH_M_TILE, 0:SH_INTER_TILE], up_fp32[0:SH_M_TILE, 0:SH_INTER_TILE])
             T.copy(gated[0:SH_M_TILE, 0:SH_INTER_TILE], h_fp32_ub[0:SH_M_TILE, n0:n0 + SH_INTER_TILE])
         # push h_fp32 整块 [SH_M_TILE, MOE_INTER]
-        T.copy(h_fp32_ub, h_fp32_pipe)
-        h_fp32_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=3,
-            pipeline_role="act_write_h_fp32_ws",
-        )
+        T.copy(h_fp32_ub, h_fp32_pipe,
+               pipeline_stage=3, pipeline_role="act_write_h_fp32_ws")
+        h_fp32_pipe.push(token=tc, slot=tc % 4)
 
     # ============== stage 5: per-token INT8 量化 h -> h_i8 (A8 requant) ==============
     # grid=(t_tiles,)，pop h_fp32 整块，h_i8 累加到整块后 push，同时 push h_scale
@@ -349,13 +332,10 @@ def expert_shared(
         t0 = tc * SH_M_TILE
 
         # pop h_fp32 整块 [SH_M_TILE, MOE_INTER]
-        h_fp32_token = h_fp32_pipe.pop(
-            token=tc, shape=(SH_M_TILE, MOE_INTER), dtype="float32", mem_loc="GM",
-        )
+        h_fp32_pipe.pop(token=tc)
         h_fp32_ub = T.alloc.ub((SH_M_TILE, MOE_INTER), "float32")
         T.copy(
-            h_fp32_token, h_fp32_ub[0:SH_M_TILE, 0:MOE_INTER],
-            workspace="sh_h_fp32_ws", workspace_slot=tc % 4,
+            h_fp32_pipe[0:SH_M_TILE, 0:MOE_INTER], h_fp32_ub[0:SH_M_TILE, 0:MOE_INTER],
             pipeline_stage=4, pipeline_role="h_quant_read_h_fp32_ws",
         )
 
@@ -372,15 +352,12 @@ def expert_shared(
         eps_ub = T.alloc.ub((1,), "float32")
         scale_max_ub = T.alloc.ub((1,), "float32")
         amax_floor = T.compute.max(amax_ub[0:SH_M_TILE, 0:1], eps_ub[0:1])
-        scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:SH_M_TILE, 0:1])
-        h_scale = T.compute.div(eps_ub[0:1], scale_q[0:SH_M_TILE, 0:1])
+        scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:SH_M_TILE, 0:1], shape=(SH_M_TILE, 1))
+        h_scale = T.compute.div(eps_ub[0:1], scale_q[0:SH_M_TILE, 0:1], shape=(SH_M_TILE, 1))
         # push h_scale 整块 [SH_M_TILE, 1]
-        T.copy(h_scale, h_scale_pipe)
-        h_scale_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=4,
-            pipeline_role="h_quant_write_h_scale_ws",
-        )
+        T.copy(h_scale, h_scale_pipe,
+               pipeline_stage=4, pipeline_role="h_quant_write_h_scale_ws")
+        h_scale_pipe.push(token=tc, slot=tc % 4)
         # pass2: 量化 h -> h_i8，累加到整块
         h_i8_ub = T.alloc.ub((SH_M_TILE, MOE_INTER), "int8")
         for nb in T.serial(h_quant_tiles):
@@ -394,12 +371,9 @@ def expert_shared(
             i8 = T.compute.cast(fp16[0:SH_M_TILE, 0:QUANT_TILE], dtype="int8")
             T.copy(i8[0:SH_M_TILE, 0:QUANT_TILE], h_i8_ub[0:SH_M_TILE, n0:n0 + QUANT_TILE])
         # push h_i8 整块 [SH_M_TILE, MOE_INTER]
-        T.copy(h_i8_ub, h_i8_pipe)
-        h_i8_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=4,
-            pipeline_role="h_quant_write_h_i8_ws",
-        )
+        T.copy(h_i8_ub, h_i8_pipe,
+               pipeline_stage=4, pipeline_role="h_quant_write_h_i8_ws")
+        h_i8_pipe.push(token=tc, slot=tc % 4)
 
     # ============== stage 6: down proj matmul (INT8×INT8→INT32) ==============
     # h_i8[T,INTER] @ w2_i8[D,INTER]^T -> out_i32[T,D]
@@ -410,13 +384,10 @@ def expert_shared(
         core_type="AIC",
     ) as (tc,):
         # pop h_i8 整块 [SH_M_TILE, MOE_INTER]
-        h_i8_token = h_i8_pipe.pop(
-            token=tc, shape=(SH_M_TILE, MOE_INTER), dtype="int8", mem_loc="GM",
-        )
+        h_i8_pipe.pop(token=tc)
         h_i8_l1 = T.alloc.l1((SH_M_TILE, MOE_INTER), "int8")
         T.copy(
-            h_i8_token, h_i8_l1[0:SH_M_TILE, 0:MOE_INTER],
-            workspace="sh_h_i8_ws", workspace_slot=tc % 4,
+            h_i8_pipe[0:SH_M_TILE, 0:MOE_INTER], h_i8_l1[0:SH_M_TILE, 0:MOE_INTER],
             pipeline_stage=5, pipeline_role="w2_mm_read_h_i8_ws",
         )
         # 整行 L0C [SH_M_TILE, D]，n_slice gemm 输出到对应列切片
@@ -440,12 +411,9 @@ def expert_shared(
                     init=(kb == 0),
                 )
         # push out_i32 整行 [SH_M_TILE, D]（AIC push value 必须是 L0C）
-        T.copy(out_i32_l0c, out_i32_pipe)
-        out_i32_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=5,
-            pipeline_role="w2_mm_write_out_i32_ws",
-        )
+        T.copy(out_i32_l0c, out_i32_pipe,
+               pipeline_stage=5, pipeline_role="w2_mm_write_out_i32_ws")
+        out_i32_pipe.push(token=tc, slot=tc % 4)
 
     # ============== stage 7: w2 dequant -> out BF16 ==============
     # out = out_i32 * h_scale * w2_scale -> BF16
@@ -458,23 +426,17 @@ def expert_shared(
         t0 = tc * SH_M_TILE
 
         # pop out_i32 整块 [SH_M_TILE, D]
-        out_i32_token = out_i32_pipe.pop(
-            token=tc, shape=(SH_M_TILE, D), dtype="int32", mem_loc="GM",
-        )
+        out_i32_pipe.pop(token=tc)
         i32_ub = T.alloc.ub((SH_M_TILE, D), "int32")
         T.copy(
-            out_i32_token, i32_ub[0:SH_M_TILE, 0:D],
-            workspace="sh_out_i32_ws", workspace_slot=tc % 4,
+            out_i32_pipe[0:SH_M_TILE, 0:D], i32_ub[0:SH_M_TILE, 0:D],
             pipeline_stage=6, pipeline_role="w2_dq_read_out_i32_ws",
         )
         # pop h_scale 整块 [SH_M_TILE, 1]
-        h_scale_token = h_scale_pipe.pop(
-            token=tc, shape=(SH_M_TILE, 1), dtype="float32", mem_loc="GM",
-        )
+        h_scale_pipe.pop(token=tc)
         row_scale_ub = T.alloc.ub((SH_M_TILE, 1), "float32")
         T.copy(
-            h_scale_token, row_scale_ub[0:SH_M_TILE, 0:1],
-            workspace="sh_h_scale_ws", workspace_slot=tc % 4,
+            h_scale_pipe[0:SH_M_TILE, 0:1], row_scale_ub[0:SH_M_TILE, 0:1],
             pipeline_stage=6, pipeline_role="w2_dq_read_h_scale_ws",
         )
 

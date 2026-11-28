@@ -67,6 +67,7 @@ class EngKvQuantSparseAttnSharedkv(EngineeringOperator):
         return WavefrontPolicy(task_priority={
             "kvqsa_dequant_ori": 0,
             "kvqsa_dequant_cmp": 1,
+            "kvqsa_load_qk": 1,
             "kvqsa_bmm1": 2,
             "kvqsa_vec1_first": 3,
             "kvqsa_vec1_update": 4,
@@ -103,8 +104,10 @@ class EngKvQuantSparseAttnSharedkv(EngineeringOperator):
             index = dict(zip(ctx.index_names, ctx.index))
             q = int(index.get("q", index.get("qg", 0)))
             gp = int(index.get("gp", 0))
-            logical = q * tiling.g_parts + gp
-            cv_group = logical % max(1, ctx.cv_group_num)
+            # Keep Split-G peers on a fixed AIC pair, including when an odd
+            # core override leaves one unpaired AIC unused.
+            workspace_groups = ctx.cv_group_num // tiling.g_parts
+            cv_group = (q % workspace_groups) * tiling.g_parts + gp
             if ctx.core_type == "AIV":
                 return CoreBinding(
                     cv_group=cv_group,
@@ -189,6 +192,7 @@ class EngKvQuantSparseAttnSharedkv(EngineeringOperator):
             "S2_BASE": S2_BASE,
             "SM_SCALE": shape["softmax_scale"],
             "KV_TYPE": "int8",  # Byte storage proxy; public FP8/HiFloat8 contract is checked above.
+            "CV_GROUPS": self.op_input.aic_core_num,
         }
 
     def branch_summary(self) -> dict[str, Any]:

@@ -2,6 +2,8 @@ import pytest
 
 from core.frontend.dsl import T
 from core.frontend.dsl.ast_to_mir import dsl_to_mir
+from core.backend.evaluation.evaluator import EventEvaluator
+from core.backend.planning import DefaultExecutionPlanner
 from core.frontend.ir.mir.channel import ChannelMode
 from core.frontend.ir.mir.core import IfOp, MirOp, TaskOp
 from core.frontend.ir.mir.effects import EffectKind
@@ -25,17 +27,17 @@ def vec_add(
 
 @T.prim_func
 def broadcast_pipe(A: T.Tensor((1024,), "float16")):
-    qk_pipe = T.BroadcastPipe(capacity=2, fanout=2, bind="same_cv_group")
-    p_pipe = T.QueuePipe(capacity=2, producers=2, bind="same_cv_group")
+    qk_pipe = T.BroadcastPipe(shape=(128,), capacity=2, fanout=2, bind="same_cv_group")
+    p_pipe = T.QueuePipe(shape=(128,), capacity=2, producers=2, bind="same_cv_group")
     with T.task("qk", grid=(1,), core_type="AIC") as bid:
         A_L1 = T.alloc.l1((128,), "float16")
         T.copy(A[bid], A_L1)
         T.copy(A_L1, qk_pipe)
         qk_pipe.push(token=bid)
     with T.task("sfmx", grid=(1, 2), core_type="AIV") as (bid, lane):
-        token = qk_pipe.pop(token=bid, consumer=lane)
-        T.compute.broadcast(token, axis=0)
-        T.copy(token, p_pipe)
+        qk_pipe.pop(token=bid, consumer=lane)
+        T.compute.broadcast(qk_pipe[0:128], axis=0)
+        T.copy(qk_pipe[0:128], p_pipe)
         p_pipe.push(token=bid)
 
 
@@ -71,8 +73,6 @@ def api_transfer_destinations(A: T.Tensor((32, 32), "float16"), G: T.Tensor((32,
 
 def test_explicit_api_destination_preserves_slice_write_and_raw_dependency():
     from core.common.entity import CoreUnit, MemLoc
-    from core.backend.evaluation.evaluator import EventEvaluator
-    from core.backend.planning import DefaultExecutionPlanner
 
     module = dsl_to_mir(api_transfer_destinations)
     verify_module(module)
@@ -103,7 +103,7 @@ def test_dsl_lowers_broadcast_pipe_push_pop():
 
 @T.prim_func
 def pipe_workspace_handle(A: T.Tensor((1024,), "float16")):
-    pipe = T.Pipe("workspace_1", shape=(128,), dtype="float16", capacity=1, bind="same_cv_group")
+    pipe = T.QueuePipe("workspace_1", shape=(128,), dtype="float16", capacity=1, bind="same_cv_group")
     with T.task("producer", grid=(1,), core_type="AIC") as bid:
         A_L1 = T.alloc.l1((128,), "float16")
         T.copy(A[0], A_L1)
@@ -127,6 +127,75 @@ def legacy_pipe_workspace_handle(A: T.Tensor((1024,), "float16")):
     with T.task("producer", grid=(1,), core_type="AIC") as bid:
         WS = pipe.workspace(token=bid, shape=(128,), dtype="float16", mem_loc="GM", workspace_slot=0)
         T.copy(A[0], WS)
+
+
+@pytest.mark.parametrize(("definition", "action", "error"), [
+    ("T.Pipe()", "", "T.Pipe was removed"),
+    ("T.QueuePipe(stage_count=3)", "", "stage_count"),
+    ('T.QueuePipe("x", "y")', "", "positional"),
+    ("T.QueuePipe(unknown=1)", "", "unknown"),
+    ("T.QueuePipe(producers=1.5)", "", "positive integers"),
+    ("T.QueuePipe(fanout=2)", "", "fanout must be 1"),
+    ("T.BroadcastPipe(fanout=1)", "", "at least two"),
+    ("T.QueuePipe()", "p.push(fanout=1)", "requires a BroadcastPipe"),
+    ("T.BroadcastPipe()", "p.push(fanout=0)", "integer in"),
+    ("T.BroadcastPipe()", "p.push(fanout=3)", "integer in"),
+    ("T.BroadcastPipe()", "p.push(fanout=True)", "integer in"),
+    ("T.QueuePipe(ordered_tokens=True)", "", "requires fixed_slots=True"),
+    ("T.BroadcastPipe(fixed_slots=True, ordered_tokens=1)", "", "must be a boolean"),
+    ("T.QueuePipe(fixed_slots=True)", "p.push(1)", "slot"),
+    ("T.QueuePipe(fixed_slots=True)", "p.push(1, slot=-1)", "nonnegative"),
+    ("T.QueuePipe()", "p.push(1, slot=0)", "slot"),
+    ("T.QueuePipe()", "p.push(1, workspace_slot=0)", "workspace_slot"),
+    ("T.QueuePipe()", "p.push(1, generation=0)", "generation"),
+    ("T.QueuePipe()", "p.push(value=x)", "value"),
+    ("T.QueuePipe()", "p.pop(1, shape=(16,))", "shape"),
+    ("T.QueuePipe()", "p.pop(1, 0)", "positional"),
+    ("T.QueuePipe()", "p.push(*(1, 2))", "positional"),
+    ("T.QueuePipe()", "T.copy(x, p[0:4])", "single-slot shape"),
+    ("T.QueuePipe()", "p.pop(consumer=0)", "consumer"),
+    ("T.BroadcastPipe()", "p.pop(1)", "consumer"),
+    ("T.BroadcastPipe()", "p.pop(1, consumer=True)", "integer reader ID"),
+    ("T.QueuePipe()", "T.copy(p.pop(), x)", "synchronization statements"),
+    ("T.QueuePipe()", "v = p.pop()", "synchronization statement"),
+    ("T.QueuePipe(shape=(8,))", "v = p.view(shape=())", "non-empty sequence"),
+    ("T.QueuePipe(shape=(8,))", "v = p.view(shape=(0,))", "positive integers"),
+    ("T.QueuePipe(shape=(8,))", "v = p.view(strides=(True,))", "positive integers"),
+    ("T.QueuePipe(shape=(8,))", "v = p.view(strides=(1, 1))", "same rank"),
+    ("T.QueuePipe(shape=(8,))", "v = p.view(dtype='garbage')", "not supported"),
+    ("T.QueuePipe(shape=(8,))", "T.copy(x, p.view()[:])", "assigned to a name"),
+    ("T.QueuePipe()", "v = p.view(shape=(8,))", "single-slot shape"),
+    ("T.QueuePipe(fixed_slots=True)", "p.pop(stage=-1)", "nonnegative integer"),
+    ("T.QueuePipe(fixed_slots=True)", "p.pop(stage=True)", "nonnegative integer"),
+    ("T.QueuePipe()", "p.pop(stage=1)", "single-producer fixed-slot QueuePipe"),
+    ("T.BroadcastPipe(fixed_slots=True)", "p.pop(stage=1, consumer=0)", "single-producer"),
+    ("T.QueuePipe(producers=2, fixed_slots=True)", "p.push(stage=1, slot=0)", "single-producer"),
+])
+def test_pipe_rejects_invalid_dsl(monkeypatch, definition, action, error):
+    source = f"def kernel():\n    p = {definition}\n    {action}\n"
+    monkeypatch.setattr("core.frontend.dsl.ast_to_mir.inspect.getsource", lambda _: source)
+    with pytest.raises(ValueError, match=error):
+        dsl_to_mir(broadcast_pipe)
+
+
+def test_pipe_defaults_and_fixed_slot_signatures(monkeypatch):
+    source = """def kernel():
+    q = T.QueuePipe()
+    p = T.BroadcastPipe("tiles", fixed_slots=True)
+    q.push()
+    q.pop()
+    p.push(5, slot=0)
+    p.pop(token=5, consumer=0)
+    p.pop(5, consumer=1)
+"""
+    monkeypatch.setattr("core.frontend.dsl.ast_to_mir.inspect.getsource", lambda _: source)
+    func = dsl_to_mir(broadcast_pipe).funcs[0]
+    q, p = func.channels
+    assert (q.attrs["workspace"], q.capacity, q.fanout) == ("q", 1, 1)
+    assert (p.attrs["workspace"], p.capacity, p.producers) == ("tiles", 2, 1)
+    assert [op.attrs["token"] for op in func.body] == [0, 0, 5, 5, 5]
+    assert func.body[2].attrs["workspace_slot"] == 0
+    assert all(not op.outputs for op in func.body)
 
 
 def test_dsl_lowers_pipe_workspace_as_copy_handle():
@@ -160,6 +229,114 @@ def test_dsl_rejects_legacy_pipe_workspace_spelling():
         dsl_to_mir(legacy_pipe_workspace_handle)
 
 
+def test_compute_view_of_ordinary_tensor_keeps_its_view_operation():
+    @T.prim_func
+    def kernel():
+        with T.task("reader", grid=(1,), core_type="AIV"):
+            src = T.alloc.ub((16,), "float32")
+            row = T.compute.view(src, shape=(4,), offsets=(2,))
+
+    module = dsl_to_mir(kernel)
+    verify_module(module)
+    alloc, view = module.funcs[0].body[0].body
+    assert (alloc.op, view.op) == ("ts.alloc", "ts.view")
+    assert (view.inputs[0].name, view.outputs[0].name) == ("src", "row")
+    assert (view.attrs["offsets"], view.attrs["sizes"]) == ([2], [4])
+
+
+def test_open_slice_uses_copy_hint_for_direct_pipe_and_layout_for_named_view():
+    @T.prim_func
+    def kernel(out: T.Tensor((8,), "float16")):
+        p = T.QueuePipe(shape=(16,))
+        with T.task("copy", grid=(1,)):
+            view = p.view()
+            T.copy(p[4:], out)
+            T.copy(view[4:], out)
+
+    copies = dsl_to_mir(kernel).funcs[0].body[0].body
+    assert [(op.effects[0].region.offsets, op.effects[0].region.sizes) for op in copies] == [
+        ((4,), (4,)), ((4,), (12,)),
+    ]
+
+
+@pytest.mark.parametrize("mem_loc", ["GM", "L1", "UB"])
+def test_pipe_views_lower_to_typed_accesses_on_the_original_slot(monkeypatch, mem_loc):
+    source = f'''def kernel(A: T.Tensor((4, 8), "float16")):
+    p = T.QueuePipe("tiles", shape=(4, 8), dtype="float32", mem_loc="{mem_loc}", fixed_slots=True)
+    with T.task("reader", grid=(1,)) as i:
+        READY = 1
+        p.pop(0)
+        previous = p.view(dtype="float16")
+        p.pop(1, stage=READY)
+        tile_shape = (4, 4)
+        row_strides = (16, 1)
+        padded = p.view(shape=tile_shape, strides=row_strides)
+        rows = padded[1:4]
+        T.copy(previous, A)
+        T.copy(rows[1:2, 2:4], A)
+        T.copy(A, p)
+'''
+    monkeypatch.setattr("core.frontend.dsl.ast_to_mir.inspect.getsource", lambda _: source)
+    task = dsl_to_mir(broadcast_pipe).funcs[0].body[0]
+    assert [op.op for op in task.body] == ["ts.channel_pop", "ts.channel_pop", "ts.copy", "ts.copy", "ts.copy"]
+    previous = task.body[2].effects[0].region
+    padded = task.body[3].effects[0].region
+    direct = task.body[4].effects[1].region
+    for region in (previous, padded, direct):
+        assert (region.base, region.attrs["channel"], region.attrs["workspace"]) == ("p", "p", "tiles")
+        assert region.attrs["workspace_handle"] and region.mem_loc.value == mem_loc
+    assert (previous.offsets, previous.sizes, previous.dtype) == ((0, 0), (4, 8), "float16")
+    assert previous.attrs["raw_shape"] == [4, 8] and "physical_strides" not in previous.attrs
+    assert (previous.attrs["token"], previous.attrs["stage"]) == (0, 0)
+    assert (padded.attrs["token"], padded.attrs["stage"]) == (1, 1)
+    assert (padded.offsets, padded.sizes, padded.dtype) == ((2, 2), (1, 2), "float32")
+    assert (padded.attrs["raw_shape"], padded.attrs["physical_strides"]) == ([4, 4], [16, 1])
+    assert direct.sizes == (4, 8) and direct.dtype == "float32"
+
+
+def test_vf_reads_sliced_pipe_view_at_slot_relative_offset():
+    @T.prim_func
+    def kernel():
+        p = T.QueuePipe(shape=(4, 8), dtype="float32", mem_loc="UB")
+        with T.task("vf", grid=(1,)) as i:
+            p.pop(i)
+            view = p.view(shape=(4, 4), strides=(6, 1), dtype="float16")
+            rows = view[1:4, :]
+            reg = T.alloc.reg((2,), "float16")
+            with T.vf():
+                T.vinst.vlds(reg, rows[1:2, 1:3])
+
+    task = dsl_to_mir(kernel).funcs[0].body[0]
+    assert [op.op for op in task.body] == ["ts.channel_pop", "ts.alloc", "ts.vf"]
+    effect, = task.body[-1].effects
+    region = effect.region
+    assert effect.kind is EffectKind.READ
+    assert (region.base, region.dtype, region.offsets, region.sizes) == ("p", "float16", (2, 1), (1, 2))
+    assert region.attrs["physical_strides"] == [6, 1]
+    assert region.attrs["token"] == "i"
+
+
+@pytest.mark.parametrize(("field", "dimension"), [
+    ("shape", "i - 1"), ("strides", "i / 2 + 1.5"), ("shape", "i == 0"),
+])
+def test_pipe_view_rejects_invalid_dimensions_after_task_binding(monkeypatch, field, dimension):
+    source = f'''def kernel():
+    p = T.QueuePipe(shape=(4,))
+    with T.task("producer", grid=(1,), core_type="AIV") as i:
+        src = T.alloc.ub((1,), "float16")
+        view = p.view({field}=({dimension},))
+        T.copy(src, view[0:1])
+        p.push(i)
+    with T.task("consumer", grid=(1,), core_type="AIV") as i:
+        p.pop(i)
+'''
+    monkeypatch.setattr("core.frontend.dsl.ast_to_mir.inspect.getsource", lambda _: source)
+    func = dsl_to_mir(broadcast_pipe).funcs[0]
+    plan = DefaultExecutionPlanner(cv_group_num=1, aiv_lanes_per_group=2).build_func(func)
+    with pytest.raises(ValueError, match=f"pipe view {field}.*positive integers"):
+        EventEvaluator(execution_plan=plan).run_func(func)
+
+
 @T.prim_func
 def static_if(A: T.Tensor((1024,), "float16")):
     with T.task("static_if", grid=(1,), core_type="AIV") as bid:
@@ -180,7 +357,7 @@ def dynamic_if(A: T.Tensor((1024,), "float16")):
 
 @T.prim_func
 def task_local_symbol_scope(A: T.Tensor((1024,), "float16")):
-    pipe = T.QueuePipe(capacity=2, bind="same_cv_group")
+    pipe = T.QueuePipe(shape=(128,), capacity=2, bind="same_cv_group")
     with T.task("producer", grid=(2,), core_type="AIV") as i:
         token = i
         A_UB = T.alloc.ub((128,), "float16")
@@ -189,8 +366,8 @@ def task_local_symbol_scope(A: T.Tensor((1024,), "float16")):
         pipe.push(token=token)
     with T.task("consumer", grid=(2,), core_type="AIV") as j:
         token = j
-        value = pipe.pop(token=token)
-        T.compute.broadcast(value, axis=0)
+        pipe.pop(token=token)
+        T.compute.broadcast(pipe[0:128], axis=0)
 
 
 @T.prim_func

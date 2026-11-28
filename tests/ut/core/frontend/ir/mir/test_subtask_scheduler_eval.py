@@ -44,24 +44,24 @@ def symmetric_aic_tiles(A: T.Tensor((1024,), "float16"), B: T.Tensor((1024,), "f
 
 @T.prim_func
 def broadcast_pipe(A: T.Tensor((1024,), "float16")):
-    qk_pipe = T.BroadcastPipe(capacity=2, fanout=2, bind="same_cv_group")
+    qk_pipe = T.BroadcastPipe(shape=(128,), capacity=2, fanout=2, bind="same_cv_group")
     with T.task("qk", grid=(1,), core_type="AIC") as bid:
         A_L1 = T.alloc.l1((128,), "float16")
         T.copy(A[bid], A_L1)
-        T.copy(A_L1, qk_pipe)
+        T.copy(A_L1, qk_pipe[0:128])
         qk_pipe.push(token=bid)
     with T.task("sfmx", grid=(1, 2), core_type="AIV") as (bid, lane):
-        token = qk_pipe.pop(token=bid, consumer=lane)
-        T.compute.broadcast(token, axis=0)
+        qk_pipe.pop(token=bid, consumer=lane)
+        T.compute.broadcast(qk_pipe[0:128], axis=0)
 
 
 @T.prim_func
 def broadcast_pipe_capacity(A: T.Tensor((1024,), "float16")):
-    qk_pipe = T.BroadcastPipe(capacity=1, fanout=2, bind="same_cv_group")
+    qk_pipe = T.BroadcastPipe(shape=(128,), capacity=1, fanout=2, bind="same_cv_group")
     with T.task("qk", grid=(2,), core_type="AIC") as bid:
         A_L1 = T.alloc.l1((128,), "float16")
         T.copy(A[bid], A_L1)
-        T.copy(A_L1, qk_pipe)
+        T.copy(A_L1, qk_pipe[0:128])
         qk_pipe.push(token=bid)
     with T.task("sfmx", grid=(2, 2), core_type="AIV") as (bid, lane):
         qk_pipe.pop(token=bid, consumer=lane)
@@ -69,16 +69,16 @@ def broadcast_pipe_capacity(A: T.Tensor((1024,), "float16")):
 
 @T.prim_func
 def join_pipe(A: T.Tensor((1024,), "float16")):
-    p_pipe = T.QueuePipe(capacity=1, producers=2, bind="same_cv_group")
+    p_pipe = T.QueuePipe(shape=(128,), capacity=1, producers=2, bind="same_cv_group")
     with T.task("produce", grid=(1, 2), core_type="AIV") as (bid, lane):
         A_UB = T.alloc.ub((128,), "float16")
         T.copy(A[bid], A_UB)
-        T.copy(A_UB, p_pipe)
+        T.copy(A_UB, p_pipe[0:128])
         p_pipe.push(token=bid)
     with T.task("consume", grid=(1,), core_type="AIC") as bid:
-        token = p_pipe.pop(token=bid, shape=(128,), dtype="float16", mem_loc="GM")
+        p_pipe.pop(token=bid)
         A_L1 = T.alloc.l1((128,), "float16")
-        T.copy(token, A_L1)
+        T.copy(p_pipe[0:128], A_L1)
 
 
 @T.prim_func
@@ -114,7 +114,7 @@ def write_read_write(A: T.Tensor((1024,), "float16")):
         T.copy(A[bid], A_L1)
         pipe.push(token=bid)
     with T.task("v1", grid=(1, 1), core_type="AIV") as (bid, lane):
-        pipe.pop(token=bid, consumer=lane)
+        pipe.pop(token=bid)
         A_UB = T.alloc.ub((128,), "float16")
         T.copy(A[bid], A_UB)
         read_done.push(token=bid)

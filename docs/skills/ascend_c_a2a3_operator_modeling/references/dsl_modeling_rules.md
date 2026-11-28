@@ -9,7 +9,7 @@ Use separate constructs for data and dependencies:
 | Real data movement | `T.copy(...)` |
 | Compute | `T.compute.*`, `T.tile.*`, `T.mmad`/`T.compute.gemm` |
 | Cross-task dependency token | `pipe.push(...)`, `pipe.pop(...)` |
-| Shared logical storage | `T.Pipe(...); pipe[...]` |
+| Shared logical storage | `pipe[...]` on a `T.QueuePipe` or `T.BroadcastPipe` with a declared shape |
 
 Rules:
 
@@ -22,7 +22,7 @@ Rules:
 Example:
 
 ```python
-qk_pipe = T.Pipe("qk_workspace", shape=(BM, BN), dtype="float32", capacity=2, bind="same_cv_group")
+qk_pipe = T.QueuePipe("qk_workspace", shape=(BM, BN), dtype="float32", capacity=2, bind="same_cv_group")
 
 with T.task("bmm1_qk", grid=(B, H, q_tiles, kv_tiles), core_type="AIC") as (b, h, qb, kb):
     token = (((b * H + h) * q_tiles + qb) * kv_tiles + kb)

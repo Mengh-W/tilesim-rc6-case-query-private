@@ -37,11 +37,15 @@ class _Pipe:
         """实现对应的 Python 协议。"""
         return None
 
-    def push(self, *args, **kwargs):
+    def view(self, *, shape=None, dtype=None, strides=None):
+        """Alias the slot from its origin. Strides are in elements of the view dtype."""
+        return self
+
+    def push(self, token=0, *, slot=None, stage=0, fanout=None):
         """压入当前对象相关内容。"""
         return None
 
-    def pop(self, *args, **kwargs):
+    def pop(self, token=0, *, consumer=None, stage=0):
         """弹出当前对象相关内容。"""
         return None
 
@@ -531,16 +535,18 @@ class _TNamespace:
         """
         return value
 
-    def QueuePipe(self, *args, **kwargs):
-        """处理 `QueuePipe` 的职责。"""
+    def QueuePipe(
+        self, workspace=None, *, shape=None, dtype="float16", mem_loc="GM",
+        capacity=None, producers=1, fanout=1, bind="same_cv_group", fixed_slots=False, ordered_tokens=False,
+    ):
+        """One reader consumes each token after all producers have published it."""
         return _Pipe()
 
-    def BroadcastPipe(self, *args, **kwargs):
-        """处理 `BroadcastPipe` 的职责。"""
-        return _Pipe()
-
-    def Pipe(self, *args, **kwargs):
-        """处理 `Pipe` 的职责。"""
+    def BroadcastPipe(
+        self, workspace=None, *, shape=None, dtype="float16", mem_loc="GM",
+        capacity=None, producers=1, fanout=2, bind="same_cv_group", fixed_slots=False, ordered_tokens=False,
+    ):
+        """All logical readers consume the same token before its slot is released."""
         return _Pipe()
 
     def copy(self, *args, **kwargs):

@@ -29,12 +29,13 @@
 | TileSim task | 核 | 源码阶段 | 任务粒度 |
 |---|---|---|---|
 | `qli_vec0_weight` | AIV0 | `ProcessVec0` | `(B, query-group, fragment)`，每个分核 fragment 初始化自身 weight workspace |
-| `qli_cube_mm1` | AIC | `ComputeMm1` | `(B, query-group, fragment)`，task 内顺序遍历该 fragment 的 S2 tile |
-| `qli_vec1_topk` | AIV0/AIV1 | `ProcessVec1` | `(B, query-group, lane, fragment)`，每 lane 处理一半 S1 行；causal 分支逐行缩短有效 K |
+| `qli_cube_load_inputs` | AIC | `ComputeMm1` 的首个 S2 tile | 每个 fragment 将 Q 与 scaled weights 搬入 L1 一次，供其全部 S2 tile 使用 |
+| `qli_cube_mm1` | AIC | `ComputeMm1` | 每个 fragment 的每个 S2 tile 单独发布 score |
+| `qli_vec1_topk` | AIV0/AIV1 | `ProcessVec1` | 每个 S2 tile 的两个 lane 分别读取自己的行，逐行在 UB 保留 TopK 供下一 tile 合并 |
 | `qli_vec1_ld` | AIV0/AIV1 | `ProcessDecode/ProcessLD` | query-group 被拆为两个 fragment 时，合并 partial TopK 并输出索引 |
 
 `weight_pipe` 和 `score_pipe` 表达源码中的双缓冲 workspace 及 CV 同步。
-`score_pipe` 是 broadcast channel，同一个 AIC 结果分别由两条 AIV lane 消费。
+`score_pipe` 在每个 CV 组内有两个槽。每个 CV 组负责一个 fragment，AIC 按递增的 `local_kt` 发起 MM1，以 `local_kt % 2` 选择槽。该 fragment 的 token 随 `local_kt` 递增，两个 AIV lane 读完当前 tile 后，同槽才交给下一个使用它的 token。
 
 ## Ascend C API costmodel
 

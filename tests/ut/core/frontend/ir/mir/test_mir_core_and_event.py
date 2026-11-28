@@ -58,7 +58,6 @@ def test_verify_module_rejects_invalid_task_core_type():
 def test_verify_module_rejects_unknown_channel_reference():
     pop = MirOp(
         op="ts.channel_pop",
-        outputs=[Value("token")],
         attrs={"channel": "missing_pipe", "token": 0, "consumer": None},
     )
     task = TaskOp(
@@ -81,7 +80,6 @@ def test_verify_module_accepts_declared_broadcast_channel():
     )
     pop = MirOp(
         op="ts.channel_pop",
-        outputs=[Value("token")],
         attrs={"channel": "qk_pipe", "token": 0, "consumer": "i"},
     )
     producer = TaskOp(
@@ -107,7 +105,6 @@ def test_verify_module_accepts_declared_broadcast_channel():
 def test_verify_module_accepts_external_channel_without_producer():
     pop = MirOp(
         op="ts.channel_pop",
-        outputs=[Value("token")],
         attrs={"channel": "input_pipe", "token": 0, "consumer": 0},
     )
     task = TaskOp(
@@ -126,7 +123,6 @@ def test_verify_module_accepts_external_channel_without_producer():
 def test_verify_module_rejects_channel_pop_without_producer():
     pop = MirOp(
         op="ts.channel_pop",
-        outputs=[Value("token")],
         attrs={"channel": "qk_pipe", "token": 0, "consumer": 0},
     )
     task = TaskOp(
@@ -150,7 +146,6 @@ def test_verify_module_rejects_broadcast_fanout_mismatch():
     )
     pop = MirOp(
         op="ts.channel_pop",
-        outputs=[Value("token")],
         attrs={"channel": "qk_pipe", "token": 0, "consumer": 0},
     )
     channel = ChannelDef("qk_pipe", mode=ChannelMode.BROADCAST, capacity=2, fanout=2)

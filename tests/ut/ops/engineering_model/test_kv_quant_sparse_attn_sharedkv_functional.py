@@ -121,6 +121,15 @@ def test_kvqsa_rejects_unreachable_public_parameters():
         EngKvQuantSparseAttnSharedkv(_input(return_softmax_lse=True))._input_check()
 
 
+def test_kvqsa_rejects_split_g_without_a_core_pair():
+    target = BuiltinHardwareTarget(ArchName.N950PR_9579, aic_core_num=1, aiv_core_num=2)
+    op = EngKvQuantSparseAttnSharedkv(_input(
+        target=target, n1=128, s2=1028, actual_kv_lengths=[1028], has_cmp=True, cmp_ratio=4,
+    ))
+    with pytest.raises(ValueError, match="(?i)split.?g"):
+        op.run()
+
+
 def test_kvqsa_lowers_source_stages_and_vf_ids():
     op = EngKvQuantSparseAttnSharedkv(
         _input(
@@ -137,6 +146,7 @@ def test_kvqsa_lowers_source_stages_and_vf_ids():
     assert {
         "kvqsa_dequant_ori",
         "kvqsa_dequant_cmp",
+        "kvqsa_load_qk",
         "kvqsa_bmm1",
         "kvqsa_vec1_first",
         "kvqsa_vec1_update",

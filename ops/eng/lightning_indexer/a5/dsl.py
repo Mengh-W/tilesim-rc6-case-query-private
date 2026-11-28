@@ -53,12 +53,16 @@ def lightning_indexer(
         fanout=2,
         bind="same_cv_group",
     )
-    workspace_ready_pipe = T.BroadcastPipe(
-        capacity=B * QUERY_GROUPS_PER_BATCH,
-        fanout=S1_BASE,
-        producers=2,
-        bind="same_cv_group",
-    )
+    full_groups = Q_SEQ // S1_BASE
+    tail_rows = Q_SEQ % S1_BASE
+    if full_groups > 0:
+        workspace_ready_pipe = T.BroadcastPipe(
+            capacity=B * full_groups, fanout=S1_BASE, producers=2, bind="same_cv_group",
+        )
+    if tail_rows == 1:
+        tail_ready_pipe = T.QueuePipe(capacity=B, producers=2, bind="same_cv_group")
+    elif tail_rows > 1:
+        tail_ready_pipe = T.BroadcastPipe(capacity=B, fanout=tail_rows, producers=2, bind="same_cv_group")
     lane_rows = T.ceildiv(S1_BASE, 2)
 
     with T.task("li_cube", grid=(B, QUERY_GROUPS_PER_BATCH), core_type="AIC") as (b, qg):
@@ -123,12 +127,15 @@ def lightning_indexer(
 
     # ProcessVec1 runs once per AIV lane for every S2 base block.
     with T.task("li_vector_reduce", grid=(B, QUERY_GROUPS_PER_BATCH, 2), core_type="AIV") as (b, qg, lane):
-        row_start = qg * S1_BASE + lane * lane_rows
-        row_end = T.min(row_start + lane_rows, Q_SEQ)
+        group_row_start = qg * S1_BASE
+        group_query_end = T.min(group_row_start + S1_BASE, Q_SEQ)
+        rows_per_lane = T.ceildiv(group_query_end - group_row_start, 2)
+        row_start = group_row_start + lane * rows_per_lane
+        row_end = T.min(row_start + rows_per_lane, group_query_end)
         row_count = row_end - row_start
-        group_query_end = T.min((qg + 1) * S1_BASE, Q_SEQ)
         group_key_end = T.min(K_SEQ, T.max(0, K_SEQ - CAUSAL * (Q_SEQ - group_query_end)))
-        group_key_tiles = T.ceildiv(group_key_end, 128)
+        # Both lanes signal readiness; ProcessVec1 skips data movement on an empty lane.
+        group_key_tiles = T.ceildiv(group_key_end, 128) * (row_count > 0)
         weights_ub = T.alloc.ub((lane_rows, G), W_TYPE)
         score_tile_ub = T.alloc.ub((lane_rows, 128), "int32")
         qk_reg = T.alloc.reg((64,), "float32")
@@ -199,7 +206,7 @@ def lightning_indexer(
             T.copy(Weights[b, row_start:row_end, 0:G], weights_ub[0:row_count, 0:G])
             cube_score = T.compute.view(
                 score_ub,
-                offsets=(lane * lane_rows * G, k_start),
+                offsets=(lane * rows_per_lane * G, k_start),
                 shape=(row_count * G, k_count),
                 dtype="float32",
             )
@@ -249,7 +256,12 @@ def lightning_indexer(
             )
 
         ready_token = b * QUERY_GROUPS_PER_BATCH + qg
-        workspace_ready_pipe.push(token=ready_token)
+        if full_groups > 0:
+            if qg < full_groups:
+                workspace_ready_pipe.push(token=ready_token)
+        if tail_rows > 0:
+            if qg == full_groups:
+                tail_ready_pipe.push(token=ready_token)
 
     # ProcessTopK loops over curAivS1ProcNum in CANN.  One TileSim subtask per
     # real query row preserves that loop multiplicity while core_mapping keeps
@@ -257,7 +269,6 @@ def lightning_indexer(
     with T.task("li_vector_topk", grid=(B, Q_SEQ), core_type="AIV") as (b, row):
         qg = row // S1_BASE
         row_in_group = row % S1_BASE
-        lane = row_in_group // lane_rows
         row_start = row
         row_end = row + 1
         row_count = 1
@@ -320,10 +331,15 @@ def lightning_indexer(
         li_byte3 = T.alloc.reg((256,), "uint8")
 
         ready_token = b * QUERY_GROUPS_PER_BATCH + qg
-        workspace_ready_pipe.pop(
-            token=ready_token,
-            consumer=row_in_group,
-        )
+        if full_groups > 0:
+            if qg < full_groups:
+                workspace_ready_pipe.pop(token=ready_token, consumer=row_in_group)
+        if tail_rows == 1:
+            if qg == full_groups:
+                tail_ready_pipe.pop(token=ready_token)
+        elif tail_rows > 1:
+            if qg == full_groups:
+                tail_ready_pipe.pop(token=ready_token, consumer=row_in_group % tail_rows)
 
         # Radix topK scans one 8K/4K/2K trunk at a time and merges later trunks.
         # Causal mode derives validS2Len separately for every query row.

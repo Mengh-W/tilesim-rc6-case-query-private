@@ -45,7 +45,8 @@ from core.frontend.dsl import T
     INDEX_TYPE,
     IS_FP16,
     SM_SCALE,
-) = T.define_symbol(30)
+    WORKSPACE_GROUPS,
+) = T.define_symbol(31)
 
 
 # pyright: reportInvalidTypeForm=false
@@ -73,25 +74,20 @@ def sparse_flash_attention(
     # ProcessVec0 gathers sparse KV rows into UB and drains them to the
     # three-stage v0Res GM workspace.  BMM1 is the only GM consumer; BMM2
     # reuses the L1 copy retained by BMM1 instead of loading v0Res again.
-    v0_res_pipe = T.QueuePipe(
-        "sfa_v0_res_workspace",
-        shape=(BLOCK_N, D_KV),
-        dtype=C_TYPE,
-        mem_loc="GM",
-        capacity=PIPE_CAP,
-        producers=2,
-        bind="global",
-    )
-    v0_res_split_pipe = T.BroadcastPipe(
-        "sfa_v0_res_workspace",
-        shape=(BLOCK_N, D_KV),
-        dtype=C_TYPE,
-        mem_loc="GM",
-        capacity=PIPE_CAP,
-        producers=4,
-        fanout=2,
-        bind="global",
-    )
+    # With one query per workspace group, token order is its native S2 loop order.
+    one_query_per_group = Q_ITEMS <= WORKSPACE_GROUPS
+    if G_PARTS == 1:
+        v0_res_pipe = T.QueuePipe(
+            "sfa_v0_res_workspace", shape=(BLOCK_N, D_KV), dtype=C_TYPE, mem_loc="GM",
+            capacity=PIPE_CAP * WORKSPACE_GROUPS, producers=2, bind="global", fixed_slots=True,
+            ordered_tokens=one_query_per_group,
+        )
+    else:
+        v0_res_pipe = T.BroadcastPipe(
+            "sfa_v0_res_workspace", shape=(BLOCK_N, D_KV), dtype=C_TYPE, mem_loc="GM",
+            capacity=PIPE_CAP * WORKSPACE_GROUPS, producers=4, fanout=2, bind="global", fixed_slots=True,
+            ordered_tokens=one_query_per_group,
+        )
     q_l1_pipe = T.QueuePipe(
         "sfa_query_l1",
         shape=(G_TILE, D_KV),
@@ -254,9 +250,10 @@ def sparse_flash_attention(
             candidate_start = tile_start + split_worker_start
             candidate_count = split_worker_count
         token = q * kv_tiles + kb
+        # Split-G peers share one three-stage GM workspace. Query groups are
+        # placed round-robin; advance the ring by the local tile ordinal.
+        gm_slot = (q % WORKSPACE_GROUPS) * PIPE_CAP + ((q // WORKSPACE_GROUPS) * kv_tiles + kb) % PIPE_CAP
         selected_ub = T.alloc.ub((s2_lane_capacity, D_KV), C_TYPE)
-        v0_res_ws = v0_res_pipe[0:BLOCK_N, 0:D_KV]
-        v0_res_split_ws = v0_res_split_pipe[0:BLOCK_N, 0:D_KV]
 
         # GetRealCmpS2Idx reads two sparse candidates per scalar iteration.
         # CopyInKvSparse then emits one Key and one RoPE MTE2 transfer for the
@@ -280,23 +277,14 @@ def sparse_flash_attention(
         # ProcessSparseKv waits for GM->UB before draining the assembled rows
         # through MTE3 to v0Res GM.
         T.sync.barrier_all()
-        if G_PARTS == 1:
-            if candidate_count > 0:
-                candidate_offset = candidate_start - tile_start
-                T.copy(
-                    selected_ub[0:candidate_count, 0:D_KV],
-                    v0_res_ws[candidate_offset:candidate_offset + candidate_count, 0:D_KV],
-                )
-            # An idle AIV still participates in the cross-core handshake, but
-            # ProcessSparseKv returns before issuing an MTE3 transfer.
-            v0_res_pipe.push(token=token)
-        else:
-            if candidate_count > 0:
-                T.copy(
-                    selected_ub[0:candidate_count, 0:D_KV],
-                    v0_res_split_ws[split_worker_start:split_worker_start + candidate_count, 0:D_KV],
-                )
-            v0_res_split_pipe.push(token=token)
+        if candidate_count > 0:
+            candidate_offset = candidate_start - tile_start
+            T.copy(
+                selected_ub[0:candidate_count, 0:D_KV],
+                v0_res_pipe[candidate_offset:candidate_offset + candidate_count, 0:D_KV],
+            )
+        # Empty tail workers participate in the handshake without issuing a DMA.
+        v0_res_pipe.push(token=token, slot=gm_slot)
 
     # C1 keeps the left matrix in L1 across all S2 loops.  The source loads Q
     # only when s2LoopCount == 0, then reuses l1QBuffers.GetPre().
@@ -329,10 +317,8 @@ def sparse_flash_attention(
         q_token = q * G_PARTS + gp
         if G_PARTS == 1:
             v0_res_pipe.pop(token=v0_token)
-            selected_token = v0_res_pipe[0:BLOCK_N, 0:D_KV]
         else:
-            v0_res_split_pipe.pop(token=v0_token, consumer=gp)
-            selected_token = v0_res_split_pipe[0:BLOCK_N, 0:D_KV]
+            v0_res_pipe.pop(token=v0_token, consumer=gp)
         if kv_tiles == 1:
             q_l1_pipe.pop(token=q_token)
             q_l1 = q_l1_pipe[0:G_TILE, 0:D_KV]
@@ -345,10 +331,7 @@ def sparse_flash_attention(
         score_l0c = T.alloc.l0c((G_TILE, BLOCK_N), V_TYPE)
         score_ub = score_pipe[0:G_TILE, 0:BLOCK_N]
 
-        T.copy(
-            selected_token[0:k_count, 0:D_KV],
-            k_l1[0:k_count, 0:D_KV],
-        )
+        T.copy(v0_res_pipe[0:k_count, 0:D_KV], k_l1[0:k_count, 0:D_KV])
         for dk in T.serial(T.ceildiv(D_KV, cube_base)):
             d_start = dk * cube_base
             d_end = T.min(d_start + cube_base, D_KV)

@@ -16,9 +16,13 @@ def ffn_ascend_c(
     W2: T.Tensor((I, H), F16),
     Y: T.Tensor((M, H), F16),
 ):
-    mm1_ws = T.Pipe("ffn_mm1_workspace", shape=(M, I), dtype=F16, capacity=P1, bind="same_cv_group")
-    act_ws = T.BroadcastPipe("ffn_activation_workspace", shape=(M, I), dtype=F16,
-                    capacity=1, producers=P1, fanout=P2, bind="global")
+    mm1_ws = T.QueuePipe("ffn_mm1_workspace", shape=(M, I), dtype=F16, capacity=P1, bind="same_cv_group")
+    if P2 == 1:
+        act_ws = T.QueuePipe("ffn_activation_workspace", shape=(M, I), dtype=F16,
+                             capacity=1, producers=P1, bind="global")
+    else:
+        act_ws = T.BroadcastPipe("ffn_activation_workspace", shape=(M, I), dtype=F16,
+                                 capacity=1, producers=P1, fanout=P2, bind="global")
 
     with T.task("matmul1", grid=(P1,), core_type="AIC") as (core,):
         ms = core // DN1 * SM1
@@ -95,7 +99,10 @@ def ffn_ascend_c(
         act_ws.push(token=0)
 
     with T.task("matmul2", grid=(P2,), core_type="AIC") as (core,):
-        act_ws.pop(token=0, consumer=core)
+        if P2 == 1:
+            act_ws.pop(token=0)
+        else:
+            act_ws.pop(token=0, consumer=core)
         ms = core // DN2 * SM2
         ns = core % DN2 * SN2
         mc = T.min(SM2, M - ms)

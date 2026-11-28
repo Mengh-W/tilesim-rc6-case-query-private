@@ -59,9 +59,9 @@ def _workspace_copies(cells, workspace, path):
 
 
 def _label(event):
-    if event["op"] in {"data_copy", "data_copy_pad", "fixpipe"} and event.get("workspace") == "workspace_4" and _has_path(event, "GM_2_UB"):
+    if event["op"] in {"data_copy", "data_copy_pad", "fixpipe"} and event.get("workspace") == "fa_vec2" and _has_path(event, "GM_2_UB"):
         return "vec2_read_state_workspace"
-    if event["op"] in {"data_copy", "data_copy_pad", "fixpipe"} and event.get("workspace") == "workspace_3" and _has_path(event, "GM_2_UB"):
+    if event["op"] in {"data_copy", "data_copy_pad", "fixpipe"} and event.get("workspace") == "fa_mm2" and _has_path(event, "GM_2_UB"):
         return "vec2_read_workspace_3"
     if event["op"] in {"data_copy", "data_copy_pad", "fixpipe"} and event.get("workspace") is None and _has_path(event, "UB_2_GM"):
         return "vec2_write_output"
@@ -75,8 +75,8 @@ def test_bmm2_read_after_full_vec1_write(c2_trace):
             for qb in range(Q_TILES):
                 for kb in range(KV_TILES):
                     vtask = "vec1_first" if kb == 0 else "vec1_last"
-                    writes = _workspace_copies(by_subtask[f"{vtask}({b}, {n}, {qb})"], "workspace_2", "UB_2_GM")
-                    reads = _workspace_copies(by_subtask[f"bmm2_pv({b}, {n}, {qb}, {kb})"], "workspace_2", "GM_2_L1")
+                    writes = _workspace_copies(by_subtask[f"{vtask}({b}, {n}, {qb})"], "fa_mm1_stage1", "UB_2_GM")
+                    reads = _workspace_copies(by_subtask[f"bmm2_pv({b}, {n}, {qb}, {kb})"], "fa_mm1_stage1", "GM_2_L1")
                     assert writes and reads
                     assert min(e["start"] for e in reads) >= max(e["end"] for e in writes) - 1e-9
 
@@ -88,8 +88,8 @@ def test_vec2_read_after_full_bmm2_write(c2_trace):
             for qb in range(Q_TILES):
                 for kb in range(KV_TILES):
                     vtask = "vec2_first" if kb == 0 else "vec2_last"
-                    writes = _workspace_copies(by_subtask[f"bmm2_pv({b}, {n}, {qb}, {kb})"], "workspace_3", "L0C_2_GM")
-                    reads = _workspace_copies(by_subtask[f"{vtask}({b}, {n}, {qb})"], "workspace_3", "GM_2_UB")
+                    writes = _workspace_copies(by_subtask[f"bmm2_pv({b}, {n}, {qb}, {kb})"], "fa_mm2", "L0C_2_GM")
+                    reads = _workspace_copies(by_subtask[f"{vtask}({b}, {n}, {qb})"], "fa_mm2", "GM_2_UB")
                     assert writes and reads
                     assert min(e["start"] for e in reads) >= max(e["end"] for e in writes) - 1e-9
 
@@ -104,8 +104,8 @@ def test_bmm2_last_not_blocked_by_softmax_max_writeback(c2_trace):
                 v1 = by_subtask[f"vec1_last({b}, {n}, {qb})"]
                 m2 = sorted(by_subtask[f"bmm2_pv({b}, {n}, {qb}, {KV_TILES - 1})"], key=lambda e: e["event_id"])
                 smm_end = max((e["end"] for e in v1 if e["op"] in {"data_copy", "data_copy_pad", "fixpipe"} and e.get("workspace") is None), default=None)
-                ws2_end = max(e["end"] for e in _workspace_copies(v1, "workspace_2", "UB_2_GM"))
-                first_read = next(e for e in _workspace_copies(m2, "workspace_2", "GM_2_L1"))
+                ws2_end = max(e["end"] for e in _workspace_copies(v1, "fa_mm1_stage1", "UB_2_GM"))
+                first_read = next(e for e in _workspace_copies(m2, "fa_mm1_stage1", "GM_2_L1"))
                 # still correct: not earlier than all ws2 writes
                 assert first_read["start"] >= ws2_end - 1e-9
                 # but not over-synced to the softmaxMax writeback
@@ -154,7 +154,7 @@ def test_vec2_read_workspace_3_count_and_bytes_stable(c2_trace):
     res, _ = c2_trace
     reads = [
         e for e in res.trace
-        if e["op"] in {"data_copy", "data_copy_pad", "fixpipe"} and e.get("workspace") == "workspace_3" and _has_path(e, "GM_2_UB")
+        if e["op"] in {"data_copy", "data_copy_pad", "fixpipe"} and e.get("workspace") == "fa_mm2" and _has_path(e, "GM_2_UB")
     ]
     total = sum(sum((e.get("data_transfer") or {}).values()) for e in reads)
     assert len(reads) == B * N * Q_TILES * KV_TILES * (BLOCK_M // VEC2_S1_BLOCK)

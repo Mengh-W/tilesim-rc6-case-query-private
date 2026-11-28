@@ -326,6 +326,24 @@ def test_subtask_graph_splits_process_vec1_from_per_row_process_topk():
     assert topk_lanes == [0, 0, 1, 1]
 
 
+@pytest.mark.parametrize("q_seq,fanouts", [(3, [3]), (4, [4]), (5, [4, 1]), (6, [4, 2]), (7, [4, 3])])
+def test_topk_full_and_tail_groups_release_every_token(vf_cost_stub, q_seq, fanouts):
+    data = _base_dict()
+    data.update(query_shape=[1, q_seq, 8, 128], weights_shape=[1, q_seq, 8], indices_shape=[1, q_seq, 1, 16])
+    op = _operator(data)
+    op.op_input.param.output.retain_debug_timeline = True
+    actions = [action for action in op.run().tuning_result["channel_actions"]
+               if action["channel"] in {"workspace_ready_pipe", "tail_ready_pipe"}]
+    assert {action["token"] for action in actions} == set(range(len(fanouts)))
+    for token, fanout in enumerate(fanouts):
+        pushes = [a for a in actions if a["token"] == token and a["action"] == "push"]
+        reads = [a for a in actions if a["token"] == token and a["action"] == "pop"]
+        assert len(pushes) == 2
+        assert all(a["fanout"] == fanout for a in pushes)
+        assert sorted(a["consumer"] for a in reads) == list(range(fanout))
+        assert [a["released"] for a in reads] == [False] * (fanout - 1) + [True]
+
+
 def test_split_core_mapping_is_contiguous_across_28_cv_groups():
     case = {**_base_dict(), "query_shape": [1, 120, 8, 128], "weights_shape": [1, 120, 8], "indices_shape": [1, 120, 1, 16]}
     op = _operator(case)

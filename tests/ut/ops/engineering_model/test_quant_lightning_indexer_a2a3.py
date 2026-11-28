@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from core.arch import ArchName, BuiltinHardwareTarget
+from core.backend.evaluation import l2_evaluation
 from core.frontend.dsl.ast_to_mir import dsl_to_mir
 from core.frontend.ir.mir.core import ForOp, IfOp, MirOp, TaskOp
 from core.frontend.ir.mir.verifier import verify_module
@@ -62,9 +63,9 @@ def test_dsl_contains_source_stages_and_ascend_c_apis():
     verify_module(module)
     tasks = module.funcs[0].body
     assert [task.name for task in tasks] == [
-        "qli_vec0_weight", "qli_cube_mm1", "qli_vec1_topk", "qli_vec1_ld",
+        "qli_vec0_weight", "qli_cube_load_inputs", "qli_cube_mm1", "qli_vec1_topk", "qli_vec1_ld",
     ]
-    assert [task.attrs["core_type"] for task in tasks] == ["AIV", "AIC", "AIV", "AIV"]
+    assert [task.attrs["core_type"] for task in tasks] == ["AIV", "AIC", "AIC", "AIV", "AIV"]
 
     names = {node.op for node in _ops(tasks)}
     assert {
@@ -114,6 +115,63 @@ def test_multi_group_multi_tile_workspace_is_pipe_scoped():
     assert {item["tileop"] for item in result._diagnostics["costmodel"]["fallbacks"]} == {"copy"}
 
 
+def test_score_tile_waits_for_both_aiv_readers_before_reusing_its_slot(monkeypatch):
+    score_writes = {}
+    extract = l2_evaluation.extract_l2_transfers
+
+    def capture(event, *args, **kwargs):
+        transfers = extract(event, *args, **kwargs)
+        for transfer in transfers:
+            if transfer.storage[0] == "qli_mm1_workspace" and transfer.kind == "write":
+                score_writes[event.id] = transfer.spans
+        return transfers
+
+    monkeypatch.setattr(l2_evaluation, "extract_l2_transfers", capture)
+    # Tile 2 is ready to publish alongside tile 0. Give it priority to exercise
+    # the score pipe's slot order independently of the default scheduling policy.
+    class PreferLaterTile:
+        def choose(self, ready):
+            return max(ready, key=lambda task: (task.task_name, task.index))
+
+    monkeypatch.setattr(EngQuantLightningIndexer, "scheduling_policy", property(lambda self: PreferLaterTile()))
+    op = _operator(s2=6144)
+    op.op_input.param.output.retain_debug_timeline = True
+    result = op.run()
+    actions = [a for a in result.tuning_result["channel_actions"] if a["channel"] == "score_pipe"]
+    assert sorted(a["token"] for a in actions if a["action"] == "push") == [0, 1, 2]
+    assert [a["token"] for a in actions if a["action"] == "push" and a["token"] % 2 == 0] == [0, 2]
+    for tile in range(3):
+        assert sorted(a["consumer"] for a in actions if a["token"] == tile and a["action"] == "pop") == [0, 1]
+
+    writes = [e for e in result.trace if e["pipeline_role"] == "cube_mm1_fixpipe_to_workspace"]
+    reads = [e for e in result.trace if e["pipeline_role"] == "vec1_score_workspace_to_ub"]
+    assert {e["workspace"] for e in writes + reads} == {"qli_mm1_workspace"}
+    for tile, slot in enumerate([0, 1, 0]):
+        writer = [e for e in writes if e["subtask_id"] == f"qli_cube_mm1(0, 0, 0, {tile})"]
+        assert all(e["workspace_slot"] == slot for e in writer)
+        # Fixpipe writes each row in 128-element blocks, filling a whole 4 x 2048 FP32 slot.
+        block_bytes = 128 * 4
+        assert sorted(span for e in writer for span in score_writes[e["event_id"]]) == [
+            (start, start + block_bytes) for start in range(0, 4 * 2048 * 4, block_bytes)
+        ]
+
+    first_readers = {f"qli_vec1_topk(0, 0, {lane}, 0, 0)" for lane in (0, 1)}
+    readers0 = [e for e in reads if e["subtask_id"] in first_readers]
+    assert len(readers0) == 4 and {e["lane"] for e in readers0} == {0, 1}
+    assert all(e["workspace_slot"] == 0 for e in readers0)
+    read_ids = {e["event_id"] for e in readers0}
+    for tile in (1, 2):
+        writer = (e for e in writes if e["subtask_id"] == f"qli_cube_mm1(0, 0, 0, {tile})")
+        first_write = min(writer, key=lambda e: e["start"])
+        predecessors = {p["event_id"] for p in first_write["predecessors"] if p["kind"] == "sync"}
+        if tile == 1:
+            assert read_ids.isdisjoint(predecessors)
+        else:
+            assert read_ids <= predecessors
+            assert max(e["end"] for e in readers0) <= first_write["start"]
+    assert result.tuning_result["l2_cache"]["status"] == "modeled"
+
+
 def test_measured_bsnd_causal_case_enables_cross_core_ld():
     op = EngQuantLightningIndexer(OperatorInput(
         target=BuiltinHardwareTarget(ArchName.N910B3, aic_core_num=20, aiv_core_num=40),
@@ -134,6 +192,12 @@ def test_measured_bsnd_causal_case_enables_cross_core_ld():
     assert op.tiling.fragments_per_query_group == 2
     assert op.tiling.key_tiles_per_fragment == 1
     assert op.tiling.needs_ld
+    tasks = dsl_to_mir(op.operator_dsl, op._dynamic_shape_assign()).funcs[0].body
+    ld_ops = _ops(next(task.body for task in tasks if task.name == "qli_vec1_ld"))
+    first, second = [node.attrs["token"] for node in ld_ops if node.op == "ts.channel_pop"]
+    merge = next(node for node in ld_ops if node.attrs.get("pipeline_role") == "vec1_ld_merge")
+    assert first != second
+    assert [value.attrs["token"] for value in merge.inputs[:2]] == [first, second]
     result = op.run()
     assert result.latency > 0
 

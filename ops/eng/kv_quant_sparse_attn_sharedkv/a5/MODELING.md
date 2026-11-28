@@ -26,7 +26,8 @@ Split-G。BSND 和 TND 查询布局会先归一化为有效查询项，再进入
 | 源码位置或辅助函数 | 源码 API | DSL / MIR | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | `scfa_block_vector.h::CopyInKvNotSparse/ProcessSparseKv` | `DataCopyPad` | `T.compute.data_copy_pad` / `ts.data_copy_pad` | 结构建模 | 保留 GM 到 UB 的搬运字节数和执行阶段；简化 PA 分片、尾块 burst 和稀疏地址驱动的读取 |
-| `scfa_block_vector.h::CopyOutKvUb2Gm` | `DataCopy` | `T.compute.data_copy` / `ts.data_copy` | 结构建模 | 保留 UB 到 workspace 的搬运字节数；简化尾块和精确的队列、缓冲区协议 |
+| `scfa_block_vector.h::CopyOutKvUb2Gm` | `DataCopy` | `T.compute.data_copy_pad` | 结构建模 | 按 AIV 有效行写入 NZ 布局的 GM 槽，目标行距按 16 行对齐 |
+| `scfa_block_cube.h::IterateLoadQK` 的 KV 搬运 | 两次 `DataCopy` | `kvqsa_load_qk` | 结构建模 | 每个 AIC 各搬两个 D 半块至同一 L1 槽；BMM1 和 BMM2 按各自需要读取这份数据 |
 | `scfa_block_cube.h::CopyQGmToL1` | `DataCopy` ND2NZ 辅助函数 | `T.compute.data_copy(overload="nd2nz")` | 展开建模 | 使用公开 DataCopy 格式重载表达该辅助函数 |
 | `matmul.h::LoadDataToL0A/B` | `LoadData2DParamsV2` | `T.compute.load_data(overload="3d_v2")` | API 替代 | 当前 A5 handler 没有 2D 重载；保留结构和字节数，但 CCE 序列不同 |
 | `scfa_block_cube.h::IterateBmm1SCFA` | `LoadDataWithTranspose`、MMAD、`Fixpipe` | 对应 TileOp | 结构建模 | 保留两个 K=256 的 MMAD 半块及 L0C 输出；抽象辅助配置和运行时缓冲协议 |
@@ -59,7 +60,7 @@ Split-G。BSND 和 TND 查询布局会先归一化为有效查询项，再进入
 | `metadata[1024]` 提供精确的逐核范围、空闲任务及预取、排空信息 | 根据 shape 和属性推导选中 token 总数，并轮询放置逻辑工作 | 结构抽象 | 无法复现逐核负载不均、空闲核和 metadata 驱动的循环边界 |
 | 运行时 PA block table 和稀疏索引决定 KV 物理地址 | 保留地址 VF，但后续 `DataCopyPad` 读取逻辑 `cmp_kv` 切片，没有消费计算得到的地址 | 结构抽象 | 稀疏地址计算具有时序工作量，但不会控制模型中的 GM 访问区域 |
 | 最后一个 S2/G tile 使用运行时行数、尾块大小和对齐、非对齐专用分支 | 大部分 VF 循环和搬运次数均按完整的 `S2_BASE=128`、`G_TILE/2` 执行 | 完整 tile 近似 | 非完整尾块可能被高估，且不会选择对应的精确 VF 分支 |
-| 源码 workspace、TQue 和 KFC 缓冲区具有具体偏移、复用方式、队列深度和所有权 | 通过具名 QueuePipe 和逻辑 workspace slot 保留生产者、消费者顺序 | 结构抽象 | 未建模容量停顿、bank conflict、分配生命周期和精确 KFC 协议 |
+| GM KV 和 L1 KV 的三缓冲复用 | GM 槽按共享核组分配，L1 槽按 AIC 分配。两条数据 pipe 均启用 `fixed_slots` | 结构建模 | 生产任务通过 `push(token=t, slot=s)` 指定槽号，首次写入前占槽。消费者 `pop` 后从匹配 token 继承槽号。GM 等本组所有 LoadQK 读完，L1 等本 AIC 的 BMM1、BMM2 都读完，下一份数据才可写入同槽。跨任务核对同一 workspace、AIC、槽号、有效范围及读写时间。 |
 
 ### 数据搬运与 Cube 计算
 

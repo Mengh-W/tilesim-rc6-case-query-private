@@ -10,7 +10,7 @@ MLA Q/KV LoRA 投影 + YaRN RoPE：
   KV 路径： x[D] -> wkv[D, HEAD_DIM]     -> kv[HEAD_DIM]
            kv   -> RMSNorm + interleaved A3 RoPE -> kv_rotated[HEAD_DIM]
 
-跨 task 数据流（pipe 只做同步，数据通过显式 T.copy 写入 GM workspace）：
+跨 task 数据流（各 CV 组按四槽轮转 GM workspace）：
   - qr_fp32_pipe     : Task1(AIC) --[token=tc]--> Task2(AIV)
   - qr_i8_pipe       : Task2(AIV) --[token=tc]--> Task3(AIC)
   - q_proj_i32_pipe  : Task3(AIC) --[token=tc]--> Task4(AIV)
@@ -53,20 +53,24 @@ def qkv_proj_rope(
 ):
     # ============== 跨 task 数据流 pipe ==============
     qr_fp32_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="qr_fp32_ws", stage_count=4,
+        shape=(QR_M_TILE, Q_LORA), dtype="float32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="qr_fp32_ws",
     )
     qr_i8_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="qr_i8_ws", stage_count=4,
+        shape=(QPROJ_M_TILE, Q_LORA), dtype="int8",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="qr_i8_ws",
     )
     q_proj_i32_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="q_proj_i32_ws", stage_count=4,
+        shape=(QPROJ_M_TILE, H * HEAD_DIM), dtype="int32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="q_proj_i32_ws",
     )
     kv_fp32_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="kv_fp32_ws", stage_count=4,
+        shape=(KV_M_TILE, HEAD_DIM), dtype="float32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="kv_fp32_ws",
     )
 
     # 注：smoke 配置 QR_M_TILE == QPROJ_M_TILE == KV_M_TILE，t_tiles 一致
@@ -102,12 +106,9 @@ def qkv_proj_rope(
                     acc_l0c[0:QR_M_TILE, n0:n0 + QR_N_TILE],
                     init=(kb == 0),
                 )
-        T.copy(acc_l0c, qr_fp32_pipe)
-        qr_fp32_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=0,
-            pipeline_role="qr_proj_write_qr_fp32_ws",
-        )
+        T.copy(acc_l0c, qr_fp32_pipe,
+               pipeline_stage=0, pipeline_role="qr_proj_write_qr_fp32_ws")
+        qr_fp32_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Task 2: qr_rms_norm_quant (AIV) ==============
     # per-token RMSNorm + INT8 量化
@@ -118,13 +119,10 @@ def qkv_proj_rope(
         n_tiles = T.ceildiv(Q_LORA, QR_N_TILE)
 
         # pop qr_fp32 整块 [QR_M_TILE, Q_LORA]
-        qr_fp32_token = qr_fp32_pipe.pop(
-            token=tc, shape=(QR_M_TILE, Q_LORA), dtype="float32", mem_loc="GM",
-        )
+        qr_fp32_pipe.pop(token=tc)
         qr_fp32_ub = T.alloc.ub((QR_M_TILE, Q_LORA), "float32")
         T.copy(
-            qr_fp32_token, qr_fp32_ub[0:QR_M_TILE, 0:Q_LORA],
-            workspace="qr_fp32_ws", workspace_slot=tc % 4,
+            qr_fp32_pipe[0:QR_M_TILE, 0:Q_LORA], qr_fp32_ub[0:QR_M_TILE, 0:Q_LORA],
             pipeline_stage=1, pipeline_role="quant_read_qr_fp32_ws",
         )
 
@@ -153,10 +151,10 @@ def qkv_proj_rope(
         mean_sq = T.compute.muls(sq_sum_ub[0:QR_M_TILE, 0:1], d_inv_ub[0:1])
         mean_eps = T.compute.add(mean_sq[0:QR_M_TILE, 0:1], eps_ub[0:1])
         sqrt_v = T.compute.sqrt(mean_eps[0:QR_M_TILE, 0:1])
-        inv_rms = T.compute.div(d_inv_ub[0:1], sqrt_v[0:QR_M_TILE, 0:1])
+        inv_rms = T.compute.div(d_inv_ub[0:1], sqrt_v[0:QR_M_TILE, 0:1], shape=(QR_M_TILE, 1))
         amax_floor = T.compute.max(amax_ub[0:QR_M_TILE, 0:1], eps_ub[0:1])
         amax_normed = T.compute.mul(inv_rms[0:QR_M_TILE, 0:1], amax_floor[0:QR_M_TILE, 0:1])
-        scale_q = T.compute.div(scale_max_ub[0:1], amax_normed[0:QR_M_TILE, 0:1])
+        scale_q = T.compute.div(scale_max_ub[0:1], amax_normed[0:QR_M_TILE, 0:1], shape=(QR_M_TILE, 1))
         T.copy(scale_q[0:1, 0:1], qr_scale[t0:t0 + QR_M_TILE, 0:1])
 
         # pass2: 量化 累加到 qr_i8_ub 整块
@@ -177,12 +175,9 @@ def qkv_proj_rope(
             fp16 = T.compute.cast(i32[0:QR_M_TILE, 0:QR_N_TILE], dtype="float16")
             i8 = T.compute.cast(fp16[0:QR_M_TILE, 0:QR_N_TILE], dtype="int8")
             T.copy(i8[0:QR_M_TILE, 0:QR_N_TILE], qr_i8_ub[0:QR_M_TILE, n0:n0 + QR_N_TILE])
-        T.copy(qr_i8_ub, qr_i8_pipe)
-        qr_i8_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=1,
-            pipeline_role="quant_write_qr_i8_ws",
-        )
+        T.copy(qr_i8_ub, qr_i8_pipe,
+               pipeline_stage=1, pipeline_role="quant_write_qr_i8_ws")
+        qr_i8_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Task 3: qproj_matmul (AIC) ==============
     # qr_i8[T, Q_LORA] @ wq_b[Q_LORA, H*HEAD_DIM] -> q_proj_i32[T, H*HEAD_DIM]
@@ -195,13 +190,10 @@ def qkv_proj_rope(
         k_tiles = T.ceildiv(Q_LORA, QPROJ_K_TILE)
 
         # pop qr_i8 整块 [QPROJ_M_TILE, Q_LORA]
-        qr_i8_token = qr_i8_pipe.pop(
-            token=tc, shape=(QPROJ_M_TILE, Q_LORA), dtype="int8", mem_loc="GM",
-        )
+        qr_i8_pipe.pop(token=tc)
         qr_i8_l1 = T.alloc.l1((QPROJ_M_TILE, Q_LORA), "int8")
         T.copy(
-            qr_i8_token, qr_i8_l1[0:QPROJ_M_TILE, 0:Q_LORA],
-            workspace="qr_i8_ws", workspace_slot=tc % 4,
+            qr_i8_pipe[0:QPROJ_M_TILE, 0:Q_LORA], qr_i8_l1[0:QPROJ_M_TILE, 0:Q_LORA],
             pipeline_stage=2, pipeline_role="qproj_read_qr_i8_ws",
         )
 
@@ -224,12 +216,9 @@ def qkv_proj_rope(
                     acc_l0c[0:QPROJ_M_TILE, n0:n0 + QPROJ_N_TILE],
                     init=(kb == 0),
                 )
-        T.copy(acc_l0c, q_proj_i32_pipe)
-        q_proj_i32_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=2,
-            pipeline_role="qproj_write_q_proj_i32_ws",
-        )
+        T.copy(acc_l0c, q_proj_i32_pipe,
+               pipeline_stage=2, pipeline_role="qproj_write_q_proj_i32_ws")
+        q_proj_i32_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Task 4: qproj_dequant (AIV) ==============
     # q = q_proj_i32 * qr_scale * wq_b_scale  (per-row × per-channel)
@@ -240,13 +229,10 @@ def qkv_proj_rope(
         n_tiles = T.ceildiv(H * HEAD_DIM, QPROJ_N_TILE)
 
         # pop q_proj_i32 整块 [QPROJ_M_TILE, H*HEAD_DIM]
-        q_proj_i32_token = q_proj_i32_pipe.pop(
-            token=tc, shape=(QPROJ_M_TILE, H * HEAD_DIM), dtype="int32", mem_loc="GM",
-        )
+        q_proj_i32_pipe.pop(token=tc)
         i32_ub_full = T.alloc.ub((QPROJ_M_TILE, H * HEAD_DIM), "int32")
         T.copy(
-            q_proj_i32_token, i32_ub_full[0:QPROJ_M_TILE, 0:H * HEAD_DIM],
-            workspace="q_proj_i32_ws", workspace_slot=tc % 4,
+            q_proj_i32_pipe[0:QPROJ_M_TILE, 0:H * HEAD_DIM], i32_ub_full[0:QPROJ_M_TILE, 0:H * HEAD_DIM],
             pipeline_stage=3, pipeline_role="dequant_read_q_proj_i32_ws",
         )
         row_scale_ub = T.alloc.ub((QPROJ_M_TILE, 1), "float32")
@@ -296,12 +282,9 @@ def qkv_proj_rope(
                     acc_l0c[0:KV_M_TILE, n0:n0 + KV_N_TILE],
                     init=(kb == 0),
                 )
-        T.copy(acc_l0c, kv_fp32_pipe)
-        kv_fp32_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=0,
-            pipeline_role="kv_proj_write_kv_fp32_ws",
-        )
+        T.copy(acc_l0c, kv_fp32_pipe,
+               pipeline_stage=0, pipeline_role="kv_proj_write_kv_fp32_ws")
+        kv_fp32_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Task 6: kv_rms_rope (AIV) ==============
     # KV reduce + RMSNorm + RoPE (fused on AIV)
@@ -312,13 +295,10 @@ def qkv_proj_rope(
         n_tiles = T.ceildiv(HEAD_DIM, KV_N_TILE)
 
         # pop kv_fp32 整块 [KV_M_TILE, HEAD_DIM]
-        kv_fp32_token = kv_fp32_pipe.pop(
-            token=tc, shape=(KV_M_TILE, HEAD_DIM), dtype="float32", mem_loc="GM",
-        )
+        kv_fp32_pipe.pop(token=tc)
         kv_fp32_ub = T.alloc.ub((KV_M_TILE, HEAD_DIM), "float32")
         T.copy(
-            kv_fp32_token, kv_fp32_ub[0:KV_M_TILE, 0:HEAD_DIM],
-            workspace="kv_fp32_ws", workspace_slot=tc % 4,
+            kv_fp32_pipe[0:KV_M_TILE, 0:HEAD_DIM], kv_fp32_ub[0:KV_M_TILE, 0:HEAD_DIM],
             pipeline_stage=1, pipeline_role="rope_read_kv_fp32_ws",
         )
 
@@ -337,7 +317,7 @@ def qkv_proj_rope(
         mean_sq = T.compute.muls(sq_sum_ub[0:KV_M_TILE, 0:1], d_inv_ub[0:1])
         mean_eps = T.compute.add(mean_sq[0:KV_M_TILE, 0:1], eps_ub[0:1])
         sqrt_v = T.compute.sqrt(mean_eps[0:KV_M_TILE, 0:1])
-        inv_rms = T.compute.div(d_inv_ub[0:1], sqrt_v[0:KV_M_TILE, 0:1])
+        inv_rms = T.compute.div(d_inv_ub[0:1], sqrt_v[0:KV_M_TILE, 0:1], shape=(KV_M_TILE, 1))
 
         # step2: pass2 normalize + gamma + RoPE
         for nb in T.serial(n_tiles):

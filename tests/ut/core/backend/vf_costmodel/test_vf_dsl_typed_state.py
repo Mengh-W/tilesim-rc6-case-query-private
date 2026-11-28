@@ -8,6 +8,31 @@ from vfsimulator import program_to_canonical, predict_from_program, StorageKind
 KIND = T.define_symbol(1)
 
 
+def test_strided_pipe_view_reaches_vfsim_with_slot_relative_addresses(tmp_path):
+    @T.prim_func
+    def kernel():
+        p = T.QueuePipe(shape=(4, 128), dtype="float32", mem_loc="UB")
+        with T.task("vf", grid=(1,)) as i:
+            p.pop(i)
+            view = p.view(shape=(4, 128), dtype="float16", strides=(192, 1))
+            rows = view[1:4, :]
+            reg = T.alloc.reg((128,), "float16")
+            with T.vf():
+                for row in T.serial(2):
+                    T.vinst.vlds(reg, rows[row:row + 1, 0:128])
+                    T.vinst.vsts(rows[row:row + 1, 64:128], reg)
+
+    task = dsl_to_mir(kernel).funcs[0].body[0]
+    program = vf_ir_to_vfsim_program(task.body[-1].attrs["_vf_root"])
+    load, store = program_to_canonical(program).context[0].body
+    read, write = load.inputs[0].memory_access, store.outputs[0].memory_access
+    assert (read.offset.constant, write.offset.constant) == (192, 256)
+    for access in (read, write):
+        term, = access.offset.terms
+        assert (term.variable_id, term.coefficient) == ("row", 192)
+    assert predict_from_program(program, out_dir=tmp_path, dump_results=False)["cycles"] > 0
+
+
 @T.prim_func
 def constexpr_cast():
     with T.task('vec', grid=(1,), core_type='AIV'):

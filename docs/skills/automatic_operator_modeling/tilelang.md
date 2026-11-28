@@ -57,12 +57,12 @@ TileSim 当前不建议额外引入独立 `Scope` 层。原 tilelang 中的 scop
 
 - `T.QueuePipe`：一个 token 被一个 consumer 消费。
 - `T.BroadcastPipe`：一个 producer push，一组 AIV lane pop。
-- `T.Pipe`：pipe 本身也是 workspace tensor；`pipe[...]` 表达搬运地址，`push/pop(token)` 表达同步。
+- 数据 pipe 的 `pipe[...]` 选取 workspace 访问区域，`push/pop` 同步生产和消费。
 
 典型模式：
 
 ```python
-pipe = T.Pipe("scores", shape=(BM, BN), dtype="float32", capacity=2, bind="same_cv_group")
+pipe = T.BroadcastPipe("scores", shape=(BM, BN), dtype="float32", capacity=2, fanout=2, bind="same_cv_group")
 
 with T.task("qk", grid=(blocks,), core_type="AIC") as bid:
     scores_l0c = T.alloc.l0c((BM, BN), "float32")
@@ -72,8 +72,11 @@ with T.task("qk", grid=(blocks,), core_type="AIC") as bid:
 
 with T.task("sfmx", grid=(blocks, 2), core_type="AIV") as (bid, lane):
     pipe.pop(token=bid, consumer=lane)
-    scores_ub = T.alloc.ub((BM // 2, BN), "float32")
-    T.copy(pipe[0:BM // 2, 0:BN], scores_ub)
+    rows = T.ceildiv(BM, 2)
+    start = lane * rows
+    end = T.min(start + rows, BM)
+    scores_ub = T.alloc.ub((rows, BN), "float32")
+    T.copy(pipe[start:end, 0:BN], scores_ub[0:end - start, 0:BN])
     ...
 ```
 

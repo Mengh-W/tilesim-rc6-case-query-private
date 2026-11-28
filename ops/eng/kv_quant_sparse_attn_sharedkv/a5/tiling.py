@@ -59,9 +59,11 @@ def replay_a5_tiling(
     # qSNumInOneBlock = S1_BASE / G.  The supported G values are 64 and 128;
     # Split-G halves 128, so every logical CV group handles one query item.
     query_groups = query_items
-    active_cv_groups = min(cube_core_num, max(1, query_groups * g_parts))
     # Host: 3 * 128 * 512 * sizeof(bf16) per AIC, halved for split-G.
-    workspace_groups = cube_core_num // 2 if split_g else cube_core_num
+    workspace_groups = cube_core_num // g_parts
+    if split_g and not workspace_groups:
+        raise ValueError("Split-G requires at least two AICs for a shared KV workspace")
+    active_cv_groups = min(workspace_groups, query_groups) * g_parts
     payload = 3 * S2_BASE * KV_DEQUANT_DIM * 2 * workspace_groups
     vectorized_bytes = cmp_max_blocks * 4 + sparse_count * 4 + sparse_count * 8
     vectorized_sparse_address = (

@@ -85,6 +85,14 @@ def test_ffn_contiguous_activation():
     assert t["launch_aic"] == t["launch_aiv"] == 24
 
 
+@pytest.mark.parametrize("hidden,readers", [(256, 1), (512, 2)])
+def test_ffn_activation_reader_count(hidden, readers):
+    result = make(EngFfnAscendC, m=16, hidden=hidden, intermediate=256).run()
+    tasks = {e["subtask_id"] for e in result.trace if e["task_id"] == "matmul2"}
+    assert len(tasks) == readers
+    assert result.data_transfer["L0C_2_GM"] == 16 * (256 + hidden) * 2
+
+
 def test_ffn_shifted_tail_is_an_explicit_scope_boundary():
     op = make(EngFfnAscendC, m=17, hidden=6400, intermediate=256)
     assert op.tiling_summary["shift_mm2_tail"]

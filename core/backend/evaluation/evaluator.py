@@ -52,6 +52,18 @@ class _RegionAccess:
     region: TensorRegion
 
 
+@dataclass
+class _SlotEvents:
+    """Actual accesses to a fixed pipe slot; joined writers may run concurrently."""
+    token: object
+    previous: set[int] = field(default_factory=set)
+    reads: set[int] = field(default_factory=set)
+    writes: dict[int, set[int]] = field(default_factory=dict)
+
+    def accesses(self) -> set[int]:
+        return self.reads.union(*self.writes.values())
+
+
 _SYNC_OPS = frozenset({
     "ts.barrier", "ts.barrier_all", "ts.set_flag", "ts.wait_flag", "ts.sync_all",
     "ts.set_load_data_repeat", "ts.set_fmatrix", "ts.set_hf32", "ts.set_hf32_mode",
@@ -163,8 +175,6 @@ class EventEvaluator:
     _bind_region = event_builder._bind_region
     _eval_region_dim = event_builder._eval_region_dim
     _event_eval_env = event_builder._event_eval_env
-    _apply_workspace_alias = event_builder._apply_workspace_alias
-    _rebase_workspace_write_region = event_builder._rebase_workspace_write_region
     _workspace_alias = event_builder._workspace_alias
     _eval_namespace = event_builder._eval_namespace
     _resource_from_op = event_builder._resource_from_op
@@ -209,7 +219,10 @@ class EventEvaluator:
         graph.dependencies = self._build_subtask_dependencies(graph)
         self._set_active_core_counts(graph)
         execution_plan = self.execution_plan
-        if self.fast_mode and self.critical_core_only and not any(t.task_attrs.get('hivm_shared_state') for t in graph.subtasks):
+        # A global fixed slot can have writers and readers on different CV groups.
+        shared_slots = any(c.attrs.get("fixed_slots") and c.bind == "global" for c in graph.channels.values())
+        if (self.fast_mode and self.critical_core_only and not shared_slots
+                and not any(t.task_attrs.get('hivm_shared_state') for t in graph.subtasks)):
             selected_cv_group = self._select_critical_cv_group(graph)
             graph = self._filter_graph_by_cv_group(graph, selected_cv_group)
             execution_plan = self._filter_execution_plan(execution_plan, graph)
@@ -323,7 +336,8 @@ class EventEvaluator:
             for subtask_id in ids
         }
         edges = [edge for edge in graph.edges if edge.src in ids and edge.dst in ids]
-        return SubTaskGraph(subtasks=subtasks, channels=graph.channels, dependencies=dependencies, edges=edges)
+        return SubTaskGraph(subtasks=subtasks, channels=graph.channels, dependencies=dependencies,
+                            edges=edges, publication_counts=graph.publication_counts)
 
     def _filter_execution_plan(self, execution_plan: ExecutionPlan, graph: SubTaskGraph) -> ExecutionPlan:
         """处理 `_filter_execution_plan` 的职责。"""
@@ -439,7 +453,7 @@ class EventEvaluator:
                     if effect.reads:
                         summary.reads.append(region)
                     if effect.writes:
-                        summary.writes.append(self._rebase_workspace_write_region(region, subtask, loop_env))
+                        summary.writes.append(region)
         return summary
 
     def _verify_no_bare_cross_task_memory(self, graph: SubTaskGraph, dependencies: dict[str, set[str]]) -> None:
@@ -560,6 +574,7 @@ class EventEvaluator:
         self._hivm_local_flags = {}
         self._subtask_dependencies = {}
         self._channel_ready_markers = {}
+        self._slot_events: dict[tuple[str, int | None, int], _SlotEvents] = {}
         self._edges_by_dst = {}
         self._vector_chain_tail = {}
         self._resource_key_cache = {}
@@ -600,7 +615,10 @@ class EventEvaluator:
 
     def _eval_subtask(self, subtask: SubTask):
         """处理 `_eval_subtask` 的职责。"""
-        if self._subtask_cache_enabled():
+        # Replaying a timing profile skips the real workspace reads and writes.
+        if self._subtask_cache_enabled() and not any(
+            a.workspace_slot is not None for a in (*subtask.pops, *subtask.pushes)
+        ):
             signature = self._cache_signature(subtask)
             profile = self._subtask_profiles.get(signature)
             if profile is not None:
@@ -624,14 +642,29 @@ class EventEvaluator:
         """处理 `_eval_subtask_exact` 的职责。"""
         self._dep_writers = {}
         self._dep_readers = {}
+        consumed = {a.channel: a for a in subtask.pops if a.workspace_slot is not None}
+        produced = {a.channel: a for a in subtask.pushes if a.workspace_slot is not None}
+        read_tokens = {(a.channel, a.token, a.stage) for a in subtask.pops if a.workspace_slot is not None}
+        previous_stage_accesses = {}
+        for channel, access in produced.items():
+            if access.stage:
+                group = subtask.cv_group if self._graph.channels[channel].bind == "same_cv_group" else None
+                slot = self._slot_events.get((channel, group, access.workspace_slot))
+                if slot and slot.token == access.token:
+                    # Writes wait for prior tasks' accesses. Alternating reads/writes
+                    # inside this task are ordered by its usual slice dependencies.
+                    previous_stage_accesses[channel] = slot.accesses() | slot.previous
+        fixed_reads = produced | consumed
+        fixed_writes = consumed | produced
         first_event = True
-        topology_key = self._topology_key(subtask)
+        # Inherited input slots can change which local regions overlap.
+        topology_key = None if fixed_reads else self._topology_key(subtask)
         topology = self._subtask_topologies.get(topology_key) if topology_key is not None else None
         local_events: list[Event] = []
         scalar_tail = None
         strict_hivm = subtask.task_attrs.get("hivm_strict_semantics", False)
         for op, loop_env in self._iter_ops(subtask.body, subtask):
-            event = self._event_from_op(op, subtask, loop_env)
+            event = self._event_from_op(op, subtask, loop_env, fixed_reads=fixed_reads, fixed_writes=fixed_writes)
             if event is None:
                 if op.op == "ts.channel_push":
                     # 0-cost push: marker = max-end event before the push (None if the
@@ -657,9 +690,14 @@ class EventEvaluator:
                         )
             if strict_hivm and scalar_tail is not None:
                 event.add_predecessor(scalar_tail, PredecessorKind.SYNC, "HiVM scalar issue order")
-            if first_event:
+            if first_event or (consumed and any(r.attrs.get("channel") in consumed for r in event.reads)):
                 self._add_subtask_dependency_predecessors(event, subtask)
                 first_event = False
+            if fixed_reads:
+                self._add_slot_dependencies(event, subtask, fixed_reads, write=False, read_tokens=read_tokens)
+            if fixed_writes:
+                self._add_slot_dependencies(event, subtask, fixed_writes, write=True,
+                                            previous_stage_accesses=previous_stage_accesses)
             self._schedule_event(event)
             self._record_event(event)
             local_events.append(event)
@@ -669,6 +707,42 @@ class EventEvaluator:
                 self._record_channel_ready_marker(op, subtask, loop_env, event_id=event.id)
         if topology_key is not None and topology is None and local_events:
             self._subtask_topologies[topology_key] = self._build_subtask_topology(local_events)
+
+    def _add_slot_dependencies(self, event, subtask, accesses, *, write, read_tokens=(), previous_stage_accesses=None):
+        regions = event.writes if write else event.reads
+        for region in regions:
+            channel = region.attrs.get("channel")
+            if channel not in accesses:
+                continue
+            group = subtask.cv_group if self._graph.channels[channel].bind == "same_cv_group" else None
+            key = (channel, group, region.attrs["workspace_slot"])
+            token = region.attrs["token"]
+            stage = region.attrs.get("stage", 0)
+            slot = self._slot_events.get(key)
+            if slot is None or slot.token != token:
+                # Plan order selects the next owner; data events can still be in flight.
+                previous = slot.accesses() if slot else set()
+                slot = self._slot_events[key] = _SlotEvents(token, previous)
+            if write:
+                predecessors = (previous_stage_accesses or {}).get(channel, slot.previous)
+                reason = "reuse"
+                slot.writes.setdefault(stage, set()).add(event.id)
+            else:
+                # A consumer waits for the entire token. A producer reading its
+                # own output uses normal, range-aware RAW checks inside its task.
+                predecessors = slot.previous
+                if (channel, token, stage) in read_tokens:
+                    # A stage may republish an existing payload without writing
+                    # the slot. Its readers inherit the last published writes.
+                    writer_stage = stage
+                    if stage and stage not in slot.writes:
+                        writer_stage = max((s for s in slot.writes if s < stage), default=0)
+                    predecessors = slot.writes.get(writer_stage, slot.previous)
+                reason = "read"
+                slot.reads.add(event.id)
+            for predecessor in sorted(predecessors):
+                if predecessor != event.id:
+                    event.add_predecessor(predecessor, PredecessorKind.SYNC, f"{reason} fixed slot {key}")
 
     def _add_dynamic_event_predecessors(self, event: Event) -> None:
         """添加dynamic event predecessors相关内容。"""
@@ -709,7 +783,7 @@ class EventEvaluator:
         edges_by_src = self._edges_by_dst.get(subtask.id, {})
         for dep_subtask_id in sorted(self._subtask_dependencies.get(subtask.id, set())):
             edges = edges_by_src.get(dep_subtask_id) if edges_by_src else None
-            if not edges:
+            if edges is None:
                 # Should only happen for prebuilt/legacy dependency metadata; the
                 # normal path has explicit pipe edges for every cross-task dep.
                 dep_event_id = self._last_event_by_subtask.get(dep_subtask_id)
@@ -1091,6 +1165,7 @@ class EventEvaluator:
                 "dst": edge.dst,
                 "channel": edge.channel,
                 "token": edge.token,
+                "stage": edge.stage,
             })
         return edges
 

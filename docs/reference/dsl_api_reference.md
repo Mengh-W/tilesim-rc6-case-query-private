@@ -14,7 +14,7 @@ TileSim 前端 DSL 入口对象 `T`（`from core.frontend.dsl import T`）。本
 | `T.task` | `with T.task(name, grid=(...), core_type="AIC"\|"AIV") as (i, j, ...):` | 定义一个 task（按 grid 展开 subtask），`core_type` 决定落在 AIC 还是 AIV |
 | `T.copy` | `T.copy(src_region, dst_region)` | 搬运（GM↔L1↔UB 等），切片用 `A[b, i0:i1, 0:D]` |
 | `T.scatter` | `T.scatter(...)` | 分散搬运 |
-| `T.serial` | `with T.serial(end):` | 静态串行循环（编译期展开成多个 event） |
+| `T.serial` | `for i in T.serial(end):` | 静态串行循环（编译期展开成多个 event） |
 | `T.ceildiv` | `T.ceildiv(a, b)` | 整数向上取整除法 `(a+b-1)//b` |
 | `T.min` / `T.max` | `T.min(a, b)` / `T.max(a, b)` | 静态整数 min/max |
 
@@ -81,37 +81,53 @@ TileSim 前端 DSL 入口对象 `T`（`from core.frontend.dsl import T`）。本
 
 flag 式同步（set/wait flag）通过 op 级 API 表达；同步语义总览见 [../guides/sync_ops_guide.md](../guides/sync_ops_guide.md)。
 
-## 通道（pipe）：`T.Pipe` / `T.QueuePipe` / `T.BroadcastPipe`
+## 跨 task 通道
 
-跨 task 生产消费**必须**用 pipe 表达（不要靠裸 GM region 猜依赖，见 [../guides/cv_pipe_modeling_guide.md](../guides/cv_pipe_modeling_guide.md)）。
+每个 token 有一个读者时用 `T.QueuePipe`，有多个读者时用 `T.BroadcastPipe`。两者都可以让多个生产者写同一份数据。生产者先写 `pipe[...]` 再发布，消费者先独立执行 `pop` 再读 `pipe[...]`。[CV Pipe 建模说明](../guides/cv_pipe_modeling_guide.md)
 
 ```python
-q_pipe = T.Pipe("workspace_1", shape=(128, 128), dtype="float32",
-                capacity=2, bind="same_cv_group")
-p_pipe = T.QueuePipe(capacity=2, bind="same_cv_group", producers=2)
+p = T.QueuePipe("probability", shape=(64, 128), mem_loc="L1", capacity=2, producers=2)
+kv = T.BroadcastPipe("kv_l1", shape=(128, 512), dtype="bfloat16", mem_loc="L1",
+                     capacity=3, fanout=2, bind="same_cv_group", fixed_slots=True)
 ```
 
-构造参数：
-
-| 参数 | 说明 |
-|---|---|
-| `capacity` | 通道容量（背压） |
-| `bind` | `"same_cv_group"` / 全局，决定 producer/consumer 匹配范围 |
-| `fanout` | `BroadcastPipe`：一个 token 广播给几个 consumer |
-| `producers` | `QueuePipe`：多生产者合并 |
-| `shape` / `dtype` / `mem_loc` | `T.Pipe` 作为 workspace tensor 时的张量属性 |
-| `workspace` 或首个位置参数 | `T.Pipe` 绑定的 workspace 名 |
-
-实例方法：
-
-| API | 签名 | 说明 |
+| 构造参数 | 默认值 | 含义 |
 |---|---|---|
-| `pipe[...]` | `pipe[0:m, 0:n]` | 作为 workspace tensor 使用，仅表达 copy 读写地址 |
-| `pipe.push` | `pipe.push(token=<expr>)` | 生产一个 token |
-| `pipe.pop` | `pipe.pop(token=<expr>)` | 消费一个 token |
+| `workspace` | pipe 变量名 | workspace 名，可作为第一个位置参数或关键字。其余构造参数均使用关键字。 |
+| `shape` | 省略 | 数据 pipe 的一个物理槽的分配形状，包括对齐和填充。纯同步 pipe 可省略。 |
+| `dtype`、`mem_loc` | `"float16"`、`"GM"` | 元素类型和存储位置。 |
+| `capacity` | `fanout` | 绑定范围内的槽数，也是同时存活的 token 上限，取正整数。 |
+| `producers` | `1` | 发布同一 token 所需的不同生产者 task 实例数，取正整数。全部发布后 token 可消费。普通 Queue 的每个本地 token 需要恰好一次 `pop`。 |
+| `fanout` | Queue 为 `1`，Broadcast 为 `2` | Queue 固定为 1。Broadcast 至少为 2，表示每次发布的默认读者数，也是上限。 |
+| `bind` | `"same_cv_group"` | `"same_cv_group"` 按 CV 组分别匹配 token 并计算容量。`"global"` 在所有组间共享这两项。 |
+| `fixed_slots` | `False` | 启用后，生产者为 token 指定物理槽。 |
+| `ordered_tokens` | `False` | 仅固定槽可启用。同一绑定域、同一物理槽按整数 token 升序首次占用。 |
 
-`token` 是生产者/消费者匹配键；同一 `(channel, token, bind_group)` 的 push/pop 建立跨 task 依赖。
-跨 task 同一数据的读写必须通过 `push/pop` 显式排序；`pipe[...]` 只说明数据放在哪里，不参与同步匹配。
+| 场景 | 签名 |
+|---|---|
+| 普通发布 | `pipe.push(token=t)` |
+| Broadcast 为本次发布指定读者数 | `pipe.push(token=t, fanout=n)`，固定槽还需传入 `slot=s` |
+| 固定槽发布 | `pipe.push(token=t, slot=s)` |
+| 固定槽 Queue 分阶段交接 | `pipe.push(token=t, slot=s, stage=k)`、`pipe.pop(token=t, stage=k)` |
+| Queue 消费 | `pipe.pop(token=t)` |
+| Broadcast 消费 | `pipe.pop(token=t, consumer=i)` |
+| 具名数据视图 | `sub_view = pipe.view(shape=..., dtype=..., strides=...)` |
+
+`token` 可作为首个位置参数，缺省为 0，用于匹配交接。固定槽号 `slot` 取非负整数，同一 token 的所有生产者指定同一槽。广播的每个逻辑读者使用不同的整数编号。
+
+同一 task 在一个绑定范围内向同一 pipe 发布多个不同的 token 时，每个 token 各占一个槽。多个生产者发布同一 token 只占一个槽。该 task 的 `pop` 释放的槽可供本次发布使用。例如，一个 task 向普通 Broadcast 连续发布两个 token，由其他 task 分别消费，即使两次都指定 `fanout=1`，也至少需要 `capacity=2`。
+
+本次 `push` 的 `fanout` 可取 1 到声明上限，省略时继承声明值。同一绑定域内发布同一 token 的所有生产者必须使用相同的有效值，实际读者数须与之相等。按次指定读者数时，其值和决定该 token 参与者的分支条件须在 task 展开后可求值。
+
+每个绑定范围内，等大槽的总分配字节数为 `capacity × prod(shape) × 每元素字节数`。`slot` 选物理槽，`pipe[...]` 选该槽的有效区间。固定槽须在第一次写入前被该 token 独占。默认由先获准执行的生产者取得空槽。启用 `ordered_tokens=True` 时，只对实际发布到同槽的 token 排序，编号允许有间隔。较小 token 暂未就绪时为它留槽，其他槽可独立推进。各消费者按 token 继承槽号，最后一个读者用完整槽或自己的切片后才释放整槽。
+
+`QueuePipe` 和 `BroadcastPipe` 的 `push/pop` 表达 task 实例间的依赖。普通 pipe 和固定槽 pipe 均只允许在 task 的循环外调用，也可以写在循环外的条件分支中。分块搬运时，生产者在 `for` 循环中写完各块再 `push`，读者先 `pop` 再在循环中读各块。同一实例对同一固定槽 pipe 最多发布一个 token，可以消费多个 token。[分块读写示例](../guides/cv_pipe_modeling_guide.md#flashattention-的同槽分阶段发布)
+
+`stage` 使用 DSL lowering 时可确定的非负整数，默认为 0。单生产者、单消费者的固定槽 Queue 可以分阶段发布同一 token。阶段从 0 连续编号，每阶段有一次发布和一次消费，所有发布指定同一槽。中间阶段的消费者可以在同槽写入新布局，再发布下一阶段。其他 token 复用该槽时，首写等待最终消费者的实际读取完成。
+
+直接切片 `pipe[...]` 使用声明的布局。`pipe.view()` 从同一槽首地址解释数据，省略的 `shape`、`dtype` 继承声明。`strides` 以视图元素为单位，默认连续，切片保留父视图步幅。例如，对 `(64, 1024)` 的 FP32 槽调用 `pipe.view(dtype="float16")`，得到相同形状的 128 KiB 视图。创建视图没有分配、搬运或数值转换。任务内按逻辑切片追踪依赖，跨 dtype 或布局原地覆写时，由算子保证访问顺序和槽容量。
+
+`T.copy` 的源或目的引用 pipe（包括先赋给局部变量的切片）时，显式传入 `slot`、`gm_slot`、`workspace_slot`、`gm_allocation` 均在 DSL lowering 报错。广播的 `consumer` 表达式须在 task 展开后得到整数逻辑读者编号。
 
 ## 完整片段
 

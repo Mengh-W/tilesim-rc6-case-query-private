@@ -83,8 +83,8 @@ class EngLightningIndexer(EngineeringOperator):
             if ctx.task_name == "li_vector_topk":
                 row = int(ctx.index[1])
                 qg = row // self.tiling.s1_base
-                lane_rows = _ceildiv(self.tiling.s1_base, 2)
-                lane = (row % self.tiling.s1_base) // lane_rows
+                group_rows = min(self.tiling.s1_base, shape["q_seq"] - qg * self.tiling.s1_base)
+                lane = (row % self.tiling.s1_base) // _ceildiv(group_rows, 2)
             else:
                 qg = int(ctx.index[1])
                 lane = int(ctx.index[-1]) if ctx.core_type == "AIV" else 0

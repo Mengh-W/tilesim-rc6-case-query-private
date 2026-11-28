@@ -154,8 +154,8 @@ def matmul_l0(
 NPU 上一个 CV group 可以理解为 `1 AIC + 2 AIV`。如果 AIC 生产一个中间结果，AIV0 和 AIV1 都要消费，不能只靠 workspace 地址别名来猜依赖，应该使用 pipe：
 
 ```python
-score_pipe = T.Pipe("score_workspace", shape=(BM, BN), dtype="float32",
-                    capacity=2, bind="same_cv_group")
+score_pipe = T.BroadcastPipe("score_workspace", shape=(BM, BN), dtype="float32",
+                             capacity=2, fanout=2, bind="same_cv_group")
 
 with T.task("qk", grid=(tiles,), core_type="AIC") as i:
     score_l0c = T.alloc.l0c((BM, BN), "float32")
@@ -165,8 +165,11 @@ with T.task("qk", grid=(tiles,), core_type="AIC") as i:
 
 with T.task("softmax", grid=(tiles, 2), core_type="AIV") as (i, lane):
     score_pipe.pop(token=i, consumer=lane)
-    score_ub = T.alloc.ub((T.ceildiv(BM, 2), BN), "float32")
-    T.copy(score_pipe[0:T.ceildiv(BM, 2), 0:BN], score_ub)
+    rows = T.ceildiv(BM, 2)
+    start = lane * rows
+    end = T.min(start + rows, BM)
+    score_ub = T.alloc.ub((rows, BN), "float32")
+    T.copy(score_pipe[start:end, 0:BN], score_ub[0:end - start, 0:BN])
 ```
 
 这里有两个动作：
@@ -318,7 +321,7 @@ class Add(EngineeringOperator):
 | `T.gemm_v0(a, b, c)` | `T.compute.gemm(a, b, c)` |
 | `T.alloc_ub(shape, dtype)` | `T.alloc.ub(shape, dtype)` |
 | `T.barrier_all()` | `T.sync.barrier_all()` |
-| `T.copy(workspace, ub)` 表达 CV 同步 | `pipe.pop(...)` 后再 `T.copy(pop_value, ub, ...)` |
+| `T.copy(workspace, ub)` 表达 CV 同步 | `pipe.pop(...)` 后再 `T.copy(pipe[0:m, 0:n], ub)` |
 | 在算子入口类文件里写 `@T.prim_func` | 放到 `ops/eng/<op>/<arch>/dsl.py**` |
 
 ## 最小验证命令

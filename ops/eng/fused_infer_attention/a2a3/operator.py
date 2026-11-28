@@ -1,17 +1,30 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 from typing import Any
 
-from core.common import MemLoc, DType, OpType, BackendType
+from core.backend.planning.core_mapping import CoreBinding, MappingContext
+from core.common import DType, OpType, BackendType
 from core.common import op_registry
+from core.common.backend_config import ResolvedBackend
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.fused_infer_attention.a2a3.dsl import fused_infer_attention_l0
-
 
 
 @op_registry.register(OpType.FusedInferAttentionScore, BackendType.ENG)
 class EngFusedInferAttention(EngineeringOperator):
     operator_dsl = fused_infer_attention_l0
 
+    @property
+    def core_mapping(self):
+        # All four stages of a query tile share its per-CV GM workspace.
+        # Keep the online softmax statistics and running O on the same AIV.
+        def query_tile(ctx: MappingContext) -> CoreBinding:
+            i = ctx.index[0]
+            group = i % ctx.cv_group_num
+            if ctx.core_type == "AIV":
+                return CoreBinding(cv_group=group, lane=(i // ctx.cv_group_num) % ctx.aiv_lanes_per_group)
+            return CoreBinding(cv_group=group)
+
+        return query_tile
 
     def _input_check(self):
         if self.op_input.input_dict:
@@ -71,7 +84,12 @@ class EngFusedInferAttention(EngineeringOperator):
         t_s1v = int(input_dict.get("t_s1v", 32)) if input_dict else min(32, s1_total)
         t_s2c = int(input_dict.get("t_s2c", 64)) if input_dict else min(64, s2)
         t_s2v = int(input_dict.get("t_s2v", 64)) if input_dict else min(64, s2)
-        n_s2 = int(input_dict.get("n_s2", 1)) if input_dict else 1
+        if min(t_s1c, t_s1v, t_s2c, t_s2v) <= 0:
+            raise ValueError("FIA tile sizes must be positive")
+        n_s2 = (s2 + t_s2c - 1) // t_s2c
+        if input_dict and "n_s2" in input_dict and int(input_dict["n_s2"]) != n_s2:
+            raise ValueError(f"n_s2 must match the actual number of KV tiles ({n_s2})")
+        backend = ResolvedBackend(self.op_input.hardware, self.costmodel_selection, self._set_eval_config())
         return {
             "S1": s1_total,
             "S2": s2,
@@ -84,5 +102,6 @@ class EngFusedInferAttention(EngineeringOperator):
             "t_s2c": t_s2c,
             "t_s2v": t_s2v,
             "n_s2": n_s2,
-            "t_s2_trans": n_s2 * t_s1c,
+            "CV_GROUPS": backend.cv_group_num,
+            "AIV_LANES": backend.aiv_lanes_per_group,
         }

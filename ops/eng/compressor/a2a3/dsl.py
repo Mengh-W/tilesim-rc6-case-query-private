@@ -44,15 +44,16 @@ def compressor_eng(
     # d-block into it, vec2 (RMSNorm/Rope) reads full head rows. The pipe is
     # both the workspace tensor (pipe[...] slices) and a task-level sync channel
     # (push/pop tokens), mirroring the flash_attention_ascend_c workspace pipes.
-    vec1_res_pipe = T.BroadcastPipe(
-        "compressor_vec1_res_ws",
-        shape=(OUT_TC, HEAD_DIM),
-        dtype="float32",
-        capacity=T.ceildiv(OUT_TC, VEC1_TC_BASE) * T.ceildiv(HEAD_DIM, VEC1_D_BASE),
-        producers=T.ceildiv(OUT_TC, VEC1_TC_BASE) * T.ceildiv(HEAD_DIM, VEC1_D_BASE),
-        fanout=T.ceildiv(OUT_TC, VEC2_M_BASE),
-        bind="global",
-    )
+    v1_tc_tiles = T.ceildiv(OUT_TC, VEC1_TC_BASE)
+    v1_d_tiles = T.ceildiv(HEAD_DIM, VEC1_D_BASE)
+    producers = v1_tc_tiles * v1_d_tiles
+    v2_tiles = T.ceildiv(OUT_TC, VEC2_M_BASE)
+    if v2_tiles == 1:
+        vec1_res_pipe = T.QueuePipe("compressor_vec1_res_ws", shape=(OUT_TC, HEAD_DIM), dtype="float32",
+                                    capacity=producers, producers=producers, bind="global")
+    else:
+        vec1_res_pipe = T.BroadcastPipe("compressor_vec1_res_ws", shape=(OUT_TC, HEAD_DIM), dtype="float32",
+                                        capacity=producers, producers=producers, fanout=v2_tiles, bind="global")
 
     mm1_loop_tiles = T.ceildiv(TOKEN, LOOP_M_BASE)
     with T.task("compressor_mm1", grid=(mm1_loop_tiles,), core_type="AIC") as (m_i,):
@@ -76,8 +77,6 @@ def compressor_eng(
         T.copy(kv_l0c[0:m_size, 0:COFF_HEAD], mm1_kv[m_start:m_end, 0:COFF_HEAD])
         T.copy(score_l0c[0:m_size, 0:COFF_HEAD], mm1_score[m_start:m_end, 0:COFF_HEAD])
 
-    v1_tc_tiles = T.ceildiv(OUT_TC, VEC1_TC_BASE)
-    v1_d_tiles = T.ceildiv(HEAD_DIM, VEC1_D_BASE)
     with T.task("compressor_vec1", grid=(v1_tc_tiles, v1_d_tiles), core_type="AIV") as (tc_i, d_i):
         tc_start = tc_i * VEC1_TC_BASE
         tc_end = T.min((tc_i + 1) * VEC1_TC_BASE, OUT_TC)
@@ -110,13 +109,15 @@ def compressor_eng(
         T.copy(reduced, vec1_res_pipe[tc_start:tc_end, d_start:d_end])
         vec1_res_pipe.push(token=0)
 
-    v2_tiles = T.ceildiv(OUT_TC, VEC2_M_BASE)
     with T.task("compressor_vec2", grid=(v2_tiles,), core_type="AIV") as (tc_i,):
         tc_start = tc_i * VEC2_M_BASE
         tc_end = T.min((tc_i + 1) * VEC2_M_BASE, OUT_TC)
         tc_size = tc_end - tc_start
 
-        vec1_res_pipe.pop(token=0, consumer=tc_i)
+        if v2_tiles == 1:
+            vec1_res_pipe.pop(token=0)
+        else:
+            vec1_res_pipe.pop(token=0, consumer=tc_i)
         vec2_ub = T.alloc.ub((VEC2_M_BASE, HEAD_DIM), "float32")
         T.copy(vec1_res_pipe[tc_start:tc_end, 0:HEAD_DIM], vec2_ub[0:tc_size, 0:HEAD_DIM])
         norm2 = T.compute.mul(vec2_ub[0:tc_size, 0:HEAD_DIM], vec2_ub[0:tc_size, 0:HEAD_DIM])
@@ -183,15 +184,16 @@ def compressor_eng_vllm(
     # whole paged cache tensor while the kernel only updates rows selected by
     # block table/start position; the model keeps the compute and current-token
     # output path explicit and avoids expanding a full-cache copy.
-    vec1_res_pipe = T.BroadcastPipe(
-        "compressor_vec1_res_ws",
-        shape=(OUT_TC, HEAD_DIM),
-        dtype="float32",
-        capacity=T.ceildiv(OUT_TC, VEC1_TC_BASE) * T.ceildiv(HEAD_DIM, VEC1_D_BASE),
-        producers=T.ceildiv(OUT_TC, VEC1_TC_BASE) * T.ceildiv(HEAD_DIM, VEC1_D_BASE),
-        fanout=T.ceildiv(OUT_TC, VEC2_M_BASE),
-        bind="global",
-    )
+    v1_tc_tiles = T.ceildiv(OUT_TC, VEC1_TC_BASE)
+    v1_d_tiles = T.ceildiv(HEAD_DIM, VEC1_D_BASE)
+    producers = v1_tc_tiles * v1_d_tiles
+    v2_tiles = T.ceildiv(OUT_TC, VEC2_M_BASE)
+    if v2_tiles == 1:
+        vec1_res_pipe = T.QueuePipe("compressor_vec1_res_ws", shape=(OUT_TC, HEAD_DIM), dtype="float32",
+                                    capacity=producers, producers=producers, bind="global")
+    else:
+        vec1_res_pipe = T.BroadcastPipe("compressor_vec1_res_ws", shape=(OUT_TC, HEAD_DIM), dtype="float32",
+                                        capacity=producers, producers=producers, fanout=v2_tiles, bind="global")
 
     mm1_loop_tiles = T.ceildiv(TOKEN, LOOP_M_BASE)
     with T.task("compressor_mm1", grid=(mm1_loop_tiles,), core_type="AIC") as (m_i,):
@@ -215,8 +217,6 @@ def compressor_eng_vllm(
         T.copy(kv_l0c[0:m_size, 0:COFF_HEAD], mm1_kv[m_start:m_end, 0:COFF_HEAD])
         T.copy(score_l0c[0:m_size, 0:COFF_HEAD], mm1_score[m_start:m_end, 0:COFF_HEAD])
 
-    v1_tc_tiles = T.ceildiv(OUT_TC, VEC1_TC_BASE)
-    v1_d_tiles = T.ceildiv(HEAD_DIM, VEC1_D_BASE)
     with T.task("compressor_vec1", grid=(v1_tc_tiles, v1_d_tiles), core_type="AIV") as (tc_i, d_i):
         tc_start = tc_i * VEC1_TC_BASE
         tc_end = T.min((tc_i + 1) * VEC1_TC_BASE, OUT_TC)
@@ -246,13 +246,15 @@ def compressor_eng_vllm(
         T.copy(reduced, vec1_res_pipe[tc_start:tc_end, d_start:d_end])
         vec1_res_pipe.push(token=0)
 
-    v2_tiles = T.ceildiv(OUT_TC, VEC2_M_BASE)
     with T.task("compressor_vec2", grid=(v2_tiles,), core_type="AIV") as (tc_i,):
         tc_start = tc_i * VEC2_M_BASE
         tc_end = T.min((tc_i + 1) * VEC2_M_BASE, OUT_TC)
         tc_size = tc_end - tc_start
 
-        vec1_res_pipe.pop(token=0, consumer=tc_i)
+        if v2_tiles == 1:
+            vec1_res_pipe.pop(token=0)
+        else:
+            vec1_res_pipe.pop(token=0, consumer=tc_i)
         vec2_ub = T.alloc.ub((VEC2_M_BASE, HEAD_DIM), "float32")
         T.copy(vec1_res_pipe[tc_start:tc_end, 0:HEAD_DIM], vec2_ub[0:tc_size, 0:HEAD_DIM])
         norm2 = T.compute.mul(vec2_ub[0:tc_size, 0:HEAD_DIM], vec2_ub[0:tc_size, 0:HEAD_DIM])

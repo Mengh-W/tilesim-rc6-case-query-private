@@ -111,7 +111,7 @@ TS-MIR 是 TileSim Modeling IR。它表达 tile 级建模语义，不承诺通�
 
 通道同步使用 schema-backed op：
 
-- `ts.channel_push(channel, token, value?)`
+- `ts.channel_push(channel, token, workspace_slot?)`
 - `ts.channel_pop(channel, token, consumer?)`
 - `ts.barrier_all`
 
@@ -134,10 +134,11 @@ DSL `T.gemm_v0` lowering 时会根据输入 mem_loc 选择 `ts.mmad` 或 `ts.gem
 - `mode`: `fifo | broadcast`
 - `capacity`
 - `fanout`
-- `bind`: 第一阶段支持 `same_cv_group`
+- `producers`
+- `bind`: `same_cv_group | global`
 - `attrs`
 
-`QueuePipe` 对应 `mode=fifo, fanout=1`。`BroadcastPipe` 对应 `mode=broadcast`，用于表达一个 producer token 被多个 consumer lane 消费。例如 CV 核组中的 QK task 在 AIC push 一次，两个 AIV lane 的 Softmax task 分别 pop 同一个 token。
+`QueuePipe` 对应 `mode=fifo, fanout=1`。`BroadcastPipe` 对应 `mode=broadcast`，由多个逻辑读者消费同一 token。两者都可用 `producers` 声明同一 token 的生产者数。固定槽 pipe 的 DSL 参数 `slot` 下沉为 `ts.channel_push` 的 `workspace_slot` 属性。
 
 ## 4. TensorRegion
 

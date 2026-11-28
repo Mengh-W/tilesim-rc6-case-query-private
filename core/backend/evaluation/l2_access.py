@@ -216,7 +216,9 @@ def extract_l2_transfers(event, metadata, attrs=None):
             slot = attrs.get("gm_slot")
             if slot is None:
                 slot = attrs.get("workspace_slot")
-            if slot is not None:
+            # A transfer can involve two pipe operands with different slots.
+            # Each fixed GM operand already carries its own physical address.
+            if slot is not None and not physical_attrs.get("fixed_slots"):
                 physical_attrs["workspace_slot"] = slot
             if attrs.get("gm_strides") is not None:
                 physical_attrs["physical_strides"] = attrs["gm_strides"]

@@ -105,7 +105,7 @@ Record them separately:
 |---|---|
 | pipeline drain loop | scheduler/order/sync only, or ignored with note if no timing impact |
 | fake pair / empty message | no compute TileOp; optional zero-cost sync token |
-| ping-pong slot | `workspace_slot`, token attrs, or buffer index |
+| ping-pong slot | `push(token=t, slot=s)` on a fixed-slot data pipe, or an explicit buffer index |
 | triple buffer `extraInfo[3]` | in-flight pipeline metadata, not three task kinds |
 
 ## Required Task Table
@@ -118,3 +118,5 @@ Every source-faithful model must include a table like:
 | `vec1_first/mid/last` | `ProcessVec1` | file:line | AIV | `(b,h,qb,kb)` | same tile token | QK workspace | P workspace/state | formula |
 
 Validation fails if task counts cannot explain source loop counts, TileSim event counts, or CAModel instruction counts.
+
+For a ring with N physical slots, trace at least N+1 tiles. Check the last read and the next write to the same slot, including all logical readers of paired tiles and the valid readers of the tail. Repeat with two CV groups and verify the storage and core placement against the [pipe modeling checklist](../../../guides/cv_pipe_modeling_guide.md#检查清单).

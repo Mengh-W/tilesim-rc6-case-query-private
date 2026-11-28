@@ -15,7 +15,7 @@ SWA 窗口注意力 + grouped output projection（W8A8C16）：
     proj_b_mm:  o_r_i8 @ wo_b (INT8) -> partials[T, D] (INT32, 每 group 一份)
     proj_b_act: sum O_GROUPS partials × act_scale × wo_b_scale -> attn_out[T, D] BF16
 
-跨 task 数据流（pipe 只做同步，数据通过显式 T.copy 写入 GM workspace）：
+跨 task 数据流（各 CV 组按四槽轮转 GM workspace）：
   - qk_fp32_pipe     : Task1(AIC) --[token=tc]--> Task2(AIV)
   - softmax_pipe     : Task2(AIV) --[token=tc]--> Task3(AIC)  (传 exp_bf)
   - oi_pipe          : Task3(AIC) --[token=tc]--> Task4(AIV)
@@ -81,36 +81,44 @@ def sparse_attn_swa(
 ):
     # ============== 跨 task 数据流 pipe ==============
     qk_fp32_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="qk_fp32_ws", stage_count=8,
+        shape=(QK_M_TILE, SPARSE_BLOCKS * ATTN_K_TILE), dtype=DTYPE_FP32,
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="qk_fp32_ws",
     )
     softmax_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="softmax_exp_ws", stage_count=8,
+        shape=(QK_M_TILE, SPARSE_BLOCKS * ATTN_K_TILE), dtype=DTYPE_BF16,
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="softmax_exp_ws",
     )
     oi_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="oi_ws", stage_count=8,
+        shape=(QK_M_TILE, SPARSE_BLOCKS * HEAD_DIM), dtype=DTYPE_FP32,
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="oi_ws",
     )
     o_packed_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="o_packed_ws", stage_count=8,
+        shape=(O_GROUPS, O_GROUP_IN), dtype=DTYPE_BF16,
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="o_packed_ws",
     )
     o_r_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="o_r_pad_ws", stage_count=8,
+        shape=(1, O_GROUPS * O_LORA), dtype=DTYPE_FP32,
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="o_r_pad_ws",
     )
     o_r_i8_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="o_r_i8_ws", stage_count=8,
+        shape=(1, O_GROUPS * O_LORA), dtype=DTYPE_I8,
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="o_r_i8_ws",
     )
     act_scale_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="act_scale_dq_ws", stage_count=8,
+        shape=(O_GROUPS, 1), dtype=DTYPE_FP32,
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="act_scale_dq_ws",
     )
     partials_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="partials_ws", stage_count=8,
+        shape=(1, O_GROUPS * D), dtype=DTYPE_I32,
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="partials_ws",
     )
 
     t_tiles = T_TOKENS                                  # per-token（decode T=8）
@@ -149,12 +157,9 @@ def sparse_attn_swa(
                     transpose_b=True,
                     init=True,
                 )
-        T.copy(qk_l0c_full, qk_fp32_pipe)
-        qk_fp32_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=0,
-            pipeline_role="qk_pv_write_qk_fp32_ws",
-        )
+        T.copy(qk_l0c_full, qk_fp32_pipe,
+               pipeline_stage=0, pipeline_role="qk_pv_write_qk_fp32_ws")
+        qk_fp32_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Stage 2: softmax_blk（AIV） ==============
     # pop qk_fp32，softmax -> exp_bf，push 到 softmax_pipe
@@ -165,13 +170,10 @@ def sparse_attn_swa(
     ) as (tc,):
         t0 = tc
 
-        qk_token = qk_fp32_pipe.pop(
-            token=tc, shape=(QK_M_TILE, SPARSE_BLOCKS * ATTN_K_TILE), dtype=DTYPE_FP32, mem_loc="GM",
-        )
+        qk_fp32_pipe.pop(token=tc)
         qk_ub_full = T.alloc.ub((QK_M_TILE, SPARSE_BLOCKS * ATTN_K_TILE), DTYPE_FP32)
         T.copy(
-            qk_token, qk_ub_full[0:QK_M_TILE, 0:SPARSE_BLOCKS * ATTN_K_TILE],
-            workspace="qk_fp32_ws", workspace_slot=tc % 4,
+            qk_fp32_pipe[0:QK_M_TILE, 0:SPARSE_BLOCKS * ATTN_K_TILE], qk_ub_full[0:QK_M_TILE, 0:SPARSE_BLOCKS * ATTN_K_TILE],
             pipeline_stage=1, pipeline_role="softmax_read_qk_fp32_ws",
         )
         exp_ub_full = T.alloc.ub((QK_M_TILE, SPARSE_BLOCKS * ATTN_K_TILE), DTYPE_BF16)
@@ -209,12 +211,9 @@ def sparse_attn_swa(
                 T.copy(exp_bf[0:QK_M_TILE, 0:ATTN_K_TILE],
                        exp_ub_full[0:QK_M_TILE, col_off:col_off + ATTN_K_TILE])
 
-        T.copy(exp_ub_full, softmax_pipe)
-        softmax_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=1,
-            pipeline_role="softmax_write_exp_ws",
-        )
+        T.copy(exp_ub_full, softmax_pipe,
+               pipeline_stage=1, pipeline_role="softmax_write_exp_ws")
+        softmax_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Stage 3: pv_blk（AIC） ==============
     # pop exp_bf，exp @ KV -> oi，push 到 oi_pipe
@@ -225,13 +224,10 @@ def sparse_attn_swa(
     ) as (tc,):
         t0 = tc
 
-        exp_token = softmax_pipe.pop(
-            token=tc, shape=(QK_M_TILE, SPARSE_BLOCKS * ATTN_K_TILE), dtype=DTYPE_BF16, mem_loc="GM",
-        )
+        softmax_pipe.pop(token=tc)
         exp_l1_full = T.alloc.l1((QK_M_TILE, SPARSE_BLOCKS * ATTN_K_TILE), DTYPE_BF16)
         T.copy(
-            exp_token, exp_l1_full[0:QK_M_TILE, 0:SPARSE_BLOCKS * ATTN_K_TILE],
-            workspace="softmax_exp_ws", workspace_slot=tc % 4,
+            softmax_pipe[0:QK_M_TILE, 0:SPARSE_BLOCKS * ATTN_K_TILE], exp_l1_full[0:QK_M_TILE, 0:SPARSE_BLOCKS * ATTN_K_TILE],
             pipeline_stage=2, pipeline_role="pv_read_exp_ws",
         )
         # 大 L0C [QK_M_TILE, SPARSE_BLOCKS*HEAD_DIM] 列切片累加
@@ -257,12 +253,9 @@ def sparse_attn_swa(
                     oi_l0c_full[0:QK_M_TILE, out_col_off:out_col_off + HEAD_DIM],
                     init=True,
                 )
-        T.copy(oi_l0c_full, oi_pipe)
-        oi_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=2,
-            pipeline_role="pv_write_oi_ws",
-        )
+        T.copy(oi_l0c_full, oi_pipe,
+               pipeline_stage=2, pipeline_role="pv_write_oi_ws")
+        oi_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Stage 4: merge_norm + inverse RoPE（AIV） ==============
     # SPARSE_BLOCKS=1: no merge, sink_norm 用 row-sum 近似, inv RoPE, pack -> o_packed
@@ -273,13 +266,10 @@ def sparse_attn_swa(
     ) as (tc,):
         t0 = tc
 
-        oi_token = oi_pipe.pop(
-            token=tc, shape=(QK_M_TILE, SPARSE_BLOCKS * HEAD_DIM), dtype=DTYPE_FP32, mem_loc="GM",
-        )
+        oi_pipe.pop(token=tc)
         oi_ub_full = T.alloc.ub((QK_M_TILE, SPARSE_BLOCKS * HEAD_DIM), DTYPE_FP32)
         T.copy(
-            oi_token, oi_ub_full[0:QK_M_TILE, 0:SPARSE_BLOCKS * HEAD_DIM],
-            workspace="oi_ws", workspace_slot=tc % 4,
+            oi_pipe[0:QK_M_TILE, 0:SPARSE_BLOCKS * HEAD_DIM], oi_ub_full[0:QK_M_TILE, 0:SPARSE_BLOCKS * HEAD_DIM],
             pipeline_stage=3, pipeline_role="merge_read_oi_ws",
         )
         # 大 UB [O_GROUPS, O_GROUP_IN] BF16 — per-token packed output
@@ -338,12 +328,9 @@ def sparse_attn_swa(
                 T.copy(o_bf[hi:hi + 1, 0:HEAD_DIM],
                        o_packed_ub[grp:grp + 1, pack_col:pack_col + HEAD_DIM])
 
-        T.copy(o_packed_ub, o_packed_pipe)
-        o_packed_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=3,
-            pipeline_role="merge_write_o_packed_ws",
-        )
+        T.copy(o_packed_ub, o_packed_pipe,
+               pipeline_stage=3, pipeline_role="merge_write_o_packed_ws")
+        o_packed_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Stage 5: proj_a_mm（BF16 GEMM，AIC） ==============
     # o_packed[g, :] @ wo_a[g, :, :]^T -> o_r_pad[g, :]
@@ -355,13 +342,10 @@ def sparse_attn_swa(
     ) as (tc,):
         t0 = tc
 
-        o_packed_token = o_packed_pipe.pop(
-            token=tc, shape=(O_GROUPS, O_GROUP_IN), dtype=DTYPE_BF16, mem_loc="GM",
-        )
+        o_packed_pipe.pop(token=tc)
         x_l1_full = T.alloc.l1((O_GROUPS, O_GROUP_IN), DTYPE_BF16)
         T.copy(
-            o_packed_token, x_l1_full[0:O_GROUPS, 0:O_GROUP_IN],
-            workspace="o_packed_ws", workspace_slot=tc % 4,
+            o_packed_pipe[0:O_GROUPS, 0:O_GROUP_IN], x_l1_full[0:O_GROUPS, 0:O_GROUP_IN],
             pipeline_stage=4, pipeline_role="proj_a_read_o_packed_ws",
         )
 
@@ -391,12 +375,9 @@ def sparse_attn_swa(
                         transpose_b=True,
                         init=(kb == 0),
                     )
-        T.copy(acc_l0c_full, o_r_pipe)
-        o_r_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=4,
-            pipeline_role="proj_a_write_o_r_pad_ws",
-        )
+        T.copy(acc_l0c_full, o_r_pipe,
+               pipeline_stage=4, pipeline_role="proj_a_write_o_r_pad_ws")
+        o_r_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Stage 6: per-group amax + INT8 量化（AIV） ==============
     # pop o_r_pad, quantize -> o_r_i8 + act_scale_dq, push 到两个 pipe
@@ -405,13 +386,10 @@ def sparse_attn_swa(
         grid=(t_tiles,),
         core_type="AIV",
     ) as (tc,):
-        o_r_token = o_r_pipe.pop(
-            token=tc, shape=(1, O_GROUPS * O_LORA), dtype=DTYPE_FP32, mem_loc="GM",
-        )
+        o_r_pipe.pop(token=tc)
         o_r_ub_full = T.alloc.ub((1, O_GROUPS * O_LORA), DTYPE_FP32)
         T.copy(
-            o_r_token, o_r_ub_full[0:1, 0:O_GROUPS * O_LORA],
-            workspace="o_r_pad_ws", workspace_slot=tc % 4,
+            o_r_pipe[0:1, 0:O_GROUPS * O_LORA], o_r_ub_full[0:1, 0:O_GROUPS * O_LORA],
             pipeline_stage=5, pipeline_role="quant_read_o_r_pad_ws",
         )
 
@@ -430,10 +408,10 @@ def sparse_attn_swa(
             eps_ub = T.alloc.ub((1,), DTYPE_FP32)
             amax_floor = T.compute.max(amax_row[0:1, 0:1], eps_ub[0:1])
             scale_max_ub = T.alloc.ub((1,), DTYPE_FP32)
-            scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:1, 0:1])
+            scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:1, 0:1], shape=(1, 1))
             # scale_dequant = 1 / scale_q
             one_ub = T.alloc.ub((1,), DTYPE_FP32)
-            scale_dq = T.compute.div(one_ub[0:1], scale_q[0:1, 0:1])
+            scale_dq = T.compute.div(one_ub[0:1], scale_q[0:1, 0:1], shape=(1, 1))
             T.copy(scale_dq[0:1, 0:1], act_scale_ub_full[gc:gc + 1, 0:1])
             # quant pass: re-read o_r, multiply scale_q, cast to INT8
             scale_q_bc = T.compute.broadcast(scale_q[0:1, 0:1], axis=-1, shape=(1, O_LORA))
@@ -443,18 +421,12 @@ def sparse_attn_swa(
             i8 = T.compute.cast(fp16[0:1, 0:O_LORA], dtype=DTYPE_I8)
             T.copy(i8[0:1, 0:O_LORA], o_r_i8_ub_full[0:1, col_g:col_g + O_LORA])
 
-        T.copy(o_r_i8_ub_full, o_r_i8_pipe)
-        o_r_i8_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=5,
-            pipeline_role="quant_write_o_r_i8_ws",
-        )
-        T.copy(act_scale_ub_full, act_scale_pipe)
-        act_scale_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=5,
-            pipeline_role="quant_write_act_scale_ws",
-        )
+        T.copy(o_r_i8_ub_full, o_r_i8_pipe,
+               pipeline_stage=5, pipeline_role="quant_write_o_r_i8_ws")
+        o_r_i8_pipe.push(token=tc, slot=tc % 4)
+        T.copy(act_scale_ub_full, act_scale_pipe,
+               pipeline_stage=5, pipeline_role="quant_write_act_scale_ws")
+        act_scale_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Stage 7: proj_b_mm（INT8 GEMM，AIC） ==============
     # o_r_i8 @ wo_b^T -> partials, per-token M=1
@@ -464,13 +436,10 @@ def sparse_attn_swa(
         grid=(t_tiles,),
         core_type="AIC",
     ) as (tc,):
-        o_r_i8_token = o_r_i8_pipe.pop(
-            token=tc, shape=(1, O_GROUPS * O_LORA), dtype=DTYPE_I8, mem_loc="GM",
-        )
+        o_r_i8_pipe.pop(token=tc)
         a_l1_full = T.alloc.l1((1, O_GROUPS * O_LORA), DTYPE_I8)
         T.copy(
-            o_r_i8_token, a_l1_full[0:1, 0:O_GROUPS * O_LORA],
-            workspace="o_r_i8_ws", workspace_slot=tc % 4,
+            o_r_i8_pipe[0:1, 0:O_GROUPS * O_LORA], a_l1_full[0:1, 0:O_GROUPS * O_LORA],
             pipeline_stage=6, pipeline_role="proj_b_read_o_r_i8_ws",
         )
 
@@ -504,12 +473,9 @@ def sparse_attn_swa(
                             transpose_b=True,
                             init=(kb == 0),
                         )
-        T.copy(acc_l0c_full, partials_pipe)
-        partials_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=6,
-            pipeline_role="proj_b_write_partials_ws",
-        )
+        T.copy(acc_l0c_full, partials_pipe,
+               pipeline_stage=6, pipeline_role="proj_b_write_partials_ws")
+        partials_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Stage 8: proj_b_act（dequant + sum，AIV） ==============
     # attn_out[t, n] = (sum_g partials[t, g*D+n] * act_scale_dq[g, t]) * wo_b_scale[n]
@@ -522,22 +488,16 @@ def sparse_attn_swa(
     ) as (tc,):
         t0 = tc
 
-        partials_token = partials_pipe.pop(
-            token=tc, shape=(1, O_GROUPS * D), dtype=DTYPE_I32, mem_loc="GM",
-        )
+        partials_pipe.pop(token=tc)
         p_ub_full = T.alloc.ub((1, O_GROUPS * D), DTYPE_I32)
         T.copy(
-            partials_token, p_ub_full[0:1, 0:O_GROUPS * D],
-            workspace="partials_ws", workspace_slot=tc % 4,
+            partials_pipe[0:1, 0:O_GROUPS * D], p_ub_full[0:1, 0:O_GROUPS * D],
             pipeline_stage=7, pipeline_role="proj_b_act_read_partials_ws",
         )
-        act_scale_token = act_scale_pipe.pop(
-            token=tc, shape=(O_GROUPS, 1), dtype=DTYPE_FP32, mem_loc="GM",
-        )
+        act_scale_pipe.pop(token=tc)
         act_scale_ub_full = T.alloc.ub((O_GROUPS, 1), DTYPE_FP32)
         T.copy(
-            act_scale_token, act_scale_ub_full[0:O_GROUPS, 0:1],
-            workspace="act_scale_dq_ws", workspace_slot=tc % 4,
+            act_scale_pipe[0:O_GROUPS, 0:1], act_scale_ub_full[0:O_GROUPS, 0:1],
             pipeline_stage=6, pipeline_role="proj_b_act_read_act_scale_ws",
         )
 

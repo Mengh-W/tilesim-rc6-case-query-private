@@ -42,27 +42,33 @@ def flash_attention_ascend_c(
     q_tiles = T.ceildiv(S1, BLOCK_M)
     kv_tiles = T.ceildiv(S2, KV_TILE)
 
-    # Pipe is both a workspace tensor and a task-level sync channel. Tensor slices
-    # (pipe[...]) describe the workspace address; push/pop(token) describe readiness.
-    qk_pipe = T.Pipe("workspace_1", shape=(BLOCK_M, KV_TILE), dtype=V_TYPE,
-                     capacity=PIPE_CAP, bind="same_cv_group")
-    p_pipe = T.Pipe("workspace_2", shape=(BLOCK_M, KV_TILE), dtype=C_TYPE,
-                    capacity=PIPE_CAP, bind="same_cv_group")
-    pv_pipe = T.Pipe("workspace_3", shape=(BLOCK_M, D), dtype=V_TYPE,
-                     capacity=PIPE_CAP, bind="same_cv_group")
+    # arch22 ND FP16/BF16: mm1Res and the packed stage1Res start at the
+    # same address; mm2Res and vec2Res are separate allocations. Each AIV
+    # lane owns a ping/pong pair in each allocation (four slots per CV).
+    # The source advances taskId in query/KV order before reusing a lane slot.
+    # arch22 mmNRatioOffset rounds the per-slot score allocation to 128 FP32 elements.
+    slot_cols = T.ceildiv(BLOCK_M * KV_TILE, 128) * 128 // BLOCK_M
+    QK_READY = 0
+    P_READY = 1
+    score_pipe = T.QueuePipe("fa_mm1_stage1", shape=(BLOCK_M, slot_cols), dtype=V_TYPE,
+                             capacity=4, bind="same_cv_group", fixed_slots=True, ordered_tokens=True)
+    pv_pipe = T.QueuePipe("fa_mm2", shape=(BLOCK_M, D), dtype=V_TYPE,
+                          capacity=4, bind="same_cv_group", fixed_slots=True, ordered_tokens=True)
     # online softmax recurrence state; pipe only carries readiness tokens.
     m_state_pipe = T.QueuePipe(shape=(BLOCK_M, SM_DIM), dtype=V_TYPE, mem_loc="UB", capacity=PIPE_CAP * 2, bind="same_cv_group")
     sum_state_pipe = T.QueuePipe(shape=(BLOCK_M, SM_DIM), dtype=V_TYPE, mem_loc="UB", capacity=PIPE_CAP * 2, bind="same_cv_group")
     rescale_pipe = T.QueuePipe(shape=(BLOCK_M, SM_DIM), dtype=V_TYPE, mem_loc="UB", capacity=PIPE_CAP * 2, bind="same_cv_group")
     # vec2Res is a GM workspace in the AscendC source. push/pop are only task-level
     # sync tokens; explicit copies below model DataCopy(vec2Res<->UB).
-    out_state_pipe = T.Pipe("workspace_4", shape=(BLOCK_M, D), dtype=V_TYPE,
-                            capacity=PIPE_CAP, bind="same_cv_group")
+    out_state_pipe = T.QueuePipe("fa_vec2", shape=(BLOCK_M, D), dtype=V_TYPE,
+                            capacity=4, bind="same_cv_group", fixed_slots=True, ordered_tokens=True)
 
     # Matmul's EnableL1Reuse shares the B matrix between paired AIV requests.
-    # Typed L1 handles expose the shared storage; paired tokens add no copy.
-    k_cache_pipe = T.QueuePipe(shape=(KV_TILE, D), dtype=C_TYPE, mem_loc="L1", capacity=PIPE_CAP * 2, bind="same_cv_group")
-    v_cache_pipe = T.QueuePipe(shape=(KV_TILE, D), dtype=C_TYPE, mem_loc="L1", capacity=PIPE_CAP * 2, bind="same_cv_group")
+    # A singleton at a CV/head boundary uses the same L1 slots with one reader.
+    k_cache_pipe = T.BroadcastPipe("fa_k_l1", shape=(KV_TILE, D), dtype=C_TYPE, mem_loc="L1",
+                                   capacity=PIPE_CAP, fanout=2, fixed_slots=True, ordered_tokens=True)
+    v_cache_pipe = T.BroadcastPipe("fa_v_l1", shape=(KV_TILE, D), dtype=C_TYPE, mem_loc="L1",
+                                   capacity=PIPE_CAP, fanout=2, fixed_slots=True, ordered_tokens=True)
     with T.task("load_k_pair", grid=(B, N, q_tiles, kv_tiles), core_type="AIC") as (b, n, qb, kb):
         logical_id = (b * N + n) * q_tiles + qb
         group_start = logical_id // CORE_SPAN * CORE_SPAN
@@ -75,9 +81,8 @@ def flash_attention_ascend_c(
 
             T.compute.data_copy(K[b, k_start:k_end, n, 0:D], dst=k_cache_pipe[0:k_count, 0:D],
                                 overload="nd2nz", nd_num=1, n_value=k_count, d_value=D, src_d_value=GM_ROW_STRIDE, dst_nz_c0_stride=T.ceildiv(k_count, 16) * 16, dst_nz_n_stride=1)
-            k_cache_pipe.push(token=logical_id * kv_tiles + kb)
-            if L1_REUSE and qb + 1 < q_tiles and logical_id + 1 < group_start + CORE_SPAN:
-                k_cache_pipe.push(token=(logical_id + 1) * kv_tiles + kb)
+            paired = L1_REUSE and qb + 1 < q_tiles and logical_id + 1 < group_start + CORE_SPAN
+            k_cache_pipe.push(token=logical_id * kv_tiles + kb, slot=kb % PIPE_CAP, fanout=2 if paired else 1)
 
     with T.task("load_v_pair", grid=(B, N, q_tiles, kv_tiles), core_type="AIC") as (b, n, qb, kb):
         logical_id = (b * N + n) * q_tiles + qb
@@ -91,9 +96,8 @@ def flash_attention_ascend_c(
 
             T.compute.data_copy(V[b, k_start:k_end, n, 0:D], dst=v_cache_pipe[0:k_count, 0:D],
                                 overload="nd2nz", nd_num=1, n_value=k_count, d_value=D, src_d_value=GM_ROW_STRIDE, dst_nz_c0_stride=T.ceildiv(k_count, 16) * 16, dst_nz_n_stride=1)
-            v_cache_pipe.push(token=logical_id * kv_tiles + kb)
-            if L1_REUSE and qb + 1 < q_tiles and logical_id + 1 < group_start + CORE_SPAN:
-                v_cache_pipe.push(token=(logical_id + 1) * kv_tiles + kb)
+            paired = L1_REUSE and qb + 1 < q_tiles and logical_id + 1 < group_start + CORE_SPAN
+            v_cache_pipe.push(token=logical_id * kv_tiles + kb, slot=kb % PIPE_CAP, fanout=2 if paired else 1)
 
     # ---- Cube1: bmm1 Q@K^T -> FP32 L0C -> workspace_1 ----
     # Q is staged for each query block; the K cache task supplies paired L1 reuse.
@@ -119,10 +123,10 @@ def flash_attention_ascend_c(
             gm_lane = (gm_query_id % CORE_SPAN) // (CORE_SPAN // 2)
             gm_query = (gm_query_id % CORE_SPAN) % (CORE_SPAN // 2)
         gm_slot = gm_lane * 2 + (gm_query * kv_tiles + kb) % 2
-        gm_state_slot = gm_lane * 2 + gm_query % 2
 
         Q_L1 = T.alloc.l1((BLOCK_M, D), C_TYPE)
-        K_L1 = k_cache_pipe.pop(token=token, shape=(k_count, D), dtype=C_TYPE, mem_loc="L1")
+        consumer = gm_relative % 2 if L1_REUSE else 0
+        k_cache_pipe.pop(token=(gm_query_id - consumer) * kv_tiles + kb, consumer=consumer)
         S_L0 = T.alloc.l0c((BLOCK_M, BMM1_BASE_N), V_TYPE)
         T.compute.data_copy(Q[b, q_start:q_end, n, 0:D], dst=Q_L1[0:q_count, 0:D],
                             overload="nd2nz", nd_num=1, n_value=q_count, d_value=D, src_d_value=GM_ROW_STRIDE, dst_nz_c0_stride=T.ceildiv(q_count, 16) * 16, dst_nz_n_stride=1)
@@ -136,8 +140,8 @@ def flash_attention_ascend_c(
             chunk_start = nr * BMM1_BASE_N
             chunk_end = T.min(chunk_start + BMM1_BASE_N, k_count)
             chunk_size = chunk_end - chunk_start
-            K_L0B = T.compute.load_data(K_L1[chunk_start:chunk_end, 0:D], shape=(chunk_size, D), mem_loc="L0B",
-                                          repeat_time=T.ceildiv(chunk_size, 16) * T.ceildiv(D, 16))
+            K_L0B = T.compute.load_data(k_cache_pipe[chunk_start:chunk_end, 0:D], shape=(chunk_size, D), mem_loc="L0B",
+                                        repeat_time=T.ceildiv(chunk_size, 16) * T.ceildiv(D, 16))
             T.compute.gemm(
                 Q_L0A[0:q_count, 0:D],
                 K_L0B[0:chunk_size, 0:D],
@@ -146,15 +150,15 @@ def flash_attention_ascend_c(
                 init=True,
             )
             # GetC/Fixpipe drains each baseN result before reusing L0C.
-            T.compute.fixpipe(S_L0[0:q_count, 0:chunk_size], dst=qk_pipe[0:q_count, chunk_start:chunk_end], gm_strides=(k_count, 1), gm_allocation="fa_mm1_stage1", gm_slot=gm_slot,
+            T.compute.fixpipe(S_L0[0:q_count, 0:chunk_size], dst=score_pipe[0:q_count, chunk_start:chunk_end], gm_strides=(k_count, 1),
                                 format="ROW_MAJOR", m_size=q_count, n_size=chunk_size, src_stride=T.ceildiv(q_count, 16) * 16, dst_stride=k_count, nd_num=1, src_nd_stride=0, dst_nd_stride=0)
-        qk_pipe.push(token=token)
+        score_pipe.push(token=token, slot=gm_slot, stage=QK_READY)
 
     # ---- Vector1: online softmax, first kv tile (SoftmaxFlashV2 isUpdate=false) ----
     # No recurrence: first tile has no prior softmax state. Source does NOT do prev-init,
     # rescale_exp, or prev_sum*rescale here -- only scale, reduce_max, exp(s-max), reduce_sum.
-    # Per-sub-block pipeline (§115): copy workspace_1 8-row chunk -> UB, compute, cast,
-    # write workspace_2 8-row chunk. p_pipe.push AFTER the loop publishes the whole P tile.
+    # Vec1 reads one FP32 QK row block, computes softmax, and packs half-precision P
+    # back into the same slot. Stage P_READY publishes the completed tile to BMM2.
     with T.task("vec1_first", grid=(B, N, q_tiles), core_type="AIV") as (b, n, qb):
         kb = 0
         q_start = qb * BLOCK_M
@@ -176,10 +180,10 @@ def flash_attention_ascend_c(
             gm_lane = (gm_query_id % CORE_SPAN) // (CORE_SPAN // 2)
             gm_query = (gm_query_id % CORE_SPAN) % (CORE_SPAN // 2)
         gm_slot = gm_lane * 2 + (gm_query * kv_tiles + kb) % 2
-        gm_state_slot = gm_lane * 2 + gm_query % 2
         state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb)
 
-        qk_pipe.pop(token=token)
+        score_pipe.pop(token=token, stage=QK_READY)
+        p_dst = score_pipe.view(shape=(q_count, k_count), dtype=C_TYPE)
         # Running row state: each sub-block's reduce result is written back into the
         # state buffer slice for ITS rows (rows partition across sub-blocks). These
         # tiny UB->UB write-back copies model the source's reduce-dst-into-state-buffer
@@ -193,7 +197,7 @@ def flash_attention_ascend_c(
             row_start = vi * VEC1_S1_BLOCK
             row_end = T.min(row_start + VEC1_S1_BLOCK, q_count)
             row_count = row_end - row_start
-            T.compute.data_copy(qk_pipe[row_start:row_end, 0:k_count], dst=S_UB[0:row_count, 0:k_count], gm_strides=(k_count, 1), gm_allocation="fa_mm1_stage1", gm_slot=gm_slot,
+            T.compute.data_copy(score_pipe[row_start:row_end, 0:k_count], dst=S_UB[0:row_count, 0:k_count], gm_strides=(k_count, 1),
                                 block_count=row_count, block_len=k_count * 4 // 32)
             scaled = T.compute.muls(S_UB[0:row_count, 0:k_count], SCALE)
             exp_s, row_sum, row_max = T.compute.softmax_flash_v2(
@@ -202,13 +206,13 @@ def flash_attention_ascend_c(
                 tiling={"splitM": row_count}, shape_info={"originalSrcM": row_count, "originalSrcK": k_count},
             )
             P_UB = T.compute.cast(exp_s, dtype=C_TYPE, round_mode=CAST_MODE)
-            T.compute.data_copy(P_UB[0:row_count, 0:k_count], dst=p_pipe[row_start:row_end, 0:k_count], gm_strides=(k_count, 1), gm_allocation="fa_mm1_stage1", gm_slot=gm_slot,
+            T.compute.data_copy(P_UB[0:row_count, 0:k_count], dst=p_dst[row_start:row_end, 0:k_count],
                                 overload="count", count=row_count * k_count)
             T.compute.data_copy(row_max, dst=m_state_pipe[row_start:row_end, 0:SM_DIM],
                                 overload="count", count=row_count * SM_DIM)
             T.compute.data_copy(row_sum, dst=sum_state_pipe[row_start:row_end, 0:SM_DIM],
                                 overload="count", count=row_count * SM_DIM)
-        p_pipe.push(token=token)
+        score_pipe.push(token=token, slot=gm_slot, stage=P_READY)
         m_state_pipe.push(token=state_token)
         sum_state_pipe.push(token=state_token)
 
@@ -239,13 +243,13 @@ def flash_attention_ascend_c(
             gm_lane = (gm_query_id % CORE_SPAN) // (CORE_SPAN // 2)
             gm_query = (gm_query_id % CORE_SPAN) % (CORE_SPAN // 2)
         gm_slot = gm_lane * 2 + (gm_query * kv_tiles + kb) % 2
-        gm_state_slot = gm_lane * 2 + gm_query % 2
         prev_state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb - 1)
         state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb)
 
-        prev_max = m_state_pipe.pop(token=prev_state_token, shape=(q_count, SM_DIM), dtype=V_TYPE, mem_loc="UB")
-        prev_sum = sum_state_pipe.pop(token=prev_state_token, shape=(q_count, SM_DIM), dtype=V_TYPE, mem_loc="UB")
-        qk_pipe.pop(token=token)
+        m_state_pipe.pop(token=prev_state_token)
+        sum_state_pipe.pop(token=prev_state_token)
+        score_pipe.pop(token=token, stage=QK_READY)
+        p_dst = score_pipe.view(shape=(q_count, k_count), dtype=C_TYPE)
 
         S_UB = T.alloc.ub((VEC1_S1_BLOCK, KV_TILE), V_TYPE)
         vec1_loops = T.ceildiv(q_count, VEC1_S1_BLOCK)
@@ -253,17 +257,17 @@ def flash_attention_ascend_c(
             row_start = vi * VEC1_S1_BLOCK
             row_end = T.min(row_start + VEC1_S1_BLOCK, q_count)
             row_count = row_end - row_start
-            T.compute.data_copy(qk_pipe[row_start:row_end, 0:k_count], dst=S_UB[0:row_count, 0:k_count], gm_strides=(k_count, 1), gm_allocation="fa_mm1_stage1", gm_slot=gm_slot,
+            T.compute.data_copy(score_pipe[row_start:row_end, 0:k_count], dst=S_UB[0:row_count, 0:k_count], gm_strides=(k_count, 1),
                                 block_count=row_count, block_len=k_count * 4 // 32)
             scaled = T.compute.muls(S_UB[0:row_count, 0:k_count], SCALE)
             exp_s, online_sum, online_max, rescale_exp = T.compute.softmax_flash_v2(
-                scaled, prev_sum[row_start:row_end, 0:SM_DIM], prev_max[row_start:row_end, 0:SM_DIM],
+                scaled, sum_state_pipe[row_start:row_end, 0:SM_DIM], m_state_pipe[row_start:row_end, 0:SM_DIM],
                 stats_shape=(row_count, SM_DIM), stats_dtype=V_TYPE,
                 is_basic_block=(row_count % 8 == 0 and k_count % 64 == 0),
                 tiling={"splitM": row_count}, shape_info={"originalSrcM": row_count, "originalSrcK": k_count},
             )
             P_UB = T.compute.cast(exp_s, dtype=C_TYPE, round_mode=CAST_MODE)
-            T.compute.data_copy(P_UB[0:row_count, 0:k_count], dst=p_pipe[row_start:row_end, 0:k_count], gm_strides=(k_count, 1), gm_allocation="fa_mm1_stage1", gm_slot=gm_slot,
+            T.compute.data_copy(P_UB[0:row_count, 0:k_count], dst=p_dst[row_start:row_end, 0:k_count],
                                 overload="count", count=row_count * k_count)
             T.compute.data_copy(online_max, dst=m_state_pipe[row_start:row_end, 0:SM_DIM],
                                 overload="count", count=row_count * SM_DIM)
@@ -271,7 +275,7 @@ def flash_attention_ascend_c(
                                 overload="count", count=row_count * SM_DIM)
             T.compute.data_copy(rescale_exp, dst=rescale_pipe[row_start:row_end, 0:SM_DIM],
                                 overload="count", count=row_count * SM_DIM)
-        p_pipe.push(token=token)
+        score_pipe.push(token=token, slot=gm_slot, stage=P_READY)
         m_state_pipe.push(token=state_token)
         sum_state_pipe.push(token=state_token)
         rescale_pipe.push(token=state_token)
@@ -300,13 +304,13 @@ def flash_attention_ascend_c(
             gm_lane = (gm_query_id % CORE_SPAN) // (CORE_SPAN // 2)
             gm_query = (gm_query_id % CORE_SPAN) % (CORE_SPAN // 2)
         gm_slot = gm_lane * 2 + (gm_query * kv_tiles + kb) % 2
-        gm_state_slot = gm_lane * 2 + gm_query % 2
         prev_state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb - 1)
         state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb)
 
-        prev_max = m_state_pipe.pop(token=prev_state_token, shape=(q_count, SM_DIM), dtype=V_TYPE, mem_loc="UB")
-        prev_sum = sum_state_pipe.pop(token=prev_state_token, shape=(q_count, SM_DIM), dtype=V_TYPE, mem_loc="UB")
-        qk_pipe.pop(token=token)
+        m_state_pipe.pop(token=prev_state_token)
+        sum_state_pipe.pop(token=prev_state_token)
+        score_pipe.pop(token=token, stage=QK_READY)
+        p_dst = score_pipe.view(shape=(q_count, k_count), dtype=C_TYPE)
 
         S_UB = T.alloc.ub((VEC1_S1_BLOCK, KV_TILE), V_TYPE)
         vec1_loops = T.ceildiv(q_count, VEC1_S1_BLOCK)
@@ -314,17 +318,17 @@ def flash_attention_ascend_c(
             row_start = vi * VEC1_S1_BLOCK
             row_end = T.min(row_start + VEC1_S1_BLOCK, q_count)
             row_count = row_end - row_start
-            T.compute.data_copy(qk_pipe[row_start:row_end, 0:k_count], dst=S_UB[0:row_count, 0:k_count], gm_strides=(k_count, 1), gm_allocation="fa_mm1_stage1", gm_slot=gm_slot,
+            T.compute.data_copy(score_pipe[row_start:row_end, 0:k_count], dst=S_UB[0:row_count, 0:k_count], gm_strides=(k_count, 1),
                                 block_count=row_count, block_len=k_count * 4 // 32)
             scaled = T.compute.muls(S_UB[0:row_count, 0:k_count], SCALE)
             exp_s, online_sum, online_max, rescale_exp = T.compute.softmax_flash_v2(
-                scaled, prev_sum[row_start:row_end, 0:SM_DIM], prev_max[row_start:row_end, 0:SM_DIM],
+                scaled, sum_state_pipe[row_start:row_end, 0:SM_DIM], m_state_pipe[row_start:row_end, 0:SM_DIM],
                 stats_shape=(row_count, SM_DIM), stats_dtype=V_TYPE,
                 is_basic_block=(row_count % 8 == 0 and k_count % 64 == 0),
                 tiling={"splitM": row_count}, shape_info={"originalSrcM": row_count, "originalSrcK": k_count},
             )
             P_UB = T.compute.cast(exp_s, dtype=C_TYPE, round_mode=CAST_MODE)
-            T.compute.data_copy(P_UB[0:row_count, 0:k_count], dst=p_pipe[row_start:row_end, 0:k_count], gm_strides=(k_count, 1), gm_allocation="fa_mm1_stage1", gm_slot=gm_slot,
+            T.compute.data_copy(P_UB[0:row_count, 0:k_count], dst=p_dst[row_start:row_end, 0:k_count],
                                 overload="count", count=row_count * k_count)
             T.compute.data_copy(online_max, dst=m_state_pipe[row_start:row_end, 0:SM_DIM],
                                 overload="count", count=row_count * SM_DIM)
@@ -334,7 +338,7 @@ def flash_attention_ascend_c(
                                 overload="count", count=row_count * SM_DIM)
         # final Vec1: only sum_state is consumed downstream (by vec2_last div); m_state has
         # no further consumer (softmaxMax is written to GM here), so do not push it.
-        p_pipe.push(token=token)
+        score_pipe.push(token=token, slot=gm_slot, stage=P_READY)
         sum_state_pipe.push(token=state_token)
         rescale_pipe.push(token=state_token)
         # softmaxMax written by the final Vec1 (source stage). Model the packed (..,8)
@@ -367,13 +371,14 @@ def flash_attention_ascend_c(
             gm_lane = (gm_query_id % CORE_SPAN) // (CORE_SPAN // 2)
             gm_query = (gm_query_id % CORE_SPAN) % (CORE_SPAN // 2)
         gm_slot = gm_lane * 2 + (gm_query * kv_tiles + kb) % 2
-        gm_state_slot = gm_lane * 2 + gm_query % 2
 
-        p_pipe.pop(token=token)
+        score_pipe.pop(token=token, stage=P_READY)
+        p_src = score_pipe.view(shape=(q_count, k_count), dtype=C_TYPE)
         P_L1 = T.alloc.l1((BLOCK_M, KV_TILE), C_TYPE)
-        V_L1 = v_cache_pipe.pop(token=token, shape=(k_count, D), dtype=C_TYPE, mem_loc="L1")
+        consumer = gm_relative % 2 if L1_REUSE else 0
+        v_cache_pipe.pop(token=(gm_query_id - consumer) * kv_tiles + kb, consumer=consumer)
         O_L0 = T.alloc.l0c((BLOCK_M, D), V_TYPE)
-        T.compute.data_copy(p_pipe[0:q_count, 0:k_count], dst=P_L1[0:q_count, 0:k_count], gm_strides=(k_count, 1), gm_allocation="fa_mm1_stage1", gm_slot=gm_slot,
+        T.compute.data_copy(p_src, dst=P_L1[0:q_count, 0:k_count],
                             overload="nd2nz", nd_num=1, n_value=q_count, d_value=k_count, src_d_value=k_count, dst_nz_c0_stride=T.ceildiv(q_count, 16) * 16, dst_nz_n_stride=1)
         # K-split: bmm2 P@V accumulates across K-chunks (init chunk 0, accumulate rest).
         bmm2_chunks = T.ceildiv(k_count, BMM2_BASE_K)
@@ -383,8 +388,8 @@ def flash_attention_ascend_c(
             chunk_size = chunk_end - chunk_start
             P_L0A = T.compute.load_data(P_L1[0:q_count, chunk_start:chunk_end], shape=(q_count, chunk_size), mem_loc="L0A",
                                           repeat_time=T.ceildiv(q_count, 16) * T.ceildiv(chunk_size, 16))
-            V_L0B = T.compute.load_data(V_L1[chunk_start:chunk_end, 0:D], shape=(chunk_size, D), mem_loc="L0B",
-                                          repeat_time=T.ceildiv(chunk_size, 16) * T.ceildiv(D, 16))
+            V_L0B = T.compute.load_data(v_cache_pipe[chunk_start:chunk_end, 0:D], shape=(chunk_size, D), mem_loc="L0B",
+                                        repeat_time=T.ceildiv(chunk_size, 16) * T.ceildiv(D, 16))
             T.compute.gemm(
                 P_L0A[0:q_count, 0:chunk_size],
                 V_L0B[0:chunk_size, 0:D],
@@ -392,9 +397,9 @@ def flash_attention_ascend_c(
                 init=(nr == 0),
             )
         # Explicit L0C->GM workspace write; push is the 0-cost task-level token.
-        T.compute.fixpipe(O_L0[0:q_count, 0:D], dst=pv_pipe[0:q_count, 0:D], gm_allocation="fa_mm2", gm_slot=gm_slot,
+        T.compute.fixpipe(O_L0[0:q_count, 0:D], dst=pv_pipe[0:q_count, 0:D],
                             format="ROW_MAJOR", m_size=q_count, n_size=D, src_stride=T.ceildiv(q_count, 16) * 16, dst_stride=D, nd_num=1, src_nd_stride=0, dst_nd_stride=0)
-        pv_pipe.push(token=token)
+        pv_pipe.push(token=token, slot=gm_slot)
 
     # ---- Vector2: first kv tile, seed accumulator (= bmm2_result; no zero/rescale) ----
     # Source ProcessVec2 still reads vec2Res before overwriting it; model this as
@@ -418,7 +423,6 @@ def flash_attention_ascend_c(
         else:
             gm_lane = (gm_query_id % CORE_SPAN) // (CORE_SPAN // 2)
             gm_query = (gm_query_id % CORE_SPAN) % (CORE_SPAN // 2)
-        gm_slot = gm_lane * 2 + (gm_query * kv_tiles + kb) % 2
         gm_state_slot = gm_lane * 2 + gm_query % 2
         state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb)
 
@@ -430,13 +434,13 @@ def flash_attention_ascend_c(
             row_start = vi * VEC2_S1_BLOCK
             row_end = T.min(row_start + VEC2_S1_BLOCK, q_count)
             row_count = row_end - row_start
-            T.compute.data_copy(out_state_pipe[row_start:row_end, 0:D], dst=STATE_UB[0:row_count, 0:D], gm_allocation="fa_vec2", gm_slot=gm_state_slot,
+            T.compute.data_copy(out_state_pipe[row_start:row_end, 0:D], dst=STATE_UB[0:row_count, 0:D],
                                 overload="count", count=row_count * D)
-            T.compute.data_copy(pv_pipe[row_start:row_end, 0:D], dst=ACC_UB[row_start:row_end, 0:D], gm_allocation="fa_mm2", gm_slot=gm_slot,
+            T.compute.data_copy(pv_pipe[row_start:row_end, 0:D], dst=ACC_UB[row_start:row_end, 0:D],
                                 overload="count", count=row_count * D)
-            T.compute.data_copy(ACC_UB[row_start:row_end, 0:D], dst=out_state_pipe[row_start:row_end, 0:D], gm_allocation="fa_vec2", gm_slot=gm_state_slot,
+            T.compute.data_copy(ACC_UB[row_start:row_end, 0:D], dst=out_state_pipe[row_start:row_end, 0:D],
                                 overload="count", count=row_count * D)
-        out_state_pipe.push(token=state_token)
+        out_state_pipe.push(token=state_token, slot=gm_state_slot)
 
     # ---- Vector2: mid kv tiles, accumulate (out = out*rescale + pv) ----
     # Per-sub-block: read pv chunk into a chunk-local UB ([0:row_count] indexing),
@@ -460,13 +464,12 @@ def flash_attention_ascend_c(
         else:
             gm_lane = (gm_query_id % CORE_SPAN) // (CORE_SPAN // 2)
             gm_query = (gm_query_id % CORE_SPAN) % (CORE_SPAN // 2)
-        gm_slot = gm_lane * 2 + (gm_query * kv_tiles + kb) % 2
         gm_state_slot = gm_lane * 2 + gm_query % 2
         prev_state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb - 1)
         state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb)
 
         out_state_pipe.pop(token=prev_state_token)
-        rescale = rescale_pipe.pop(token=state_token, shape=(q_count, SM_DIM), dtype=V_TYPE, mem_loc="UB")
+        rescale_pipe.pop(token=state_token)
         pv_pipe.pop(token=token)
         PREV_UB = T.alloc.ub((VEC2_S1_BLOCK, D), V_TYPE)
         O_UB = T.alloc.ub((VEC2_S1_BLOCK, D), V_TYPE)
@@ -475,20 +478,20 @@ def flash_attention_ascend_c(
             row_start = vi * VEC2_S1_BLOCK
             row_end = T.min(row_start + VEC2_S1_BLOCK, q_count)
             row_count = row_end - row_start
-            T.compute.data_copy(out_state_pipe[row_start:row_end, 0:D], dst=PREV_UB[0:row_count, 0:D], gm_allocation="fa_vec2", gm_slot=gm_state_slot,
+            T.compute.data_copy(out_state_pipe[row_start:row_end, 0:D], dst=PREV_UB[0:row_count, 0:D],
                                 overload="count", count=row_count * D)
-            T.compute.data_copy(pv_pipe[row_start:row_end, 0:D], dst=O_UB[0:row_count, 0:D], gm_allocation="fa_mm2", gm_slot=gm_slot,
+            T.compute.data_copy(pv_pipe[row_start:row_end, 0:D], dst=O_UB[0:row_count, 0:D],
                                 overload="count", count=row_count * D)
             # chunk-local temporaries: shape= pins their region to [0:row_count];
             # otherwise target_value() inherits prev_o's [row_start:row_end] region
             # and the writeback could chain to the PREVIOUS chunk's compute.
-            scaled_prev = T.compute.mul(PREV_UB[0:row_count, 0:D], rescale[row_start:row_end, 0:1],
+            scaled_prev = T.compute.mul(PREV_UB[0:row_count, 0:D], rescale_pipe[row_start:row_end, 0:1],
                                         shape=(row_count, D))
             acc = T.compute.add(scaled_prev, O_UB[0:row_count, 0:D],
                                 shape=(row_count, D))
-            T.compute.data_copy(acc[0:row_count, 0:D], dst=out_state_pipe[row_start:row_end, 0:D], gm_allocation="fa_vec2", gm_slot=gm_state_slot,
+            T.compute.data_copy(acc[0:row_count, 0:D], dst=out_state_pipe[row_start:row_end, 0:D],
                                 overload="count", count=row_count * D)
-        out_state_pipe.push(token=state_token)
+        out_state_pipe.push(token=state_token, slot=gm_state_slot)
 
     # ---- Vector2: last kv tile, div by sum, cast, write outputs ----
     with T.task("vec2_last", grid=(B, N, q_tiles), core_type="AIV") as (b, n, qb):
@@ -497,26 +500,11 @@ def flash_attention_ascend_c(
         q_end = T.min(q_start + BLOCK_M, S1)
         q_count = q_end - q_start
         token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb)
-        # Physical lane allocation and taskId%2 double buffer, independent of tokens.
-        gm_query_id = (b * N + n) * q_tiles + qb
-        gm_group_first = gm_query_id // CORE_SPAN * CORE_SPAN
-        gm_head_first = (b * N + n) * q_tiles
-        gm_relative = gm_query_id - T.max(gm_group_first, gm_head_first)
-        if L1_REUSE:
-            gm_prior_heads = (gm_head_first - gm_group_first - 1) // q_tiles
-            gm_prior_pairs = T.ceildiv(q_tiles - gm_group_first % q_tiles, 2) + gm_prior_heads * T.ceildiv(q_tiles, 2) if gm_head_first > gm_group_first else 0
-            gm_lane = gm_relative % 2
-            gm_query = gm_prior_pairs + gm_relative // 2
-        else:
-            gm_lane = (gm_query_id % CORE_SPAN) // (CORE_SPAN // 2)
-            gm_query = (gm_query_id % CORE_SPAN) % (CORE_SPAN // 2)
-        gm_slot = gm_lane * 2 + (gm_query * kv_tiles + kb) % 2
-        gm_state_slot = gm_lane * 2 + gm_query % 2
         prev_state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb - 1)
         state_token = (((b * N + n) * q_tiles + qb) * kv_tiles + kb)
 
-        final_sum = sum_state_pipe.pop(token=state_token, shape=(q_count, SM_DIM), dtype=V_TYPE, mem_loc="UB")
-        rescale = rescale_pipe.pop(token=state_token, shape=(q_count, SM_DIM), dtype=V_TYPE, mem_loc="UB")
+        sum_state_pipe.pop(token=state_token)
+        rescale_pipe.pop(token=state_token)
         out_state_pipe.pop(token=prev_state_token)
         pv_pipe.pop(token=token)
         PREV_UB = T.alloc.ub((VEC2_S1_BLOCK, D), V_TYPE)
@@ -526,17 +514,17 @@ def flash_attention_ascend_c(
             row_start = vi * VEC2_S1_BLOCK
             row_end = T.min(row_start + VEC2_S1_BLOCK, q_count)
             row_count = row_end - row_start
-            T.compute.data_copy(out_state_pipe[row_start:row_end, 0:D], dst=PREV_UB[0:row_count, 0:D], gm_allocation="fa_vec2", gm_slot=gm_state_slot,
+            T.compute.data_copy(out_state_pipe[row_start:row_end, 0:D], dst=PREV_UB[0:row_count, 0:D],
                                 overload="count", count=row_count * D)
-            T.compute.data_copy(pv_pipe[row_start:row_end, 0:D], dst=O_UB[0:row_count, 0:D], gm_allocation="fa_mm2", gm_slot=gm_slot,
+            T.compute.data_copy(pv_pipe[row_start:row_end, 0:D], dst=O_UB[0:row_count, 0:D],
                                 overload="count", count=row_count * D)
             # chunk-local temporaries: shape= pins their region to [0:row_count] (see vec2_mid).
-            scaled_prev = T.compute.mul(PREV_UB[0:row_count, 0:D], rescale[row_start:row_end, 0:1],
+            scaled_prev = T.compute.mul(PREV_UB[0:row_count, 0:D], rescale_pipe[row_start:row_end, 0:1],
                                         shape=(row_count, D))
             Out_UB = T.compute.add(scaled_prev, O_UB[0:row_count, 0:D],
                                    shape=(row_count, D))
             # SSA: cast consumes the NORMALIZED output (Out / final_sum), not raw Out.
-            norm_UB = T.compute.div(Out_UB[0:row_count, 0:D], final_sum[row_start:row_end, 0:1],
+            norm_UB = T.compute.div(Out_UB[0:row_count, 0:D], sum_state_pipe[row_start:row_end, 0:1],
                                     shape=(row_count, D))
             Out_CAST = T.compute.cast(norm_UB[0:row_count, 0:D], dtype=C_TYPE, round_mode=CAST_MODE,
                                       shape=(row_count, D))
@@ -551,5 +539,5 @@ def flash_attention_ascend_c(
                                             block_count=1, block_len=D * 2, src_stride=0, dst_stride=0)
         # softmaxSum written by the final Vec2 (source stage). softmaxMax is written by
         # vec1_last. Model the packed (..,8) output bytes from the per-row sum.
-        T.compute.data_copy(final_sum[0:q_count, 0:SM_DIM], dst=SoftmaxSum[b, n, q_start:q_end, 0:SM_DIM],
+        T.compute.data_copy(sum_state_pipe[0:q_count, 0:SM_DIM], dst=SoftmaxSum[b, n, q_start:q_end, 0:SM_DIM],
                             overload="count", count=q_count * SM_DIM)

@@ -302,11 +302,9 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         attrs={
             "channel": AttrDef("str", required=True),
             "token": AttrDef("expr", required=True),
-            "workspace": AttrDef("str", default=None),
+            "stage": AttrDef("int", default=0),
             "workspace_slot": AttrDef("expr", default=None),
-            "pipeline_stage": AttrDef("int", default=None),
-            "pipeline_role": AttrDef("str", default=None),
-            "aiv_lane": AttrDef("expr", default=None),
+            "fanout": AttrDef("expr", default=None),
         },
         effects=(),
         costmodel_key=None,
@@ -314,10 +312,10 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
     "ts.channel_pop": OpDef(
         name="ts.channel_pop",
         op_code=TileOpCode.WAIT_FLAG,
-        outputs=("value",),
         attrs={
             "channel": AttrDef("str", required=True),
             "token": AttrDef("expr", required=True),
+            "stage": AttrDef("int", default=0),
             "consumer": AttrDef("expr", default=None),
         },
         effects=(),

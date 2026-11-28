@@ -13,7 +13,7 @@ MoE 门控（decode）：RMSNorm + per-token INT8 量化 + gate matmul + sqrtsof
   4. sqrtsoftplus 激活：score = sqrt(softplus(gate_fp32))
   5. topk：选 top-K 专家，归一化权重 = (score / sum(score)) * ROUTE_SCALE
 
-跨 task 数据流（pipe 只做同步，数据通过显式 T.copy 写入 GM workspace）：
+跨 task 数据流（各 CV 组按四槽轮转 GM workspace）：
   - x_norm_pipe        : Task1(AIV) --[token=tc]--> Task2(AIV)
   - x_norm_i8_pipe     : Task2(AIV) --[token=tc]--> Task3(AIC)
   - x_norm_scale_pipe  : Task2(AIV) --[token=tc]--> Task4(AIV)
@@ -62,20 +62,24 @@ def gate(
 ):
     # ============== 跨 task 数据流 pipe ==============
     x_norm_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="x_norm_ws", stage_count=4,
+        shape=(T_TILE, D), dtype=DTYPE_X,
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="x_norm_ws",
     )
     x_norm_i8_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="x_norm_i8_ws", stage_count=4,
+        shape=(T_TILE, D), dtype="int8",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="x_norm_i8_ws",
     )
     x_norm_scale_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="x_norm_scale_ws", stage_count=4,
+        shape=(T_TILE, 1), dtype="float32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="x_norm_scale_ws",
     )
     gate_i32_pipe = T.QueuePipe(
-        capacity=4, bind="same_cv_group",
-        workspace="gate_i32_ws", stage_count=4,
+        shape=(T_TILE, N_EXPERTS), dtype="int32",
+        capacity=4, fixed_slots=True, bind="same_cv_group",
+        workspace="gate_i32_ws",
     )
 
     t_tiles = T.ceildiv(T_TOKENS, T_TILE)
@@ -104,7 +108,7 @@ def gate(
         mean_sq = T.compute.muls(sq_sum_ub[0:T_TILE, 0:1], d_inv_ub[0:1])
         mean_eps = T.compute.add(mean_sq[0:T_TILE, 0:1], eps_ub[0:1])
         sqrt_v = T.compute.sqrt(mean_eps[0:T_TILE, 0:1])
-        inv_rms = T.compute.div(one_ub[0:1], sqrt_v[0:T_TILE, 0:1])
+        inv_rms = T.compute.div(one_ub[0:1], sqrt_v[0:T_TILE, 0:1], shape=(T_TILE, 1))
 
         # pass2: normalize + gamma → x_norm BF16 整块
         x_norm_ub = T.alloc.ub((T_TILE, D), DTYPE_X)
@@ -123,25 +127,19 @@ def gate(
             out_bf = T.compute.cast(normed[0:T_TILE, 0:K_TILE], dtype=DTYPE_X)
             T.copy(out_bf[0:T_TILE, 0:K_TILE], x_norm_ub[0:T_TILE, d0:d0 + K_TILE])
         T.copy(x_norm_ub, x_norm_pipe)
-        T.copy(x_norm_ub, x_norm_pipe)
-        x_norm_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=0,
-            pipeline_role="norm_write_x_norm_ws",
-        )
+        T.copy(x_norm_ub, x_norm_pipe,
+               pipeline_stage=0, pipeline_role="norm_write_x_norm_ws")
+        x_norm_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Task 2: per-token INT8 量化（AIV） ==============
     with T.task(
         "gate_quant", grid=(t_tiles,), core_type="AIV",
     ) as (tc,):
         t0 = tc * T_TILE
-        x_norm_token = x_norm_pipe.pop(
-            token=tc, shape=(T_TILE, D), dtype=DTYPE_X, mem_loc="GM",
-        )
+        x_norm_pipe.pop(token=tc)
         x_norm_ub = T.alloc.ub((T_TILE, D), DTYPE_X)
         T.copy(
-            x_norm_token, x_norm_ub[0:T_TILE, 0:D],
-            workspace="x_norm_ws", workspace_slot=tc % 4,
+            x_norm_pipe[0:T_TILE, 0:D], x_norm_ub[0:T_TILE, 0:D],
             pipeline_stage=1, pipeline_role="quant_read_x_norm_ws",
         )
         # pass1: row amax
@@ -159,15 +157,12 @@ def gate(
         scale_max_ub = T.alloc.ub((1,), "float32")
         one_ub = T.alloc.ub((1,), "float32")
         amax_floor = T.compute.max(amax_ub[0:T_TILE, 0:1], eps_ub[0:1])
-        scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:T_TILE, 0:1])
-        scale_dq = T.compute.div(one_ub[0:1], scale_q[0:T_TILE, 0:1])
+        scale_q = T.compute.div(scale_max_ub[0:1], amax_floor[0:T_TILE, 0:1], shape=(T_TILE, 1))
+        scale_dq = T.compute.div(one_ub[0:1], scale_q[0:T_TILE, 0:1], shape=(T_TILE, 1))
         T.copy(scale_dq, x_norm_scale_pipe)
-        T.copy(scale_dq, x_norm_scale_pipe)
-        x_norm_scale_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=1,
-            pipeline_role="quant_write_scale_ws",
-        )
+        T.copy(scale_dq, x_norm_scale_pipe,
+               pipeline_stage=1, pipeline_role="quant_write_scale_ws")
+        x_norm_scale_pipe.push(token=tc, slot=tc % 4)
 
         # pass2: quantize 累加到 x_norm_i8_ub 整块
         x_norm_i8_ub = T.alloc.ub((T_TILE, D), "int8")
@@ -183,25 +178,19 @@ def gate(
             i8 = T.compute.cast(fp16[0:T_TILE, 0:K_TILE], dtype="int8")
             T.copy(i8[0:T_TILE, 0:K_TILE], x_norm_i8_ub[0:T_TILE, d0:d0 + K_TILE])
         T.copy(x_norm_i8_ub, x_norm_i8_pipe)
-        T.copy(x_norm_i8_ub, x_norm_i8_pipe)
-        x_norm_i8_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=1,
-            pipeline_role="quant_write_i8_ws",
-        )
+        T.copy(x_norm_i8_ub, x_norm_i8_pipe,
+               pipeline_stage=1, pipeline_role="quant_write_i8_ws")
+        x_norm_i8_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Task 3: gate matmul INT8×INT8→INT32（AIC） ==============
     # grid=(t_tiles,)，n 维内部循环，gemm 输出到大 L0C 的不同列切片，最后 push 整行
     with T.task(
         "gate_matmul", grid=(t_tiles,), core_type="AIC",
     ) as (tc,):
-        x_norm_i8_token = x_norm_i8_pipe.pop(
-            token=tc, shape=(T_TILE, D), dtype="int8", mem_loc="GM",
-        )
+        x_norm_i8_pipe.pop(token=tc)
         x_norm_i8_l1 = T.alloc.l1((T_TILE, D), "int8")
         T.copy(
-            x_norm_i8_token, x_norm_i8_l1[0:T_TILE, 0:D],
-            workspace="x_norm_i8_ws", workspace_slot=tc % 4,
+            x_norm_i8_pipe[0:T_TILE, 0:D], x_norm_i8_l1[0:T_TILE, 0:D],
             pipeline_stage=2, pipeline_role="matmul_read_i8_ws",
         )
         # 整行 L0C [T_TILE, N_EXPERTS]，n_slice gemm 输出到对应列切片
@@ -221,34 +210,25 @@ def gate(
                     gate_i32_l0c[0:T_TILE, n0:n0 + N_TILE], init=(kb == 0),
                 )
         T.copy(gate_i32_l0c, gate_i32_pipe)
-        T.copy(gate_i32_l0c, gate_i32_pipe)
-        gate_i32_pipe.push(
-            token=tc,
-            workspace_slot=tc % 4, pipeline_stage=2,
-            pipeline_role="matmul_write_gate_i32_ws",
-        )
+        T.copy(gate_i32_l0c, gate_i32_pipe,
+               pipeline_stage=2, pipeline_role="matmul_write_gate_i32_ws")
+        gate_i32_pipe.push(token=tc, slot=tc % 4)
 
     # ============== Task 4: dequant + sqrtsoftplus + topk（AIV） ==============
     with T.task(
         "gate_score_topk", grid=(t_tiles,), core_type="AIV",
     ) as (tc,):
         t0 = tc * T_TILE
-        gate_i32_token = gate_i32_pipe.pop(
-            token=tc, shape=(T_TILE, N_EXPERTS), dtype="int32", mem_loc="GM",
-        )
+        gate_i32_pipe.pop(token=tc)
         i32_ub = T.alloc.ub((T_TILE, N_EXPERTS), "int32")
         T.copy(
-            gate_i32_token, i32_ub[0:T_TILE, 0:N_EXPERTS],
-            workspace="gate_i32_ws", workspace_slot=tc % 4,
+            gate_i32_pipe[0:T_TILE, 0:N_EXPERTS], i32_ub[0:T_TILE, 0:N_EXPERTS],
             pipeline_stage=3, pipeline_role="score_read_gate_i32_ws",
         )
-        x_norm_scale_token = x_norm_scale_pipe.pop(
-            token=tc, shape=(T_TILE, 1), dtype="float32", mem_loc="GM",
-        )
+        x_norm_scale_pipe.pop(token=tc)
         row_scale_ub = T.alloc.ub((T_TILE, 1), "float32")
         T.copy(
-            x_norm_scale_token, row_scale_ub[0:T_TILE, 0:1],
-            workspace="x_norm_scale_ws", workspace_slot=tc % 4,
+            x_norm_scale_pipe[0:T_TILE, 0:1], row_scale_ub[0:T_TILE, 0:1],
             pipeline_stage=2, pipeline_role="score_read_scale_ws",
         )
         w_scale_ub = T.alloc.ub((N_EXPERTS,), "float32")
@@ -263,7 +243,7 @@ def gate(
         one_ub = T.alloc.ub((1,), "float32")
         abs_x = T.compute.abs(logits[0:T_TILE, 0:N_EXPERTS])
         exp_abs = T.compute.exp(abs_x[0:T_TILE, 0:N_EXPERTS])
-        exp_neg = T.compute.div(one_ub[0:1], exp_abs[0:T_TILE, 0:N_EXPERTS])
+        exp_neg = T.compute.div(one_ub[0:1], exp_abs[0:T_TILE, 0:N_EXPERTS], shape=(T_TILE, N_EXPERTS))
         one_plus = T.compute.add(exp_neg[0:T_TILE, 0:N_EXPERTS], one_ub[0:1])
         log_term = T.compute.log(one_plus[0:T_TILE, 0:N_EXPERTS])
         half_ub = T.alloc.ub((1,), "float32")
