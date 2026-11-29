@@ -3,6 +3,7 @@
 from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 from typing import Literal
 
 from core.arch import HardwareTarget, ResolvedHardware, resolve_hardware
@@ -12,6 +13,7 @@ class CostModelSuite(Enum):
     """处理 `CostModelSuite` 的职责。"""
     PLAIN = "plain"
     ASCEND_C_API = "ascend_c_api"
+    TRITON = "triton"
     DEFAULT = "default"
 
 
@@ -22,6 +24,12 @@ class CostModelSelection:
     suite: CostModelSuite | str = CostModelSuite.PLAIN
     fallback_suite: CostModelSuite | str | None = CostModelSuite.DEFAULT
     version: int | Literal["latest"] = "latest"
+    data_dir: str | Path | None = None
+
+    @property
+    def is_triton(self) -> bool:
+        value = self.suite.value if isinstance(self.suite, Enum) else self.suite
+        return isinstance(value, str) and value.strip().lower() == CostModelSuite.TRITON.value
 
 
 class FitParamKey(Enum):

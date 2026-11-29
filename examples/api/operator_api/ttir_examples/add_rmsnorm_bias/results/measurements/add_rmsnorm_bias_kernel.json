@@ -1,0 +1,26 @@
+{
+  "target": "950PR_9579",
+  "device": 1,
+  "shape": [
+    4,
+    256
+  ],
+  "dtype": "bfloat16",
+  "grid": [
+    4,
+    1,
+    1
+  ],
+  "profiler": "Level0/AiCoreNone",
+  "timing_scope": "device_kernel_task",
+  "rounds": 1,
+  "warmup": 2,
+  "samples_us": [
+    1.304,
+    1.369,
+    1.255,
+    1.367,
+    1.276
+  ],
+  "median_us": 1.304
+}

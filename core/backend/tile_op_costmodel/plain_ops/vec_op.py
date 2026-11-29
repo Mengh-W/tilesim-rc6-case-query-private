@@ -84,12 +84,11 @@ def plain_simple_op_based_on_cce(tile_op: TileOpEntity) -> TileOpLatency:
         and input_d_type in {DType.INT8, DType.INT16, DType.INT32, DType.INT64, DType.UINT8, DType.UINT64}
         else input_d_type
     )
-    # Binary ADD may broadcast either operand.  The instruction workload is the
-    # materialized output, not necessarily the first input (which can be the
-    # smaller broadcast source).
+    # A broadcast writes every output element even when its source is smaller.
     workload_shape = (
         tile_op.o_operand[0].shape
-        if tile_op.opcode in {TileOpCode.ADD, TileOpCode.MUL, TileOpCode.BITWISE_AND, TileOpCode.BITWISE_OR, TileOpCode.DIV} and tile_op.o_operand
+        if tile_op.opcode in {TileOpCode.ADD, TileOpCode.MUL, TileOpCode.BITWISE_AND,
+                              TileOpCode.BITWISE_OR, TileOpCode.DIV, TileOpCode.BROADCAST} and tile_op.o_operand
         else input_tile.shape
     )
     if math.prod(workload_shape) == 0:

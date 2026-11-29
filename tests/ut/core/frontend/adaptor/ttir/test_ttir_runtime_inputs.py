@@ -66,3 +66,23 @@ def test_nested_bound_uses_outer_loop_variable(monkeypatch):
     )
     # Outer indices 0, 2, 4: inner work is 0 + 2 + 4.
     assert run_iterations(monkeypatch, text, {'%arg0': 4}) == 6
+
+
+def test_ordinary_eng_runs_add_after_three_nested_loops_once(monkeypatch):
+    text = '''module {
+      tt.func public @nested(%x: tensor<8xf32>) {
+        %c0 = arith.constant 0 : index
+        %c1 = arith.constant 1 : index
+        %c2 = arith.constant 2 : index
+        scf.for %i = %c0 to %c2 step %c1 {
+          scf.for %j = %c0 to %c2 step %c1 {
+            scf.for %k = %c0 to %c2 step %c1 {
+              %y = math.exp %x : tensor<8xf32>
+            }
+          }
+        }
+        %sum = arith.addf %x, %x : tensor<8xf32>
+        tt.return
+      }
+    }'''
+    assert run_iterations(monkeypatch, text, {}) == 1

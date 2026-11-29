@@ -52,8 +52,8 @@ def parse_shape_from_string(shape_str: str) -> Tuple[List[int], str]:
     # 匹配 tensor<dim1xdim2x...xtype> 格式
     match = re.search(r'tensor<((?:[^<>]+|<[^<>]+>)+)>', shape_str)
     if not match:
-        # 处理字符串中只含有'f32', 'f16'等的标量类型
-        scalar_pattern = re.compile(r'^f(8|16|32|64)$')
+        # TTIR scalar types have a single element.
+        scalar_pattern = re.compile(r'^(?:[ifu]\d+|bf16|index)$')
         if scalar_pattern.match(shape_str):
             return [1], shape_str
         return [], 'unknown'

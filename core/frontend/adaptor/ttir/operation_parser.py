@@ -2,6 +2,7 @@
 import re
 from typing import Dict, List, Optional
 from core.frontend.adaptor.ttir.events import InstEvent, TensorData
+from core.frontend.adaptor.ttir.source_parser import _SSA, _region_parts, _top_level_parts, _type_list
 from core.frontend.adaptor.ttir.tensor_parser import _extract_input_vars_shapes, parse_shape_from_string
 from core.frontend.adaptor.ttir.ttir_utils import data_type_mapping, init_logger
 
@@ -37,31 +38,19 @@ def _parse_insert_slice_to_tensor_data(line: str, event_id: int) -> Optional[Ins
 
 
 def _parse_multi_line_operation(lines, start_idx, operation_count):
-    """单个指令占用多行ttir的情况单独解析"""
-    is_reduce = 'tt.reduce' in lines[start_idx]
-    inst_name = None
-    multi_line_num = 0
-    inst_event = None
-    while not lines[start_idx + multi_line_num].strip().startswith("})"):
-        sub_line = lines[start_idx + multi_line_num]
-        if ("arith.add" in sub_line or "arith.addf" in sub_line) and is_reduce:
-            inst_name = "VCADD"
-            raw_inst_name = "tt.reduce_add"
-        elif "arith.max" in sub_line and is_reduce:
-            inst_name = "VCGMAX"
-            raw_inst_name = "tt.reduce_max"
-        multi_line_num += 1
-    if is_reduce and inst_name is not None:
-        # 最后一行包含了tensor信息
-        matches = re.findall(r'(?:tensor<(?:[^<>]+|<[^<>]+>)+>|\bf\d+\b|\bi\d+\b)', lines[start_idx + multi_line_num])
-        input_shape, d_type = parse_shape_from_string(matches[0])
-        output_shape, _ = parse_shape_from_string(matches[1])
-        output_tensor_name, input_tensor_name = re.findall(r'%[\w]+', lines[start_idx])
-        # 创建InstEvent对象
-        input_tensor = TensorData(input_tensor_name, input_shape, data_type_mapping[d_type], "UB", "unknown")
-        output_tensor = TensorData(output_tensor_name, output_shape, data_type_mapping[d_type], "UB", "unknown")
-        inst_event = InstEvent(operation_count, [input_tensor], [output_tensor], inst_name, raw_inst_name)
-    return inst_event, multi_line_num
+    header, body, signature, consumed = _region_parts(lines, start_idx)
+    kind = next((kind for spelling, kind in [('arith.add', 'add'), ('arith.max', 'max'), ('arith.min', 'min')]
+                 if spelling in body), None)
+    if 'tt.reduce' not in header or kind is None:
+        return None, consumed
+    parts = _top_level_parts(signature.lstrip().removeprefix(':').strip(), '->')
+    result, operand = re.findall(_SSA, header)[:2]
+    input_shape, input_dtype = parse_shape_from_string(_type_list(parts[0])[0])
+    output_shape, output_dtype = parse_shape_from_string(_type_list(parts[-1])[0])
+    inputs = [TensorData(operand, input_shape, data_type_mapping[input_dtype], 'UB', 'unknown')]
+    outputs = [TensorData(result, output_shape, data_type_mapping[output_dtype], 'UB', 'unknown')]
+    instruction = {'add': 'VCADD', 'max': 'VCGMAX', 'min': 'VCGMIN'}[kind]
+    return InstEvent(operation_count, inputs, outputs, instruction, 'tt.reduce_' + kind), consumed
 
 
 def _is_select_used_for_address(line: str, all_lines: List[str], current_index: int) -> bool:

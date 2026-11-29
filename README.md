@@ -104,13 +104,14 @@ DSL 函数会读取其 Python 源码完成 lowering，因此应定义在 `.py` �
 
 ## 运行方式
 
-TileSim 当前有四类常用运行方式：
+TileSim 的常用运行方式如下。
 
 | 方式 | 入口 | 适用场景 |
 |---|---|---|
 | 算子封装运行 | `EngineeringOperator(...).run()` / `TheoreticalOperator(...).run()` | 正式算子模型和算子库调用 |
 | 裸 DSL 直接运行 | `tilesim.simulate_operator(dsl_func, ...)` | 快速调试一个 `@T.prim_func` |
 | 注册/预测 API | `tilesim.predict_operator(...)` | 按类、实例、注册名称或 request dict 运行 |
+| Triton TTIR 预测 | `tilesim.predict_ttir(...)` | 使用 TileOp 标定数据预测 TTIR 内核耗时 |
 | TileOp 单独预测 | `tilesim.predict_tileop(...)` / `predict_tileop_with_selection(...)` | 只评估单个 TileOp costmodel |
 
 输出 artifact 通过 `OutputOptions` 控制，可生成：

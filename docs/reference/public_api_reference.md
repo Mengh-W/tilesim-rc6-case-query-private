@@ -15,6 +15,7 @@ import tilesim as ts
 | 算子封装运行 | `EngineeringOperator(...).run()` / `TheoreticalOperator(...).run()` | 正式算子模型、算子库、服务层包装 | `OperatorResult` |
 | 裸 DSL 直接运行 | `ts.simulate_operator(dsl_func, ...)` | 快速调试一个 `@T.prim_func` | `OperatorResult` |
 | 注册/预测 API | `ts.predict_operator(...)` | 按类、实例、注册名称或 request dict 调用 | `OperatorResult` |
+| Triton TTIR 预测 | `ts.predict_ttir(...)` | 使用 TileOp 标定数据预测 TTIR 内核耗时。[调用示例](triton_tileop_costmodel.md) | `dict` |
 | TileOp 单独预测 | `ts.predict_tileop(...)` / `ts.predict_tileop_with_selection(...)` | 只评估单个 TileOp costmodel | `TileOpLatency` / `TileOpDispatchResult` |
 
 内部后端入口 `evaluate` 不属于用户 API。公开 `BackendConfig` 会先在 pipeline 边界解析成内部 `ResolvedBackend`；`evaluate` 接收已经 lowering、规划好的后端 program、同一个已解析后端和 concrete execution plan。
@@ -370,7 +371,7 @@ response = op_latency_predict({
 
 顶层 `tilesim` 导出：
 
-- 入口：`simulate_operator`、`predict_operator`、`register_operator`、`build_backend_config`、`explore_arch`、`predict_tileop`、`predict_tileop_with_selection`、`tileop_model`。
+- 入口：`simulate_operator`、`predict_operator`、`predict_ttir`、`register_operator`、`build_backend_config`、`explore_arch`、`predict_tileop`、`predict_tileop_with_selection`、`tileop_model`。
 - DSL：`T`。
 - 算子：`EngineeringOperator`、`TheoreticalOperator`、`BasicOperator`、`OperatorResult`、`OperatorInput`、`OperatorExtraParam`、`OutputOptions`。
 - TileOp：`TileOpRequest`、`TileOpModelSelection`、`TileOpModelStatus`、`TileOpModelType`、`TileOpDispatchResult`、`TileOpEntity`、`TileEntity`、`TileOpCode`、`TileOpLatency`、`TileOpType`。

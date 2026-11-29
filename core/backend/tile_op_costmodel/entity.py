@@ -1,6 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from core.arch import ArchName
@@ -81,6 +82,7 @@ class TileOpContext:
     # One entry per physical GM transfer, including None for writes.
     l2_probabilities: tuple[float | None, ...] = ()
     collect_l2_transfers: bool = False
+    data_dir: str | Path | None = None
 
     def __eq__(self, other):
         if not isinstance(other, TileOpContext):
@@ -95,13 +97,14 @@ class TileOpContext:
                 self.include_head == other.include_head and
                 self.evaluate_cce == other.evaluate_cce and
                 self.l2_probabilities == other.l2_probabilities and
-                self.collect_l2_transfers == other.collect_l2_transfers)
+                self.collect_l2_transfers == other.collect_l2_transfers and
+                self.data_dir == other.data_dir)
 
     def __hash__(self):
         return hash((id(self.arc_config), self.arc_config.bw_coeff,
                      self.arc_config.clock_freq, self.arc_config.aiv_clock_freq, self.core_num,
                      self.barrier, self.enable_small_pkt_bw, self.include_head, self.evaluate_cce,
-                     self.l2_probabilities, self.collect_l2_transfers))
+                     self.l2_probabilities, self.collect_l2_transfers, self.data_dir))
 
 
 @dataclass
@@ -157,6 +160,7 @@ class TileOpModelType(str, Enum):
 
     PLAIN = "plain"
     ASCEND_C_API = "ascend_c_api"
+    TRITON = "triton"
     DEFAULT = "default"
     ROOFLINE = "roofline"
 
@@ -190,6 +194,8 @@ class TileOpModelType(str, Enum):
             return TileOpType.PLAIN
         if self is TileOpModelType.ASCEND_C_API:
             return TileOpType.ASCEND_C_API
+        if self is TileOpModelType.TRITON:
+            return TileOpType.TRITON
         raise ValueError(f"model type {self.value!r} has no backend TileOpType mapping")
 
     @classmethod

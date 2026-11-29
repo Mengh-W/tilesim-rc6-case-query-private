@@ -211,6 +211,8 @@ def _trace_costmodel(self, costmodel_info: dict[str, Any]) -> dict[str, Any] | N
     """处理 `_trace_costmodel` 的职责。"""
     if not costmodel_info:
         return None
+    if costmodel_info.get("used_suite") == "triton":
+        return dict(costmodel_info)
     if not (costmodel_info.get("fallback") or costmodel_info.get("placeholder")
             or "source" in costmodel_info or "model_status" in costmodel_info
             or "external_sort_instructions" in costmodel_info or "timing_scope" in costmodel_info):

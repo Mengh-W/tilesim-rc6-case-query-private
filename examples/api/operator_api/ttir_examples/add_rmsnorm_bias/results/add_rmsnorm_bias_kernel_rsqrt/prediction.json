@@ -1,0 +1,19 @@
+{
+  "status": "approximation",
+  "target": "950PR_9579",
+  "shape": [
+    4,
+    256
+  ],
+  "dtype": "bfloat16",
+  "grid": [
+    4,
+    1,
+    1
+  ],
+  "predicted_us": 0.8827657878761537,
+  "calibration": {
+    "exact": 11
+  },
+  "ttir": "kernel.ttir"
+}

@@ -6,7 +6,7 @@ from core.frontend.ir.mir.effects import EffectKind
 from core.frontend.ir.mir.op_defs import BUILTIN_OP_DEFS, get_op_def
 
 
-def _perf_defaults():
+def _memory_pipeline_defaults():
     return {
         "pipe_barrier_after": False,
         "pipeline_stage": None,
@@ -17,6 +17,18 @@ def _perf_defaults():
         "gm_strides": None,
         "gm_allocation": None,
         "gm_slot": None,
+    }
+
+
+def _perf_defaults():
+    return {
+        **_memory_pipeline_defaults(),
+        "input_block_shapes": None,
+        "output_block_shape": None,
+        "arithmetic_flags": None,
+        "operand_transforms": None,
+        "ttir_signature": None,
+        "ttir_operand_dtypes": None,
     }
 
 
@@ -101,7 +113,7 @@ def test_copy_schema_declares_read_write_effects():
     assert op_def.normalize_attrs({}) == {
         "async": False,
         "valid_shape": None,
-        **_perf_defaults(),
+        **_memory_pipeline_defaults(),
     }
     assert op_def.normalize_attrs({
         "workspace": "workspace_1",
@@ -109,7 +121,7 @@ def test_copy_schema_declares_read_write_effects():
         "pipeline_stage": 1,
         "pipeline_role": "workspace_1_read",
     }) == {
-        **_perf_defaults(),
+        **_memory_pipeline_defaults(),
         "async": False,
         "pipe_barrier_after": False,
         "pipeline_stage": 1,
@@ -145,7 +157,7 @@ def test_reduce_schema_requires_axis_and_type_checks_it():
     with pytest.raises(ValueError, match="Missing required attr 'axis'"):
         op_def.normalize_attrs({})
 
-    assert op_def.normalize_attrs({"axis": 1}) == {"axis": 1, "keepdim": False, "independent_reductions": False, **_perf_defaults()}
+    assert op_def.normalize_attrs({"axis": 1}) == {"axis": 1, "keepdim": False, "independent_reductions": False, "reduction_combiner": None, "reduction_padding_valid": None, **_perf_defaults()}
 
     with pytest.raises(TypeError, match="must be int"):
         op_def.normalize_attrs({"axis": "1"})

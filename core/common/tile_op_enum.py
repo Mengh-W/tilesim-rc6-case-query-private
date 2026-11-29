@@ -11,6 +11,8 @@ class TileOpType(Enum):
     PLAIN = "PLAIN"
     # Ascend C API 实现：一个 TileOp 可由多个同 pipeline CCE 指令组成。
     ASCEND_C_API = "ASCEND_C_API"
+    # Measured Triton TileOp implementations; memory scheduling remains shared.
+    TRITON = "TRITON"
 
 
 class TileOpCode(Enum):
@@ -18,6 +20,9 @@ class TileOpCode(Enum):
     """处理 `TileOpCode` 的职责。"""
     ALLOC = ("alloc", [])
     RE_ASSIGN = ("re_assign", [])
+
+    # TTIR clamp: constant bounds and NaN policy are part of the cost contract.
+    CLAMP = ("clamp", [CoreUnit.VEC])
 
     # Kernel侧的操作（后端需要感知和评估耗时）
     ADD = ("add", [CoreUnit.VEC])

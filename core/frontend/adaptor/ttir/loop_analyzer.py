@@ -223,7 +223,7 @@ class MLIRLoopAnalyzerWithLambda:
                 continue
 
             # 仅处理有父节点的子节点
-            for parent_line in parent_lines:
+            for parent_line in parent_lines[-1:]:
                 if parent_line is not None:
                     parent_to_children.setdefault(parent_line, []).append(current_loop_line)
 
@@ -240,7 +240,6 @@ class MLIRLoopAnalyzerWithLambda:
 
         for i, line in enumerate(self.lines):
             line = line.strip()
-
             # 检查是否离开当前循环
             while loop_stack and i > loop_stack[-1]['end_line']:
                 loop_stack.pop()
@@ -283,7 +282,7 @@ class MLIRLoopAnalyzerWithLambda:
                 self.loop_info.append(loop_data)
 
                 # 更新嵌套树
-                for loop in parent_loop:
+                for loop in parent_loop[-1:]:
                     self.nesting_tree[loop].append(i)
 
                 # 添加到循环栈
@@ -426,13 +425,13 @@ class MLIRLoopAnalyzerWithLambda:
         while iteration < max_iterations:
             iteration += 1
             # 1. 简化常量计算，搜索如下7种pattern：[0 * expr, expr * 0, 0 + expr, expr + 0, expr - 0, 0 // expr, expr // 1]
-            pattern_replace_pairs = [(r'\(0\s*\*\s*([^)]+?)\)', r'0'),
-                                     (r'\(([^)]+?)\s*\*\s*0\)', r'0'),
-                                     (r'\(0\s*\+\s*([^)]+?)\)', r'\1'),
-                                     (r'\(([^)]+?)\s*\+\s*0\)', r'\1'),
-                                     (r'\(([^)]+?)\s*-\s*0\)', r'\1'),
-                                     (r'\(0\s*//\s*([^)]+?)\)', r'0'),
-                                     (r'\(([^)]+?)\s*//\s*1\)', r'\1')]
+            pattern_replace_pairs = [(r'\(0\s*\*\s*([^()]+?)\)', r'0'),
+                                     (r'\(([^()]+?)\s*\*\s*0\)', r'0'),
+                                     (r'\(0\s*\+\s*([^()]+?)\)', r'(\1)'),
+                                     (r'\(([^()]+?)\s*\+\s*0\)', r'(\1)'),
+                                     (r'\(([^()]+?)\s*-\s*0\)', r'(\1)'),
+                                     (r'\(0\s*//\s*([^()]+?)\)', r'0'),
+                                     (r'\(([^()]+?)\s*//\s*1\)', r'(\1)')]
             changed = False
             for (pattern, replace) in pattern_replace_pairs:
                 if re.search(pattern, formula):
@@ -446,7 +445,7 @@ class MLIRLoopAnalyzerWithLambda:
             # 这个模式需要特别小心，避免数字连接
             pattern = r'\(([^()]+?)\s*-\s*0\s*\+\s*1\s*-\s*1\)\s*//\s*1'
             if re.search(pattern, formula):
-                new_formula = re.sub(pattern, lambda m: m.group(1), formula)
+                new_formula = re.sub(pattern, lambda m: '(' + m.group(1) + ')', formula)
                 if new_formula != formula:
                     formula = new_formula
                     continue
@@ -463,7 +462,7 @@ class MLIRLoopAnalyzerWithLambda:
             # 4. 简化 (expr) // 1
             pattern = r'\(([^()]+)\)\s*//\s*1(?!\d)'
             if re.search(pattern, formula):
-                new_formula = re.sub(pattern, r'\1', formula)
+                new_formula = re.sub(pattern, r'(\1)', formula)
                 if new_formula != formula:
                     formula = new_formula
                     continue
@@ -471,7 +470,7 @@ class MLIRLoopAnalyzerWithLambda:
             # 5. 简化 0 + expr
             pattern = r'0\s*\+\s*\(([^()]+)\)'
             if re.search(pattern, formula):
-                new_formula = re.sub(pattern, r'\1', formula)
+                new_formula = re.sub(pattern, r'(\1)', formula)
                 if new_formula != formula:
                     formula = new_formula
                     continue
@@ -513,13 +512,16 @@ class MLIRLoopAnalyzerWithLambda:
             result = result.replace(call_id, original_call)
 
         # 最后，去除最外层不必要的括号
-        if (result.startswith('(') and result.endswith(')') and
-                result.count('(') == result.count(')') and
-                result.count('(') == 1 + result[1:-1].count('(')):
-            inner = result[1:-1]
-            # 检查内部是否已经是一个简单表达式
-            if not (inner.startswith('(') and inner.endswith(')')):
-                result = inner
+        if result.startswith('(') and result.endswith(')'):
+            depth = 0
+            for index, char in enumerate(result):
+                depth += (char == '(') - (char == ')')
+                if depth == 0:
+                    # The first/last parentheses must belong to the same pair.
+                    # `(a) + min(b,c)` must never become `a) + min(b,c`.
+                    if index == len(result)-1:
+                        result = result[1:-1]
+                    break
 
         return result
 

@@ -1,5 +1,5 @@
 """Backend-independent TTIR tensor and parsed instruction records."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -34,3 +34,5 @@ class InstEvent:
     raw_inst_name: str = ""
     # 本条指令依赖的其他指令编号
     event_depend_id: list[int] = None
+    # Exact source attributes are optional for instruction cost consumers.
+    attrs: dict = field(default_factory=dict, kw_only=True)

@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from core.pipeline.basic_operator import OperatorExtraParam
 
@@ -8,6 +8,12 @@ from core.pipeline.basic_operator import OperatorExtraParam
 class TTIRExtraParam(OperatorExtraParam):
     ttir_path: str = None
     model_level: int = 2
+    # Select an entry and bind uniform scalar arguments before lowering.
+    entry: str | None = None
+    bindings: dict = field(default_factory=dict)
+    # A concrete launch specializes program coordinates and bounded control flow.
+    grid: tuple | list | None = None
+    tensor_inputs: dict = field(default_factory=dict)
 
 
 def set_log_level(logger, level):
@@ -33,6 +39,11 @@ def init_logger():
 
 
 data_type_mapping = {
+    'index': 'INT64',
+    # Legacy projection only. Exact FP8 formats remain distinct source types;
+    # measured matching rejects them until format-specific support exists.
+    'f8E4M3FN': 'FP8',
+    'f8E5M2': 'FP8',
     'i1': 'BOOL',
     'i8': 'INT8',
     'u8': 'INT8',

@@ -191,6 +191,10 @@ def _lower_node(node: AdaptorNode, dynamic_shape: dict[str, Any]) -> MirNode:
 
 def _lower_op(node: OpNode, dynamic_shape: dict[str, Any]) -> MirOp:
     op_name = f"ts.{node.op_code.value}"
+    if op_name not in BUILTIN_OP_DEFS:
+        canonical = BUILTIN_OP_DEFS.get(op_name.lower())
+        if canonical is not None and canonical.op_code == node.op_code:
+            op_name = canonical.name
     attrs = _normalize_attrs(op_name, _default_attrs(op_name, node))
     inputs = [_value_from_obj(obj, dynamic_shape) for obj in node.inputs]
     outputs = [_value_from_obj(obj, dynamic_shape) for obj in node.outputs]

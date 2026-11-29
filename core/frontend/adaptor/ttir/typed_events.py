@@ -1,11 +1,13 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 """Typed compute events for ENG; keep the legacy roofline instruction parser unchanged."""
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import partial
 
 from core.frontend.adaptor.ttir.events import InstEvent, TensorData
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.adaptor.ttir.parser import _extract_arith_operations_as_tensor_data
+from core.frontend.adaptor.ttir.source_parser import _SSA, _region_parts, _top_level_parts, _without_line_comments
 from core.frontend.adaptor.ttir.structure import find_module_body_lines
 from core.frontend.adaptor.ttir.tensor_parser import parse_shape_from_string
 from core.frontend.adaptor.ttir.ttir_utils import data_type_mapping
@@ -14,7 +16,6 @@ from core.frontend.adaptor.ttir.ttir_utils import data_type_mapping
 @dataclass
 class TypedEvent(InstEvent):
     tile_opcode: TileOpCode = TileOpCode.NULL_OP
-    attrs: dict = field(default_factory=dict)
 
 
 _ELEMENTWISE = {
@@ -54,8 +55,8 @@ def _tensor(name, type_text):
     return TensorData(name, shape, data_type_mapping[dtype], 'UB', 'unknown')
 
 
-def parse_typed_operation(line, event_id):
-    text = line.split(' loc(')[0]
+def parse_typed_operation(line, event_id, *, ssa_pattern=_SSA):
+    text = _without_line_comments(line).split(' loc(', 1)[0]
     match = re.match(r'\s*(%\w+)\s*=\s*([\w.]+)\s+(.*)', text)
     if not match:
         return None
@@ -65,8 +66,9 @@ def parse_typed_operation(line, event_id):
     # Scalar arithmetic remains on the existing host/address-expression path.
     if 'tensor<' not in rest:
         return None
-    operands_text, type_text = rest.rsplit(' : ', 1)
-    operands = re.findall(r'%\w+', operands_text)
+    *operand_parts, type_text = _top_level_parts(rest, ':')
+    operands_text = ':'.join(operand_parts)
+    operands = re.findall(ssa_pattern, operands_text)
     types = re.findall(_TYPES, type_text)
     attrs = {}
     if opcode in _CASTS or opcode == 'tt.bitcast':
@@ -107,11 +109,9 @@ def parse_typed_region(lines, start, event_id):
     header = lines[start]
     if '"tt.reduce"' not in header:
         return None
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].strip().startswith('})')), None)
-    if end is None:
-        raise ValueError('Unterminated tt.reduce region')
+    header, body, signature, consumed = _region_parts(lines, start)
     names = re.findall(r'%\w+', header)
-    operations = re.findall(r'%\w+\s*=\s*([\w.]+)', '\n'.join(lines[start + 1:end]))
+    operations = re.findall(r'%\w+\s*=\s*([\w.]+)', body)
     reductions = {'arith.addi': TileOpCode.REDUCE_SUM, 'arith.addf': TileOpCode.REDUCE_SUM,
                   'arith.maxsi': TileOpCode.REDUCE_MAX, 'arith.maxui': TileOpCode.REDUCE_MAX,
                   'arith.maxnumf': TileOpCode.REDUCE_MAX, 'arith.maximumf': TileOpCode.REDUCE_MAX,
@@ -119,7 +119,7 @@ def parse_typed_region(lines, start, event_id):
                   'arith.minnumf': TileOpCode.REDUCE_MIN, 'arith.minimumf': TileOpCode.REDUCE_MIN}
     if len(names) != 2 or len(operations) != 1 or operations[0] not in reductions:
         raise NotImplementedError('TTIR ENG requires a single-input add/min/max reduction')
-    types = re.findall(_TYPES, lines[end].split(' loc(')[0])
+    types = re.findall(_TYPES, signature.split(' loc(')[0])
     axis_match = re.search(r'axis\s*=\s*(\d+)', header)
     if len(types) != 2 or axis_match is None:
         raise ValueError('Malformed tt.reduce signature/axis')
@@ -127,12 +127,14 @@ def parse_typed_region(lines, start, event_id):
     event = TypedEvent(event_id, [_tensor(names[1], types[0])], [_tensor(names[0], types[1])],
                        opcode.value, 'tt.' + opcode.value, tile_opcode=opcode,
                        attrs={'axis': int(axis_match[1]), 'independent_reductions': True})
-    return event, end - start
+    return event, consumed
 
 
 def extract_engineering_events(text, lines=None, start=None, end=None):
     if lines is None:
         lines = text.strip().split('\n')
         start, end = find_module_body_lines(text)
+    # Legacy ENG writes all yielded tensors to a single result, e.g. %pair for %pair#0 and %pair#1.
+    operation_parser = partial(parse_typed_operation, ssa_pattern=r'%\w+')
     return _extract_arith_operations_as_tensor_data(
-        text, lines, start, end, operation_parser=parse_typed_operation, region_parser=parse_typed_region)
+        text, lines, start, end, operation_parser=operation_parser, region_parser=parse_typed_region)

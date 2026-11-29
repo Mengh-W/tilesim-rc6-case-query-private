@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 from copy import copy
 from dataclasses import replace
 from typing import Any
@@ -21,9 +22,12 @@ from core.common import BackendType
 from core.common.artifact_export import export_operator_artifacts
 from core.backend.planning.execution_plan import ExecutionPlan
 from core.backend.evaluation.engine import evaluate
+from core.backend.evaluation.l2_access import SDCMCostModelError
 from core.backend.planning.default_planner import DefaultExecutionPlanner
 from core.backend.evaluation.request import EvalInputs, EvaluationRequest, EvalOptions
 from core.backend.planning.symbols import SymbolEnv
+from core.backend.tile_op_costmodel.triton.handlers import MissingTritonCalibration, UnsupportedTritonTileOp
+from core.backend.tile_op_costmodel.triton.calibration import NoUsableCalibration, load_data
 from core.common.backend_config import (
     BackendConfig,
     CostModelSelection,
@@ -32,11 +36,14 @@ from core.common.backend_config import (
     resolve_backend,
 )
 from core.frontend.dsl.ast_to_mir import dsl_to_mir
+from core.frontend.adaptor.ttir.semantics import UnsupportedTTIR
+from core.frontend.adaptor.ttir.ttir_utils import TTIRExtraParam
 from core.frontend.ir.mir.verifier import VerifyOptions, verify_module
 from core.backend.evaluation.cache_tracker import CacheMode
 from core.backend.planning.policies import SchedulingPolicy
 from core.pipeline.basic_operator import BasicOperator, MirAnalysisInput, OperatorExtraParam, OperatorInput, OperatorResult, OutputOptions
 from core.pipeline.kernel_launch import finalize_kernel_launch_overhead
+from core.pipeline.triton.ttir_to_eng_sim import ttir_to_eng_sim
 from tilesim.bottleneck_analysis import BottleneckContext, analyze_bottlenecks, normalize_bottleneck_request
 
 _OPERATOR_REGISTRY: dict[str, Any] = {}
@@ -215,6 +222,52 @@ def predict_operator(
                              source_path=source_path, bottleneck_output_dir=bottleneck_output_dir, **simulate_kwargs)
 
 
+def predict_ttir(path, *, data_dir, entry=None, bindings=None, target=None, grid=None, tensor_inputs=None):
+    """Predict a TTIR kernel using one TileOp calibration directory.
+
+    The dataset supplies the hardware target. Pass launch arguments when needed
+    to resolve dynamic TTIR. Event timings include the actual costmodel match.
+    """
+    data_dir = Path(data_dir).resolve()
+    data = load_data(data_dir)
+    measured_target = data.contract['target']
+    if target is None:
+        target = ArchName.from_value(measured_target.removeprefix('Ascend'))
+    else:
+        target = ArchName.from_value(target)
+    if measured_target != 'Ascend' + target.value:
+        raise ValueError('Calibration hardware conflicts with selected target')
+
+    backend = resolve_backend(BackendConfig(
+        target=BuiltinHardwareTarget(target),
+        effective_program_count=math.prod(grid) if grid else 1,
+        costmodel=CostModelSelection(suite=CostModelSuite.TRITON, fallback_suite=None, data_dir=data_dir),
+    ))
+    param = TTIRExtraParam(
+        entry=entry, bindings=bindings or {}, grid=grid, tensor_inputs=tensor_inputs or {},
+        output=OutputOptions(retain_trace=True, collect_pipe_utilization=True),
+    )
+    result = dict(target=target.value, raw_csv_sha256=data.csv_sha256, predicted_us=None)
+    try:
+        prediction = ttir_to_eng_sim(Path(path).read_text(encoding='utf-8'), backend, param=param)
+    except (UnsupportedTTIR, UnsupportedTritonTileOp, MissingTritonCalibration, NoUsableCalibration, SDCMCostModelError) as error:
+        # The SDCM evaluator attaches the original TileOp error as its cause.
+        cause = error.__cause__ if isinstance(error, SDCMCostModelError) else error
+        if isinstance(cause, MissingTritonCalibration):
+            return dict(result, status='missing_calibration', reason=str(cause), missing={cause.spec['key']: cause.spec})
+        if isinstance(cause, NoUsableCalibration):
+            return dict(result, status='missing_calibration', reason=str(cause), missing={})
+        if isinstance(cause, (UnsupportedTTIR, UnsupportedTritonTileOp)):
+            return dict(result, status='unsupported_structure', reason=str(cause))
+        raise
+
+    finalize_kernel_launch_overhead(prediction, BackendType.ENG)
+    return dict(result, status='approximation', predicted_us=prediction.latency,
+                kernel_body_us=prediction.kernel_body_latency, kernel_launch_overhead_us=prediction.kernel_launch_overhead,
+                components_us=dict(vec=prediction.aiv_vec_time, mte2=prediction.aiv_mte2_time, mte3=prediction.aiv_mte3_time),
+                data_transfer_bytes=prediction.data_transfer, events=prediction.trace)
+
+
 def _analyze_prediction(result, operator, request, *, source_path=None, input_metadata=None, output_dir=None):
     """Build backend-owned context; callers only consume the JSON-compatible report."""
     op_input = getattr(operator, "op_input", None)
@@ -295,6 +348,7 @@ __all__ = [
     "build_backend_config",
     "explore_arch",
     "predict_operator",
+    "predict_ttir",
     "register_operator",
     "simulate_operator",
 ]

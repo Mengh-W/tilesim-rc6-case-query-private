@@ -22,7 +22,7 @@ from core.frontend.adaptor.hivm.hivm_utils import HIVMExtraParam
 
 
 @pytest.mark.parametrize('kind', ['ttir', 'hivm'])
-@pytest.mark.parametrize('policy', ['query', 'analysis', 'exports', 'legacy'])
+@pytest.mark.parametrize('policy', ['query', 'analysis', 'exports', 'legacy', 'no_param'])
 def test_output_policy_forwarding(kind, policy):
     output = {
         'query': OutputOptions(retain_trace=False, collect_pipe_utilization=False),
@@ -30,16 +30,19 @@ def test_output_policy_forwarding(kind, policy):
         'exports': OutputOptions(retain_trace=False, collect_pipe_utilization=False,
                                  export_event_trace=True, export_pipe_utilization=True),
         'legacy': None,
+        'no_param': None,
     }[policy]
-    param = SimpleNamespace(output=output, fast_mode=False)
+    param = None if policy == 'no_param' else SimpleNamespace(output=output, fast_mode=False)
     module = SimpleNamespace(funcs=[], attrs={})
     path = 'core.pipeline.triton.ttir_to_eng_sim' if kind == 'ttir' else 'core.pipeline.hivm.hivm_to_eng_sim'
     func = ttir_to_eng_sim if kind == 'ttir' else hivm_to_eng_sim
+    backend = resolve_backend(BackendConfig(target=BuiltinHardwareTarget(ArchName.from_value('910B1'))))
     with patch(path + '.build_mir_from_' + kind, return_value=module), patch(path + '.mir_module_to_eng_sim') as evaluate:
-        func('unused', object(), param=param)
+        func('unused', backend, param=param)
     opts = evaluate.call_args.kwargs
     expected = {'query': (False, False, False), 'analysis': (True, True, False),
-                'exports': (True, True, True), 'legacy': (True, True, True)}[policy]
+                'exports': (True, True, True), 'legacy': (True, True, True),
+                'no_param': (True, True, True)}[policy]
     assert tuple(opts[k] for k in ('retain_trace', 'collect_pipe_utilization', 'collect_debug_timeline')) == expected
     assert not opts.get('fast_mode', False)
     assert opts['retain_analysis_inputs'] == (policy == 'analysis')

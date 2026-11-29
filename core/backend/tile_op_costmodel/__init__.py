@@ -30,7 +30,7 @@ from .tile_op_registry import (
 
 from .ascend_c_api import predict_cce_cycles
 # 导入实现模块以完成 handler 注册；顺序沿用现有 costmodel 依赖关系。
-from . import plain_ops, ascend_c_api
+from . import plain_ops, ascend_c_api, triton
 from .dispatcher import (
     dispatch_tileop,
     dispatch_tileop_with_selection,

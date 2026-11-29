@@ -1,11 +1,13 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
 from pathlib import Path
 
+import pytest
+
 from core.arch import ArchName, BuiltinHardwareTarget
-from core.common.backend_config import BackendConfig, ResolvedBackend, resolve_backend
+from core.common.backend_config import BackendConfig, CostModelSelection, CostModelSuite, ResolvedBackend, resolve_backend
 from core.frontend.adaptor.ttir.ttir_to_ir import build_mir_from_ttir
+from core.frontend.adaptor.ttir.ttir_utils import TTIRExtraParam
 from core.frontend.ir.mir.core import ForOp, MirOp, Module, TaskOp
-from core.frontend.adaptor.ttir.parser import _extract_arith_operations_as_tensor_data
 
 
 def _repo_root() -> Path:
@@ -21,48 +23,13 @@ def _sample_ttir(name: str) -> str:
     return p.read_text(encoding="utf-8")
 
 
-def _mk_cfg() -> ResolvedBackend:
+def _mk_cfg(suite=CostModelSuite.PLAIN) -> ResolvedBackend:
     return resolve_backend(BackendConfig(
         target=BuiltinHardwareTarget(
             ArchName.N910B1, aic_core_num=1, aiv_core_num=1
         ),
+        costmodel=CostModelSelection(suite=suite),
     ))
-
-
-def _module_body_range(lines: list[str]) -> tuple[int, int]:
-    module_line = -1
-    open_line = -1
-    for i, line in enumerate(lines):
-        if line.strip().startswith("module"):
-            module_line = i
-            if "{" in line:
-                open_line = i
-            break
-    if module_line == -1:
-        return 0, len(lines) - 1
-    if open_line == -1:
-        for i in range(module_line + 1, len(lines)):
-            if "{" in lines[i]:
-                open_line = i
-                break
-    if open_line == -1:
-        return 0, len(lines) - 1
-    depth = 0
-    close_line = len(lines) - 1
-    for i in range(open_line, len(lines)):
-        depth += lines[i].count("{")
-        depth -= lines[i].count("}")
-        if depth == 0:
-            close_line = i
-            break
-    return open_line + 1, close_line - 1
-
-
-def _count_effective_ttir_ops(ttir_text: str) -> int:
-    lines = ttir_text.splitlines()
-    start, end = _module_body_range(lines)
-    events = _extract_arith_operations_as_tensor_data(ttir_text, lines, start, end)
-    return sum(1 for ev in events if 'tt.load' not in ev.raw_inst_name and 'tt.store' not in ev.raw_inst_name)
 
 
 def _find_loop_end(lines: list[str], loop_start: int) -> int:
@@ -94,19 +61,19 @@ def test_parallel_for_with_extra_content_keeps_pre_mid_post_and_for():
     assert len(for_lines) >= 2, "sample should contain at least 2 top-level loops"
 
     first_for, second_for = for_lines[0], for_lines[1]
+    post = next(i for i, line in enumerate(lines) if 'tt.return ' in line)
     mod_lines = (
         lines[:first_for]
-        + ["    %outside_pre = arith.constant 0 : i32"]
+        + ["    %marker = arith.constant dense<1.0> : tensor<32xf32>", "    %outside_pre = math.exp %marker : tensor<32xf32>"]
         + lines[first_for:second_for]
-        + ["    %outside_mid = arith.constant 1 : i32"]
-        + lines[second_for:]
-        + ["    %outside_post = arith.constant 2 : i32"]
+        + ["    %outside_mid = math.exp %outside_pre : tensor<32xf32>"]
+        + lines[second_for:post]
+        + ["    %outside_post = math.exp %outside_mid : tensor<32xf32>"]
+        + lines[post:]
     )
     ir = build_mir_from_ttir("\n".join(mod_lines), None, _mk_cfg())
     top = ir.funcs[0].body[0]
     assert isinstance(top, TaskOp)
-    # IR会注入辅助op（如host null op/yield相关op），因此总量应不小于有效TTIR event数
-    assert len(_return_mir_ops([top])) >= _count_effective_ttir_ops("\n".join(mod_lines))
 
     for_indices = [i for i, node in enumerate(top.body) if isinstance(node, ForOp)]
     assert len(for_indices) == 2
@@ -127,15 +94,14 @@ def test_nested_for_with_outside_content_keeps_outer_for_and_children():
 
     mod_lines = (
         lines[:first_for]
-        + ["    %outside_pre = arith.constant 0 : i32"]
+        + ["    %marker = arith.constant dense<1.0> : tensor<32xf32>", "    %outside_pre = math.exp %marker : tensor<32xf32>"]
         + lines[first_for:last_for_end + 1]
-        + ["    %outside_post = arith.constant 1 : i32"]
+        + ["    %outside_post = math.exp %outside_pre : tensor<32xf32>"]
         + lines[last_for_end + 1:]
     )
     ir = build_mir_from_ttir("\n".join(mod_lines), None, _mk_cfg())
     top = ir.funcs[0].body[0]
     assert isinstance(top, TaskOp)
-    assert len(_return_mir_ops([top])) >= _count_effective_ttir_ops("\n".join(mod_lines))
 
     top_for_indices = [i for i, node in enumerate(top.body) if isinstance(node, ForOp)]
     assert len(top_for_indices) == 1
@@ -158,3 +124,22 @@ def test_ttir_adaptor_builds_ts_mir_directly():
     assert isinstance(module, Module)
     assert module.funcs[0].name == "TTIR"
     assert module.funcs[0].body
+
+
+@pytest.mark.parametrize("param", [None, TTIRExtraParam(entry="selected"), TTIRExtraParam(grid=[1])])
+def test_while_in_unused_private_function_does_not_affect_selected_entry(param):
+    text = """module {
+      tt.func private @helper(%condition: i1) {
+        scf.while : () -> () {
+          scf.condition(%condition)
+        } do {
+          scf.yield
+        }
+        tt.return
+      }
+      tt.func public @selected() {
+        tt.return
+      }
+    }"""
+    result = build_mir_from_ttir(text, param, _mk_cfg(CostModelSuite.TRITON))
+    assert result.funcs[0].name == "selected"

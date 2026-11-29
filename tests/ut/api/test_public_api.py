@@ -67,6 +67,7 @@ def _target() -> ts.BuiltinHardwareTarget:
 
 
 def test_public_top_level_exports_are_available():
+    import tilesim.api as public_api
     import tilesim.arch as public_arch
 
     from tilesim.arch import ArchName
@@ -90,6 +91,9 @@ def test_public_top_level_exports_are_available():
     assert ts.TileOpModelStatus is not None
     assert ts.TileOpDispatchResult is not None
     assert ts.predict_tileop_with_selection is not None
+    assert ts.predict_ttir is public_api.predict_ttir
+    assert "predict_ttir" in ts.__all__
+    assert "predict_ttir" in public_api.__all__
     assert ts.OperatorResult is not None
     assert ts.OutputOptions is not None
     assert ts.by_index is not None

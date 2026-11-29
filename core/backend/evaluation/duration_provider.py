@@ -575,7 +575,9 @@ class MirCostModelDurationProvider:
 
     def _event_regions(self, event: Event) -> tuple[list[TensorRegion], list[TensorRegion]]:
         """处理 `_event_regions` 的职责。"""
-        input_regions = list(event.attrs.get("_input_regions") or event.reads)
+        # An explicit empty operand list can still have control-dependency reads.
+        operands = event.attrs.get("_input_regions")
+        input_regions = list(event.reads if operands is None else operands)
         output_regions = list(event.attrs.get("_output_regions") or event.writes)
         if event.op_code == TileOpCode.COPY:
             input_regions, output_regions = self._apply_l2_hit_profile(event, input_regions, output_regions)
@@ -583,8 +585,6 @@ class MirCostModelDurationProvider:
             input_regions = input_regions[1:3]
         if event.op_code == TileOpCode.GEMM and len(input_regions) >= 2:
             input_regions = input_regions[:2]
-        if event.op_code == TileOpCode.BROADCAST and output_regions:
-            input_regions = output_regions[:1]
         if event.op_code == TileOpCode.COPY and event.attrs.get("valid_shape") is not None:
             valid_shape = tuple(self._dim(dim) for dim in event.attrs["valid_shape"])
             input_regions = [replace(region, sizes=valid_shape,
@@ -617,6 +617,9 @@ class MirCostModelDurationProvider:
             sel.suite,
             sel.fallback_suite,
             sel.version,
+            # Triton costs distinguish x*x from x*y even at equal shapes.
+            tuple((r.storage_key, r.offsets) for r in input_regions) if sel.is_triton else (),
+            sel.data_dir,
             _freeze_cost_attrs(cost_attrs),
             tuple(event.attrs.get("_l2_probabilities", ())),
             self.collect_l2_transfers,
@@ -649,6 +652,7 @@ class MirCostModelDurationProvider:
         if input_regions is None or output_regions is None:
             input_regions, output_regions = self._event_regions(event)
         core_num = self._core_num(event)
+        attrs = self._resolved_cost_attrs(event) if cost_attrs is None else cost_attrs
         context = TileOpContext(
             arc_config=self.arc_config,
             core_num=core_num,
@@ -656,6 +660,7 @@ class MirCostModelDurationProvider:
             enable_small_pkt_bw=True,
             l2_probabilities=tuple(event.attrs.get("_l2_probabilities", ())),
             collect_l2_transfers=self.collect_l2_transfers,
+            data_dir=self.costmodel_selection.data_dir,
         )
         return TileOpEntity(
             magic=event.id,
@@ -663,7 +668,7 @@ class MirCostModelDurationProvider:
             i_operand=[self._to_tile(region) for region in input_regions],
             o_operand=[self._to_tile(region) for region in output_regions],
             context=context,
-            attrs=self._resolved_cost_attrs(event) if cost_attrs is None else cost_attrs,
+            attrs=attrs,
         )
 
     def _core_num(self, event: Event) -> int:

@@ -16,6 +16,7 @@ from core.frontend.adaptor.ttir.operation_parser import (
     _parse_reshape_type_operation,
     _parse_scalar_operation,
 )
+from core.frontend.adaptor.ttir.source_parser import _entry_source, _operation_attributes, _record_control
 from core.frontend.adaptor.ttir.structure import _find_module_body_lines
 from core.frontend.adaptor.ttir.tensor_parser import extract_tensor_shapes, parse_shape_from_string
 from core.frontend.adaptor.ttir.ttir_utils import data_type_mapping, init_logger
@@ -25,7 +26,7 @@ log_debug = logger.debug
 
 
 def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, end_line,
-                                           *, operation_parser=None, region_parser=None) -> List[InstEvent]:
+                                           *, operation_parser=None, region_parser=None, context=None) -> List[InstEvent]:
     # 提取操作并转换为TensorData
     inst_event_list = []
     operation_count = 0
@@ -33,11 +34,23 @@ def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, 
     output_tensor_mem_loc = {}  # ttir tensor标识 : 该tensor当前所在memory，用于store/load消费推断
     tensor_shapes = extract_tensor_shapes(mlir_code)
 
+    symbols = {arg['id']: dict(arg) for arg in context['arguments']} if context is not None else {}
+    scopes = []
+    leading_lines = mlir_code[:len(mlir_code) - len(mlir_code.lstrip())].count("\n")
     i = start_line
     while i < min(end_line + 1, len(lines)):
-        if not (line := lines[i].strip()) or 'scf.for' in line or 'scf.yield' in line:
+        line = lines[i].strip()
+        if context is not None and _record_control(line, i, symbols, scopes, context):
             i += 1
             continue
+        if not line or 'scf.for' in line or 'scf.yield' in line:
+            i += 1
+            continue
+        if context is not None:
+            operation = _operation_attributes(line, context['source'].get(i, {}), symbols)
+            if operation is None:
+                i += 1
+                continue
 
         source_line_index = i
         load_output_mem_loc = _infer_ttir_load_output_mem_loc(lines, i) if 'tt.load' in line else "UB"
@@ -60,23 +73,29 @@ def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, 
             'arith.truncf': (_parse_reshape_type_operation, [line, operation_count, tensor_shapes, mlir_code])
         }
 
-        typed_event = operation_parser(line, operation_count) if operation_parser else None
-        if typed_event is not None:
-            inst_event_list.append(typed_event)
-        extracted = typed_event is not None or any(
-            process_event(inst_event_list, func, args)
-            for pattern, (func, args) in operation_parsers.items()
-            if pattern in line
-        )
-
-        if line.endswith("({"):
-            parsed_region = region_parser(lines, i, operation_count) if region_parser else None
+        if line.endswith("({") or re.search(r'"?tt\.reduce"?\s*\(', line):
+            try:
+                parsed_region = region_parser(lines, i, operation_count) if region_parser else None
+            except NotImplementedError:
+                if context is None:
+                    raise
+                # The source semantics pass records unsupported combiners as diagnostics.
+                parsed_region = None
             inst_event, multi_line_num = (parsed_region if parsed_region is not None
                                           else _parse_multi_line_operation(lines, i, operation_count))
-            if inst_event is not None:
+            extracted = inst_event is not None
+            if extracted:
                 inst_event_list.append(inst_event)
-                extracted = True
             i += multi_line_num
+        else:
+            typed_event = operation_parser(line, operation_count) if operation_parser else None
+            if typed_event is not None:
+                inst_event_list.append(typed_event)
+            extracted = typed_event is not None or any(
+                process_event(inst_event_list, func, args)
+                for pattern, (func, args) in operation_parsers.items()
+                if pattern in line
+            )
 
         # 处理event之间的数据依赖
         tensor_ids = re.findall(r'%[\w]+', line)
@@ -114,8 +133,11 @@ def _extract_arith_operations_as_tensor_data(mlir_code: str, lines, start_line, 
             output_tensor_mem_loc[tensor_ids[0]] = output_tensors[0].mem_loc
 
         if inst_event_list:
-            leading_lines = mlir_code[:len(mlir_code) - len(mlir_code.lstrip())].count("\n")
-            inst_event_list[-1].source_line = source_line_index + 1 + leading_lines
+            if context is None:
+                inst_event_list[-1].source_line = source_line_index + 1 + leading_lines
+            else:
+                inst_event_list[-1].source_line = context['source'][source_line_index]['canonical_line']
+                inst_event_list[-1].attrs.update(ttir=operation, line=source_line_index)
         operation_count += 1
         i += 1
     return inst_event_list
@@ -129,11 +151,17 @@ def count_events_in_line_range(mlir_code: str, lines: List[str], start_line: int
     return len(events)
 
 
-def extract_arith_operations_as_tensor_data(mlir_code: str) -> List[InstEvent]:
-    """提取module花括号内所有操作并转换为TensorData列表"""
+def extract_arith_operations_as_tensor_data(mlir_code: str, *, entry=None, context=None,
+                                            operation_parser=None, region_parser=None) -> List[InstEvent]:
+    """Extract instruction events, optionally retaining the selected entry's typed SSA and source positions."""
+    if context is not None:
+        mlir_code = _entry_source(mlir_code, entry, context)
+        context['code'] = mlir_code
     lines = mlir_code.strip().split('\n')
     start_line, end_line = _find_module_body_lines(lines)
-    return _extract_arith_operations_as_tensor_data(mlir_code, lines, start_line, end_line)
+    return _extract_arith_operations_as_tensor_data(
+        mlir_code, lines, start_line, end_line, operation_parser=operation_parser,
+        region_parser=region_parser, context=context)
 
 
 def process_event(inst_event_list, parse_func, parse_func_args):

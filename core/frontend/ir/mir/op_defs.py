@@ -8,7 +8,7 @@ from core.frontend.ir.mir.effects import EffectKind
 from core.frontend.ir.mir.schema import AttrDef, EffectDef, OpDef
 
 
-_PERF_ATTRS = {
+_MEMORY_PIPELINE_ATTRS = {
     # A source PipeBarrier<PIPE_V> immediately following this API. Keep its
     # pending vector timing in the same CCE evaluation epoch.
     "pipe_barrier_after": AttrDef("expr", default=False),
@@ -21,6 +21,18 @@ _PERF_ATTRS = {
     "gm_strides": AttrDef("expr", default=None),
     "gm_allocation": AttrDef("str", default=None),
     "gm_slot": AttrDef("expr", default=None),
+}
+
+_PERF_ATTRS = {
+    **_MEMORY_PIPELINE_ATTRS,
+    # Compiler compute semantics do not belong to COPY. Even absent defaults
+    # would change its conservative layout/merge contract for other frontends.
+    "ttir_signature": AttrDef("expr", default=None),
+    "ttir_operand_dtypes": AttrDef("list", default=None),
+    "input_block_shapes": AttrDef("list", default=None),
+    "output_block_shape": AttrDef("list", default=None),
+    "arithmetic_flags": AttrDef("str", default=None),
+    "operand_transforms": AttrDef("list", default=None),
 }
 
 
@@ -259,7 +271,7 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         attrs={
             "async": AttrDef("bool", default=False),
             "valid_shape": AttrDef("list", default=None),
-            **_PERF_ATTRS,
+            **_MEMORY_PIPELINE_ATTRS,
         },
         effects=(
             EffectDef("src", EffectKind.READ),
@@ -515,13 +527,26 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
             "is_set_mask": AttrDef("bool", default=True),
         },
     ),
-    "ts.subs": _elementwise("ts.subs", TileOpCode.SUBS),
+    "ts.subs": OpDef(
+        name="ts.subs", op_code=TileOpCode.SUBS,
+        inputs=("lhs", "rhs"), outputs=("dst",), input_count_options=(1, 2),
+        attrs={"scalar": AttrDef("expr", default=None),
+               "scalar_side": AttrDef("str", default="right"), **_PERF_ATTRS},
+        effects=(EffectDef("lhs", EffectKind.READ), EffectDef("rhs", EffectKind.READ),
+                 EffectDef("dst", EffectKind.WRITE)),
+        core_units=(CoreUnit.VEC,), costmodel_key="SUBS",
+    ),
+    "ts.rsubs": _unary_api("ts.rsubs", TileOpCode.RSUBS, attrs={
+        "scalar": AttrDef("expr", required=True),
+        "scalar_side": AttrDef("str", default="left"),
+    }),
     "ts.divs": OpDef(
         name="ts.divs",
         op_code=TileOpCode.DIVS,
         inputs=("src",),
         outputs=("dst",),
-        attrs={"scalar": AttrDef("expr", default=None), **_PERF_ATTRS},
+        attrs={"scalar": AttrDef("expr", default=None),
+               "scalar_side": AttrDef("str", default="right"), **_PERF_ATTRS},
         effects=(
             EffectDef("src", EffectKind.READ),
             EffectDef("dst", EffectKind.WRITE),
@@ -632,6 +657,11 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         costmodel_key="SCALAR_AIC",
     ),
     "ts.abs": _unary("ts.abs", TileOpCode.ABS),
+    "ts.clamp": _unary_api("ts.clamp", TileOpCode.CLAMP, attrs={
+        "lower": AttrDef("expr", required=True),
+        "upper": AttrDef("expr", required=True),
+        "propagate_nan": AttrDef("str", required=True),
+    }),
     "ts.exp": _unary_api(
         "ts.exp",
         TileOpCode.EXP,
@@ -706,7 +736,8 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
     "ts.cast": _unary_api(
         "ts.cast",
         TileOpCode.CAST,
-        attrs={"round_mode": AttrDef("str", default="CAST_NONE")},
+        attrs={"round_mode": AttrDef("str", default="CAST_NONE"),
+               "cast_kind": AttrDef("str", default="numeric")},
     ),
     "ts.duplicate": OpDef(
         name="ts.duplicate",
@@ -1354,6 +1385,7 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
             **_PERF_ATTRS,
         },
     ),
+    "ts.strided_slice": _unary("ts.strided_slice", TileOpCode.STRIDED_SLICE),
     "ts.transpose": _unary_api("ts.transpose", TileOpCode.TRANSPOSE,
         {"permutation": AttrDef("list", default=None)}),
     "ts.cumsum": _unary("ts.cumsum", TileOpCode.CUMSUM),
@@ -1422,7 +1454,7 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         op_code=TileOpCode.REDUCE_SUM,
         inputs=("src",),
         outputs=("dst",),
-        attrs={"axis": AttrDef("int", required=True), "keepdim": AttrDef("bool", default=False), "independent_reductions": AttrDef("bool", default=False), **_PERF_ATTRS},
+        attrs={"axis": AttrDef("int", required=True), "keepdim": AttrDef("bool", default=False), "independent_reductions": AttrDef("bool", default=False), "reduction_combiner": AttrDef("str", default=None), "reduction_padding_valid": AttrDef("bool", default=None), **_PERF_ATTRS},
         effects=(
             EffectDef("src", EffectKind.READ),
             EffectDef("dst", EffectKind.WRITE),
@@ -1435,7 +1467,7 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         op_code=TileOpCode.REDUCE_MAX,
         inputs=("src",),
         outputs=("dst",),
-        attrs={"axis": AttrDef("int", required=True), "keepdim": AttrDef("bool", default=False), "independent_reductions": AttrDef("bool", default=False), **_PERF_ATTRS},
+        attrs={"axis": AttrDef("int", required=True), "keepdim": AttrDef("bool", default=False), "independent_reductions": AttrDef("bool", default=False), "reduction_combiner": AttrDef("str", default=None), "reduction_padding_valid": AttrDef("bool", default=None), **_PERF_ATTRS},
         effects=(
             EffectDef("src", EffectKind.READ),
             EffectDef("dst", EffectKind.WRITE),
@@ -1448,7 +1480,7 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         op_code=TileOpCode.REDUCE_MIN,
         inputs=("src",),
         outputs=("dst",),
-        attrs={"axis": AttrDef("int", required=True), "keepdim": AttrDef("bool", default=False), "independent_reductions": AttrDef("bool", default=False), **_PERF_ATTRS},
+        attrs={"axis": AttrDef("int", required=True), "keepdim": AttrDef("bool", default=False), "independent_reductions": AttrDef("bool", default=False), "reduction_combiner": AttrDef("str", default=None), "reduction_padding_valid": AttrDef("bool", default=None), **_PERF_ATTRS},
         effects=(
             EffectDef("src", EffectKind.READ),
             EffectDef("dst", EffectKind.WRITE),

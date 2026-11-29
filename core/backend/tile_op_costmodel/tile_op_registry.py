@@ -255,7 +255,7 @@ def _tile_op_dispatch(
     # Ascend C lowering embeds allocation identities in CCE/VF operands.
     # Shape-only reuse would return another call's buffers and aliasing.
     storage_key = ()
-    if op_type is TileOpType.ASCEND_C_API:
+    if op_type in (TileOpType.ASCEND_C_API, TileOpType.TRITON):
         storage_key = (tile_op.magic, tuple(
             (operand.magic, operand.raw_magic)
             for operand in (*tile_op.i_operand, *tile_op.o_operand)
@@ -367,6 +367,10 @@ def _validate_backend_handler(func, opcode, op_type, arch, version) -> None:
 
 
 def _builtin_model_status(opcode: TileOpCode, op_type: TileOpType) -> tuple[TileOpModelStatus, str]:
+    if op_type is TileOpType.TRITON:
+        if opcode is TileOpCode.COPY:
+            return TileOpModelStatus.REAL, "delegates transfers to the existing bandwidth model"
+        return TileOpModelStatus.APPROXIMATION, "measured isolated Triton TileOp; subsequent VF fusion is not modeled"
     if op_type is TileOpType.ASCEND_C_API:
         return _ascend_c_api_model_status(opcode)
     if opcode in {

@@ -47,7 +47,7 @@ from core.backend.tile_op_costmodel import (
     predict_tileop_with_selection,
     tileop_model,
 )
-from tilesim.api import build_backend_config, explore_arch, predict_operator, register_operator, simulate_operator
+from tilesim.api import build_backend_config, explore_arch, predict_operator, predict_ttir, register_operator, simulate_operator
 
 
 from tilesim.bottleneck_analysis import BottleneckContext, analyze_bottlenecks, bottleneck_analyzers
@@ -97,6 +97,7 @@ __all__ = [
     "predict_operator",
     "predict_tileop",
     "predict_tileop_with_selection",
+    "predict_ttir",
     "register_operator",
     "simulate_operator",
     "tileop_model",

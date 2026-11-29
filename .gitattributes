@@ -1,0 +1,3 @@
+# Captured TTIR is checksum-verified by regression manifests. Preserve bytes,
+# including CRLF captures; keep ordinary whitespace checks enabled.
+*.ttir -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

@@ -1,46 +1,35 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 import ast
-from dataclasses import replace
+import math
 import re
+from copy import deepcopy
+from dataclasses import replace
+from itertools import product
 from typing import List
 
 from core.arch import ArchFamily
-from core.common.tile_op_enum import TileOpCode
 from core.common.backend_config import ResolvedBackend
-from core.frontend.adaptor.ttir.events import TensorData
 from core.common.entity import DType, MemLoc
-from core.frontend.adaptor.ttir.structure import find_module_body_lines, get_loop_layout
-from core.frontend.adaptor.ttir.ttir_utils import init_logger
-from core.frontend.ir.mir.core import Module, SourceLoc, MirOp, ForOp
-from core.frontend.ir.mir.scalar import ScalarAssign, ScalarCarry
-from core.frontend.adaptor.mir_utils import ForNode, OpNode, RangeRef, TaskNode, TensorRef, VarRef, adaptor_nodes_to_mir
-
-from core.frontend.adaptor.ttir.typed_events import TypedEvent, extract_engineering_events
+from core.common.tile_op_enum import TileOpCode
+from core.frontend.adaptor.mir_utils import (
+    ForNode, IfNode, OpNode, RangeRef, TaskNode, TensorRef, VarRef, adaptor_nodes_to_mir, tensor_to_region,
+)
+from core.frontend.adaptor.ttir.events import TensorData
+from core.frontend.adaptor.ttir.operations import ENG_OPCODES, TTIR_OPCODES
+from core.frontend.adaptor.ttir.parser import extract_arith_operations_as_tensor_data
+from core.frontend.adaptor.ttir.semantics import annotate_mir, enrich_events, unrepresented_source_types
+from core.frontend.adaptor.ttir.source_parser import UnsupportedTTIR
+from core.frontend.adaptor.ttir.specialization import SpecializedSemantics
+from core.frontend.adaptor.ttir.structure import get_loop_layout
+from core.frontend.adaptor.ttir.typed_events import (
+    TypedEvent, extract_engineering_events, parse_typed_operation, parse_typed_region,
+)
 from core.frontend.adaptor.ttir.while_lowering import lower_while_loops
+from core.frontend.ir.mir.core import ForOp, IfOp, MirOp, Module, SourceLoc, TaskOp
+from core.frontend.ir.mir.effects import Effect
+from core.frontend.ir.mir.scalar import ScalarAssign, ScalarCarry
 
-logger = init_logger()
-
-ttir_to_tile_op = {
-    'arith.addi': TileOpCode.ADD,
-    'arith.addf': TileOpCode.ADD,
-    'arith.muli': TileOpCode.MUL,
-    'arith.cmpi': TileOpCode.NOT_EQUAL,
-    'arith.cmpf': TileOpCode.GREATER_EQUAL,
-    'arith.select': TileOpCode.SELECT,
-    'arith.maxnumf': TileOpCode.MAX,
-    'arith.divf': TileOpCode.DIV,
-    'math.exp': TileOpCode.EXP,
-    'arith.subf': TileOpCode.SUB,
-    'tensor.insert_slice': TileOpCode.COPY,
-    'tt.reduce_add': TileOpCode.REDUCE_SUM,
-    'tt.reduce_max': TileOpCode.REDUCE_MAX,
-    'tt.broadcast': TileOpCode.BROADCAST,
-    'tt.dot': TileOpCode.GEMM,
-    'tt.trans': TileOpCode.TRANSPOSE,
-    'arith.mulf': TileOpCode.MUL,
-    'arith.truncf': TileOpCode.CAST,
-    'math.log2': TileOpCode.LOG
-}
+_WHILE_HEADER = re.compile(r'(?m)^\s*(?:%[^=\n]+\s*=\s*)?scf\.while\b')
 
 
 def ttir_symbol_name(name: str) -> str:
@@ -49,11 +38,10 @@ def ttir_symbol_name(name: str) -> str:
 
 
 class TTIRToIrBuilder:
-    def __init__(self, mlir_code: str, param, sim_config, source_lines=None, scalar_carries=None, scalar_assignments=None):
+    def __init__(self, mlir_code: str, param, sim_config):
         self.mlir_code = mlir_code
-        self.source_lines = source_lines
-        self.scalar_carries = scalar_carries or {}
-        self.scalar_assignments = scalar_assignments or {}
+        self.scalar_carries = {}
+        self.scalar_assignments = {}
         self.param = param
         self.sim_config = sim_config
         self.task_id = 0
@@ -61,18 +49,27 @@ class TTIRToIrBuilder:
         self.all_tensors = {}
         self._inst_events = []
         self._event_cursor = 0
+        self.properties, self.regions, self.context, self._locations = {}, {}, {}, {}
+        self._dependency_reads = {}
+        self.opcodes = TTIR_OPCODES
 
     def _is_memloc_coretype_different(self, memloc_1, memloc_2):
         aiv_set = {'UB'}
         aic_set = {'L1', 'L0C'}
         return (memloc_1 in aiv_set and memloc_2 in aic_set) or (memloc_2 in aiv_set and memloc_1 in aic_set)
 
-    def convert_tensor(self, tensor: TensorData) -> TensorRef:
+    def convert_tensor(self, tensor: TensorData, *, gm_address: dict | None = None) -> TensorRef:
         """将TensorData转换成TensorRef"""
         tensor_shape = list(tensor.shape)
         tensor_dtype = DType.from_str(tensor.d_type)
         tensor_mem_loc = MemLoc.from_str(tensor.mem_loc)
-        return TensorRef(tensor.name, tensor_shape, tensor_dtype, tensor_mem_loc)
+        if gm_address is not None:
+            offset = gm_address['gm_byte_offset'] // tensor_dtype.size
+            return TensorRef('gm_' + gm_address['gm_allocation'], tensor_shape, tensor_dtype, tensor_mem_loc,
+                             offsets=[0] * (len(tensor_shape) - 1) + [offset], physical_address=gm_address)
+        region = self.regions.get((tensor.name, tensor.mem_loc), {})
+        return TensorRef(region.get('name', tensor.name), tensor_shape, tensor_dtype, tensor_mem_loc,
+                         offsets=region.get('offsets'),physical_address=region.get('physical_address'))
 
     def _remove_all_tensor_versions(self, tensor_name):
         for k in list(self.all_tensors):
@@ -107,7 +104,7 @@ class TTIRToIrBuilder:
                     ret.append(last_tensor_ir)
                     continue
                 new_tensor_name = tensor.name + "_" + tensor.mem_loc
-                tensor_ir.name = new_tensor_name
+                tensor_ir.name = self.regions.get((tensor.name, tensor.mem_loc), {}).get('name', new_tensor_name)
                 tensor_ir.shape = list(last_same_tensor.shape)
                 tensor_ir.dtype = DType.from_str(last_same_tensor.d_type)
                 ret.append(tensor_ir)
@@ -162,38 +159,69 @@ class TTIRToIrBuilder:
 
     def _build_op_irs_from_events(self, inst_event_list, task: TaskNode):
         for inst_event in inst_event_list:
-            before = len(task.body)
-            self._build_single_inst_event(inst_event, task)
-            loc = SourceLoc(str(getattr(self.param, "ttir_path", None) or "<TTIR>"),
-                            getattr(inst_event, "source_line", None))
-            for node in task.body[before:]:
+            if not inst_event.attrs.get('emit', True):
+                continue
+            first = len(task.body)
+            self._build_event(inst_event, task)
+            location = inst_event.attrs.get('ttir', {}).get('location', {})
+            for node in task.body[first:]:
+                self._locations[id(node)] = location
                 if isinstance(node, OpNode):
-                    node.loc = loc
+                    reads = [*inst_event.attrs.get('address_reads', ()), *inst_event.attrs.get('control_reads', ())]
+                    if reads:
+                        self._dependency_reads[id(node)] = [
+                            tensor_to_region(self.convert_tensor(t)) for t in {t.name: t for t in reads}.values()]
+                    node.loc = SourceLoc(
+                        str(getattr(self.param, "ttir_path", None) or "<TTIR>"),
+                        getattr(inst_event, "source_line", None),
+                    )
 
-    def _build_single_inst_event(self, inst_event, task):
+    def _build_event(self, inst_event, task):
         if inst_event.raw_inst_name == 'tilesim.runtime':
             name = inst_event.output_tensors[0].name
             if name in self.scalar_assignments:
                 task.body.append(MirOp(op='ts.null_op', scalar_effect=ScalarAssign(
                     ttir_symbol_name(name), self._str_to_expr_ir(self.scalar_assignments[name]))))
             return
+        gm_address = inst_event.attrs.get('physical_address')
         if inst_event.raw_inst_name == 'tt.load':
+            if gm_address is not None:
+                src, = inst_event.input_tensors
+                dst, = inst_event.output_tensors
+                gm = self.convert_tensor(src, gm_address=gm_address)
+                task.body.append(OpNode(TileOpCode.COPY, [gm], [self.convert_tensor(dst)],
+                                        attrs=inst_event.attrs.get('attributes')))
+                self.all_tensors[dst.name] = dst
+                return
             self._parse_tensors(inst_event.input_tensors, task, flush_tensor=True)
             self._parse_tensors(inst_event.output_tensors, task)
+            if task.body and 'attributes' in inst_event.attrs:
+                task.body[-1].attrs = dict(inst_event.attrs.get('attributes', {}))
             return
         if inst_event.raw_inst_name == 'tt.store':
             input_tensors = self._parse_tensors(inst_event.input_tensors, task)
+            if gm_address is not None:
+                # Use the store's UB view even if the producer loaded a shorter prefix.
+                src, = input_tensors
+                input_tensors = [replace(src, shape=list(inst_event.input_tensors[0].shape))]
             output_tensors = []
             for tensor in inst_event.output_tensors or []:
-                tensor_ir = self.convert_tensor(tensor)
-                tensor_ir.name = f"{tensor_ir.name}_GM_STORE"
+                tensor_ir = self.convert_tensor(tensor, gm_address=gm_address)
+                if gm_address is None and (tensor.name, tensor.mem_loc) not in self.regions:
+                    tensor_ir.name = f"{tensor_ir.name}_GM_STORE"
                 output_tensors.append(tensor_ir)
-            task.body.append(OpNode(op_code=TileOpCode.COPY, inputs=input_tensors, outputs=output_tensors))
+            task.body.append(OpNode(op_code=TileOpCode.COPY, inputs=input_tensors, outputs=output_tensors,
+                                    attrs=inst_event.attrs.get('attributes')))
             return
         typed = isinstance(inst_event, TypedEvent)
         op_type = (inst_event.tile_opcode if typed else
                    TileOpCode.NULL_OP if '(raw)' in inst_event.inst_name else
-                   ttir_to_tile_op.get(inst_event.raw_inst_name, TileOpCode.NULL_OP))
+                   self.opcodes.get(inst_event.raw_inst_name, TileOpCode.NULL_OP))
+        op_type = inst_event.attrs.get('op_code', op_type)
+        attrs = {}
+        if typed and 'independent_reductions' in inst_event.attrs:
+            attrs.update(axis=inst_event.attrs['axis'], independent_reductions=True)
+        attrs.update(inst_event.attrs.get('attributes', {}))
         if typed:
             # Explicit TTIR operand types override earlier raw-event guesses.
             for tensor in inst_event.input_tensors:
@@ -216,14 +244,14 @@ class TTIRToIrBuilder:
             ])
         else:
             task.body.append(OpNode(op_code=op_type, inputs=input_tensors, outputs=output_tensors,
-                                    attrs=inst_event.attrs if typed else None))
+                                    attrs=attrs))
 
     def _parse_segment_ops(self, lines: list[str], start_line: int, end_line: int) -> list[OpNode]:
         if start_line > end_line:
             return []
-        seg_event_num = len(extract_engineering_events(self.mlir_code, lines, start_line, end_line))
-        seg_events = self._inst_events[self._event_cursor: self._event_cursor + seg_event_num]
-        self._event_cursor += seg_event_num
+        seg_events = [event for event in self._inst_events
+                      if start_line <= event.attrs['line'] <= end_line]
+        self._event_cursor += len(seg_events)
         seg_task = TaskNode(name='ttir_segment')
         self._build_op_irs_from_events(seg_events, seg_task)
         return seg_task.body
@@ -264,7 +292,8 @@ class TTIRToIrBuilder:
             else:
                 loop_body = self._build_body_with_loops(lines, all_loops, child_ids, body_start, body_end)
 
-            if not child_ids:
+            control = self.controls.get(loop_start, {})
+            if not child_ids and not control.get('single_iteration'):
                 loop_task = TaskNode(name='ttir_leaf_loop', body=list(loop_body))
                 self._add_host_op(loop_task, for_range)
                 loop_body = loop_task.body
@@ -279,7 +308,10 @@ class TTIRToIrBuilder:
                                                 yield_tensor_ir[0].mem_loc)
                     loop_body.append(OpNode(op_code=TileOpCode.NULL_OP, inputs=yield_tensor_ir, outputs=[return_tensor_ir]))
 
-            body.append(ForNode(index=for_range, body=loop_body))
+            if control.get('single_iteration'):
+                body.extend(loop_body)
+            else:
+                body.append(ForNode(index=for_range, body=loop_body))
             cursor = loop_end + 1
 
         if cursor <= end_line:
@@ -287,53 +319,152 @@ class TTIRToIrBuilder:
         return body
 
     def _parse_ttir_nodes(self) -> list[TaskNode]:
-        # eng侧需要按module完整内容构建IR，因此使用module范围的全量event流
-        if re.search(r'(?m)^\s*(?:%[^=\n]+\s*=\s*)?scf\.while\b', self.mlir_code):
-            raise NotImplementedError(
-                "Unsupported scf.while syntax after counted-loop normalization")
-        self._inst_events = extract_engineering_events(self.mlir_code)
-        if self.source_lines is not None:
-            for event in self._inst_events:
-                event.source_line = self.source_lines[event.source_line - 1]
-        self._event_cursor = 0
+        parsed = {}
+        self._inst_events = extract_arith_operations_as_tensor_data(
+            self.mlir_code, entry=getattr(self.param, 'entry', None), context=parsed,
+            operation_parser=parse_typed_operation, region_parser=parse_typed_region)
+        if getattr(self.param, 'grid', None) is not None:
+            return self._specialize_launch(parsed)
+        self.context, self.properties, self.regions = enrich_events(
+            self._inst_events, parsed, bindings=getattr(self.param, 'bindings', None))
+        self.mlir_code = parsed['code']
+        self.controls = {control['line']: control for control in parsed['controls'] if control['kind'] == 'enter'}
+        return self._build_structured_task()
 
-        lines = self.mlir_code.strip().split('\n')
-        module_start, module_end = find_module_body_lines(self.mlir_code)
-        out_task = TaskNode(name='ttir_out_task')
+    def _engineering_nodes(self, dynamic_shape):
+        if (getattr(self.param, 'entry', None) is not None or getattr(self.param, 'grid', None) is not None
+                or getattr(self.param, 'bindings', None) or getattr(self.param, 'tensor_inputs', None)):
+            raise ValueError('For entry, grid, bindings or tensor_inputs, use predict_ttir()')
+        lowered = lower_while_loops(self.mlir_code, dynamic_shape)
+        if _WHILE_HEADER.search(lowered.text):
+            raise NotImplementedError('Unsupported scf.while syntax after counted-loop normalization')
+        self.mlir_code = lowered.text
+        self.scalar_carries = lowered.scalar_carries
+        self.scalar_assignments = lowered.scalar_assignments
+        self._inst_events = extract_engineering_events(self.mlir_code)
+        leading_lines = self.mlir_code[:len(self.mlir_code) - len(self.mlir_code.lstrip())].count('\n')
+        for event in self._inst_events:
+            event.attrs['line'] = event.source_line - leading_lines - 1
+            event.source_line = lowered.source_lines[event.source_line - 1]
+        self.controls = {}
+        self.opcodes = ENG_OPCODES
+        return self._build_structured_task('ttir_out_task')
+
+    def _build_structured_task(self, name='triton_program'):
+        self._event_cursor = 0
         layout = get_loop_layout(self.mlir_code, self.sim_config.aiv_core_num)
+        lines = layout['lines']
+        module_start, module_end = layout['module_start'], layout['module_end']
+        out_task = TaskNode(name=name)
         all_loops = layout['all_loops']
+        for line, control in self.controls.items():
+            if line in all_loops and 'bounds' in control:
+                for position, key in enumerate(('start_formula', 'end_formula', 'step_formula')):
+                    # Keep the engineering loop analyzer's SSA formula when
+                    # enriched semantics cannot express this integer bound.
+                    if position not in control.get('unresolved_bounds', ()):
+                        all_loops[line][key] = str(control['bounds'][position])
         top_level_loops = layout['top_level_loops']
         if all_loops and top_level_loops:
             out_task.body = self._build_body_with_loops(
-                lines, all_loops, top_level_loops, module_start, module_end
-            )
+                lines, all_loops, top_level_loops, module_start, module_end)
         else:
             out_task.body = self._parse_segment_ops(lines, module_start, module_end)
-
-        # 防御性检查：确保event消费完毕
         if self._event_cursor != len(self._inst_events):
-            logger.warning(f"TTIR event消费未对齐: consumed={self._event_cursor}, total={len(self._inst_events)}")
+            raise ValueError('TTIR event consumption is not aligned with loop regions')
         return [out_task]
 
-    def parse_ttir_mir(self) -> Module:
-        module = adaptor_nodes_to_mir("TTIR", self._parse_ttir_nodes())
-        def attach(nodes):
-            for index, node in enumerate(nodes):
-                if isinstance(node, ForOp):
-                    carries = self.scalar_carries.get('%' + node.index.name.removeprefix('ttir_'), ())
-                    nodes[index] = node = replace(node, scalar_carries=tuple(
-                        ScalarCarry(ttir_symbol_name(name), self._str_to_expr_ir(initial),
-                                    self._str_to_expr_ir(yielded), ttir_symbol_name(result))
-                        for name, initial, yielded, result in carries))
-                if hasattr(node, 'body'):
-                    attach(node.body)
-        for func in module.funcs:
-            attach(func.body)
+    def _specialize_launch(self, parsed):
+        grid=list(self.param.grid)
+        if not 1<=len(grid)<=3 or any(type(n) is not int or n<1 for n in grid):
+            raise ValueError('Launch grid requires one to three positive integers')
+        grid += [1]*(3-len(grid))
+        if math.prod(grid)>4096:
+            raise ValueError('Concrete launch specialization is limited to 4096 programs')
+        task=TaskNode(name='triton_launch', indices=[VarRef('ttir_program',RangeRef(0,math.prod(grid),1))])
+        diagnostics = []
+        template=self._inst_events
+        # x is the fastest-varying launch coordinate.
+        for ordinal, (z,y,x) in enumerate(product(range(grid[2]),range(grid[1]),range(grid[0]))):
+            bindings=dict(self.param.bindings)
+            for axis,pid,n in zip('xyz',(x,y,z),grid):
+                for key,value in (('program_id.'+axis,pid),('num_programs.'+axis,n)):
+                    if key in bindings and bindings[key]!=value:
+                        raise ValueError('Explicit program binding conflicts with launch grid: '+key)
+                    bindings[key]=value
+            events=deepcopy(template)
+            unknown_types = unrepresented_source_types(events)
+            if unknown_types:
+                raise UnsupportedTTIR(f'Unrepresented TTIR source types: {unknown_types}')
+            semantics = SpecializedSemantics(events, deepcopy(parsed), bindings, self.param.tensor_inputs)
+            context = semantics.run()
+            if ordinal == 0:
+                self.context = context
+            diagnostics.extend(dict(d, program=ordinal) for d in context['diagnostics'])
+            prefix=f'p{ordinal}_'
+            # Local allocations are per-program; GM allocation names stay shared.
+            self.properties.update({prefix+k:v for k,v in semantics.value_properties.items()})
+            for (name,mem),region in semantics.regions.items():
+                value=deepcopy(region)
+                if mem!='GM':value['name']=prefix+value['name']
+                local=value.get('physical_address',{}).get('hivm_local_view')
+                if local:local['root']=prefix+local['root']
+                self.regions[(prefix+name,mem)]=value
+            for event in events:
+                for attr in ('input_tensors','output_tensors'):
+                    setattr(event,attr,[replace(t,name=prefix+t.name) for t in getattr(event,attr) or []])
+                for attr in ('address_reads', 'control_reads'):
+                    if attr in event.attrs:
+                        event.attrs[attr] = [replace(t, name=prefix+t.name) for t in event.attrs[attr]]
+            segment=TaskNode(name=f'program_{ordinal}')
+            self.all_tensors={}
+            self._build_op_irs_from_events(events,segment)
+            task.body.append(IfNode(f'ttir_program == {ordinal}',segment.body))
+        self.context['diagnostics'] = diagnostics
+        return [task]
+
+    def parse_ttir_mir(self, dynamic_shape=None) -> Module:
+        triton = self.sim_config.costmodel.is_triton
+        nodes = self._parse_ttir_nodes() if triton else self._engineering_nodes(dynamic_shape)
+        module = adaptor_nodes_to_mir(self.context['entry'] if triton else 'TTIR', nodes)
+
+        def source_ops(body):
+            for node in body:
+                if isinstance(node, (TaskNode, ForNode)):
+                    yield from source_ops(node.body)
+                elif isinstance(node, IfNode):
+                    yield from source_ops(node.then_body)
+                    yield from source_ops(node.else_body)
+                else:
+                    yield node
+        source_nodes = list(source_ops(nodes))
+        source_iter = iter(source_nodes)
+
+        def attach_effects(body):
+            for index, op in enumerate(body):
+                if isinstance(op, ForOp):
+                    key = '%' + op.index.name.removeprefix('ttir_')
+                    if key in self.scalar_carries:
+                        body[index] = op = replace(op, scalar_carries=tuple(
+                            ScalarCarry(ttir_symbol_name(name), self._str_to_expr_ir(initial),
+                                        self._str_to_expr_ir(yielded), ttir_symbol_name(result))
+                            for name, initial, yielded, result in self.scalar_carries[key]))
+                if isinstance(op, (TaskOp, ForOp)):
+                    attach_effects(op.body)
+                elif isinstance(op, IfOp):
+                    attach_effects(op.then_body)
+                    attach_effects(op.else_body)
+                elif isinstance(op, MirOp):
+                    reads = self._dependency_reads.get(id(next(source_iter)), [])
+                    # Keep the transfer destination last: COPY pipeline
+                    # classification uses its first and last memory effects.
+                    op.effects[-1:-1] = [Effect.read(region) for region in reads]
+        attach_effects(module.funcs[0].body)
+        if triton:
+            module.attrs['ttir_context'] = self.context
+            annotate_mir(module, self.properties, [self._locations.get(id(node), {}) for node in source_nodes])
         return module
 
 
 def build_mir_from_ttir(mlir_code: str, param, backend_config: ResolvedBackend, dynamic_shape=None) -> Module:
-    lowered = lower_while_loops(mlir_code, dynamic_shape)
-    ir_builder = TTIRToIrBuilder(lowered.text, param, backend_config, lowered.source_lines,
-                                 lowered.scalar_carries, lowered.scalar_assignments)
-    return ir_builder.parse_ttir_mir()
+    return TTIRToIrBuilder(mlir_code, param, backend_config).parse_ttir_mir(dynamic_shape)
