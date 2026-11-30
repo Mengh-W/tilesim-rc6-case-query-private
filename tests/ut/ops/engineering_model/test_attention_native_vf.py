@@ -306,23 +306,29 @@ ROOT_PATH = Path(__file__).resolve().parents[4]
 
 
 @pytest.mark.parametrize('dtype', ['float16', 'bfloat16'])
-def test_lightning_weighted_scores_preserve_float_bits(dtype):
+@pytest.mark.parametrize('stage,lane', [(1, 0), (0, 1)])
+def test_lightning_weighted_scores_preserve_float_bits(dtype, stage, lane):
     rng = np.random.default_rng(86)
-    qk = rng.normal(size=(8, 128)).astype(np.float32)
-    weights = rng.uniform(-1, 1, (1, 8)).astype(np.float32)
+    # The tail group gives each lane one row. Each stage and query row has distinct data.
+    scores = rng.normal(size=(2, 2, 8, 128)).astype(np.float32)
+    weights = rng.uniform(-1, 1, (2, 2, 16)).astype(np.float32)
     if dtype == 'float16':
         weights = weights.astype(np.float16)
     else:
         weights = (weights.view(np.uint32) & 0xffff0000).view(np.float32)
+    reduced = np.full((2, 2, 128), 0xfeedbeef, np.uint32)
+    reference = reduced.copy()
     env = dict(T=LightningRuntime(), Q_TYPE=dtype, W_TYPE=dtype, IS_FP16=int(dtype == 'float16'), G=8, row=0,
-               cube_score=qk, weights_ub=weights, score_tile_ub=np.zeros((1, 128), np.uint32), SPLIT_M=0)
+               score_pipe=scores, weight_pipe=weights, reduced_pipe=reduced,
+               stage=stage, kt=0, group_key_end=128,
+               lane=lane)
     run_task_vfs(ROOT_PATH / 'ops/eng/lightning_indexer/a5/dsl.py', 'li_vector_reduce', env, {'MulWeightAndReduceSum'})
     expected = np.zeros(128, np.float32)
     for head in range(8):
-        expected += np.maximum(qk[head], 0) * np.float32(weights[0, head])
+        expected += np.maximum(scores[lane, stage, head], 0) * np.float32(weights[stage, 0, head])
     bits = expected.view(np.uint32)
-    keys = bits ^ np.where(bits & 0x80000000, np.uint32(0xffffffff), np.uint32(0x80000000))
-    np.testing.assert_array_equal(env['score_tile_ub'][0], keys)
+    reference[stage, 0] = bits ^ np.where(bits & 0x80000000, np.uint32(0xffffffff), np.uint32(0x80000000))
+    np.testing.assert_array_equal(reduced, reference)
 
 
 @pytest.mark.parametrize('dtype,invalid_bits', [('float16', 0xfc00), ('bfloat16', 0xff80)])

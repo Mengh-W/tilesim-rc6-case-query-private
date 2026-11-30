@@ -29,7 +29,11 @@ from core.frontend.dsl import T
     SPLIT_M,
     MAX_BLOCKS,
     BLOCK_SIZE,
-) = T.define_symbol(23)
+    TILE_BASES,
+    PART_BASES,
+    QUERY_SLOTS,
+    CORE_TILE_COUNTS,
+) = T.define_symbol(27)
 
 
 @T.prim_func
@@ -44,172 +48,306 @@ def lightning_indexer(
     SparseIndices: T.Tensor((B, Q_SEQ, 1, SPARSE_COUNT), "int32"),
     SparseValues: T.Tensor((B, Q_SEQ, 1, SPARSE_COUNT), Q_TYPE),
 ):
-    score_pipe = T.BroadcastPipe(
-        "li_score_ub",
-        shape=(M_BASE, K_SEQ_ALIGN),
-        dtype="float32",
-        mem_loc="UB",
+    # Each key tile and active M part reads the same group of Q rows from L1.
+    parts = 1 + SPLIT_M
+    query_pipe = T.BroadcastPipe(
+        "li_query_l1",
+        shape=(M_BASE, 128),
+        dtype=Q_TYPE,
+        mem_loc="L1",
         capacity=2,
-        fanout=2,
+        fanout=T.max(2, KEY_TILES * parts),
+        fixed_slots=True,
         bind="same_cv_group",
     )
-    full_groups = Q_SEQ // S1_BASE
-    tail_rows = Q_SEQ % S1_BASE
-    if full_groups > 0:
-        workspace_ready_pipe = T.BroadcastPipe(
-            capacity=B * full_groups, fanout=S1_BASE, producers=2, bind="same_cv_group",
-        )
-    if tail_rows == 1:
-        tail_ready_pipe = T.QueuePipe(capacity=B, producers=2, bind="same_cv_group")
-    elif tail_rows > 1:
-        tail_ready_pipe = T.BroadcastPipe(capacity=B, fanout=tail_rows, producers=2, bind="same_cv_group")
+    key_pipe = T.QueuePipe(
+        "li_key_l1",
+        shape=(128, 128),
+        dtype=Q_TYPE,
+        mem_loc="L1",
+        capacity=3,
+        fixed_slots=True,
+        bind="same_cv_group",
+    )
+    query_l0 = T.QueuePipe(
+        "li_query_l0", shape=(128, 128), dtype=Q_TYPE, mem_loc="L0A",
+        capacity=2, bind="same_cv_group", fixed_slots=True,
+    )
+    key_l0 = T.BroadcastPipe(
+        "li_key_l0", shape=(128, 128), dtype=Q_TYPE, mem_loc="L0B",
+        capacity=2, fanout=2, bind="same_cv_group", fixed_slots=True,
+    )
+    cube_ready = T.QueuePipe(
+        "li_score_l0c", shape=(128, 128), dtype="float32", mem_loc="L0C",
+        capacity=2, bind="same_cv_group", fixed_slots=True,
+    )
+    # Each AIV owns two score stages of M_BASE / 2 rows in its local UB.
+    score_pipe = T.BroadcastPipe(
+        "li_score_ub", shape=(2, 2, M_BASE // 2, 128), dtype="float32", mem_loc="UB",
+        capacity=2, fanout=2, bind="same_cv_group",
+    )
+    # Only the final FIXPIPE part publishes the tile to both vector lanes.
+    score_part_ready = T.QueuePipe(capacity=2, bind="same_cv_group")
+    score_free = T.QueuePipe(capacity=2, producers=2, bind="same_cv_group")
     lane_rows = T.ceildiv(S1_BASE, 2)
-
-    with T.task("li_cube", grid=(B, QUERY_GROUPS_PER_BATCH), core_type="AIC") as (b, qg):
+    # ProcessVec1 has two UB stages per AIV. Its channel is shared by both
+    # AIVs, so the slot includes the lane while the local UB address uses info.loop % 2.
+    # Both lanes observe the S2 iteration, including a tail lane that only acknowledges it.
+    # DataCopyPad aligns each FP16/BF16 weight row to a 32-byte block.
+    weight_pipe = T.QueuePipe(
+        "li_weight_ub",
+        shape=(2, lane_rows, T.ceildiv(G, 16) * 16),
+        dtype=W_TYPE,
+        mem_loc="UB",
+        capacity=4,
+        fixed_slots=True,
+        bind="same_cv_group",
+    )
+    reduced_pipe = T.QueuePipe(
+        "li_reduced_ub",
+        shape=(2, lane_rows, 128),
+        dtype="int32",
+        mem_loc="UB",
+        capacity=4,
+        fixed_slots=True,
+        bind="same_cv_group",
+    )
+    # The last MTE3 write on each lane completes its preceding S2 writes.
+    # TopK waits for all participating lanes before reading ScoreWorkspace.
+    score_write_order = T.QueuePipe(capacity=2, bind="same_cv_group")
+    workspace_ready_pipe = T.BroadcastPipe(
+        capacity=B * QUERY_GROUPS_PER_BATCH, fanout=S1_BASE, producers=2, bind="same_cv_group",
+    )
+    with T.task("li_load_query", grid=(B, QUERY_GROUPS_PER_BATCH), core_type="AIC") as (
+        b,
+        qg,
+    ):
         q_start = qg * S1_BASE
         q_end = T.min(q_start + S1_BASE, Q_SEQ)
-        q_count = q_end - q_start
-        group_key_end = T.min(K_SEQ, T.max(0, K_SEQ - CAUSAL * (Q_SEQ - q_end)))
-        group_key_tiles = T.ceildiv(group_key_end, 128)
-        query_l1 = T.alloc.l1((M_BASE, 128), Q_TYPE)
-        query_l0a = T.alloc.l0a((M_BASE, 128), Q_TYPE)
-        key_l1 = T.alloc.l1((3, 128, 128), Q_TYPE)
-        key_l0b = T.alloc.l0b((128, 128), Q_TYPE)
-        score_l0c = T.alloc.l0c((2, 128, 128), "float32")
-        score_token = b * QUERY_GROUPS_PER_BATCH + qg
-        score_ub = score_pipe[0:M_BASE, 0:T.max(group_key_end, 1)]
-        # CANN reads actual sequence lengths through scalar GetValue calls.
-        # TileSim has no AIC scalar event, so do not report these as MTE copies.
-        T.copy(Query[b, q_start:q_end, 0:G, 0:128], query_l1[0:q_count * G, 0:128])
+        group = b * QUERY_GROUPS_PER_BATCH + qg
+        group_key_end = T.max(0, K_SEQ - CAUSAL * (Q_SEQ - q_end))
+        if group_key_end > 0:
+            group_parts = T.ceildiv((q_end - q_start) * G, 128) if SPLIT_M else 1
+            T.copy(
+                Query[b, q_start:q_end, 0:G, 0:128],
+                query_pipe[0 : (q_end - q_start) * G, 0:128],
+            )
+            query_pipe.push(
+                token=group, slot=QUERY_SLOTS[group], fanout=T.ceildiv(group_key_end, 128) * group_parts,
+            )
 
-        for kt in T.serial(group_key_tiles):
+    with T.task(
+        "li_load_key", grid=(B, QUERY_GROUPS_PER_BATCH, KEY_TILES), core_type="AIC"
+    ) as (b, qg, kt):
+        q_end = T.min((qg + 1) * S1_BASE, Q_SEQ)
+        group_key_end = T.min(K_SEQ, T.max(0, K_SEQ - CAUSAL * (Q_SEQ - q_end)))
+        if kt * 128 < group_key_end:
+            token = (b * QUERY_GROUPS_PER_BATCH + qg) * KEY_TILES + kt
             k_start = kt * 128
             k_end = T.min(k_start + 128, group_key_end)
             k_count = k_end - k_start
-            key_stage = kt % 3
-            result_stage = kt % 2
             if IS_PAGE:
                 first_page_offset = k_start % BLOCK_SIZE
                 page_fragments = T.ceildiv(first_page_offset + k_count, BLOCK_SIZE)
-                # KeyNd2NzForPA obtains each block id with scalar GetValue.
-                # Physical PA fragments are normalized to the same logical 128-token tile.
                 for frag in T.serial(page_fragments):
                     frag_count = T.ceildiv(k_count, page_fragments)
                     frag_start = k_start + frag * frag_count
                     frag_end = T.min(frag_start + frag_count, k_end)
-                    T.copy(Key[b, frag_start:frag_end, 0:1, 0:128], key_l1[key_stage, frag * frag_count:(frag + 1) * frag_count, 0:128])
+                    T.copy(
+                        Key[b, frag_start:frag_end, 0:1, 0:128],
+                        key_pipe[
+                            frag * frag_count : (frag + 1) * frag_count, 0:128
+                        ],
+                    )
             else:
-                T.copy(Key[b, k_start:k_end, 0:1, 0:128], key_l1[key_stage, 0:k_count, 0:128])
+                T.copy(
+                    Key[b, k_start:k_end, 0:1, 0:128],
+                    key_pipe[0:k_count, 0:128],
+                )
+            key_pipe.push(token=token, slot=(TILE_BASES[b * QUERY_GROUPS_PER_BATCH + qg] + kt) % 3)
 
-            T.copy(query_l1[0:q_count * G, 0:128], query_l0a[0:q_count * G, 0:128])
-            T.copy(key_l1[key_stage, 0:k_count, 0:128], key_l0b[0:k_count, 0:128])
-            if SPLIT_M:
-                T.compute.gemm(query_l0a[0:128, 0:128], key_l0b[0:k_count, 0:128], score_l0c[result_stage, 0:128, 0:k_count], transpose_b=True, init=True)
-                T.copy(
-                    score_l0c[result_stage, 0:128, 0:k_count],
-                    score_ub[0:128, k_start:k_end],
-                )
-                T.compute.gemm(query_l0a[128:256, 0:128], key_l0b[0:k_count, 0:128], score_l0c[result_stage, 0:128, 0:k_count], transpose_b=True, init=True)
-                T.copy(
-                    score_l0c[result_stage, 0:128, 0:k_count],
-                    score_ub[128:256, k_start:k_end],
-                )
+    with T.task(
+        "li_load_operands", grid=(B, QUERY_GROUPS_PER_BATCH, KEY_TILES, parts), core_type="AIC"
+    ) as (b, qg, kt, part):
+        group = b * QUERY_GROUPS_PER_BATCH + qg
+        q_start = qg * S1_BASE
+        q_end = T.min(q_start + S1_BASE, Q_SEQ)
+        group_key_end = T.min(K_SEQ, T.max(0, K_SEQ - CAUSAL * (Q_SEQ - q_end)))
+        group_parts = T.ceildiv((q_end - q_start) * G, 128) if SPLIT_M else 1
+        if kt * 128 < group_key_end and part < group_parts:
+            token = group * KEY_TILES + kt
+            result_token = token * parts + part
+            query_pipe.pop(token=group, consumer=kt * group_parts + part)
+            if group_parts == 2:
+                # Arch35 LoadQueryToL0a packs 64 rows from each AIV's half into one L0A slot.
+                for lane in T.serial(2):
+                    src_row = lane * 128 + part * 64
+                    dst_row = lane * 64
+                    T.copy(
+                        query_pipe[src_row : src_row + 64, 0:128],
+                        query_l0[dst_row : dst_row + 64, 0:128],
+                    )
             else:
-                T.compute.gemm(query_l0a[0:q_count * G, 0:128], key_l0b[0:k_count, 0:128], score_l0c[result_stage, 0:q_count * G, 0:k_count], transpose_b=True, init=True)
-                # FIXPIPE L0C -> the dual-destination UB consumed by both AIV lanes.
-                T.copy(
-                    score_l0c[result_stage, 0:q_count * G, 0:k_count],
-                    score_ub[0:q_count * G, k_start:k_end],
-                )
-        # FIXPIPE writes the shared UB region above.  The broadcast pipe only
-        # tells both AIV lanes that this query group's scores are ready.
-        score_pipe.push(token=score_token)
+                # The cube pads an odd query count to a pair for the two AIVs.
+                m_count = T.ceildiv(q_end - q_start, 2) * 2 * G
+                T.copy(query_pipe[0:m_count, 0:128], query_l0[0:m_count, 0:128])
+            query_l0.push(token=result_token, slot=(PART_BASES[group] + kt * group_parts + part) % 2)
+            if part == 0:
+                k_count = T.min(128, group_key_end - kt * 128)
+                k_load = T.ceildiv(k_count, 16) * 16  # LoadData counts 16-row blocks.
+                key_pipe.pop(token=token)
+                T.copy(key_pipe[0:k_load, 0:128], key_l0[0:k_load, 0:128])
+                key_l0.push(token=token, slot=(TILE_BASES[group] + kt) % 2, fanout=group_parts)
 
-    # ProcessVec1 runs once per AIV lane for every S2 base block.
-    with T.task("li_vector_reduce", grid=(B, QUERY_GROUPS_PER_BATCH, 2), core_type="AIV") as (b, qg, lane):
-        group_row_start = qg * S1_BASE
-        group_query_end = T.min(group_row_start + S1_BASE, Q_SEQ)
-        rows_per_lane = T.ceildiv(group_query_end - group_row_start, 2)
-        row_start = group_row_start + lane * rows_per_lane
-        row_end = T.min(row_start + rows_per_lane, group_query_end)
+    with T.task(
+        "li_cube", grid=(B, QUERY_GROUPS_PER_BATCH, KEY_TILES, parts), core_type="AIC"
+    ) as (b, qg, kt, part):
+        group = b * QUERY_GROUPS_PER_BATCH + qg
+        q_start = qg * S1_BASE
+        q_end = T.min(q_start + S1_BASE, Q_SEQ)
+        group_key_end = T.min(K_SEQ, T.max(0, K_SEQ - CAUSAL * (Q_SEQ - q_end)))
+        group_parts = T.ceildiv((q_end - q_start) * G, 128) if SPLIT_M else 1
+        if kt * 128 < group_key_end and part < group_parts:
+            token = group * KEY_TILES + kt
+            result_token = token * parts + part
+            query_l0.pop(token=result_token)
+            key_l0.pop(token=token, consumer=part)
+            k_count = T.min(128, group_key_end - kt * 128)
+            m_count = 128 if SPLIT_M else T.ceildiv(q_end - q_start, 2) * 2 * G
+            T.compute.gemm(
+                query_l0[0:m_count, 0:128],
+                key_l0[0:k_count, 0:128],
+                cube_ready[0:m_count, 0:k_count],
+                transpose_b=True,
+                init=True,
+            )
+            cube_ready.push(token=result_token, slot=(PART_BASES[group] + kt * group_parts + part) % 2)
+
+    with T.task(
+        "li_fixpipe", grid=(B, QUERY_GROUPS_PER_BATCH, KEY_TILES, parts), core_type="AIC",
+    ) as (b, qg, kt, part):
+        group = b * QUERY_GROUPS_PER_BATCH + qg
+        q_start = qg * S1_BASE
+        q_end = T.min(q_start + S1_BASE, Q_SEQ)
+        group_key_end = T.min(K_SEQ, T.max(0, K_SEQ - CAUSAL * (Q_SEQ - q_end)))
+        group_parts = T.ceildiv((q_end - q_start) * G, 128) if SPLIT_M else 1
+        if kt * 128 < group_key_end and part < group_parts:
+            token = group * KEY_TILES + kt
+            result_token = token * parts + part
+            ordinal = TILE_BASES[group] + kt
+            cube_ready.pop(token=result_token)
+            if part == 0 and ordinal >= 2:
+                score_free.pop(token=ordinal - 2)
+            if part > 0:
+                score_part_ready.pop(token=token)
+            k_count = T.min(128, group_key_end - kt * 128)
+            m_count = 128 if SPLIT_M else T.ceildiv(q_end - q_start, 2) * 2 * G
+            n_size = T.ceildiv(k_count, 8) * 8  # FIXPIPE writes 32-byte blocks of FP32 scores.
+            lane_rows_per_part = m_count // 2
+            lane_start = part * lane_rows_per_part
+            # A single dual-destination FIXPIPE writes half the M rows to each AIV's UB.
+            T.copy(
+                cube_ready[0:m_count, 0:n_size],
+                score_pipe[0:2, ordinal % 2, lane_start : lane_start + lane_rows_per_part, 0:n_size],
+            )
+            if part + 1 < group_parts:
+                score_part_ready.push(token=token)
+            else:
+                score_pipe.push(token=token)
+
+    with T.task(
+        "li_load_weights",
+        grid=(B, QUERY_GROUPS_PER_BATCH, KEY_TILES, 2),
+        core_type="AIV",
+    ) as (b, qg, kt, lane):
+        group_query_end = T.min((qg + 1) * S1_BASE, Q_SEQ)
+        group_lane_rows = T.ceildiv(group_query_end - qg * S1_BASE, 2)
+        row_start = qg * S1_BASE + lane * group_lane_rows
+        row_end = T.min(row_start + group_lane_rows, group_query_end)
+        group_key_end = T.min(K_SEQ, T.max(0, K_SEQ - CAUSAL * (Q_SEQ - group_query_end)))
+        if kt * 128 < group_key_end and row_start < row_end:
+            token = ((b * QUERY_GROUPS_PER_BATCH + qg) * KEY_TILES + kt) * 2 + lane
+            stage = (TILE_BASES[b * QUERY_GROUPS_PER_BATCH + qg] + kt) % 2
+            T.copy(
+                Weights[b, row_start:row_end, 0:G],
+                weight_pipe[stage, 0 : row_end - row_start, 0:G],
+            )
+            weight_pipe.push(token=token, slot=2 * lane + stage)
+
+    with T.task(
+        "li_vector_reduce",
+        grid=(B, QUERY_GROUPS_PER_BATCH, KEY_TILES, 2),
+        core_type="AIV",
+    ) as (b, qg, kt, lane):
+        group_query_end = T.min((qg + 1) * S1_BASE, Q_SEQ)
+        group_lane_rows = T.ceildiv(group_query_end - qg * S1_BASE, 2)
+        row_start = qg * S1_BASE + lane * group_lane_rows
+        row_end = T.min(row_start + group_lane_rows, group_query_end)
         row_count = row_end - row_start
         group_key_end = T.min(K_SEQ, T.max(0, K_SEQ - CAUSAL * (Q_SEQ - group_query_end)))
-        # Both lanes signal readiness; ProcessVec1 skips data movement on an empty lane.
-        group_key_tiles = T.ceildiv(group_key_end, 128) * (row_count > 0)
-        weights_ub = T.alloc.ub((lane_rows, G), W_TYPE)
-        score_tile_ub = T.alloc.ub((lane_rows, 128), "int32")
-        qk_reg = T.alloc.reg((64,), "float32")
-        qk1 = T.alloc.reg((64,), "float32")
-        weight_native = T.alloc.reg((128,), W_TYPE)
-        weight_brc = T.alloc.reg((64,), "float32")
-        weight_reg = T.alloc.reg((64,), "float32")
-        acc_reg = T.alloc.reg((64,), "float32")
-        acc1 = T.alloc.reg((64,), "float32")
-        li_float0 = T.alloc.reg((64,), "float32")
-        li_float1 = T.alloc.reg((64,), "float32")
-        li_cast0 = T.alloc.reg((128,), Q_TYPE)
-        li_cast1 = T.alloc.reg((128,), Q_TYPE)
-        li_packed = T.alloc.reg((128,), Q_TYPE)
-        li_discard = T.alloc.reg((128,), Q_TYPE)
-        key_reg = T.alloc.reg((64,), "uint32")
-        li_all = T.alloc.reg((64,), "bool", storage="PredicateRegister")
-        li_b16 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
-        li_b8 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
-        li_eq = T.alloc.reg((64,), "bool", storage="PredicateRegister")
-        li_eq1 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
-        li_eq2 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
-        li_mask = T.alloc.reg((64,), "bool", storage="PredicateRegister")
-        li_signp = T.alloc.reg((64,), "bool", storage="PredicateRegister")
-        li_zero = T.alloc.reg((64,), "uint32")
-        li_one = T.alloc.reg((64,), "uint32")
-        li_sign = T.alloc.reg((64,), "uint32")
-        li_nan = T.alloc.reg((64,), "uint32")
-        li_tmp = T.alloc.reg((64,), "uint32")
-        li_xmask = T.alloc.reg((64,), "uint32")
-        li_idx = T.alloc.reg((64,), "uint32")
-        li_k = T.alloc.reg((64,), "uint32")
-        li_h = T.alloc.reg((64,), "uint32")
-        li_sqz = T.alloc.reg((64,), "uint32")
-        li_prev = T.alloc.reg((64,), "uint32")
-        li_next = T.alloc.reg((64,), "uint32")
-        li_b0 = T.alloc.reg((64,), "uint32")
-        li_b1 = T.alloc.reg((64,), "uint32")
-        li_b2 = T.alloc.reg((64,), "uint32")
-        li_b3 = T.alloc.reg((64,), "uint32")
-        li_u0 = T.alloc.reg((256,), "uint8")
-        li_u1 = T.alloc.reg((256,), "uint8")
-        li_u2 = T.alloc.reg((256,), "uint8")
-        li_u3 = T.alloc.reg((256,), "uint8")
-        li_e0 = T.alloc.reg((64,), "uint32")
-        li_o0 = T.alloc.reg((64,), "uint32")
-        li_e1 = T.alloc.reg((64,), "uint32")
-        li_o1 = T.alloc.reg((64,), "uint32")
-        histogram_zero = T.scalar(0, dtype="uint32")
-        li_c0 = T.alloc.reg((128,), "uint16")
-        li_c1 = T.alloc.reg((128,), "uint16")
-        li_byte0 = T.alloc.reg((256,), "uint8")
-        li_byte1 = T.alloc.reg((256,), "uint8")
-        li_byte2 = T.alloc.reg((256,), "uint8")
-        li_byte3 = T.alloc.reg((256,), "uint8")
+        if kt * 128 < group_key_end:
+            score_token = (b * QUERY_GROUPS_PER_BATCH + qg) * KEY_TILES + kt
+            token = score_token * 2 + lane
+            score_ordinal = TILE_BASES[b * QUERY_GROUPS_PER_BATCH + qg] + kt
+            score_pipe.pop(token=score_token, consumer=lane)
+            stage = score_ordinal % 2
+            if row_count > 0:
+                weight_pipe.pop(token=token)
+            k_count = T.min(128, group_key_end - kt * 128)
+            qk_reg = T.alloc.reg((64,), "float32")
+            qk1 = T.alloc.reg((64,), "float32")
+            weight_native = T.alloc.reg((128,), W_TYPE)
+            weight_brc = T.alloc.reg((64,), "float32")
+            weight_reg = T.alloc.reg((64,), "float32")
+            acc_reg = T.alloc.reg((64,), "float32")
+            acc1 = T.alloc.reg((64,), "float32")
+            li_float0 = T.alloc.reg((64,), "float32")
+            li_float1 = T.alloc.reg((64,), "float32")
+            li_cast0 = T.alloc.reg((128,), Q_TYPE)
+            li_cast1 = T.alloc.reg((128,), Q_TYPE)
+            li_packed = T.alloc.reg((128,), Q_TYPE)
+            li_discard = T.alloc.reg((128,), Q_TYPE)
+            key_reg = T.alloc.reg((64,), "uint32")
+            li_all = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+            li_b16 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+            li_b8 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+            li_eq = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+            li_eq1 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+            li_eq2 = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+            li_mask = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+            li_signp = T.alloc.reg((64,), "bool", storage="PredicateRegister")
+            li_zero = T.alloc.reg((64,), "uint32")
+            li_one = T.alloc.reg((64,), "uint32")
+            li_sign = T.alloc.reg((64,), "uint32")
+            li_nan = T.alloc.reg((64,), "uint32")
+            li_tmp = T.alloc.reg((64,), "uint32")
+            li_xmask = T.alloc.reg((64,), "uint32")
+            li_idx = T.alloc.reg((64,), "uint32")
+            li_k = T.alloc.reg((64,), "uint32")
+            li_h = T.alloc.reg((64,), "uint32")
+            li_sqz = T.alloc.reg((64,), "uint32")
+            li_prev = T.alloc.reg((64,), "uint32")
+            li_next = T.alloc.reg((64,), "uint32")
+            li_b0 = T.alloc.reg((64,), "uint32")
+            li_b1 = T.alloc.reg((64,), "uint32")
+            li_b2 = T.alloc.reg((64,), "uint32")
+            li_b3 = T.alloc.reg((64,), "uint32")
+            li_u0 = T.alloc.reg((256,), "uint8")
+            li_u1 = T.alloc.reg((256,), "uint8")
+            li_u2 = T.alloc.reg((256,), "uint8")
+            li_u3 = T.alloc.reg((256,), "uint8")
+            li_e0 = T.alloc.reg((64,), "uint32")
+            li_o0 = T.alloc.reg((64,), "uint32")
+            li_e1 = T.alloc.reg((64,), "uint32")
+            li_o1 = T.alloc.reg((64,), "uint32")
+            histogram_zero = T.scalar(0, dtype="uint32")
+            li_c0 = T.alloc.reg((128,), "uint16")
+            li_c1 = T.alloc.reg((128,), "uint16")
+            li_byte0 = T.alloc.reg((256,), "uint8")
+            li_byte1 = T.alloc.reg((256,), "uint8")
+            li_byte2 = T.alloc.reg((256,), "uint8")
+            li_byte3 = T.alloc.reg((256,), "uint8")
 
-        score_token = b * QUERY_GROUPS_PER_BATCH + qg
-        score_pipe.pop(
-            token=score_token,
-            consumer=lane,
-        )
-        score_ub = score_pipe[0:M_BASE, 0:T.max(group_key_end, 1)]
-
-        for kt in T.serial(group_key_tiles):
-            k_start = kt * 128
-            k_end = T.min(k_start + 128, group_key_end)
-            k_count = k_end - k_start
-            T.copy(Weights[b, row_start:row_end, 0:G], weights_ub[0:row_count, 0:G])
-            cube_score = T.compute.view(
-                score_ub,
-                offsets=(lane * rows_per_lane * G, k_start),
-                shape=(row_count * G, k_count),
-                dtype="float32",
-            )
             for row in T.serial(row_count):
                 with T.vf(vf_id="MulWeightAndReduceSum", has_barrier=True, vfsim_out_dir="output/vfsimulator/lightning_indexer"):
                     T.vinst.pset_b32(li_all, pattern="PAT_ALL")
@@ -218,7 +356,7 @@ def lightning_indexer(
                     T.vinst.vdup(li_one, scalar=4294967295, form="uint32", predicate=li_all)
                     T.vinst.vdup(li_sign, scalar=2147483648, form="uint32", predicate=li_all)
                     T.vinst.vdup(li_nan, scalar=2143289344, form="uint32", predicate=li_all)
-                    T.vinst.vlds(weight_native, weights_ub[row, 0:G], catalog_mode="UNPK_B16")
+                    T.vinst.vlds(weight_native, weight_pipe[stage, row, 0:G], catalog_mode="UNPK_B16")
                     if IS_FP16 == 1:
                         T.vinst.vcvt_f16_to_f32(weight_reg, weight_native, li_b16)
                     else:
@@ -227,8 +365,8 @@ def lightning_indexer(
                     T.vinst.vdup(acc1, scalar=0.0, predicate=li_all)
                     for head in T.serial(G):
                         T.vinst.vdup(li_idx, scalar=head, form="uint32", predicate=li_all)
-                        T.vinst.vlds(qk_reg, cube_score[row * G + head, 0:64])
-                        T.vinst.vlds(qk1, cube_score[row * G + head, 64:64 + 64])
+                        T.vinst.vlds(qk_reg, score_pipe[lane, stage, row * G + head, 0:64])
+                        T.vinst.vlds(qk1, score_pipe[lane, stage, row * G + head, 64:64 + 64])
                         T.vinst.vselr(weight_brc, weight_reg, li_idx, form="uint32")
                         T.vinst.vrelu(qk_reg, qk_reg, li_all)
                         T.vinst.vrelu(qk1, qk1, li_all)
@@ -246,22 +384,42 @@ def lightning_indexer(
                     T.vinst.vcmp_gt(li_signp, li_tmp, li_zero, li_all, form="uint32")
                     T.vinst.vsel(li_xmask, li_one, li_sign, li_signp, form="uint32")
                     T.vinst.vxor(li_h, li_h, li_xmask, li_all, form="uint32")
-                    T.vinst.vsts(score_tile_ub[row, 0:64], key_reg, li_all)
-                    T.vinst.vsts(score_tile_ub[row, 64:64 + 64], li_h, li_all)
-            # ProcessVec1 always writes one complete 128-score base block,
-            # including the aligned tail of the final K tile.
-            T.copy(
-                score_tile_ub[0:row_count, 0:128],
-                ScoreWorkspace[b, row_start:row_end, k_start:k_start + 128],
-            )
+                    T.vinst.vsts(reduced_pipe[stage, row, 0:64], key_reg, li_all)
+                    T.vinst.vsts(reduced_pipe[stage, row, 64:64 + 64], li_h, li_all)
+            if score_ordinal + 2 < CORE_TILE_COUNTS[b * QUERY_GROUPS_PER_BATCH + qg]:
+                score_free.push(token=score_ordinal)
+            if row_count > 0:
+                reduced_pipe.push(token=token, slot=2 * lane + stage)
 
-        ready_token = b * QUERY_GROUPS_PER_BATCH + qg
-        if full_groups > 0:
-            if qg < full_groups:
-                workspace_ready_pipe.push(token=ready_token)
-        if tail_rows > 0:
-            if qg == full_groups:
-                tail_ready_pipe.push(token=ready_token)
+    with T.task(
+        "li_write_scores",
+        grid=(B, QUERY_GROUPS_PER_BATCH, KEY_TILES, 2),
+        core_type="AIV",
+    ) as (b, qg, kt, lane):
+        group_query_end = T.min((qg + 1) * S1_BASE, Q_SEQ)
+        group_key_end = T.min(K_SEQ, T.max(0, K_SEQ - CAUSAL * (Q_SEQ - group_query_end)))
+        if kt * 128 < group_key_end:
+            token = ((b * QUERY_GROUPS_PER_BATCH + qg) * KEY_TILES + kt) * 2 + lane
+            group_lane_rows = T.ceildiv(group_query_end - qg * S1_BASE, 2)
+            row_start = qg * S1_BASE + lane * group_lane_rows
+            row_end = T.min(row_start + group_lane_rows, group_query_end)
+            if row_start < row_end:
+                stage = (TILE_BASES[b * QUERY_GROUPS_PER_BATCH + qg] + kt) % 2
+                reduced_pipe.pop(token=token)
+                if kt > 0:
+                    previous_tile = (b * QUERY_GROUPS_PER_BATCH + qg) * KEY_TILES + T.max(kt - 1, 0)
+                    score_write_order.pop(token=previous_tile * 2 + lane)
+                T.copy(
+                    reduced_pipe[stage, 0 : row_end - row_start, 0:128],
+                    ScoreWorkspace[b, row_start:row_end, kt * 128 : (kt + 1) * 128],
+                )
+                if (kt + 1) * 128 < group_key_end:
+                    score_write_order.push(token=token)
+            if (kt + 1) * 128 >= group_key_end:
+                # Both lanes signal the last tile, even when only one lane wrote rows.
+                workspace_ready_pipe.push(
+                    token=b * QUERY_GROUPS_PER_BATCH + qg, fanout=group_query_end - qg * S1_BASE,
+                )
 
     # ProcessTopK loops over curAivS1ProcNum in CANN.  One TileSim subtask per
     # real query row preserves that loop multiplicity while core_mapping keeps
@@ -331,15 +489,13 @@ def lightning_indexer(
         li_byte3 = T.alloc.reg((256,), "uint8")
 
         ready_token = b * QUERY_GROUPS_PER_BATCH + qg
-        if full_groups > 0:
-            if qg < full_groups:
-                workspace_ready_pipe.pop(token=ready_token, consumer=row_in_group)
-        if tail_rows == 1:
-            if qg == full_groups:
-                tail_ready_pipe.pop(token=ready_token)
-        elif tail_rows > 1:
-            if qg == full_groups:
-                tail_ready_pipe.pop(token=ready_token, consumer=row_in_group % tail_rows)
+        group_query_end = T.min((qg + 1) * S1_BASE, Q_SEQ)
+        group_has_keys = K_SEQ - CAUSAL * (Q_SEQ - group_query_end) > 0
+        if group_has_keys:
+            workspace_ready_pipe.pop(token=ready_token, consumer=row_in_group)
+        # Carry the workspace join to every TopK pipeline, including independent
+        # index generation; a dependency on only its first copy is insufficient.
+        T.sync.barrier_all()
 
         # Radix topK scans one 8K/4K/2K trunk at a time and merges later trunks.
         # Causal mode derives validS2Len separately for every query row.

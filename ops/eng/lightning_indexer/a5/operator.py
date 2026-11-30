@@ -14,6 +14,8 @@ from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
 from ops.eng.lightning_indexer.a5.tiling import (
     HEAD_DIM,
     LightningIndexerTiling,
+    pipeline_offsets,
+    query_group_ranges,
     replay_a5_tiling,
     valid_sparse_count,
 )
@@ -70,11 +72,12 @@ class EngLightningIndexer(EngineeringOperator):
         shape = self._shape_values()
         arc_config = load_arc_config(self.op_input.target)
         cube_core_num, _ = self._effective_core_nums(arc_config)
-        groups_per_batch = _ceildiv(shape["q_seq"], self.tiling.s1_base)
+        s1_base = self.tiling.s1_base
+        groups_per_batch = _ceildiv(shape["q_seq"], s1_base)
         total_groups = shape["b"] * groups_per_batch
-        active = max(1, min(cube_core_num, total_groups))
-        quotient, remainder = divmod(total_groups, active)
-        first_span = (quotient + 1) * remainder
+        owners = [
+            core for core, groups in enumerate(query_group_ranges(total_groups, cube_core_num)) for _ in groups
+        ]
 
         def lightning_indexer_mapping(ctx: MappingContext) -> CoreBinding:
             if len(ctx.index) < 2:
@@ -82,17 +85,14 @@ class EngLightningIndexer(EngineeringOperator):
             b = int(ctx.index[0])
             if ctx.task_name == "li_vector_topk":
                 row = int(ctx.index[1])
-                qg = row // self.tiling.s1_base
-                group_rows = min(self.tiling.s1_base, shape["q_seq"] - qg * self.tiling.s1_base)
-                lane = (row % self.tiling.s1_base) // _ceildiv(group_rows, 2)
+                qg = row // s1_base
+                group_rows = min(s1_base, shape["q_seq"] - qg * s1_base)
+                lane = (row % s1_base) // _ceildiv(group_rows, 2)
             else:
                 qg = int(ctx.index[1])
                 lane = int(ctx.index[-1]) if ctx.core_type == "AIV" else 0
             logical = b * groups_per_batch + qg
-            if logical < first_span:
-                cv_group = logical // (quotient + 1)
-            else:
-                cv_group = remainder + (logical - first_span) // max(1, quotient)
+            cv_group = owners[logical]
             if ctx.core_type == "AIV":
                 return CoreBinding(cv_group=cv_group, lane=lane)
             return CoreBinding(cv_group=cv_group)
@@ -178,6 +178,9 @@ class EngLightningIndexer(EngineeringOperator):
             "SPLIT_M": int(tiling.split_m),
             "MAX_BLOCKS": max_blocks,
             "BLOCK_SIZE": max(1, shape["block_size"]),
+            **pipeline_offsets(
+                tiling, shape["b"], shape["q_seq"], shape["key_seq"], shape["heads"], shape["sparse_mode"] == 3
+            ),
         }
 
     def branch_summary(self) -> dict[str, Any]:

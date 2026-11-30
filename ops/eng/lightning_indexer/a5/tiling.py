@@ -2,11 +2,13 @@
 """A5/DAV_3510 tiling replay for LightningIndexer arch35."""
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 
 S2_BASE = 128
 HEAD_DIM = 128
+L0_M_ROWS = 128  # Arch35 M_BASIC_BLOCK_L0, rows per MMAD operand slot.
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,50 @@ def replay_a5_tiling(
 
 def valid_sparse_count(value: int) -> bool:
     return 1 <= value <= 2048 or (3072 <= value <= 8192 and value % 1024 == 0)
+
+
+def query_group_ranges(groups: int, cores: int) -> Iterator[range]:
+    """Contiguous query groups owned by each active AIC and its two AIVs."""
+    active = min(groups, cores)
+    if not active:
+        return
+    count, extra = divmod(groups, active)
+    start = 0
+    for core in range(active):
+        end = start + count + (core < extra)
+        yield range(start, end)
+        start = end
+
+
+def pipeline_offsets(
+    tiling: LightningIndexerTiling, batch: int, q_seq: int, key_seq: int, heads: int, causal: bool
+) -> dict[str, list[int]]:
+    """Count completed hardware iterations at each group entry, restarting per core."""
+    groups = _ceildiv(q_seq, tiling.s1_base)
+    tile_bases = []
+    part_bases = []
+    query_slots = []
+    core_tile_counts = []
+    for owned in query_group_ranges(batch * groups, tiling.launch_cv_groups):
+        tiles = parts = queries = 0
+        for logical in owned:
+            start = logical % groups * tiling.s1_base
+            end = min(start + tiling.s1_base, q_seq)
+            visible = max(0, key_seq - (q_seq - end)) if causal else key_seq
+            count = _ceildiv(visible, S2_BASE)
+            tile_bases.append(tiles)
+            part_bases.append(parts)
+            query_slots.append(queries % 2)
+            tiles += count
+            parts += count * (_ceildiv((end - start) * heads, L0_M_ROWS) if tiling.split_m else 1)
+            queries += int(count > 0)
+        core_tile_counts.extend([tiles] * len(owned))
+    return {
+        "TILE_BASES": tile_bases,
+        "PART_BASES": part_bases,
+        "QUERY_SLOTS": query_slots,
+        "CORE_TILE_COUNTS": core_tile_counts,
+    }
 
 
 def _ceildiv(value: int, divisor: int) -> int:
