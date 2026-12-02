@@ -5,10 +5,11 @@ The public BSND/TND and continuous/paged layouts are normalized by the wrapper
 to flattened query and KV token dimensions.  This keeps one dataflow for the
 four legal layout pairs while preserving their task counts and transfer sizes.
 
-Runtime sparse and page-table values still cannot form dynamic DSL addresses.
-Gather therefore uses a representative physical row, but models sparse-index,
-optional page-table and K+RoPE traffic with the selected candidate count.
+Supplied sparse/page-table values identify each gathered GM row for cache
+modeling and DataCopyPad geometry. Unknown addresses remain symbolic so SDCM
+uses its existing unsupported-address policy.
 """
+
 from __future__ import annotations
 
 from core.frontend.dsl import T
@@ -46,7 +47,12 @@ from core.frontend.dsl import T
     IS_FP16,
     SM_SCALE,
     WORKSPACE_GROUPS,
-) = T.define_symbol(31)
+    SPARSE_PHYSICAL_ROWS,
+    SPARSE_ROWS_KNOWN,
+    ACTIVE_QUERY_ROWS,
+    PADDING_QUERY_ROWS,
+    UNKNOWN_KV_ROW,
+) = T.define_symbol(36)
 
 
 # pyright: reportInvalidTypeForm=false
@@ -78,14 +84,27 @@ def sparse_flash_attention(
     one_query_per_group = Q_ITEMS <= WORKSPACE_GROUPS
     if G_PARTS == 1:
         v0_res_pipe = T.QueuePipe(
-            "sfa_v0_res_workspace", shape=(BLOCK_N, D_KV), dtype=C_TYPE, mem_loc="GM",
-            capacity=PIPE_CAP * WORKSPACE_GROUPS, producers=2, bind="global", fixed_slots=True,
+            "sfa_v0_res_workspace",
+            shape=(BLOCK_N, D_KV),
+            dtype=C_TYPE,
+            mem_loc="GM",
+            capacity=PIPE_CAP * WORKSPACE_GROUPS,
+            producers=2,
+            bind="global",
+            fixed_slots=True,
             ordered_tokens=one_query_per_group,
         )
     else:
         v0_res_pipe = T.BroadcastPipe(
-            "sfa_v0_res_workspace", shape=(BLOCK_N, D_KV), dtype=C_TYPE, mem_loc="GM",
-            capacity=PIPE_CAP * WORKSPACE_GROUPS, producers=4, fanout=2, bind="global", fixed_slots=True,
+            "sfa_v0_res_workspace",
+            shape=(BLOCK_N, D_KV),
+            dtype=C_TYPE,
+            mem_loc="GM",
+            capacity=PIPE_CAP * WORKSPACE_GROUPS,
+            producers=4,
+            fanout=2,
+            bind="global",
+            fixed_slots=True,
             ordered_tokens=one_query_per_group,
         )
     q_l1_pipe = T.QueuePipe(
@@ -193,11 +212,11 @@ def sparse_flash_attention(
         zero_ub = T.alloc.ub((half_g, D), C_TYPE)
         zero_lse_ub = T.alloc.ub((half_g,), V_TYPE)
         T.compute.fill(zero_ub, 0.0)
-        T.copy(zero_ub[0:lane_count, 0:D], attention_out[q, global_start:global_end, 0:D])
+        T.copy(zero_ub[0:lane_count, 0:D], attention_out[ACTIVE_QUERY_ROWS[q], global_start:global_end, 0:D])
         for lse in T.serial(RETURN_LSE):
             T.compute.fill(zero_lse_ub, 0.0)
-            T.copy(zero_lse_ub[0:lane_count], softmax_max_out[q, global_start:global_end])
-            T.copy(zero_lse_ub[0:lane_count], softmax_sum_out[q, global_start:global_end])
+            T.copy(zero_lse_ub[0:lane_count], softmax_max_out[ACTIVE_QUERY_ROWS[q], global_start:global_end])
+            T.copy(zero_lse_ub[0:lane_count], softmax_sum_out[ACTIVE_QUERY_ROWS[q], global_start:global_end])
         init_token = (q * G_PARTS + gp) * 2 + lane
         init_output_pipe.push(token=init_token)
 
@@ -207,7 +226,6 @@ def sparse_flash_attention(
         grid=(Q_TOTAL - Q_ITEMS, G_PARTS, 2, NEED_INIT),
         core_type="AIV",
     ) as (q_tail, gp, lane, init):
-        q = Q_ITEMS + q_tail
         g_start = gp * G_TILE
         g_end = T.min(g_start + G_TILE, G)
         g_count = g_end - g_start
@@ -219,11 +237,11 @@ def sparse_flash_attention(
         zero_ub = T.alloc.ub((half_g, D), C_TYPE)
         zero_lse_ub = T.alloc.ub((half_g,), V_TYPE)
         T.compute.fill(zero_ub, 0.0)
-        T.copy(zero_ub[0:lane_count, 0:D], attention_out[q, global_start:global_end, 0:D])
+        T.copy(zero_ub[0:lane_count, 0:D], attention_out[PADDING_QUERY_ROWS[q_tail], global_start:global_end, 0:D])
         for lse in T.serial(RETURN_LSE):
             T.compute.fill(zero_lse_ub, 0.0)
-            T.copy(zero_lse_ub[0:lane_count], softmax_max_out[q, global_start:global_end])
-            T.copy(zero_lse_ub[0:lane_count], softmax_sum_out[q, global_start:global_end])
+            T.copy(zero_lse_ub[0:lane_count], softmax_max_out[PADDING_QUERY_ROWS[q_tail], global_start:global_end])
+            T.copy(zero_lse_ub[0:lane_count], softmax_sum_out[PADDING_QUERY_ROWS[q_tail], global_start:global_end])
 
     # V0: mode 0 starts at zero; mode 3 supplies the causal sparse-list start
     # through SPARSE_START.  PA adds one page-table read per selected token.
@@ -265,26 +283,71 @@ def sparse_flash_attention(
             T.compute.scalar_aiv()
             for page in T.serial(IS_PAGE_ATTENTION):
                 T.compute.scalar_aiv()
-            T.copy(
-                key_cache[0:pair_count, 0:1, 0:D],
-                selected_ub[pair_start:pair_end, 0:D],
-            )
-            T.copy(
-                key_rope_cache[0:pair_count, 0:1, 0:D_ROPE],
-                selected_ub[pair_start:pair_end, D:D_KV],
-            )
+            if SPARSE_ROWS_KNOWN:
+                # arch35 CopyInKvSparse starts at the smaller physical row.
+                # Its signed 32-bit Key stride is in bytes; duplicate rows and
+                # strides >= INT32_MAX require two single-row instructions.
+                first_row = T.min(SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_start],
+                                  SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_end - 1])
+                key_stride = (
+                    T.max(SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_start],
+                          SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_end - 1])
+                    - T.min(SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_start],
+                            SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_end - 1]) - 1
+                ) * D * 2
+                if pair_count == 2 and key_stride >= 0 and key_stride < 2147483647:
+                    T.compute.data_copy_pad(
+                        key_cache[first_row:first_row + 1, 0:1, 0:D],
+                        dst=selected_ub[pair_start:pair_end, 0:D],
+                        block_count=2, block_len=D * 2,
+                        src_stride=key_stride,
+                        dst_stride=D_ROPE * 2 // 32,
+                    )
+                    T.compute.data_copy_pad(
+                        key_rope_cache[first_row:first_row + 1, 0:1, 0:D_ROPE],
+                        dst=selected_ub[pair_start:pair_end, D:D_KV],
+                        block_count=2, block_len=D_ROPE * 2,
+                        src_stride=key_stride // D * D_ROPE,
+                        dst_stride=D * 2 // 32,
+                    )
+                else:
+                    for item in T.serial(pair_count):
+                        T.compute.data_copy_pad(
+                            key_cache[SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_start + item]:SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_start + item] + 1, 0:1, 0:D],
+                            dst=selected_ub[pair_start + item:pair_start + item + 1, 0:D],
+                            block_count=1, block_len=D * 2,
+                        )
+                        T.compute.data_copy_pad(
+                            key_rope_cache[SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_start + item]:SPARSE_PHYSICAL_ROWS[q][candidate_start + pair_start + item] + 1, 0:1, 0:D_ROPE],
+                            dst=selected_ub[pair_start + item:pair_start + item + 1, D:D_KV],
+                            block_count=1, block_len=D_ROPE * 2,
+                        )
+            else:
+                T.copy(key_cache[UNKNOWN_KV_ROW:UNKNOWN_KV_ROW + pair_count, 0:1, 0:D],
+                       selected_ub[pair_start:pair_end, 0:D])
+                T.copy(key_rope_cache[UNKNOWN_KV_ROW:UNKNOWN_KV_ROW + pair_count, 0:1, 0:D_ROPE],
+                       selected_ub[pair_start:pair_end, D:D_KV])
 
         # ProcessSparseKv waits for GM->UB before draining the assembled rows
         # through MTE3 to v0Res GM.
         T.sync.barrier_all()
-        if candidate_count > 0:
-            candidate_offset = candidate_start - tile_start
-            T.copy(
-                selected_ub[0:candidate_count, 0:D_KV],
-                v0_res_pipe[candidate_offset:candidate_offset + candidate_count, 0:D_KV],
-            )
-        # Empty tail workers participate in the handshake without issuing a DMA.
-        v0_res_pipe.push(token=token, slot=gm_slot)
+        if G_PARTS == 1:
+            if candidate_count > 0:
+                candidate_offset = candidate_start - tile_start
+                T.copy(
+                    selected_ub[0:candidate_count, 0:D_KV],
+                    v0_res_pipe[candidate_offset:candidate_offset + candidate_count, 0:D_KV],
+                )
+            # An idle AIV still participates in the cross-core handshake, but
+            # ProcessSparseKv returns before issuing an MTE3 transfer.
+            v0_res_pipe.push(token=token, slot=gm_slot)
+        else:
+            if candidate_count > 0:
+                T.copy(
+                    selected_ub[0:candidate_count, 0:D_KV],
+                    v0_res_pipe[split_worker_start:split_worker_start + candidate_count, 0:D_KV],
+                )
+            v0_res_pipe.push(token=token, slot=gm_slot)
 
     # C1 keeps the left matrix in L1 across all S2 loops.  The source loads Q
     # only when s2LoopCount == 0, then reuses l1QBuffers.GetPre().
@@ -295,13 +358,13 @@ def sparse_flash_attention(
         q_token = q * G_PARTS + gp
         if kv_tiles == 1:
             q_l1 = q_l1_pipe[0:G_TILE, 0:D_KV]
-            T.copy(query[q, g_start:g_end, 0:D], q_l1[0:g_count, 0:D])
-            T.copy(query_rope[q, g_start:g_end, 0:D_ROPE], q_l1[0:g_count, D:D_KV])
+            T.copy(query[ACTIVE_QUERY_ROWS[q], g_start:g_end, 0:D], q_l1[0:g_count, 0:D])
+            T.copy(query_rope[ACTIVE_QUERY_ROWS[q], g_start:g_end, 0:D_ROPE], q_l1[0:g_count, D:D_KV])
             q_l1_pipe.push(token=q_token)
         else:
             q_l1 = q_l1_multi_pipe[0:G_TILE, 0:D_KV]
-            T.copy(query[q, g_start:g_end, 0:D], q_l1[0:g_count, 0:D])
-            T.copy(query_rope[q, g_start:g_end, 0:D_ROPE], q_l1[0:g_count, D:D_KV])
+            T.copy(query[ACTIVE_QUERY_ROWS[q], g_start:g_end, 0:D], q_l1[0:g_count, 0:D])
+            T.copy(query_rope[ACTIVE_QUERY_ROWS[q], g_start:g_end, 0:D_ROPE], q_l1[0:g_count, D:D_KV])
             q_l1_multi_pipe.push(token=q_token)
 
     # One Cube group per <=64-head G partition.
@@ -314,6 +377,7 @@ def sparse_flash_attention(
         k_count = k_end - k_start
         token = (q * G_PARTS + gp) * kv_tiles + kb
         v0_token = q * kv_tiles + kb
+        gm_slot = (q % WORKSPACE_GROUPS) * PIPE_CAP + ((q // WORKSPACE_GROUPS) * kv_tiles + kb) % PIPE_CAP
         q_token = q * G_PARTS + gp
         if G_PARTS == 1:
             v0_res_pipe.pop(token=v0_token)
@@ -331,7 +395,10 @@ def sparse_flash_attention(
         score_l0c = T.alloc.l0c((G_TILE, BLOCK_N), V_TYPE)
         score_ub = score_pipe[0:G_TILE, 0:BLOCK_N]
 
-        T.copy(v0_res_pipe[0:k_count, 0:D_KV], k_l1[0:k_count, 0:D_KV])
+        T.copy(
+            v0_res_pipe[0:k_count, 0:D_KV],
+            k_l1[0:k_count, 0:D_KV],
+        )
         for dk in T.serial(T.ceildiv(D_KV, cube_base)):
             d_start = dk * cube_base
             d_end = T.min(d_start + cube_base, D_KV)
@@ -415,11 +482,11 @@ def sparse_flash_attention(
                     T.vinst.vsts(score_ub[row, 64:64 + 64], sx1, sall)
                     T.vinst.vmax(sx0, sx0, sx1, sall)
                     T.vinst.vcmax(smax, sx0, sall)
-                    T.vinst.vstui(max_ub[row:row + 1, 0:1], smax, count=1, form='fp32', align_state_id='max_append', align_state_operation='append')
+                    T.vinst.vstui(max_state_pipe[row:row + 1, 0:1], smax, count=1, form='fp32', align_state_id='max_append', align_state_operation='append')
                 T.vinst.vstai(max_ub, form='fp32', align_state_id='max_append', align_state_operation='consume')
                 T.membar('VST_VLD')
                 for row in T.serial(lane_count):
-                    T.vinst.vlds(sbrc, max_ub[row:row + 1, 0:1], catalog_mode='BRC_B32')
+                    T.vinst.vlds(sbrc, max_state_pipe[row:row + 1, 0:1], catalog_mode='BRC_B32')
                     T.vinst.vlds((sx0, sx1), score_ub[row, 0:128], catalog_mode='DINTLV_B32')
                     T.vinst.vexpdif(se0, sx0, sbrc, sall)
                     T.vinst.vexpdif(se1, sx1, sbrc, sall)
@@ -432,7 +499,7 @@ def sparse_flash_attention(
                         T.vinst.vcvt_f32_to_bf16(sc0, se0, sall, part=0, round_mode='RINT')
                         T.vinst.vcvt_f32_to_bf16(sc1, se1, sall, part=1, round_mode='RINT')
                     T.vinst.vor(spack, sc0, sc1, sb16, form='uint16')
-                    T.vinst.vstui(sum_ub[row:row + 1, 0:1], ssum, count=1, form='fp32', align_state_id='sum_append', align_state_operation='append')
+                    T.vinst.vstui(sum_state_pipe[row:row + 1, 0:1], ssum, count=1, form='fp32', align_state_id='sum_append', align_state_operation='append')
                     T.vinst.vsstb(probability_ub[row:row + 1, 0:BLOCK_N], spack, sb16, form='b16', config=(G_TILE // 2 + 1) * 65536 + 1)
                 T.vinst.vstai(sum_ub, form='fp32', align_state_id='sum_append', align_state_operation='consume')
         else:
@@ -458,11 +525,11 @@ def sparse_flash_attention(
                         T.vinst.vsts(score_ub[row, 64:64 + 64], sx1, sall)
                         T.vinst.vmax(sx0, sx0, sx1, sall)
                     T.vinst.vcmax(smax, sx0, sorig)
-                    T.vinst.vstui(max_ub[row:row + 1, 0:1], smax, count=1, form="fp32", align_state_id="max_append", align_state_operation="append")
+                    T.vinst.vstui(max_state_pipe[row:row + 1, 0:1], smax, count=1, form="fp32", align_state_id="max_append", align_state_operation="append")
                 T.vinst.vstai(max_ub, form="fp32", align_state_id="max_append", align_state_operation="consume")
                 T.membar("VST_VLD")
                 for row in T.serial(lane_count):
-                    T.vinst.vlds(sbrc, max_ub[row:row + 1, 0:1], catalog_mode="BRC_B32")
+                    T.vinst.vlds(sbrc, max_state_pipe[row:row + 1, 0:1], catalog_mode="BRC_B32")
                     for narrow in T.serial((k_count <= 64) * 1):
                         T.vinst.vlds(sx0, score_ub[row, 0:64])
                         T.vinst.vexpdif(se0, sx0, sbrc, sorig)
@@ -485,7 +552,7 @@ def sparse_flash_attention(
                             T.vinst.vcvt_f32_to_bf16(sc0, se0, sall, part=0, round_mode="RINT")
                             T.vinst.vcvt_f32_to_bf16(sc1, se1, sall, part=1, round_mode="RINT")
                         T.vinst.vor(spack, sc0, sc1, sb16, form="uint16")
-                    T.vinst.vstui(sum_ub[row:row + 1, 0:1], ssum, count=1, form="fp32", align_state_id="sum_append", align_state_operation="append")
+                    T.vinst.vstui(sum_state_pipe[row:row + 1, 0:1], ssum, count=1, form="fp32", align_state_id="sum_append", align_state_operation="append")
                     # Compiled DATA_BLOCK_COPY is VSSTB: high 16 bits block stride, low 16 bits repeat stride.
                     for narrow_store in T.serial((k_count <= 64) * 1):
                         T.vinst.vsstb(probability_ub[row:row + 1, 0:BLOCK_N], spack, shalf, form="b16", config=(G_TILE // 2 + 1) * 65536 + 1)
@@ -770,7 +837,7 @@ def sparse_flash_attention(
         output_reg = T.alloc.reg((128,), C_TYPE)
         with T.vf(vf_id="LastDivNewVF", has_barrier=False):
             for row in T.serial(lane_count):
-                T.vinst.vlds(sum_reg, final_sum[row:row + 1, 0:1], catalog_mode="BRC_B32")
+                T.vinst.vlds(sum_reg, sum_state_pipe[row:row + 1, 0:1], catalog_mode="BRC_B32")
                 for col in T.serial(D // vec_len):
                     T.vinst.vlds(cur_reg, partial_ub[row, col * 64:col * 64 + 64])
                     T.vinst.vdiv(normalized_reg, cur_reg, sum_reg)
@@ -789,10 +856,10 @@ def sparse_flash_attention(
                         T.vinst.vlds(normalized_reg, normalized_ub[row, col * 64:col * 64 + 64])
                         T.vinst.vcvt_f32_to_bf16(output_reg, normalized_reg, round_mode="RINT")
                         T.vinst.vsts(output_ub[row, col * 64:col * 64 + 64], output_reg, catalog_mode="PK_B32")
-        T.copy(output_ub[0:lane_count, 0:D], attention_out[q, global_start:global_end, 0:D])
+        T.copy(output_ub[0:lane_count, 0:D], attention_out[ACTIVE_QUERY_ROWS[q], global_start:global_end, 0:D])
         for lse in T.serial(RETURN_LSE):
-            T.copy(final_max[0:lane_count, 0:1], softmax_max_out[q, global_start:global_end])
-            T.copy(final_sum[0:lane_count, 0:1], softmax_sum_out[q, global_start:global_end])
+            T.copy(max_state_pipe[0:lane_count, 0:1], softmax_max_out[ACTIVE_QUERY_ROWS[q], global_start:global_end])
+            T.copy(sum_state_pipe[0:lane_count, 0:1], softmax_sum_out[ACTIVE_QUERY_ROWS[q], global_start:global_end])
     # Multi-tile path: first block initializes the online output accumulator.
     with T.task("sfa_update_first", grid=(Q_ITEMS, G_PARTS, 2, MULTI_TILE), core_type="AIV") as (q, gp, lane, multi):
         g_start = gp * G_TILE
@@ -815,7 +882,7 @@ def sparse_flash_attention(
             dtype=V_TYPE,
         )
         out_state_ub = out_state_pipe[0:half_g, 0:D]
-        T.copy(partial_ub, out_state_ub[0:lane_count, 0:D])
+        T.copy(partial_ub, out_state_pipe[0:lane_count, 0:D])
         out_state_pipe.push(token=state_token)
 
     with T.task(
@@ -853,13 +920,13 @@ def sparse_flash_attention(
         update_reg = T.alloc.reg((64,), V_TYPE)
         with T.vf(vf_id="FlashUpdateBasicVF", has_barrier=False):
             for row in T.serial(lane_count):
-                T.vinst.vlds(rescale_reg, rescale[row:row + 1, 0:1], catalog_mode="BRC_B32")
+                T.vinst.vlds(rescale_reg, rescale_pipe[row:row + 1, 0:1], catalog_mode="BRC_B32")
                 for col in T.serial(D // vec_len):
-                    T.vinst.vlds(prev_reg, prev_out[row, col * 64:col * 64 + 64])
+                    T.vinst.vlds(prev_reg, out_state_pipe[row, col * 64:col * 64 + 64])
                     T.vinst.vlds(cur_reg, partial_ub[row, col * 64:col * 64 + 64])
                     T.vinst.vmul(update_reg, prev_reg, rescale_reg)
                     T.vinst.vadd(update_reg, update_reg, cur_reg)
-                    T.vinst.vsts(next_out_ub[row, col * 64:col * 64 + 64], update_reg)
+                    T.vinst.vsts(out_state_pipe[row, col * 64:col * 64 + 64], update_reg)
         out_state_pipe.push(token=state_token)
 
     with T.task("sfa_update_last", grid=(Q_ITEMS, G_PARTS, 2, MULTI_TILE), core_type="AIV") as (q, gp, lane, multi):
@@ -908,10 +975,10 @@ def sparse_flash_attention(
         output_reg = T.alloc.reg((128,), C_TYPE)
         with T.vf(vf_id="FlashUpdateLastBasicVF", has_barrier=False):
             for row in T.serial(lane_count):
-                T.vinst.vlds(rescale_reg, rescale[row:row + 1, 0:1], catalog_mode="BRC_B32")
-                T.vinst.vlds(sum_reg, final_sum[row:row + 1, 0:1], catalog_mode="BRC_B32")
+                T.vinst.vlds(rescale_reg, rescale_pipe[row:row + 1, 0:1], catalog_mode="BRC_B32")
+                T.vinst.vlds(sum_reg, sum_state_pipe[row:row + 1, 0:1], catalog_mode="BRC_B32")
                 for col in T.serial(D // vec_len):
-                    T.vinst.vlds(prev_reg, prev_out[row, col * 64:col * 64 + 64])
+                    T.vinst.vlds(prev_reg, out_state_pipe[row, col * 64:col * 64 + 64])
                     T.vinst.vlds(cur_reg, partial_ub[row, col * 64:col * 64 + 64])
                     T.vinst.vmul(update_reg, prev_reg, rescale_reg)
                     T.vinst.vadd(update_reg, update_reg, cur_reg)
@@ -931,10 +998,10 @@ def sparse_flash_attention(
                         T.vinst.vlds(normalized_reg, normalized_ub[row, col * 64:col * 64 + 64])
                         T.vinst.vcvt_f32_to_bf16(output_reg, normalized_reg, round_mode="RINT")
                         T.vinst.vsts(output_ub[row, col * 64:col * 64 + 64], output_reg, catalog_mode="PK_B32")
-        T.copy(output_ub[0:lane_count, 0:D], attention_out[q, global_start:global_end, 0:D])
+        T.copy(output_ub[0:lane_count, 0:D], attention_out[ACTIVE_QUERY_ROWS[q], global_start:global_end, 0:D])
         for lse in T.serial(RETURN_LSE):
-            T.copy(final_max[0:lane_count, 0:1], softmax_max_out[q, global_start:global_end])
-            T.copy(final_sum[0:lane_count, 0:1], softmax_sum_out[q, global_start:global_end])
+            T.copy(max_state_pipe[0:lane_count, 0:1], softmax_max_out[ACTIVE_QUERY_ROWS[q], global_start:global_end])
+            T.copy(sum_state_pipe[0:lane_count, 0:1], softmax_sum_out[ACTIVE_QUERY_ROWS[q], global_start:global_end])
 
 
 @T.prim_func

@@ -11,9 +11,9 @@ from core.common.entity import CoreType, MemLoc
 
 def predictor(**overrides):
     params = {
-        "model": "percore_quantized_bandwidth_v1",
+        "model": "percore_latency_shared_ceiling_v1",
         "peak_gbps_per_core": 128.0,
-        "t0_ns": 3.0,
+        "latency_floor_ns": 3.0,
         "quantum_bytes": 128,
         **overrides,
     }
@@ -43,7 +43,7 @@ def test_quantization_uses_bytes_per_core_including_burst_count():
     assert result.latency == pytest.approx(0.004)
 
 
-@pytest.mark.parametrize("key", ["peak_gbps_per_core", "t0_ns", "quantum_bytes"])
+@pytest.mark.parametrize("key", ["peak_gbps_per_core", "latency_floor_ns", "quantum_bytes"])
 @pytest.mark.parametrize("value", [0, -1, float("inf"), float("nan")])
 def test_invalid_parameters_are_rejected(key, value):
     with pytest.raises(ValueError, match="positive finite"):

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from copy import deepcopy
-import csv
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
@@ -17,28 +16,12 @@ from core.arch.config_paths import resolve_arch_config_path
 if TYPE_CHECKING:
     from core.arch.target import HardwareTarget
 
-_LEGACY_GIB_TO_DECIMAL_GB = 1024 ** 3 / 1_000_000_000
-
 
 def _resolve_file(value: str | None, base: Path) -> str | None:
     if value is None:
         return None
     path = Path(value)
     return str(path if path.is_absolute() else (base / path).resolve())
-
-
-def _load_bandwidth_table(path: Path, config: dict[str, Any]) -> None:
-    paths = config.setdefault("paths", {})
-    with path.open(encoding="utf-8") as file:
-        for row in csv.DictReader(file):
-            name = f"{row['src_mem']}->{row['dst_mem']}"
-            item = paths.setdefault(name, {"model": "table_per_core_bandwidth_v1"})
-            gbps = float(row["bandwidth(GB/s)"]) * _LEGACY_GIB_TO_DECIMAL_GB
-            core_count = int(row["core_num"])
-            if core_count < 0:
-                item["default_gbps_per_core"] = gbps
-            else:
-                item.setdefault("per_core_gbps", {})[str(core_count)] = gbps
 
 
 @lru_cache(maxsize=64)
@@ -50,8 +33,7 @@ def _load_yaml_cached(path_key: str) -> dict[str, Any]:
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
-    # Return a copy because config assembly mutates nested mappings (e.g. resolving
-    # performance tables) and ArcConfig instances may be adjusted at runtime.
+    # ArcConfig instances can be adjusted at runtime without modifying the cached YAML.
     return deepcopy(_load_yaml_cached(str(path.resolve())))
 
 
@@ -59,10 +41,8 @@ def _load_performance_models(value: str | dict[str, Any], base: Path) -> dict[st
     if isinstance(value, str):
         performance_path = Path(_resolve_file(value, base))
         performance = _load_yaml(performance_path)
-        performance_base = performance_path.parent
     elif isinstance(value, dict):
         performance = {}
-        performance_base = base
         for key, item in value.items():
             if isinstance(item, str):
                 model_path = Path(_resolve_file(item, base))
@@ -75,9 +55,8 @@ def _load_performance_models(value: str | dict[str, Any], base: Path) -> dict[st
     else:
         raise TypeError("performance_models must be a path or mapping")
 
-    table = performance.get("bandwidth", {}).pop("table", None)
-    if table:
-        _load_bandwidth_table((performance_base / table).resolve(), performance["bandwidth"])
+    if "table" in performance.get("bandwidth", {}):
+        raise ValueError("CSV bandwidth tables are unsupported. Configure bandwidth.paths instead.")
     return performance
 
 

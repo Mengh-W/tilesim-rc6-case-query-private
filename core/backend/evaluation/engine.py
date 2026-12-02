@@ -5,6 +5,7 @@ from dataclasses import replace
 
 from core.backend.evaluation.request import EvaluationRequest
 from core.backend.evaluation.shared_hbm import FullCoreHBMEvaluator
+from core.backend.evaluation.copy_overlap import CopyOverlapEvaluator, PreparedCopyDurationProvider
 from core.backend.evaluation.budget import ExecutionBudget
 from core.frontend.ir.mir.core import FuncOp, Module
 from core.backend.evaluation.cache_tracker import CacheMode, cache_capacities_from_arc
@@ -30,50 +31,42 @@ def _evaluate(program: Module | FuncOp, request: EvaluationRequest) -> OperatorR
 
     func = _as_func(program)
     _require_concrete_execution(request)
-    shared_hbm = request.backend.hardware.config.performance.shared_hbm
-    if shared_hbm is not None and not request.backend.eval_config.copy_overlap:
-        raise ValueError(
-            "shared_hbm requires copy_overlap=True; remove shared_hbm for the baseline scheduler"
-        )
-    if request.backend.eval_config.strict_costmodel_status and request.backend.eval_config.copy_overlap:
+    shared_hbm = request.backend.hardware.config.performance_models["bandwidth"].get("shared_hbm")
+    config = request.backend.eval_config
+    if shared_hbm is not None and not config.copy_overlap: raise ValueError("shared_hbm requires copy_overlap=True")
+    if config.strict_costmodel_status and config.copy_overlap:
         raise RuntimeError("strict_costmodel_status=True rejects experimental_copy_overlap; set copy_overlap=False")
-    if request.backend.eval_config.l2_cache.model == "sdcm":
+    overlap_evaluator = FullCoreHBMEvaluator if shared_hbm is not None else CopyOverlapEvaluator
+    if config.l2_cache.model == "sdcm":
         from core.backend.evaluation.l2_access import UnsupportedL2Access, SDCMCostModelError
         try:
-            return _evaluate_sdcm(func, request)
+            return _evaluate_sdcm(func, request, overlap_evaluator)
         except UnsupportedL2Access as exc:
-            policy = request.backend.eval_config.l2_cache
-            if isinstance(exc, SDCMCostModelError) or policy.on_unsupported == "error" or request.backend.eval_config.strict_costmodel_status:
+            policy = config.l2_cache
+            if isinstance(exc, SDCMCostModelError) or policy.on_unsupported == "error" or config.strict_costmodel_status:
                 raise
             # Re-evaluate from a fresh evaluator: never mix partial SDCM state
             # with an unmodeled remainder, and never invent a hit probability.
-            config = replace(request.backend.eval_config,
-                             l2_cache=replace(policy, model="off", shared_mode="representative"))
-            result = _evaluate(func, replace(request, backend=replace(request.backend, eval_config=config)))
+            fallback = replace(config, l2_cache=replace(policy, model="off", shared_mode="representative"))
+            result = _evaluate(func, replace(request, backend=replace(request.backend, eval_config=fallback)))
             result.tuning_result['l2_cache'] = {
                 'requested_model': 'sdcm', 'effective_model': 'off',
                 'status': 'unsupported', 'reason': str(exc),
             }
             return result
-    if request.backend.eval_config.copy_overlap:
-        from core.backend.evaluation.copy_overlap import CopyOverlapEvaluator, PreparedCopyDurationProvider
-        evaluator_type = CopyOverlapEvaluator
-        if shared_hbm is not None:
-            evaluator_type = FullCoreHBMEvaluator
+    if config.copy_overlap:
         options = replace(
             request.options,
             fast_mode=False,
             critical_core_only=False,
             subtask_profile_cache=False,
         )
-        result = _evaluate_once(
+        return _evaluate_once(
             func,
             replace(request, options=options),
             PreparedCopyDurationProvider(request.backend),
-            evaluator_type,
+            overlap_evaluator,
         ).operator_result
-        result.tuning_result["copy_overlap"] = _copy_overlap_metadata(shared_hbm)
-        return result
     return _evaluate_once(func, request, MirCostModelDurationProvider(request.backend)).operator_result
 
 
@@ -104,20 +97,17 @@ def _evaluate_once(func, request, provider, evaluator_type=EventEvaluator):
         budget = ExecutionBudget(request.options.max_execution_steps, request.options.max_execution_seconds)
         evaluator._execution_checkpoint = budget.step
     result = evaluator.run_func(func)
-    if isinstance(evaluator, FullCoreHBMEvaluator):
-        result.operator_result.tuning_result["shared_hbm"] = evaluator.hbm_summary
     if budget is not None:
         budget.check_time()
     result.operator_result._runtime_profile.update(getattr(evaluator, "online_profile", {}))
     return result
 
 
-def _evaluate_sdcm(func, request):
+def _evaluate_sdcm(func, request, overlap_evaluator):
     from core.backend.evaluation.l2_evaluation import OnlineSDCMDurationProvider
     from core.backend.evaluation.l2_scheduler import SDCMEventEvaluator
 
     arc = request.backend.hardware.config
-    shared_hbm = arc.performance.shared_hbm
     config = arc.l2_model_sdcm
     if config is None:
         from core.backend.evaluation.l2_access import UnsupportedL2Access
@@ -130,19 +120,14 @@ def _evaluate_sdcm(func, request):
         critical_core_only=False,
         subtask_profile_cache=False,
     )
-    evaluator_type = SDCMEventEvaluator
-    if request.backend.eval_config.copy_overlap:
-        from core.backend.evaluation.copy_overlap import CopyOverlapEvaluator
-        evaluator_type = CopyOverlapEvaluator
+    evaluator_type = overlap_evaluator if request.backend.eval_config.copy_overlap else SDCMEventEvaluator
     if request.backend.eval_config.l2_cache.shared_mode != "representative":
-        if shared_hbm is not None:
+        if evaluator_type is FullCoreHBMEvaluator:
             raise ValueError("shared_hbm requires representative L2 mode")
         from core.backend.evaluation.l2_shared import SharedL2DurationProvider
         provider = SharedL2DurationProvider(request.backend)
     else:
         provider = OnlineSDCMDurationProvider(request.backend)
-        if shared_hbm is not None:
-            evaluator_type = FullCoreHBMEvaluator
     result = _evaluate_once(func, replace(request, options=exact_options), provider,
                             evaluator_type).operator_result
     for old, new in (("l2_prepare_history_s", "graph_prepare_history_s"),
@@ -174,30 +159,8 @@ def _evaluate_sdcm(func, request):
     }
     if hasattr(provider, "shared_metadata"):
         result.tuning_result["l2_cache"].update(provider.shared_metadata)
-    if request.backend.eval_config.copy_overlap:
-        result.tuning_result["copy_overlap"] = _copy_overlap_metadata(shared_hbm)
     result._diagnostics["l2_cache"] = {"runs": [dict(result.tuning_result["l2_cache"])]}
     return result
-
-
-def _copy_overlap_metadata(shared_hbm=None):
-    return {
-        "experimental": True,
-        "issue_interval_us": 0.0,
-        "scope": "COPY and physical transfer APIs; all configured paths and L2 modes",
-        "bandwidth_service": "clamped curve secant between half and full burst length; uncalibrated",
-        "hit_handling": "split current HIT/MISS blended completion curve",
-        "queue_capacity": "unbounded",
-        "shared_contention": (
-            shared_hbm.scope
-            + ": aggregate and independent per-group read/AIC-write/AIV-write HBM caps; proportional native demand"
-            if shared_hbm is not None
-            else "static configured core-count curve"
-        ),
-        "component_time": "service intervals; trace start/end is request lifetime",
-        "full_core_evaluation": True,
-        "subtask_profile_replay": False,
-    }
 
 
 def _as_func(program: Module | FuncOp) -> FuncOp:

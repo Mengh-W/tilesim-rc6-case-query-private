@@ -17,14 +17,14 @@ import yaml
 
 from finite_suite import (HERE, REPO, BASE_CONFIG, PATHS, CANN_DEFAULT, build,
                           cann_environment, digest, save_json)
+from inverse_model import MODEL
 
-MODEL = 'percore_inverse_power_saturation_v1'
 SHARED = (0, 3, 4)
 
 
 def make_manifest(*, architecture_clock_mhz=None):
     if architecture_clock_mhz is None:
-        architecture_clock_mhz = yaml.safe_load((BASE_CONFIG.parent/'950PR_9599.yaml').read_text())['clock_freq']
+        architecture_clock_mhz = yaml.safe_load(BASE_CONFIG.with_name('950PR_9599.yaml').read_text())['clock_freq']
     cases = []
     def add(op, n, sizes, role):
         for d in sizes:
@@ -73,7 +73,7 @@ def make_manifest(*, architecture_clock_mhz=None):
                 note='CANN accepts at most 2880 minutes per profiler application; no suite deadline.')
 
 
-def prepare(root):
+def prepare(root, reference_config=None):
     root.mkdir(parents=True, exist_ok=True)
     path = root / 'manifest.json'
     if path.exists():
@@ -83,14 +83,24 @@ def prepare(root):
         manifest = make_manifest(architecture_clock_mhz=existing['architecture_clock_mhz'])
         if existing != manifest:
             raise ValueError('manifest changed; choose a fresh output directory')
-        return manifest
-    manifest = make_manifest()
-    save_json(path, manifest)
+    else:
+        manifest = make_manifest()
     ref = root / 'reference'
-    ref.mkdir(exist_ok=True)
-    shutil.copy2(BASE_CONFIG, ref / BASE_CONFIG.name)
-    shutil.copy2(BASE_CONFIG.parent / '950PR_9599.yaml', ref / '950PR_9599.yaml')
-    (ref / 'tilesim_commit.txt').write_text(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True))
+    if reference_config is not None:
+        paths = yaml.safe_load(reference_config.read_text()).get('bandwidth', {}).get('paths', {})
+        if not all(path in paths for path in PATHS.values()):
+            raise ValueError('reference profile must contain the six archived 950PR_9599 bandwidth paths')
+        snapshot = ref / BASE_CONFIG.name
+        if snapshot.exists() and snapshot.read_bytes() != reference_config.read_bytes():
+            raise ValueError('this run already has a different frozen bandwidth reference')
+        if not snapshot.exists():
+            ref.mkdir(exist_ok=True)
+            shutil.copy2(reference_config, snapshot)
+    if not path.exists():
+        ref.mkdir(exist_ok=True)
+        shutil.copy2(BASE_CONFIG.with_name('950PR_9599.yaml'), ref / '950PR_9599.yaml')
+        (ref / 'tilesim_commit.txt').write_text(subprocess.check_output(['git','rev-parse','HEAD'],cwd=REPO,text=True))
+        save_json(path, manifest)
     return manifest
 
 
@@ -198,13 +208,16 @@ def run(root, cann, manifest, max_batches=0):
     state['collection_ended_at'] = time.time()
     state['collection_minutes'] = (state['collection_ended_at']-state['started_at'])/60
     save_json(state_path, state)
-    fit_all(root, manifest)
+    if (root/'reference'/BASE_CONFIG.name).exists():
+        fit_all(root, manifest)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=['plan', 'build', 'run', 'analyze', 'fit', 'apply'])
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--reference-config', type=Path, help='Archived 950PR_9599 performance YAML for baseline comparisons')
+    parser.add_argument('--apply-target', type=Path, help='External writable copy of the archived performance YAML for apply')
     parser.add_argument('--cann', type=Path, default=Path(CANN_DEFAULT))
     parser.add_argument('--max-batches', type=int, default=0, help='Optional manual pause; 0 completes the sampling protocol')
     parser.add_argument('--select-best-vectors', action='store_true',
@@ -212,10 +225,12 @@ def main():
     args = parser.parse_args()
     if args.select_best_vectors and args.stage != 'apply':
         parser.error('--select-best-vectors requires apply')
+    if args.stage == 'apply' and not args.apply_target:
+        parser.error('apply requires --apply-target pointing to an external copy of the archived performance YAML')
     root = args.output.resolve()
     if (root/'preview.json').exists() and args.stage in ('build', 'run', 'apply'):
         raise ValueError('read-only preview snapshot; use the source run for collection and publication')
-    manifest = prepare(root)
+    manifest = prepare(root, args.reference_config)
     if args.stage == 'plan':
         print(json.dumps(dict(points=len(manifest['cases']), batches=len(manifest['batches']),
                               kernel_launches=sum(len(b['cases']) for b in manifest['batches']),
@@ -230,7 +245,7 @@ def main():
         from inverse_analysis import analyze, fit_all, apply_results
         if args.stage == 'analyze': analyze(root, manifest)
         elif args.stage == 'fit': fit_all(root, manifest)
-        else: apply_results(root, manifest, BASE_CONFIG, select_best_vectors=args.select_best_vectors)
+        else: apply_results(root, manifest, args.apply_target, select_best_vectors=args.select_best_vectors)
 
 
 if __name__ == '__main__': main()

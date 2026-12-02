@@ -1,6 +1,10 @@
 # Ascend950PR_9599 CAModel 带宽标定
 
-当前流程见 [INVERSE_README.md](INVERSE_README.md)：使用原来的
+本目录用于复现 9599 的历史测量。采集使用 9599 拓扑。需要与归档曲线比较时，向
+`inverse_suite.py fit` 传入 `--reference-config` 指定当时的性能 YAML。已有基线快照的运行可直接复用。
+`apply --apply-target` 只更新指定的外部档案副本。
+
+[INVERSE_README.md](INVERSE_README.md) 记录了使用原来的
 `percore_inverse_power_saturation_v1`，采集经过全核同步的单次 COPY 完成耗时，
 没有整轮时间或 profiler 启动次数预算。入口为 `inverse_suite.py`，提供
 `plan / build / run / analyze / fit / apply`，支持断点续跑、独立验证、重复测量与原始产物校验。

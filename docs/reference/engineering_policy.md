@@ -35,4 +35,6 @@ EvalConfig(l2_cache={"shared_mode": "replay", "shared_max_seconds": 3.0})
 
 `L2CachePolicy.model_source` 显式区分 `explicit` 和 `engineering_default`，取代隐藏的策略子类。直接构造策略默认是 `explicit`；EvalConfig 从工程 YAML 继承 model/shared_mode 时记录 `engineering_default`。字典序列化会保留该字段，因此 `EvalConfig(**asdict(config))` 不改变 THEO 的行为：继承的工程模型在 THEO 中关闭，显式请求的 SDCM 仍报错。调用方改写已经解析的 model/shared_mode 时，应同时将 model_source 设为 `explicit`。
 
-COPY overlap 仍是未完成硬件标定的实验性近似，默认开启不代表精度已验证。其完整事件图调度会关闭 fast mode、critical-core-only 和 subtask profile replay，可能增加主机运行开销；需要禁用时显式设置 `copy_overlap=False`。模型的 issue/service 参数及多核吞吐仍需独立硬件验证。
+配置了 `bandwidth.shared_hbm` 的硬件要求 `copy_overlap=True`。例如使用内置 950PR 9579 时，显式传入 `False` 会在评估入口报错。其余硬件可以通过 `copy_overlap=False` 关闭重叠调度。
+
+COPY overlap 是默认开启的实验性近似。完整事件图调度会关闭 fast mode、critical-core-only 和 subtask profile replay，可能增加主机运行开销。模型的 issue/service 参数及多核吞吐仍需独立硬件验证。

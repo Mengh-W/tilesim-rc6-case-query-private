@@ -8,8 +8,8 @@ import pytest
 sys.path.insert(0,str(Path(__file__).resolve().parents[4]/'scripts/calibration/a5_camodel'))
 from inverse_suite import make_manifest, MODEL
 from inverse_analysis import aggregate, fit_parameters, predicted_us, separability, core_power_law, vector_domain_diagnostics
-from finite_analysis import validate_operand
-from core.arch.performance.bandwidth import _percore_inverse_power_saturation
+from finite_analysis import configured_gbps, validate_operand
+from finite_suite import PATHS
 
 
 def test_sampling_covers_asymptote_and_keeps_all_holdout_repetitions_separate():
@@ -27,44 +27,55 @@ def test_sampling_covers_asymptote_and_keeps_all_holdout_repetitions_separate():
     assert max(c['bytes'] for c in m['cases'] if c['op']==3)==245760
 
 
-def test_new_run_records_current_clock_while_resume_preserves_archived_clock(tmp_path,monkeypatch):
+def test_collection_uses_current_topology_and_fit_reuses_external_reference(tmp_path, monkeypatch):
+    import yaml
     import inverse_suite as suite
+    from inverse_analysis import fit_all
     config_dir=tmp_path/'config'
     config_dir.mkdir()
-    (config_dir/'950PR_9599.yaml').write_text('clock_freq: 1800\n')
-    monkeypatch.setattr(suite,'BASE_CONFIG',config_dir/'performance_950PR_9599.yaml')
-    assert suite.make_manifest()['architecture_clock_mhz']==1800
-    archived=suite.make_manifest(architecture_clock_mhz=1650)
-    output=tmp_path/'old_run'; output.mkdir()
-    (output/'manifest.json').write_text(json.dumps(archived))
-    assert suite.prepare(output)==archived
+    arch = config_dir/'950PR_9599.yaml'
+    arch.write_text('clock_freq: 1800\n')
+    reference = config_dir/'performance_950PR_9599.yaml'
+    reference.write_text('cube: {}\n')
+    monkeypatch.setattr(suite, 'BASE_CONFIG', reference)
+    output = tmp_path/'run'
+    with pytest.raises(ValueError, match='six archived'):
+        suite.prepare(output, reference)
+    assert not (output/'manifest.json').exists()
+    manifest = suite.prepare(output)
+    assert manifest['architecture_clock_mhz'] == 1800
+    with pytest.raises(ValueError, match='--reference-config'):
+        fit_all(output, manifest)
+    assert not (output/'measurements.json').exists()
+    reference.write_text(yaml.safe_dump({'bandwidth': {'paths': dict.fromkeys(PATHS.values(), {'model': MODEL})}}))
+    assert suite.prepare(output, reference) == manifest
+    assert (output/'reference'/reference.name).read_bytes() == reference.read_bytes()
+    reference.write_text(reference.read_text()+'# different input\n')
+    with pytest.raises(ValueError, match='different frozen bandwidth reference'):
+        suite.prepare(output, reference)
+    reference.unlink()
+    arch.unlink()
+    assert suite.prepare(output) == manifest
 
 
 def test_old_formula_b0_is_single_core_asymptote_and_returns_aggregate():
-    params=dict(b0_gbps_per_core=50.,core_alpha=.25,d0_bytes=4096.,data_beta=1.)
-    bw=_percore_inverse_power_saturation(dict(burst=2,burst_len=2048,core_count=32),params)
+    params=dict(model=MODEL,b0_gbps_per_core=50.,core_alpha=.25,d0_bytes=4096.,data_beta=1.)
+    bw=configured_gbps(params,dict(burst=2,burst_len=2048,core_count=32))
     assert bw==pytest.approx(50*32**.75/2)
     assert bw/32==pytest.approx(50/(32**.25*2))
-    assert _percore_inverse_power_saturation(dict(burst=1,burst_len=10**20,core_count=1),params)==pytest.approx(50.)
-    assert _percore_inverse_power_saturation(
-        dict(burst=1,burst_len=4096,core_count=32),
+    assert configured_gbps(params,dict(burst=1,burst_len=10**20,core_count=1))==pytest.approx(50.)
+    assert configured_gbps(
         dict(params,core_alpha=1.,d0_bytes=0.),
+        dict(burst=1,burst_len=4096,core_count=32),
     )==pytest.approx(50.)
 
 
 def test_single_core_parameters_switch_only_at_one_core_and_preserve_aggregate_units():
-    from core.arch.performance import BandwidthRequest
-    from core.arch.performance.bandwidth import ConfiguredBandwidthPredictor
-    from core.common.entity import CoreType, MemLoc
     params=dict(model=MODEL,b0_gbps_per_core=25.,core_alpha=0.,d0_bytes=4096.,data_beta=1.,
                 single_core=dict(b0_gbps_per_core=50.,core_alpha=0.,d0_bytes=4096.,data_beta=1.))
     original=json.dumps(params,sort_keys=True)
-    predictor=ConfiguredBandwidthPredictor({'paths':{'GM->UB':params}})
     for n in (1,2,64):
-        result=predictor.predict(BandwidthRequest(4,1024,MemLoc.GM,MemLoc.UB,CoreType.AIV,core_count=n))
-        assert result.latency==pytest.approx(.16384 if n==1 else .32768)
-        assert result.total_bytes==4096*n
-        assert result.bandwidth*result.latency==pytest.approx(result.total_bytes)
+        assert predicted_us(params, dict(op=3, bytes=4096, cores=n))==pytest.approx(.16384 if n==1 else .32768)
     assert json.dumps(params,sort_keys=True)==original
 
 
@@ -231,7 +242,8 @@ def test_resume_retries_missing_kernels_once_and_preserves_good_observations(tmp
     monkeypatch.setattr(suite,'build',lambda *a:None)
     monkeypatch.setattr(analysis,'analyze',lambda *a:list(rows))
     monkeypatch.setattr(analysis,'aggregate',lambda *a:[])
-    monkeypatch.setattr(analysis,'fit_all',lambda *a:None)
+    fitted = []
+    monkeypatch.setattr(analysis,'fit_all',lambda *a:fitted.append(a))
     def execute(root,cann,batch,state,manifest):
         launches.append(batch)
         record=dict(id=len(state['attempts']),batch=batch['id'],cases=batch['cases'],status='finished')
@@ -240,7 +252,11 @@ def test_resume_retries_missing_kernels_once_and_preserves_good_observations(tmp
         return record
     monkeypatch.setattr(suite,'execute',execute)
     suite.run(tmp_path,None,manifest)
+    assert not fitted
+    (tmp_path/'reference').mkdir()
+    (tmp_path/'reference'/suite.BASE_CONFIG.name).touch()
     suite.run(tmp_path,None,manifest)
+    assert len(fitted)==1
     assert [b['cases'] for b in launches]==[[1]]
     assert len(rows)==2
 
@@ -259,6 +275,10 @@ def test_only_validated_original_curves_are_published_and_other_blocks_survive(t
     result=dict(fully_ready=False,paths={'GM->L1':dict(parameters=params,quality={'passed':True}),
                                        'UB->GM':dict(parameters=params,quality={'passed':False})})
     monkeypatch.setattr(analysis,'fit_all',lambda *args:result)
+    with pytest.raises(ValueError, match='external profile'):
+        analysis.apply_results(tmp_path,{},analysis.REPO/'core/config/arc_config'/'profile.yaml')
+    with pytest.raises(ValueError, match='frozen reference'):
+        analysis.apply_results(tmp_path,{},tmp_path/'reference/performance_950PR_9599.yaml')
     analysis.apply_results(tmp_path,{},target)
     after=target.read_text()
     assert 'b0_gbps_per_core: 54.0' in after

@@ -65,6 +65,14 @@ defaults remain unchanged. TileOp dispatch classifies this SKU as A5.
 
 ## Current bandwidth calibration
 
+UB→GM was fully remeasured on 2026-10-27: 101 sizes (128–212992 B) × 29
+core counts (1 and even 2–56), forced and verified 2 MiB pages, using the v9
+COPY common completion window and five-formal median. Both plateau and
+small-copy parameters were calibrated from the full grid. See
+[full measurement contract](UB_GM_FULL_REMEASURE_20261027.md).
+The preceding 32 KiB-only calibration is historical. All other paths retain
+their earlier calibration; old UB→GM quality figures below are historical.
+
 D is physical bytes/core (`burst * burst_len`), N is active cores. Per-core
 bandwidth b is decimal GB/s; runtime returns aggregate N*b converted to B/us.
 COPY windows include loop/parameter issue, completion waits and startup skew;
@@ -73,13 +81,13 @@ throughput curves, not isolated instruction latency or hardware specifications.
 HIT means same-address reuse, not a measured 100% cache hit rate. STORE bypass
 uses cache_ctl=4; write-event hit ratios do not measure cache residency.
 
-The four UB/GM paths use `percore_uniform_curve_v1`: one `curve_model` per
-path, with parameter-only `per_core` or `core_groups`. No per-count formula
-selection. Single-instruction UB/GM paths keep only path-level parameters;
-explicit instruction requests use the same curve. Instruction maps remain only
-where variants differ (GM/L2→L1 and normal/MX L1→L0). GM→UB HIT shares exactly two parameter sets: N=1–2 and N=3–56.
-The other three paths fit parameters per measured N. MISS covers N=1 and
-2,4,…,56; unseen odd N interpolate bandwidth. HIT covers every N=1..56.
+Each of the four UB/GM paths declares its formula once in `model` and stores
+its fitted coefficients in `per_core` or `core_groups`. Single-instruction
+UB/GM paths use these parameters for explicit instruction requests as well.
+Instruction maps remain where variants differ (GM/L2→L1 and normal/MX L1→L0).
+GM→UB HIT uses the L2→UB path and shares two parameter sets across N=1–2 and N=3–56.
+The other paths use per-count parameters. GM→UB MISS covers N=1 and
+2,4,…,56; UB→GM streaming write covers N=1 and even 2..56; odd counts interpolate; unseen odd N interpolate bandwidth. HIT covers every N=1..56.
 All four cover D=128..212992 B. Outside-domain extrapolation is unvalidated.
 
 | Scenario / TileSim path | Formula | Size-CV MAPE | Size-CV P95 |
@@ -87,7 +95,7 @@ All four cover D=128..212992 B. Outside-domain extrapolation is unvalidated.
 | GM→UB MISS / GM->UB | capped | 3.611% | 4.403% |
 | GM→UB HIT / L2->UB | capped | 1.777% | 7.045% |
 | UB→GM HIT / UB->L2 | gated | 4.394% | 16.828% |
-| UB→GM MISS / UB->GM | linear plateau | 4.535% | 9.084% |
+| UB→GM MISS / UB->GM (historical fit before 2026-10-26) | linear plateau | 4.535% | 9.084% |
 
 UB→GM MISS uses b=min(D/t0,B), rising linearly to a constant plateau at D=t0*B. Two parameters per measured N, no quantization or tail term. Simplified at user request; size-CV maximum error is 255.13%, all outliers retained. Its artifacts are `micro-benchmark/ascend_a5_microbench/output/hardware/fit_simple_store_20260920/`; latest plot is `result_html/bandwidth_950pr_9579_v6.html`.
 

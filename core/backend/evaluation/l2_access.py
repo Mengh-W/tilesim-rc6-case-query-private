@@ -258,14 +258,20 @@ def extract_l2_transfers(event, metadata, attrs=None):
                     if byte_count % blocks:
                         raise UnsupportedL2Access("nonintegral bytes per burst")
                     width = byte_count // blocks
-                    # Unaligned ALIGN intrinsics and DataCopyPad GM strides use
-                    # bytes. Ordinary DataCopy uses 32-byte block units.
-                    unit = 1 if "ALIGN" in instruction.upper() else 32
-                    stride = _integer(desc.get("srcStride" if read else "dstStride", 0), "GM stride") * unit
+                    # A5 lowering exposes the complete byte pitch, including
+                    # burst length. Its legacy src/dstStride fields can still
+                    # be in 32-byte API units even for an ALIGN instruction.
+                    pitch_key = "srcStrideBytes" if read else "dstStrideBytes"
+                    if pitch_key in desc:
+                        pitch = _integer(desc[pitch_key], "GM byte pitch")
+                    else:
+                        unit = 1 if "ALIGN" in instruction.upper() else 32
+                        stride = _integer(desc.get("srcStride" if read else "dstStride", 0), "GM stride") * unit
+                        pitch = width + stride
                     delta = _integer(desc.get("gm_offset_bytes", 0), "GM instruction offset")
                     if len(descriptors) > 1 and "gm_offset_bytes" not in desc:
                         raise UnsupportedL2Access("multiple GM transfers require explicit instruction offsets")
-                    spans = _rows(base + delta, blocks, width, width + stride)
+                    spans = _rows(base + delta, blocks, width, pitch)
             spans = _normalize_spans(spans)
             if sum(b-a for a,b in spans) != byte_count:
                 raise UnsupportedL2Access("physical intervals disagree with lowered byte count")

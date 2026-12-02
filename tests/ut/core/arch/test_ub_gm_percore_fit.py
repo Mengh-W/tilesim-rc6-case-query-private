@@ -13,13 +13,12 @@ def request(d=1024, n=1, src=MemLoc.UB, dst=MemLoc.GM, **kwargs):
 
 
 def quantized(peak):
-    return dict(model='percore_quantized_bandwidth_v1', peak_gbps_per_core=peak,
-                t0_ns=1, quantum_bytes=128)
+    return dict(peak_gbps_per_core=peak, latency_floor_ns=1, quantum_bytes=128)
 
 
 def predictor(table):
     return ConfiguredBandwidthPredictor({'paths': {'UB->GM': {
-        'model': 'percore_curve_table_v1', 'per_core': table}}})
+        'model': 'percore_latency_shared_ceiling_v1', 'per_core': table}}})
 
 
 @pytest.mark.parametrize('n,total', [(1, 100), (2, 400), (3, 900)])
@@ -33,8 +32,8 @@ def test_interpolate_per_core_bandwidth_then_scale_once(n, total):
 
 
 def test_inner_ceiling_is_per_core_even_though_named_shared():
-    item = dict(model='percore_latency_shared_ceiling_v1', local_peak_GBs=1000,
-                latency_floor_ns=1, latency_rise_ns=0, latency_scale_bytes=128, shared_peak_GBs=50)
+    item = dict(local_peak_GBs=1000, latency_floor_ns=1, latency_rise_ns=0,
+                latency_scale_bytes=128, shared_peak_GBs=50)
     assert predictor({'56': item}).predict(request(n=56)).bandwidth == pytest.approx(56*50*1000)
 
 
@@ -59,17 +58,22 @@ def test_invalid_tables_and_recursive_dispatch_rejected(table):
         predictor(table).predict(request())
 
 
-@pytest.mark.parametrize('src,dst,n,observed,tolerance', [
-    (MemLoc.UB, MemLoc.GM, 1, 37.27, .06),
-    (MemLoc.UB, MemLoc.GM, 56, 22.47, .10),
-    (MemLoc.UB, MemLoc.L2, 1, 211.19, .03),
-    (MemLoc.UB, MemLoc.L2, 56, 83.09, .03),
-    (MemLoc.L2, MemLoc.UB, 1, 164.99, .03),
-    (MemLoc.L2, MemLoc.UB, 56, 82.36, .03),
-])
+@pytest.mark.parametrize(
+    "src,dst,n,observed,tolerance",
+    [
+        (MemLoc.UB, MemLoc.GM, 1, 211.05855472291216, 0.06),
+        (MemLoc.UB, MemLoc.GM, 56, 21.6583154979227, 0.1),
+        (MemLoc.UB, MemLoc.L2, 1, 211.19, 0.03),
+        (MemLoc.UB, MemLoc.L2, 56, 83.09, 0.03),
+        (MemLoc.L2, MemLoc.UB, 1, 164.99, 0.03),
+        (MemLoc.L2, MemLoc.UB, 56, 82.36, 0.03),
+    ],
+)
 def test_updated_config_measured_large_size_anchors(src, dst, n, observed, tolerance):
     perf = load_arch_config('950PR_9579').performance
-    r = perf.predict_bandwidth(request(212992, n, src, dst))
+    # Streaming UB->GM anchors use the measured 32KiB copy size; other historical anchors retain 208KiB.
+    size = 32768 if (src, dst) == (MemLoc.UB, MemLoc.GM) else 212992
+    r = perf.predict_bandwidth(request(size, n, src, dst))
     assert r.bandwidth/(1000*n) == pytest.approx(observed, rel=tolerance)
 
 

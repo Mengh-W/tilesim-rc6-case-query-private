@@ -117,7 +117,11 @@ class EngDynamicMxQuant(EngineeringOperator):
             "tiling_key": tiling.tiling_key,
             "public_input_shape": shape["input_shape"],
             "flattened_shape": [tiling.row_num, tiling.col_num],
-            "launch": {"aiv": tiling.used_core_num, "row_tiles": tiling.row_tile_num, "col_tiles": tiling.col_tile_num},
+            "launch": {
+                "aiv": tiling.used_core_num,
+                "row_tiles": tiling.row_tile_num,
+                "col_tiles": tiling.col_tile_num,
+            },
             "rows_per_core": tiling.row_normal_block_num,
             "ub_rows": {"loops": tiling.ub_row_loop_num, "normal": tiling.ub_row_normal_block_num, "tail": tiling.ub_row_tail_block_num},
             "modeled_rows_per_core": tiling.row_normal_block_num,

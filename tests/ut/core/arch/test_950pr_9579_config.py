@@ -25,10 +25,9 @@ def test_builtin_9579_has_sku_resources_in_bytes():
 
 def test_builtin_9579_connects_hardware_bandwidth_and_compute_models():
     config = load_arch_config(ArchName.N950PR_9579)
-    gmub = config.performance_models["bandwidth"]["paths"]["GM->UB"]
-    assert gmub["model"] == "percore_uniform_curve_v1"
-    assert gmub["curve_model"] == "percore_latency_shared_ceiling_v1"
-    assert set(map(int, gmub["per_core"])) == {1, *range(2, 57, 2)}
+    gmub = config.performance_models["bandwidth"]["paths"]["GM->UB"]["intrinsic"]["default"]
+    assert gmub["model"] == "percore_latency_shared_ceiling_v1"
+    assert set(gmub["cores"]) == {1, *range(2, 57, 2)}
     prediction = config.performance.predict_bandwidth(
         BandwidthRequest(1, 212992, MemLoc.GM, MemLoc.UB, CoreType.AIV, core_count=1)
     )
@@ -49,3 +48,19 @@ def test_builtin_9579_connects_hardware_bandwidth_and_compute_models():
     vector = config.performance.predict_vector(VectorRequest("VADD", DType.FP16))
     assert vector.cycles > 0
     assert vector.latency == pytest.approx(vector.cycles / 1650)
+
+
+def test_bandwidth_indexes_shared_coefficients_per_core_and_intrinsic():
+    paths = load_arch_config(ArchName.N950PR_9579).performance_models["bandwidth"]["paths"]
+    cores = paths["L2->UB"]["intrinsic"]["default"]["cores"]
+    assert set(cores) == set(range(1, 57))
+    assert cores[1] is cores[2]
+    assert all(cores[n] is cores[3] for n in range(3, 57))
+    assert cores[2] != cores[3]
+
+    variants = paths["L1->L0A"]["intrinsic"]
+    ordinary = variants["default"]["cores"]
+    mx = variants["load_cbuf_to_ca_mx"]["cores"]
+    assert set(ordinary) == set(mx) == {-1}
+    assert ordinary[-1]["local_peak_GBs"] == pytest.approx(421.96702759269357)
+    assert mx[-1]["quantum_bytes"] == 32

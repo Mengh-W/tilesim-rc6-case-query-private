@@ -28,7 +28,7 @@ vec_config:
   vec_size_single_repeat: 256
 performance_models:
   bandwidth:
-    table: bandwidth_910B4-1.csv
+    paths: {}
   cube: cube_910B4-1.yaml
   vector: ../910B3/vec_910B3.yaml
 vec_intrinsics: ../910B1/vec_cycle_910B1.csv

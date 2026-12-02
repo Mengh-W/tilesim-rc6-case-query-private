@@ -22,8 +22,12 @@ Coverage of the collection (2026-09-01):
 Runtime files:
 
 - `910B1.yaml`: hardware facts + references (regenerated).
-- `bandwidth_910B1.yaml`: per-core-count three-stage fits from
-  `output/params/bandwidth_percore_params.json`.
+- `bandwidth_910B1.yaml` stores transfer time curves for 18 paths and 436
+  path/core-count combinations. The original three-stage parameters came from
+  `output/params/bandwidth_percore_params.json`. The current curves fit the
+  original model's predicted times. On the requested-size grid, the mean
+  absolute relative change is 3.29% and P95 is 10.07%.
+  [Fit procedure and comparison](../../../../docs/design/910b3_bandwidth_model.md)
 - `cube_910B1.yaml`: periodic-tail pipeline model, period 105, `boundary_rules: []`
   (the tail table covers all remainders incl. Q=256 -> 315 cyc measured).
 - `vec_910B1.yaml`: shared linear issue/full-completion/head parameters and a

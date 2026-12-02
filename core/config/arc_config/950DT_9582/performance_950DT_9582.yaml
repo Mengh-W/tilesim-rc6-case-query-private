@@ -1,8 +1,9 @@
 # PR_9579 extrapolation: GM endpoint paths x2.5; other curves unchanged.
 bandwidth:
   paths:
+    # High-core endpoints with shared coefficients retain both knots for interpolation.
     GM->UB:
-      model: percore_uniform_curve_v1
+      model: percore_latency_shared_ceiling_v1
       per_core:
         '1':
           local_peak_GBs: 414.0437997569524
@@ -172,22 +173,15 @@ bandwidth:
           latency_rise_ns: 59.321768372523344
           latency_scale_bytes: 420.2676427181105
           shared_peak_GBs: 69.26084801913069
-        '56':
+        '56': &dt_gm_ub_56_64
           local_peak_GBs: 160.7238986874139
           latency_floor_ns: 96.84670427346434
           latency_rise_ns: 59.705822094025926
           latency_scale_bytes: 394.25937014983697
           shared_peak_GBs: 66.72839396013701
-        '64':
-          local_peak_GBs: 160.7238986874139
-          latency_floor_ns: 96.84670427346434
-          latency_rise_ns: 59.705822094025926
-          latency_scale_bytes: 394.25937014983697
-          shared_peak_GBs: 66.72839396013701
-      curve_model: percore_latency_shared_ceiling_v1
+        '64': *dt_gm_ub_56_64
     GM->L1:
-      model: percore_uniform_curve_v1
-      curve_model: percore_latency_shared_ceiling_v1
+      model: percore_latency_shared_ceiling_v1
       per_core: &id001
         '1':
           local_peak_GBs: 414.4004140310488
@@ -273,25 +267,19 @@ bandwidth:
           latency_rise_ns: 31.39277430076593
           latency_scale_bytes: 352.37379317536903
           shared_peak_GBs: 144.59803345019844
-        '28':
+        '28': &dt_gm_l1_28_32
           local_peak_GBs: 247.74289127850054
           latency_floor_ns: 100.90990838716252
           latency_rise_ns: 32.721349474582524
           latency_scale_bytes: 342.0304072203497
           shared_peak_GBs: 135.7578124677497
-        '32':
-          local_peak_GBs: 247.74289127850054
-          latency_floor_ns: 100.90990838716252
-          latency_rise_ns: 32.721349474582524
-          latency_scale_bytes: 342.0304072203497
-          shared_peak_GBs: 135.7578124677497
+        '32': *dt_gm_l1_28_32
       instructions:
         copy_gm_to_cbuf_align_v2:
-          model: percore_uniform_curve_v1
-          curve_model: percore_latency_shared_ceiling_v1
+          model: percore_latency_shared_ceiling_v1
           per_core: *id001
         copy_gm_to_cbuf_multi_nd2nz:
-          model: percore_latency_table_v1
+          model: percore_latency_shared_ceiling_v1
           per_core:
             '1':
               local_peak_GBs: 100.44052622255087
@@ -363,18 +351,14 @@ bandwidth:
               latency_floor_ns: 104.0597627985655
               latency_rise_ns: 41.82777130168379
               latency_scale_bytes: 734.2918193165492
-            '28':
+            '28': &dt_gm_l1_nd2nz_28_32
               local_peak_GBs: 135.1075226882497
               latency_floor_ns: 103.27374384973432
               latency_rise_ns: 42.624382374559964
               latency_scale_bytes: 617.9457538279901
-            '32':
-              local_peak_GBs: 135.1075226882497
-              latency_floor_ns: 103.27374384973432
-              latency_rise_ns: 42.624382374559964
-              latency_scale_bytes: 617.9457538279901
+            '32': *dt_gm_l1_nd2nz_28_32
         copy_gm_to_cbuf_multi_dn2nz:
-          model: percore_latency_table_v1
+          model: percore_latency_shared_ceiling_v1
           per_core:
             '1':
               local_peak_GBs: 100.36105748807245
@@ -446,26 +430,22 @@ bandwidth:
               latency_floor_ns: 93.89428585938839
               latency_rise_ns: 64.0640132222922
               latency_scale_bytes: 1307.8467385820454
-            '28':
+            '28': &dt_gm_l1_dn2nz_28_32
               local_peak_GBs: 115.93894154134311
               latency_floor_ns: 100.20090785156493
               latency_rise_ns: 63.321429965790706
               latency_scale_bytes: 1763.6250651920657
-            '32':
-              local_peak_GBs: 115.93894154134311
-              latency_floor_ns: 100.20090785156493
-              latency_rise_ns: 63.321429965790706
-              latency_scale_bytes: 1763.6250651920657
+            '32': *dt_gm_l1_dn2nz_28_32
     L2->L1:
-      model: percore_quantized_bandwidth_v1
+      model: percore_latency_shared_ceiling_v1
       peak_gbps_per_core: 164.54914645806898
-      t0_ns: 31.13427262868938
+      latency_floor_ns: 31.13427262868938
       quantum_bytes: 128
       instructions:
         copy_gm_to_cbuf_align_v2:
-          model: percore_quantized_bandwidth_v1
+          model: percore_latency_shared_ceiling_v1
           peak_gbps_per_core: 164.54914645806898
-          t0_ns: 31.13427262868938
+          latency_floor_ns: 31.13427262868938
           quantum_bytes: 128
         copy_gm_to_cbuf_multi_nd2nz:
           model: percore_gated_quantized_latency_v1
@@ -486,51 +466,44 @@ bandwidth:
           transition_exponent: 63.99999999723887
           quantum_bytes: 4096
     UB->UB:
-      model: percore_inverse_power_saturation_v1
-      b0_gbps_per_core: 401.3636011033118
-      core_alpha: 0
-      d0_bytes: 7774.222078776142
-      data_beta: 1
+      model: percore_latency_shared_ceiling_v1
+      local_peak_GBs: 401.3636011033118
+      latency_floor_ns: 19.369524434715846
     UB->L1:
-      model: percore_quantized_bandwidth_v1
+      model: percore_latency_shared_ceiling_v1
       peak_gbps_per_core: 210.85432450579304
-      t0_ns: 1.8210651923111105
+      latency_floor_ns: 1.8210651923111105
       quantum_bytes: 128
     L1->L0A:
-      model: percore_inverse_power_saturation_v1
-      b0_gbps_per_core: 421.96702759269357
-      core_alpha: 0
-      d0_bytes: 785.7494933079947
-      data_beta: 1
+      model: percore_latency_shared_ceiling_v1
+      local_peak_GBs: 421.96702759269357
+      latency_floor_ns: 1.8621111175218281
       instructions:
         load_cbuf_to_ca_mx:
-          model: percore_quantized_bandwidth_v1
+          model: percore_latency_shared_ceiling_v1
           peak_gbps_per_core: 52.74800940496365
-          t0_ns: 1.820971915168841
+          latency_floor_ns: 1.820971915168841
           quantum_bytes: 32
     L1->L0B:
-      model: percore_inverse_power_saturation_v1
-      b0_gbps_per_core: 421.96702759269357
-      core_alpha: 0
-      d0_bytes: 785.7494933079947
-      data_beta: 1
+      model: percore_latency_shared_ceiling_v1
+      local_peak_GBs: 421.96702759269357
+      latency_floor_ns: 1.8621111175218281
       instructions:
         load_cbuf_to_cb_mx:
-          model: percore_quantized_bandwidth_v1
+          model: percore_latency_shared_ceiling_v1
           peak_gbps_per_core: 52.74800940496365
-          t0_ns: 1.820971915168841
+          latency_floor_ns: 1.820971915168841
           quantum_bytes: 32
     L0C->L1:
-      model: percore_inverse_power_saturation_v1
-      b0_gbps_per_core: 210.89729893187422
-      core_alpha: 0
-      d0_bytes: 272.67948677096524
-      data_beta: 1
+      model: percore_latency_shared_ceiling_v1
+      local_peak_GBs: 210.89729893187422
+      latency_floor_ns: 1.2929491660253478
     L0C->UB:
-      model: percore_short_linear_quantized_completion_v1
-      peak_gbps_per_core: 210.91354840145584
-      t0_ns: 1.889860774950147
+      model: percore_latency_shared_ceiling_v1
+      local_peak_GBs: 210.91354840145584
+      latency_floor_ns: 1.889860774950147
       quantum_bytes: 4096
+      quantize_after_bytes: 2048
     # Current branch FIXPIPE names the physical endpoint L0C->GM.
     L2->GM: &dt_gm_write_curve
       model: percore_alignment_latency_dual_ceiling_v1
@@ -543,11 +516,9 @@ bandwidth:
       unaligned_b0_GBs: 336.575037278914
       unaligned_core_alpha: 0.028111003703034567
     L2->UB:
-      model: percore_uniform_curve_v1
-      curve_model: percore_latency_shared_ceiling_v1
+      model: percore_latency_shared_ceiling_v1
       core_groups:
-      - min_cores: 1
-        max_cores: 2
+      - core_counts: [1, 2]
         local_peak_GBs: 19999.99999999995
         latency_floor_ns: 23.832576860024623
         latency_rise_ns: 8.328292819397749
@@ -561,102 +532,98 @@ bandwidth:
         latency_scale_bytes: 504.6898594645991
         shared_peak_GBs: 82.23845773112866
     UB->GM:
-      model: percore_uniform_curve_v1
-      curve_model: percore_linear_plateau_v1
+      model: percore_latency_shared_ceiling_v1
       per_core:
         '1':
           peak_gbps_per_core: 92.8374675912888
-          t0_ns: 5.823120104520687
+          latency_floor_ns: 5.823120104520687
         '2':
           peak_gbps_per_core: 91.17699011082628
-          t0_ns: 6.003410177243027
+          latency_floor_ns: 6.003410177243027
         '4':
           peak_gbps_per_core: 84.84869002761592
-          t0_ns: 6.098067545228715
+          latency_floor_ns: 6.098067545228715
         '6':
           peak_gbps_per_core: 84.19259855740083
-          t0_ns: 6.183487873903042
+          latency_floor_ns: 6.183487873903042
         '8':
           peak_gbps_per_core: 83.11949595088889
-          t0_ns: 6.290229178701734
+          latency_floor_ns: 6.290229178701734
         '10':
           peak_gbps_per_core: 82.60995577022499
-          t0_ns: 6.456881052083946
+          latency_floor_ns: 6.456881052083946
         '12':
           peak_gbps_per_core: 82.2845947575357
-          t0_ns: 6.294941649832499
+          latency_floor_ns: 6.294941649832499
         '14':
           peak_gbps_per_core: 82.28245458113825
-          t0_ns: 6.336457421339625
+          latency_floor_ns: 6.336457421339625
         '16':
           peak_gbps_per_core: 81.70436214621915
-          t0_ns: 5.882434566654451
+          latency_floor_ns: 5.882434566654451
         '18':
           peak_gbps_per_core: 82.2372482622007
-          t0_ns: 5.848481668485779
+          latency_floor_ns: 5.848481668485779
         '20':
           peak_gbps_per_core: 82.03414615809889
-          t0_ns: 6.4861239144166065
+          latency_floor_ns: 6.4861239144166065
         '22':
           peak_gbps_per_core: 82.27322209904091
-          t0_ns: 5.841711531442486
+          latency_floor_ns: 5.841711531442486
         '24':
           peak_gbps_per_core: 82.7913793905704
-          t0_ns: 6.324602433360564
+          latency_floor_ns: 6.324602433360564
         '26':
           peak_gbps_per_core: 83.58465630230657
-          t0_ns: 6.322002650829307
+          latency_floor_ns: 6.322002650829307
         '28':
           peak_gbps_per_core: 84.2414059345142
-          t0_ns: 6.310615596055493
+          latency_floor_ns: 6.310615596055493
         '30':
           peak_gbps_per_core: 84.87241856243556
-          t0_ns: 6.284036233882626
+          latency_floor_ns: 6.284036233882626
         '32':
           peak_gbps_per_core: 85.67150058408609
-          t0_ns: 5.663901648951254
+          latency_floor_ns: 5.663901648951254
         '34':
           peak_gbps_per_core: 85.78012053840119
-          t0_ns: 6.441634062230624
+          latency_floor_ns: 6.441634062230624
         '36':
           peak_gbps_per_core: 86.31881307005224
-          t0_ns: 6.238245269770988
+          latency_floor_ns: 6.238245269770988
         '38':
           peak_gbps_per_core: 86.03060269468669
-          t0_ns: 6.069675676139112
+          latency_floor_ns: 6.069675676139112
         '40':
           peak_gbps_per_core: 85.78712443262638
-          t0_ns: 6.228981864327042
+          latency_floor_ns: 6.228981864327042
         '42':
           peak_gbps_per_core: 84.14018616002024
-          t0_ns: 5.625819081293903
+          latency_floor_ns: 5.625819081293903
         '44':
           peak_gbps_per_core: 82.89505851327976
-          t0_ns: 5.597323499029388
+          latency_floor_ns: 5.597323499029388
         '46':
           peak_gbps_per_core: 79.07097471025497
-          t0_ns: 5.908258755183569
+          latency_floor_ns: 5.908258755183569
         '48':
           peak_gbps_per_core: 73.79311329619885
-          t0_ns: 5.933108735439517
+          latency_floor_ns: 5.933108735439517
         '50':
           peak_gbps_per_core: 68.4070015231091
-          t0_ns: 5.826944068038509
+          latency_floor_ns: 5.826944068038509
         '52':
           peak_gbps_per_core: 64.55017827859211
-          t0_ns: 5.492737448106433
+          latency_floor_ns: 5.492737448106433
         '54':
           peak_gbps_per_core: 61.594349646136436
-          t0_ns: 0.9659492509236272
-        '56':
+          latency_floor_ns: 0.9659492509236272
+        '56': &dt_ub_gm_56_64
           peak_gbps_per_core: 60.20744039667315
-          t0_ns: 1.043249452706305
-        '64':
-          peak_gbps_per_core: 60.20744039667315
-          t0_ns: 1.043249452706305
+          latency_floor_ns: 1.043249452706305
+        '64': *dt_ub_gm_56_64
     UB->L2:
-      model: percore_uniform_curve_v1
-      curve_model: percore_gated_quantized_latency_v1
+      model: percore_gated_quantized_latency_v1
       per_core:
         '1':
           quantum_bytes: 128
@@ -1098,7 +1065,7 @@ bandwidth:
           latency_scale_bytes: 16.002896672226356
           transition_bytes: 4272.4660567038445
           transition_exponent: 2.091770532211764
-        '56':
+        '56': &dt_ub_l2_56_64
           quantum_bytes: 128
           peak_gbps_per_core: 83.09070812907737
           t0_ns: 0.01005475631465282
@@ -1106,14 +1073,7 @@ bandwidth:
           latency_scale_bytes: 43.93188293602608
           transition_bytes: 3850.9661279743773
           transition_exponent: 1.717617393981839
-        '64':
-          quantum_bytes: 128
-          peak_gbps_per_core: 83.09070812907737
-          t0_ns: 0.01005475631465282
-          latency_rise_ns: 166.2679680264801
-          latency_scale_bytes: 43.93188293602608
-          transition_bytes: 3850.9661279743773
-          transition_exponent: 1.717617393981839
+        '64': *dt_ub_l2_56_64
 
     # Alias preserves this branch physical COPY path; no additional scaling.
     L0C->GM: *dt_gm_write_curve

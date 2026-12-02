@@ -100,6 +100,11 @@ class AttentionRuntime(VectorRuntime):
         dst[m] = a[m] * b[m]
 
     @staticmethod
+    def vdiv(dst, a, b, mask=None):
+        m = np.ones(dst.size, dtype=bool) if mask is None else mask[:dst.size]
+        dst[m] = a[m] / b[m]
+
+    @staticmethod
     def vcvt_f32_to_f16(dst, src, mask, *, part=0, **kwargs):
         dst[:] = 0
         i = np.flatnonzero(mask[:64])
@@ -178,6 +183,13 @@ def test_sfa_row_reduction_tail_and_online_state(columns, dtype, update):
         env[name] = np.zeros((64, 1), dtype=np.float32)
     env['prev_max'] = np.pad(old_max, ((0, 61), (0, 0)))
     env['prev_sum'] = np.pad(old_sum, ((0, 61), (0, 0)))
+    # State pipe reads and writes refer to the same allocation.
+    env['max_state_pipe'] = env['max_ub']
+    env['sum_state_pipe'] = env['sum_ub']
+    env['rescale_pipe'] = env['rescale_ub']
+    if update:
+        env['max_state_pipe'][:3] = old_max
+        env['sum_state_pipe'][:3] = old_sum
     env['probability_ub'] = np.zeros((3, 128), dtype=np.float16 if dtype == 'float16' else np.float32)
     path = Path(__file__).resolve().parents[4] / 'ops/eng/sparse_flash_attention/a5/dsl.py'
     run_task_vfs(path, 'sfa_softmax_next' if update else 'sfa_softmax_first', env)
@@ -462,3 +474,34 @@ def test_moe_softmax_padding_and_bias_are_separate_from_normalized_output(expert
     actual_score = env['scoreLocal'].reshape(groups, width)
     np.testing.assert_allclose(actual_score[:, :valid].ravel(), expected + (bias_values if bias else 0), rtol=2e-6, atol=1e-7)
     assert np.isneginf(actual_score[:, valid:]).all()
+
+
+@pytest.mark.parametrize("task_name,vf_name", [
+    ("sfa_update_single", "LastDivNewVF"),
+    ("sfa_update_next", "FlashUpdateBasicVF"),
+    ("sfa_update_last", "FlashUpdateLastBasicVF"),
+])
+def test_sfa_output_state_updates_and_normalization(task_name, vf_name):
+    """Execute production VF bodies with shared state storage and tail rows."""
+    rng = np.random.default_rng(73)
+    partial = rng.normal(size=(3, 512)).astype(np.float32)
+    previous = rng.normal(size=(3, 512)).astype(np.float32)
+    rescale = np.array([[.25], [.5], [.75]], dtype=np.float32)
+    total = np.array([[2.], [3.], [4.]], dtype=np.float32)
+    env = dict(T=AttentionRuntime(), C_TYPE="float16", V_TYPE="float32",
+               vec_len=64, lane_count=3, D=512, IS_FP16=1,
+               partial_ub=partial, out_state_pipe=previous.copy(),
+               rescale_pipe=rescale, sum_state_pipe=total,
+               normalized_ub=np.full_like(partial, np.nan))
+    path = Path(__file__).resolve().parents[4] / 'ops/eng/sparse_flash_attention/a5/dsl.py'
+    run_task_vfs(path, task_name, env, vf_names={vf_name})
+    if task_name == "sfa_update_single":
+        expected = partial / total
+        actual = env["normalized_ub"]
+    elif task_name == "sfa_update_next":
+        expected = previous * rescale + partial
+        actual = env["out_state_pipe"]
+    else:
+        expected = (previous * rescale + partial) / total
+        actual = env["normalized_ub"]
+    np.testing.assert_allclose(actual, expected, rtol=2e-6, atol=1e-7)

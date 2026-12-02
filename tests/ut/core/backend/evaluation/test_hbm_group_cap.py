@@ -5,7 +5,7 @@ Chip1600; per1C2V read165, AIC write80, two AIV lanes write200 (decimal GB/s).
 """
 
 import pytest
-from core.arch.performance.bandwidth import SharedHBMConfig
+from core.arch.bandwidth_config import BandwidthConfig
 from core.common.entity import CoreUnit
 from core.common.tile_op_enum import TileOpCode
 from core.frontend.ir.mir.event_view import PredecessorKind
@@ -119,4 +119,4 @@ def test_only_miss_bytes_consume_read_cap(hit, expected):
 @pytest.mark.parametrize("bad", [0, -1, float("inf"), float("nan"), True, "165"])
 def test_invalid_pool_limits(key, bad):
     with pytest.raises(ValueError, match=key):
-        SharedHBMConfig(1600, **{key: bad})
+        BandwidthConfig({"shared_hbm": {"capacity_GBs": 1600, key: bad}})

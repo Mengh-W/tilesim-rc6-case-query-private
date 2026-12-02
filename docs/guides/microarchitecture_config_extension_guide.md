@@ -14,7 +14,7 @@ This guide explains how to add a new microarchitecture configuration to TileSim,
    主配置始终是 `core/config/arc_config/<arch>/<arch>.yaml`。性能配置建议按 `bandwidth`、`cube`、`vector` 三类拆分。
 
 2. **配置文件内容可变。**
-   具体参数格式由 `model` 指定的预测函数决定。带宽可以是 Hill 方程、常数带宽、表格带宽；Cube 可以是周期尾表，也可以是简单 repeat；Vec 可以是线性 repeat，也可以是 cast 的 exp-fill。
+   具体参数格式由 `model` 指定的预测函数决定。带宽可以按搬运耗时公式计算，也可以按核数表选取公式参数；Cube 可以是周期尾表，也可以是简单 repeat；Vec 可以是线性 repeat，也可以是 cast 的 exp-fill。
 
 3. **TileOp 不解释参数。**
    TileOp costmodel 只构造 `BandwidthRequest` / `CubeRequest` / `VectorRequest`，然后调用 `arc_config.performance.predict_*()`。拟合公式和参数解释都放在 `core/arch/performance/`。
@@ -91,42 +91,42 @@ performance_models:
 
 #### 3.1 Bandwidth 配置
 
-示例：按核数选择 Hill 参数。
+以下示例取自 910B3 的 GM→UB 配置，展示 40 核标定行。
 
 ```yaml
 bandwidth:
-  model: percore_piecewise_hill_peak_v1
+  model: percore_latency_shared_ceiling_v1
   paths:
     GM->UB:
-      model: percore_piecewise_hill_peak_v1
-      source_intrinsic: copy_gm_to_ubuf
-      scenario: MISS
+      core_count_policy: nearest_aggregate
       per_core:
         "40":
-          b_floor_gbps: 1503.6
-          vmax_gbps: 1537.0
-          k_bytes: 968.0
-          hill_n: 1.827
-          knee_99pct_bytes: 11970.0
+          local_peak_GBs: 614.0
+          latency_floor_ns: 14.6089978517
+          shared_peak_GBs: 38.375
 ```
 
-示例：表格带宽。
+只提供计算模型的硬件使用空的访存路径表。910B4-1 和 950PR_9599 使用此配置，
+调用方可用 `supports_bandwidth(src, dst)` 查询通路是否可用。
 
 ```yaml
 bandwidth:
-  table: bandwidth_910B1.csv
+  paths: {}
 ```
 
-示例：常数带宽。
+在 `bandwidth.model` 或通路的 `model` 中指定公式。`per_core` 的每行保存一个标定核数的系数。`core_groups` 让一组核数共用一行系数，可以列出 `core_counts`，也可以用 `min_cores`、`max_cores` 指定闭区间。例如 9579 的 L2→UB 将 `core_counts: [1, 2]` 和 3 至 56 核分为两组，各组核数不能重叠。离线拟合为个别核数选用不同公式时，可以在对应行覆盖 `model`。
 
-```yaml
-bandwidth:
-  model: constant_per_core_bandwidth_v1
-  paths:
-    GM->UB:
-      model: constant_per_core_bandwidth_v1
-      gbps_per_core: 40.0
-```
+`percore_latency_shared_ceiling_v1` 同时支持下列配置。D 是每核字节数，P 的单位是 GB/s，每核时间单位为 ns。
+
+| 配置 | 单次搬运耗时 |
+| --- | --- |
+| `latency_floor_ns`、`local_peak_GBs` | 固定开销加 D / 局部带宽。GM→UB 可再加饱和延迟，并通过 `shared_peak_GBs` 设置带宽上限 |
+| `latency_floor_ns`、`peak_gbps_per_core` | 固定开销与 D / 每核峰值取较大者。配置 `quantum_bytes: 128` 后，129 B 按 256 B 计传输时间 |
+| `latency_floor_ns`、`local_peak_GBs`、`quantum_bytes: 4096`、`quantize_after_bytes: 2048` | L0C→UB。2048 B 仍按固定开销加局部传输计时。从 2049 B 开始，完成时间还必须覆盖向上取整后的传输时间 |
+
+统一完成耗时与门控延迟使用单核标定系数，每行以单核模式求值。对统一完成耗时公式，`shared_peak_GBs` 在 `per_core` 行或 `core_groups` 组内限制每核带宽，直接在通路上求值时限制聚合带宽。对齐与多核限速在组内使用实际核数，在逐核表内使用标定核数计算该行的每核带宽。950 的逐核数表对缺失的中间核数按单核带宽插值，按组配置则直接选组。910 的 `nearest_aggregate` 取最近标定行的聚合带宽。
+
+迁移原量化和线性平台配置时，使用同一耗时模型，将 `t0_ns` 改为 `latency_floor_ns`，保留 `peak_gbps_per_core` 与已有的 `quantum_bytes`。旧延迟表的行内 `ceiling_GBs` 改为 `shared_peak_GBs`，用 `per_core` 保存标定行。
 
 #### 3.2 Cube 配置
 
@@ -387,7 +387,7 @@ Microarchitecture configuration follows three rules:
    The main file is always `core/config/arc_config/<arch>/<arch>.yaml`. Performance data should be split into `bandwidth`, `cube`, and `vector` files for new profiles.
 
 2. **The parameter content is flexible.**
-   The `model` field decides which prediction function interprets the parameters. A bandwidth config may use Hill parameters, constants, or a table. Cube may use a periodic-tail model or a simple repeat model. Vector may use linear repeat or exp-fill.
+   The `model` field decides which prediction function interprets the parameters. A bandwidth config may specify a transfer completion curve or select its parameters from a core-count table. Cube may use a periodic-tail model or a simple repeat model. Vector may use linear repeat or exp-fill.
 
 3. **TileOp code must not interpret fitted parameters.**
    TileOp costmodels build typed requests and call `arc_config.performance.predict_*()`. Formula logic and parameter interpretation live under `core/arch/performance/`.
@@ -452,22 +452,22 @@ Notes:
 
 The outer categories are fixed: `bandwidth`, `cube`, and `vector`. The content inside each category is model-specific.
 
-Bandwidth example:
+The following GM→UB example shows the 40-core row from the 910B3 configuration.
 
 ```yaml
 bandwidth:
-  model: percore_piecewise_hill_peak_v1
+  model: percore_latency_shared_ceiling_v1
   paths:
     GM->UB:
-      model: percore_piecewise_hill_peak_v1
+      core_count_policy: nearest_aggregate
       per_core:
         "40":
-          b_floor_gbps: 1503.6
-          vmax_gbps: 1537.0
-          k_bytes: 968.0
-          hill_n: 1.827
-          knee_99pct_bytes: 11970.0
+          local_peak_GBs: 614.0
+          latency_floor_ns: 14.6089978517
+          shared_peak_GBs: 38.375
 ```
+
+Use `per_core` for individual calibration rows. Use `core_groups` to share coefficients across a list of `core_counts` or an inclusive `min_cores` to `max_cores` range. The 9579 L2→UB path has two groups, `core_counts: [1, 2]` and the range from 3 to 56. Each count can belong to one group. The completion and gated curves use single-core calibration coefficients. For the completion curve, `shared_peak_GBs` caps per-core bandwidth in a calibration row or group and aggregate bandwidth when the path evaluates the formula directly. For alignment curves, evaluate the selected group at the requested count or the individual row at its calibrated count, then derive the per-core rate. A fitted row can override the path’s `model` when it uses a different formula.
 
 Cube example:
 

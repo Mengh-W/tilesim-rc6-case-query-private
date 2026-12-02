@@ -16,8 +16,8 @@ class Provider:
     def __init__(self):
         self.prepared = {}
         self.arc_config = SimpleNamespace(aiv_clock_freq=1000, performance=SimpleNamespace(
-            copy_service_us=lambda request: 1.0,
-            predict_bandwidth=lambda request: SimpleNamespace(latency=request.bytes_per_core / 128)))
+            predict_bandwidth_many=lambda request, *, include_service: SimpleNamespace(
+                latency=request.bytes_per_core / 128, service_us=1.0)))
     def prepare(self, event):
         copy = event.op_code == TileOpCode.COPY
         self.prepared[event.id] = DurationResult(
@@ -102,19 +102,19 @@ def test_service_accepts_all_paths_and_core_counts(path):
     from core.arch.performance.bandwidth import ConfiguredBandwidthPredictor, BandwidthRequest
     from core.common.entity import MemLoc, CoreType
     p = ConfiguredBandwidthPredictor({'paths': {path: {
-        'model': 'constant_per_core_bandwidth_v1', 'gbps_per_core': 20}}})
+        'model': 'percore_latency_shared_ceiling_v1', 'peak_gbps_per_core': 20, 'latency_floor_ns': 0.05}}})
     src, dst = path.split('->')
     request = BandwidthRequest(2, 1000, MemLoc(src), MemLoc(dst), CoreType.AIV, 3)
-    assert p.copy_service_us(request) == pytest.approx(0.1)
+    assert p.predict_many(request, include_service=True).service_us == pytest.approx(0.1)
     p.set_bandwidth_scale(0.5)
-    assert p.copy_service_us(request) == pytest.approx(0.2)
+    assert p.predict_many(request, include_service=True).service_us == pytest.approx(0.2)
 
 
 def test_table_interpolation_instruction_and_hit_split():
     from core.arch.performance.bandwidth import ConfiguredBandwidthPredictor, BandwidthRequest
     from core.common.entity import MemLoc, CoreType
     def curve(peak, floor):
-        return {'model':'percore_latency_table_v1', 'per_core': {
+        return {'model':'percore_latency_shared_ceiling_v1', 'per_core': {
             str(n): dict(local_peak_GBs=peak, latency_floor_ns=floor,
                          latency_rise_ns=0, latency_scale_bytes=100) for n in (2, 4)}}
     p = ConfiguredBandwidthPredictor({'paths': {
@@ -123,7 +123,7 @@ def test_table_interpolation_instruction_and_hit_split():
     r = BandwidthRequest(1, 2000, MemLoc.GM, MemLoc.UB, CoreType.AIV, 3,
                          instruction='special', l2_hit_probability=0.5)
     assert p.predict(r).latency == pytest.approx(0.13)
-    assert p.copy_service_us(r) == pytest.approx(0.075)
+    assert p.predict_many(r, include_service=True).service_us == pytest.approx(0.075)
 
 
 @pytest.mark.parametrize("opcode", [TileOpCode.COPY, TileOpCode.DATA_COPY,
@@ -153,6 +153,7 @@ def test_real_engine_cache_modes_and_explicit_disable(sdcm, cache_mode):
     result = evaluate(module, EvaluationRequest(backend=b, execution=plan, options=options))
     assert result.latency > 0
     assert result.tuning_result['copy_overlap']['issue_interval_us'] == 0
+    assert 'stores use the native transfer path' in result.tuning_result['copy_overlap']['hit_handling']
     assert any('copy_pipeline' in row for row in result.trace)
     if cache_mode != 'off':
         assert result._diagnostics['cache']['summary']['mode'] == cache_mode

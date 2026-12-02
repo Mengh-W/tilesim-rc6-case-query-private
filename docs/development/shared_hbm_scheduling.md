@@ -1,6 +1,6 @@
 # Full-core timing and shared HBM
 
-`all_groups` is the only supported `SharedHBMConfig.scope`. Each explicitly
+`bandwidth.shared_hbm.scope` supports `all_groups`. Each explicitly
 mapped AIC/AIV task has independent resource clocks,
 and each request moves its own bytes once (`replicas=1`). End-to-end latency is
 the latest event completion. Cross-group dependencies stay in the timing graph.
@@ -10,17 +10,17 @@ AIC-write and AIV-write capacities. Capacities are decimal GB/s. Each `cv_group`
 first applies its local capacity to native demand; the chip-wide capacity then
 scales aggregate HBM demand proportionally. Allocation is recomputed when
 requests arrive or complete. Startup and dependency waits consume no bandwidth.
-This scheduler stage does not enable shared HBM in the 950PR default YAML.
+The 950PR_9579 bandwidth configuration enables this scheduler.
 
-Read-miss bytes consume HBM capacity. In this stage explicit GM writes are
-charged to HBM; HIT/MISS write branches and category/lane allocation policies
-are supplied by the subsequent bandwidth-policy PR. Its configuration fields
-must not be used with this scheduler-only stage.
+Read misses and the HBM portion of each GM write consume chip-wide capacity.
+The L2 write portion uses its own pool. Both portions must finish before a
+dependent event starts. The [950PR bandwidth model](shared_hbm.md) describes
+the configured fractions, port limits and allocation across AIC and AIV lanes.
 
 All-core L2 evaluation uses the existing online SDCM provider. Physical accesses
 update cache state at actual issue time, so scheduling can change interleaving
 and hit rates. Cache capacity and associativity come from the evaluation
-configuration. The final 128 MiB default is supplied by the defaults PR.
+configuration. The 950PR_9579 configuration sets the L2 capacity to 128 MiB.
 
 Component work is accumulated from each event's `unit_latency`. COPY service
 includes throttling; trace request lifetime also includes startup and waits.

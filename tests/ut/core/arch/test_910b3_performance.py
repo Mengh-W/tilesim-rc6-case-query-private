@@ -4,7 +4,6 @@ import pytest
 
 from core.arch.loader import load_arc_config
 from core.arch.performance import BandwidthRequest, CubeRequest, VectorRequest
-from core.arch.performance.bandwidth import ConfiguredBandwidthPredictor
 from core.backend.tile_op_costmodel.entity import TileEntity, TileOpContext, TileOpEntity
 from core.backend.tile_op_costmodel.tile_op_registry import reset_tile_op_cache, tile_op_dispatch
 from core.backend.tile_op_costmodel.plain_ops.copy_op import _copy_request
@@ -23,10 +22,15 @@ def test_910b3_loads_independent_performance_profile(arc):
     assert arc.aiv_clock_freq == arc.clock_freq
     assert arc.performance is not None
     assert set(arc.performance_models) == {"bandwidth", "cube", "vector"}
-    assert arc.performance_models["bandwidth"]["model"] == "percore_three_stage_v1"
+    bandwidth = arc.performance_models["bandwidth"]
+    assert bandwidth["core_count_policy"] == "nearest_aggregate"
+    assert all(
+        path["intrinsic"]["default"]["model"] == "percore_latency_shared_ceiling_v1"
+        for path in bandwidth["paths"].values()
+    )
     assert arc.performance_models["cube"]["model"] == "periodic_tail_pipeline_v1"
     assert "VADD" in arc.performance_models["vector"]["intrinsics"]
-    assert len(arc.performance_models["bandwidth"]["paths"]) == 18
+    assert len(bandwidth["paths"]) == 18
 
 
 def test_bandwidth_predicts_physical_gm_and_l2_paths(arc):
@@ -42,33 +46,15 @@ def test_bandwidth_predicts_physical_gm_and_l2_paths(arc):
     assert l2.latency < gm.latency
 
 
-def test_910b3_bandwidth_uses_three_stage_params(arc):
-    gm_path = arc.performance_models["bandwidth"]["paths"]["GM->UB"]
-    l2_path = arc.performance_models["bandwidth"]["paths"]["L2->UB"]
-    assert gm_path["model"] == "percore_three_stage_v1"
-    assert l2_path["model"] == "percore_three_stage_v1"
-    assert {
-        "vmax_gbps",
-        "k_bytes",
-        "hill_n",
-        "linear_slope",
-        "stage1_q",
-        "t1_bytes",
-        "t2_knee_bytes",
-    } <= set(
-        gm_path["per_core"]["40"]
-    )
-
-    l2 = arc.performance.predict_bandwidth(
-        BandwidthRequest(1, 131072, MemLoc.L2, MemLoc.UB, CoreType.AIV, 40)
-    )
-    gm = arc.performance.predict_bandwidth(
-        BandwidthRequest(1, 131072, MemLoc.GM, MemLoc.UB, CoreType.AIV, 40)
-    )
-    assert gm.bandwidth > 0
-    assert l2.bandwidth > gm.bandwidth
-    assert gm.bandwidth / 1000 == pytest.approx(1535.0)
-    assert l2.bandwidth / 1000 == pytest.approx(4815.0)
+@pytest.mark.parametrize("src,peak_gbps", [(MemLoc.GM, 1535.0), (MemLoc.L2, 4815.0)])
+def test_910b3_bandwidth_preserves_40_core_plateau(arc, src, peak_gbps):
+    path = arc.performance_models["bandwidth"]["paths"][f"{src.value}->UB"]
+    # The old calibration records a saturated rate across all 40 cores.
+    # A fitted row stores per-core rates and a per-transfer delay in ns.
+    row = path["intrinsic"]["default"]["cores"][40]
+    peak = min(row["local_peak_GBs"], row.get("shared_peak_GBs", math.inf))
+    assert 40 * peak == pytest.approx(peak_gbps)
+    assert row["latency_floor_ns"] > 0
 
 
 def test_bandwidth_multi_request_is_sequential(arc):
@@ -80,15 +66,19 @@ def test_bandwidth_multi_request_is_sequential(arc):
     assert two.bandwidth == pytest.approx(one.bandwidth)
 
 
-def test_910b3_mte1_uses_new_l1_to_l0_microbench_peak(arc):
-    l0a = arc.performance.predict_bandwidth(
-        BandwidthRequest(1, 65536, MemLoc.L1, MemLoc.L0A, CoreType.AIC, core_count=1)
+@pytest.mark.parametrize(
+    "dst,overhead_ns,peak_gbps",
+    [(MemLoc.L0A, 19.484594, 455.0), (MemLoc.L0B, 20.212753, 231.0)],
+)
+def test_910b3_mte1_64kib_completion_time(arc, dst, overhead_ns, peak_gbps):
+    size = 65536
+    result = arc.performance.predict_bandwidth(
+        BandwidthRequest(1, size, MemLoc.L1, dst, CoreType.AIC, core_count=1)
     )
-    l0b = arc.performance.predict_bandwidth(
-        BandwidthRequest(1, 65536, MemLoc.L1, MemLoc.L0B, CoreType.AIC, core_count=1)
-    )
-    assert l0a.bandwidth / 1000 == pytest.approx(400.98104732131594)
-    assert l0b.bandwidth / 1000 == pytest.approx(215.19249872759318)
+    # At 64 KiB the fitted 256-byte latency rise has saturated on both paths.
+    expected_ns = overhead_ns + size / peak_gbps
+    assert result.latency * 1000 == pytest.approx(expected_ns)
+    assert result.bandwidth / 1000 == pytest.approx(size / expected_ns)
 
 
 def test_bandwidth_scale_applies_to_configured_predictor(arc):
@@ -100,30 +90,6 @@ def test_bandwidth_scale_applies_to_configured_predictor(arc):
     arc.set_bw_coeff(1.0)
     assert scaled.bandwidth == pytest.approx(baseline.bandwidth * 0.5)
     assert scaled.latency == pytest.approx(baseline.latency * 2)
-
-
-def test_inverse_power_saturation_bandwidth_returns_aggregate_gbps():
-    predictor = ConfiguredBandwidthPredictor(
-        {
-            "paths": {
-                "GM->UB": {
-                    "model": "percore_inverse_power_saturation_v1",
-                    "b0_gbps_per_core": 100.0,
-                    "core_alpha": 0.5,
-                    "d0_bytes": 1024.0,
-                    "data_beta": 1.0,
-                }
-            }
-        }
-    )
-
-    result = predictor.predict(
-        BandwidthRequest(1, 1024, MemLoc.GM, MemLoc.UB, CoreType.AIV, core_count=4)
-    )
-
-    assert result.total_bytes == 4096
-    assert result.bandwidth == pytest.approx(100.0 * 4 / (4 ** 0.5 * 2.0) * 1000.0)
-    assert result.latency == pytest.approx(result.total_bytes / result.bandwidth)
 
 
 def test_bandwidth_scale_invalidates_tileop_cache_key(arc):

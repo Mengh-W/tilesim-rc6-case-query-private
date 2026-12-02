@@ -94,7 +94,7 @@ def test_plain_copy_keeps_shared_path_core_count():
 
 def test_optional_l2_hit_blend_keeps_model_on_miss_branch():
     p = ConfiguredBandwidthPredictor({'paths': {'GM->UB': config(),
-        'L2->UB': {'model': 'constant_per_core_bandwidth_v1', 'gbps_per_core': 100}}})
+        'L2->UB': {'model': 'percore_latency_shared_ceiling_v1', 'peak_gbps_per_core': 100, 'latency_floor_ns': 0.01}}})
     assert p.predict(request(1000, 8)).bandwidth == pytest.approx(300000)
     p.set_l2_hit_rate(.25)
     assert p.predict(request(1000, 8)).bandwidth == pytest.approx(1000 / (.25 / 800 + .75 / 300))

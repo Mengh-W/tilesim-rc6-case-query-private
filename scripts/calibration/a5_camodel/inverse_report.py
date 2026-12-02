@@ -191,7 +191,8 @@ def generate_report(root, manifest, result, rows):
               f'OUT={reproduction_root}', 'cd /home/zsh/code/tilesim',
               '$PY scripts/calibration/a5_camodel/inverse_suite.py run --output "$OUT"',
               '$PY scripts/calibration/a5_camodel/inverse_suite.py fit --output "$OUT"',
-              '$PY scripts/calibration/a5_camodel/inverse_suite.py apply --output "$OUT"', '```', '',
+              'cp -n "$OUT/reference/performance_950PR_9599.yaml" "$OUT/calibrated.yaml"',
+              '$PY scripts/calibration/a5_camodel/inverse_suite.py apply --output "$OUT" --apply-target "$OUT/calibrated.yaml"', '```', '',
               '适用范围仅为本轮连续、对齐、指定格式的单次搬运；不代表持续吞吐、非连续 stride、转置、缓存命中或不同拓扑。']
     if 'collection_minutes' in state:
         lines += ['', f'实际采集历时：{state["collection_minutes"]:.2f} 分钟。']
@@ -256,7 +257,7 @@ def generate_report(root, manifest, result, rows):
         lines += ['', f'[全部候选对比]({root}/vector_candidate_comparison.csv) · [所选参数及来源]({root}/vector_selection.json)。',
                   '', '```bash', 'cd /home/zsh/code/tilesim',
                   '/home/zsh/code/.runtime/tilesim-tests-20260907/bin/python scripts/calibration/a5_camodel/inverse_suite.py '
-                  f'apply --output {root} --select-best-vectors', '```']
+                  f'apply --output "{root}" --apply-target "{root}/calibrated.yaml" --select-best-vectors', '```']
     validation = root/'VALIDATION.md'
     if validation.exists():
         lines += ['', '## 代码和配置验证', '', '以下为该运行保存的验证记录。', '', validation.read_text().strip()]

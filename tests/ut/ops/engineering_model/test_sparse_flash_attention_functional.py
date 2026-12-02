@@ -420,7 +420,8 @@ def test_sfa_accepts_formal_pa_bsnd_shapes():
             input_dtypes=[DType.BF16] * 3 + [DType.INT32] * 4 + [DType.BF16] * 2,
             output_dtypes=[DType.BF16],
             param=OperatorExtraParam(
-                tuning_candidates=[{"layout_query": "BSND", "layout_kv": "PA_BSND", "valid_sparse_count": 256}]
+                tuning_candidates=[{"layout_query": "BSND", "layout_kv": "PA_BSND",
+                                    "valid_sparse_count": 256, "actual_kv_lengths": [256]}]
             ),
         )
     )
@@ -459,6 +460,8 @@ def test_sfa_accepts_formal_tnd_lse_shapes():
                         "layout_kv": "TND",
                         "return_softmax_lse": True,
                         "valid_sparse_count": 128,
+                        "actual_q_lengths": [1, 3],
+                        "actual_kv_lengths": [128, 256],
                     }
                 ]
             ),

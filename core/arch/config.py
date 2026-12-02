@@ -10,6 +10,7 @@ from core.arch.names import ArchFamily
 from core.arch.performance import (
     ArchitecturePerformance,
 )
+from core.arch.bandwidth_config import BandwidthConfig
 from core.common.entity import CycleType, DType, MemLoc, MemType, VecOpType
 
 
@@ -199,6 +200,9 @@ class ArcConfig:
         self.vec_no_bank_conflict_intrinsics_dict = self._vec_no_conflict
         self.vec_dependency_dict = self._vec_dependencies
         self.vec_state_dict = self._vec_states
+        bandwidth = self.performance_models.get("bandwidth")
+        if bandwidth and not isinstance(bandwidth, BandwidthConfig):
+            self.performance_models = {**self.performance_models, "bandwidth": BandwidthConfig(bandwidth)}
         self.performance = ArchitecturePerformance(
             self.performance_models,
             self._vec_intrinsics,

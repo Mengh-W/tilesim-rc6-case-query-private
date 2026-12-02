@@ -33,8 +33,8 @@ interface; table-backed profiles are ordinary registered performance models.
 
 All bundled architectures require `performance_models`. It can point to one
 combined YAML file or to separated `bandwidth` / `cube` / `vector` YAML files.
-CSV tables used by 910B1 and 950PR_9599 are loaded as parameters for
-`table_per_core_bandwidth_v1`; they are not a separate execution path.
+Set `bandwidth.paths` to an empty mapping for profiles that only supply compute models.
+The bundled 910B4-1 and 950PR_9599 profiles use this form.
 
 ## Bandwidth
 
@@ -43,15 +43,19 @@ is the row count and `burst_len` is one row in bytes. The configured model also
 receives core count and stride fields, so a future calibrated model can use
 them without changing TileOp APIs.
 
-910B3 uses `percore_piecewise_hill_peak_v1`:
+910B1, 910B3 and 950 profiles share the `percore_latency_shared_ceiling_v1` curve. For a
+payload of D bytes per core, each row models a fixed delay plus D divided
+by the local transfer rate. Rows can add a saturating delay or a rate ceiling.
+The 910 tables preserve the total bandwidth of the closest calibrated core
+count. 910B4 reads the 910B3 profile. See the [910 bandwidth equations and
+calibration comparison](910b3_bandwidth_model.md).
 
-1. Select the fitted parameter row by participating core count.
-2. Use a Hill curve for the middle-size region.
-3. Use measured `Vmax` after `knee_99pct_bytes`.
-
-The result includes aggregate effective bandwidth in `B/us`, request latency
-in `us`, and aggregate bytes. Multiple requests are evaluated sequentially and
-return a latency-weighted aggregate bandwidth.
+`ConfiguredBandwidthPredictor.predict_many` accepts one physical request or a
+sequence of serial requests. The result contains total bytes, completion time
+(`latency`, µs) and effective bandwidth (total bytes divided by completion time,
+B/µs). Passing `include_service=True` also returns `service_us`, the sum of the
+individual transfer service times. By default `service_us` is `None`.
+The scheduler queries parallel store branches separately and joins them at completion.
 
 Cache state is resolved before prediction. The bandwidth model sees only a
 physical route: a cache miss uses `GM->...`, while a cache hit uses `L2->...`.

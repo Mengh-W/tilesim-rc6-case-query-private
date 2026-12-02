@@ -10,10 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.arch.performance.bandwidth import (
-    ConfiguredBandwidthPredictor,
-    SharedHBMConfig,
-)
+from core.arch.performance.bandwidth import ConfiguredBandwidthPredictor
+from core.arch.bandwidth_config import BandwidthConfig
 from core.backend.evaluation.duration_provider import DurationResult
 from core.backend.evaluation.shared_hbm import FullCoreHBMEvaluator
 from core.common.entity import CoreUnit, CoreType, MemLoc, DType
@@ -22,10 +20,16 @@ from core.frontend.ir.mir.effects import TensorRegion
 from core.frontend.ir.mir.event_view import Event, ResourceId, PredecessorKind
 
 
+def constant_path(gbps_per_core):
+    # One byte at the peak rate sets the floor below every legal transfer time.
+    return dict(model="percore_latency_shared_ceiling_v1",
+                peak_gbps_per_core=gbps_per_core, latency_floor_ns=1 / gbps_per_core)
+
+
 class Provider:
     def __init__(self, read=1600, write=1600, capacity=1600, **pool_caps):
         paths = {
-            path: dict(model="constant_per_core_bandwidth_v1", gbps_per_core=bw)
+            path: constant_path(bw)
             for path, bw in [
                 ("GM->UB", read),
                 ("GM->L1", read),
@@ -36,16 +40,19 @@ class Provider:
                 ("L0C->GM", write),
             ]
         }
-        predictor = ConfiguredBandwidthPredictor(dict(paths=paths))
+        bandwidth = BandwidthConfig({"paths": paths, "shared_hbm": {"capacity_GBs": capacity, **pool_caps}})
+        predictor = ConfiguredBandwidthPredictor(bandwidth)
+
+        def predict_transfer(request, *, include_service):
+            prediction = predictor.predict_many(request, include_service=include_service)
+            return replace(prediction, latency=prediction.latency + float(request.instruction or 0))
+
         self.arc_config = SimpleNamespace(
+            performance_models={"bandwidth": bandwidth},
             performance=SimpleNamespace(
-                shared_hbm=SharedHBMConfig(capacity, **pool_caps),
                 l2_hit_rate=None,
-                copy_service_us=predictor.copy_service_us,
-                predict_bandwidth=lambda r: replace(
-                    predictor.predict(r),
-                    latency=predictor.predict(r).latency + float(r.instruction or 0),
-                ),
+                supports_bandwidth=predictor.supports,
+                predict_bandwidth_many=predict_transfer,
             )
         )
         self.prepared = {}
@@ -332,12 +339,12 @@ def test_zero_payload_and_trace_off():
 @pytest.mark.parametrize("bad", [0, -1, float("inf"), float("nan"), True, "1600"])
 def test_invalid_capacity_rejected(bad):
     with pytest.raises(ValueError, match="capacity_GBs"):
-        SharedHBMConfig(bad)
+        BandwidthConfig({"shared_hbm": {"capacity_GBs": bad}})
 
 
 def test_invalid_allocation_rejected():
     with pytest.raises(ValueError, match="allocation"):
-        SharedHBMConfig(1600, "borrow_unused")
+        BandwidthConfig({"shared_hbm": {"capacity_GBs": 1600, "allocation": "borrow_unused"}})
 
 
 def test_local_capacity_is_released_at_revised_store_completion():
@@ -437,6 +444,8 @@ def engine_result(
     hbm_capacity=1600,
     l2_bytes=128 * 1024**2,
     scope="all_groups",
+    copy_overlap=True,
+    write_l2_hit_probability=0.0,
 ):
     from core.arch import ArchName, BuiltinHardwareTarget
     from core.common.backend_config import (
@@ -455,17 +464,26 @@ def engine_result(
         BackendConfig(
             target=BuiltinHardwareTarget(ArchName.N950PR_9579),
             costmodel=CostModelSelection(suite=suite, fallback_suite=None),
-            eval_config=EvalConfig(l2_cache=L2CachePolicy("sdcm" if sdcm else "off")),
+            eval_config=EvalConfig(
+                l2_cache=L2CachePolicy("sdcm" if sdcm else "off"),
+                copy_overlap=copy_overlap,
+            ),
         )
     )
+    bandwidth = b.hardware.config.performance_models["bandwidth"]
+    assert bandwidth["shared_hbm"]["capacity_GBs"] == 1600
     b.hardware.config.l2_model_sdcm = replace(
         b.hardware.config.l2_model_sdcm, effective_capacity_kb=l2_bytes / 1024
     )
-    b.hardware.config.performance.shared_hbm = SharedHBMConfig(
-        hbm_capacity, scope=scope
-    )
     if baseline:
-        b.hardware.config.performance.shared_hbm = None
+        bandwidth.pop("shared_hbm")
+    else:
+        config = BandwidthConfig({"shared_hbm": {
+            "capacity_GBs": hbm_capacity,
+            "scope": scope,
+            "write_l2_hit_probability": write_l2_hit_probability,
+        }})
+        bandwidth["shared_hbm"] = config["shared_hbm"]
     module = dsl_to_mir(dsl)
     plan = DefaultExecutionPlanner(
         cv_group_num=b.cv_group_num, aiv_lanes_per_group=b.aiv_lanes_per_group
@@ -499,6 +517,29 @@ def test_real_engine_keeps_all_groups_and_launch_occupancy(sdcm, cache_mode):
         assert result._runtime_profile["l2_prepare_history_s"] > 0
     if cache_mode != "off":
         assert result._diagnostics["cache"]["summary"]["mode"] == cache_mode
+
+
+@pytest.mark.parametrize("sdcm", [False, True])
+def test_shared_hbm_requires_copy_overlap(sdcm):
+    with pytest.raises(ValueError, match="shared_hbm requires copy_overlap=True"):
+        engine_result(sdcm=sdcm, copy_overlap=False)
+
+
+@pytest.mark.parametrize(("write_hit", "write_model"), [
+    (0.0, "hbm_only"), (0.5, "parallel_independent_branches_join"), (1.0, "l2_only"),
+])
+def test_reported_store_policy_matches_served_bytes(write_hit, write_model):
+    result = engine_result(write_l2_hit_probability=write_hit)
+    policy = result.tuning_result["copy_overlap"]["hit_handling"]
+    summary = result.tuning_result["shared_hbm"]
+    written_bytes = 28 * 32
+    assert summary["write_split_model"] == write_model
+    assert summary["served_write_bytes"] == pytest.approx(written_bytes * (1 - write_hit))
+    assert summary["served_l2_write_bytes"] == pytest.approx(written_bytes * write_hit)
+    if write_hit:
+        assert "L2 and HBM curves" in policy
+    else:
+        assert "stores use the native transfer path" in policy
 
 
 def test_trace_setting_does_not_change_latency_or_volume():
@@ -545,6 +586,34 @@ def test_composite_gm_traffic_cannot_silently_bypass_shared_resource():
     e = transfer(0, opcode=TileOpCode.ADD)
     with pytest.raises(ValueError, match=r"event 0 \(add\).*explicit transfer events"):
         run([e])
+
+
+def test_native_950pr_matmul_defaults_to_all_core_hbm_resource():
+    from core.arch import ArchName, BuiltinHardwareTarget
+    from core.common.backend_config import L2CachePolicy
+    from core.pipeline.basic_operator import OperatorExtraParam, OperatorInput
+    from ops.eng.matmul_l0 import EngMatmulL0
+
+    # Native tiling/curves, BF16 source TN contract, no SDCM. This is an
+    # integration smoke test, not a model-to-hardware accuracy comparison.
+    result = EngMatmulL0(
+        OperatorInput(
+            target=BuiltinHardwareTarget(ArchName.N950PR_9579),
+            input_dict={"shapes": [[513, 128], [128, 128]]},
+            param=OperatorExtraParam(l2_cache=L2CachePolicy("off")),
+        )
+    ).run()
+    assert len({r["cv_group"] for r in result.trace if r["resource"]}) == 28
+    assert result._diagnostics["costmodel"]["fallbacks"] == []
+    assert result._diagnostics["costmodel"]["placeholders"] == []
+    summary = result.tuning_result["shared_hbm"]
+    assert summary["active_aic_cores"] == 28
+    assert summary["read_bytes"] > 0 and summary["write_bytes"] > 0
+    assert summary["peak_total_GBs"] <= 1600 + 1e-9
+    for direction in ("read", "write"):
+        assert summary[f"served_{direction}_bytes"] == pytest.approx(
+            summary[f"{direction}_bytes"]
+        )
 
 
 def test_asymmetric_rates_and_staggered_arrivals_match_closed_form():

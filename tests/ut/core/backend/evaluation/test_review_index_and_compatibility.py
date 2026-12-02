@@ -112,8 +112,10 @@ def test_mix_clock_reachability_matches_dag_oracle():
         assert actual==expected
 
 
-@pytest.mark.parametrize('arch',['910B4','910B4-1','950PR_9599'])
-def test_missing_sdcm_hardware_has_explicit_compatibility_result(arch):
+@pytest.mark.parametrize(('arch', 'has_copy_curve'), [
+    ('910B4', True), ('910B4-1', False), ('950PR_9599', False),
+])
+def test_missing_sdcm_hardware_has_explicit_compatibility_result(arch, has_copy_curve):
     from core.arch import ArchName,BuiltinHardwareTarget
     from core.common.backend_config import BackendConfig,EvalConfig,resolve_backend
     from core.backend.evaluation.engine import evaluate
@@ -125,10 +127,15 @@ def test_missing_sdcm_hardware_has_explicit_compatibility_result(arch):
     module=dsl_to_mir(repeated_copy)
     plan=DefaultExecutionPlanner(cv_group_num=backend.cv_group_num,aiv_lanes_per_group=backend.aiv_lanes_per_group).build_func(module.funcs[0])
     request=EvaluationRequest(backend=backend,execution=plan)
-    result=evaluate(module,request)
-    assert result.tuning_result['l2_cache']['status']=='unsupported'
-    assert result.tuning_result['l2_cache']['effective_model']=='off'
-    assert result.tuning_result['engineering_policy']['l2_cache']['model']=='sdcm'
+    if has_copy_curve:
+        result = evaluate(module, request)
+        assert result.tuning_result['l2_cache']['status'] == 'unsupported'
+        assert result.tuning_result['l2_cache']['effective_model'] == 'off'
+        assert result.tuning_result['engineering_policy']['l2_cache']['model'] == 'sdcm'
+    else:
+        # Disabling SDCM still leaves the GM->UB transfer to the bandwidth model.
+        with pytest.raises(KeyError, match='no performance model for copy path GM->UB'):
+            evaluate(module, request)
     strict=replace(backend.eval_config,l2_cache=replace(backend.eval_config.l2_cache,on_unsupported='error'))
     with pytest.raises(ValueError,match='no l2_model_sdcm'):
         evaluate(module,replace(request,backend=replace(backend,eval_config=strict)))

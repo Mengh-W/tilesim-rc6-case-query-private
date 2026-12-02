@@ -10,10 +10,14 @@ OUT=/home/zsh/code/benchmark/a5_camodel_bandwidth_inverse_sync_20260910
 cd /home/zsh/code/tilesim
 $PY scripts/calibration/a5_camodel/inverse_suite.py plan --output "$OUT"
 $PY scripts/calibration/a5_camodel/inverse_suite.py run --output "$OUT"
-$PY scripts/calibration/a5_camodel/inverse_suite.py fit --output "$OUT"
-$PY scripts/calibration/a5_camodel/inverse_suite.py apply --output "$OUT"
+$PY scripts/calibration/a5_camodel/inverse_suite.py fit --output "$OUT" --reference-config /archive/9599/performance_950PR_9599.yaml
+cp -n "$OUT/reference/performance_950PR_9599.yaml" "$OUT/calibrated.yaml"
+$PY scripts/calibration/a5_camodel/inverse_suite.py apply --output "$OUT" --apply-target "$OUT/calibrated.yaml"
 ```
 
+新建运行使用已安装的 9599 拓扑。已有基线快照时，采集结束会自动拟合，也可以单独运行 `fit`。
+新采集数据第一次与旧曲线比较时，用 `--reference-config` 指定保存了六条通路的旧性能 YAML。
+`apply` 只写显式指定的外部档案副本。仓库内置架构配置和原始参考快照均受保护。
 `run` 可断点续跑，`--max-batches` 仅供主动暂停。运行中的 ledger 不允许第二个采集器启动。
 失败批次按缺失 kernel 各独立重试一次；错误样本保留原因，不作为耗时数值。
 CANN 的单个 application 超时选项范围为 1–2880 分钟，此流程设为最大值 2880；
@@ -52,23 +56,23 @@ B_total = b0 * N**(1-alpha) / (1 + (d0/D)**beta)
 T_us    = D * N**alpha * (1 + (d0/D)**beta) / (1000*b0)
 ```
 
-拟合器直接调用运行时原公式，不另维护公式副本。每个坐标取独立观测中位数并等权拟合，
+离线拟合器和历史配置回放共用该公式。每个坐标取独立观测中位数并等权拟合，
 采用有界 soft-L1 对数耗时残差、多初值。共享路径拟合四参数，核内固定 alpha=0。
 训练与验证坐标完全隔离。报告通过 500 次训练坐标分层重采样和重复观测重采样得到的参数区间，
 记录有效重采样次数及数值计算环境版本。
 报告同时检查原公式要求的核数与数据量可分离性，以区分观测噪声与模型结构误差。
 
-默认仅逐通路通过原验收标准才写入正式 YAML：验证均值≤10%、最大≤20%、≥64 KiB≤10%，
+默认仅逐通路通过原验收标准才写入指定的档案副本：验证均值≤10%、最大≤20%、≥64 KiB≤10%，
 重复稳定性及多核逐核检查合格。候选 YAML 包括未通过的最优拟合，不能视作已发布配置。
 按用户要求选用 GM↔UB 误差最小版本时，使用：
 
 ```bash
-$PY scripts/calibration/a5_camodel/inverse_suite.py apply --output "$OUT" --select-best-vectors
+$PY scripts/calibration/a5_camodel/inverse_suite.py apply --output "$OUT" --apply-target "$OUT/calibrated.yaml" --select-best-vectors
 ```
 
 该显式选项比较首轮、完整重复采样的单组与分域候选，按最终验证坐标的平均归一化误差排序，
 同均值时再比较最大误差。分域配置的顶层四参数适用于 N>1，嵌套 `single_core` 四参数仅用于 N=1，
-两者均调用 `percore_inverse_power_saturation_v1`；原有未分域配置和请求接口保持兼容。
+两者均按历史配置中的 `percore_inverse_power_saturation_v1` 计算。
 所选 GM→UB 为首轮分域参数，UB→GM 为完整采样分域参数，详情保存于 `vector_selection.json`
 及 `vector_candidate_comparison.csv`。验证集用于版本选择，报告称其误差为选型复核误差。
 重复波动依然记录，写入参数不表示全部严格验收通过。普通 `apply` 会保留同一数据集已显式发布的选择。
@@ -97,6 +101,6 @@ FP32 FIXPIPE 为双 UB 分 M，总物理字节数按两 UB 合计，最小合法
 采集时复用已解析的 attempt 缓存；最终 `fit`/`apply` 强制从所有原始 trace 与指令 CSV
 重新校验。原始日志、trace、配置、源码和工具版本随输出目录保留。
 
-历史配置若引用已移除的模型，对照曲线读取原运行保存的 `fit_comparison.json/csv` 中的
+历史配置若引用离线工具也不支持的模型，对照曲线读取原运行保存的 `fit_comparison.json/csv` 中的
 `before_us`，并核验配置快照哈希及坐标匹配；这些历史对照文件应与原始数据一起保留。
 此兼容读取不会重新注册或实现已删除的模型。

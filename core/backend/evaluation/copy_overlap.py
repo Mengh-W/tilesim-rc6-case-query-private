@@ -39,6 +39,22 @@ class PreparedCopyDurationProvider:
 class CopyOverlapEvaluator(GraphEventEvaluator):
     supports_local_cache = True
 
+    def run_func(self, func):
+        result = super().run_func(func)
+        result.operator_result.tuning_result["copy_overlap"] = {
+            "experimental": True,
+            "issue_interval_us": 0.0,
+            "scope": "COPY and physical transfer APIs",
+            "bandwidth_service": "gated curves: payload service term; other curves: clamped half/full-burst secant",
+            "hit_handling": "GM reads use the L2 hit probability; stores use the native transfer path",
+            "queue_capacity": "unbounded",
+            "shared_contention": "static configured core-count curve",
+            "component_time": "service intervals; trace start/end is request lifetime",
+            "full_core_evaluation": True,
+            "subtask_profile_replay": False,
+        }
+        return result
+
     def _ready_start(self, event, start):
         self._prepare_cache_effect(event)
         if self.cache_mode == CacheMode.ENFORCE and self._cache_tracker is not None:
@@ -159,10 +175,9 @@ class CopyOverlapEvaluator(GraphEventEvaluator):
         payload_total = 0.0
         performance = self.duration_provider.arc_config.performance
         for _, request in self._transfer_requests(event, result):
-            full = performance.predict_bandwidth(request).latency
-            payload = performance.copy_service_us(request)
-            payload_total += payload
-            service -= max(0.0, full - payload)
+            prediction = performance.predict_bandwidth_many(request, include_service=True)
+            payload_total += prediction.service_us
+            service -= max(0.0, prediction.latency - prediction.service_us)
         # Preserve full timing for operations without a physical bandwidth
         # descriptor (e.g. vector fallback); never manufacture a startup term.
         return min(result.latency, max(service, payload_total, 0.0))

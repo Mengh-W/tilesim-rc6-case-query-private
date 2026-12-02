@@ -13,9 +13,8 @@ from scipy.optimize import least_squares
 import yaml
 from finite_analysis import analyze_case, require, write_csv, configured_gbps
 from finite_suite import PATHS, REPO, digest, save_json
-from inverse_suite import MODEL, SHARED
-sys.path.insert(0, str(REPO))
-from core.arch.performance.bandwidth import _percore_inverse_power_saturation
+from inverse_model import MODEL
+from inverse_suite import SHARED
 
 
 def analyze(root, manifest, refresh=False):
@@ -91,7 +90,7 @@ def aggregate(rows):
 def predicted_us(params, point):
     n = point['cores'] if point['op'] in SHARED else 1
     request = dict(burst=1, burst_len=point['bytes'], core_count=n)
-    return n*point['bytes']/(1000*_percore_inverse_power_saturation(request, params))
+    return n*point['bytes']/(1000*configured_gbps(dict(params, model=MODEL), request))
 
 
 def fit_parameters(points, shared, start=None):
@@ -210,8 +209,12 @@ def baseline_time_us(root, params, point, previous_comparisons):
 
 
 def fit_all(root, manifest, bootstrap=500, refresh=True):
+    snapshot = root/'reference/performance_950PR_9599.yaml'
+    require(snapshot.is_file(), 'fit requires --reference-config with the archived 9599 bandwidth curves')
+    before = yaml.safe_load(snapshot.read_text())
+    require(all(path in before.get('bandwidth', {}).get('paths', {}) for path in PATHS.values()),
+            'fit requires all six bandwidth paths in the frozen reference profile')
     points = aggregate(analyze(root, manifest, refresh=refresh))
-    before = yaml.safe_load((root/'reference/performance_950PR_9599.yaml').read_text())
     previous_comparisons = []
     if (root/'fit_comparison.json').exists():
         previous_comparisons = json.loads((root/'fit_comparison.json').read_text())
@@ -295,7 +298,7 @@ def fit_all(root, manifest, bootstrap=500, refresh=True):
     save_json(root/'fit_quality.json', result)
     save_json(root/'fit_comparison.json', comparisons)
     write_csv(root/'fit_comparison.csv', comparisons)
-    candidate = yaml.safe_load((root/'reference/performance_950PR_9599.yaml').read_text())
+    candidate = before
     # Review artifact contains every converged candidate, including rejected
     # paths. apply_results gates publication or records explicit vector selection.
     for path, item in result['paths'].items():
@@ -308,6 +311,12 @@ def fit_all(root, manifest, bootstrap=500, refresh=True):
 
 def apply_results(root, manifest, target, *, select_best_vectors=False):
     require(not (root/'preview.json').exists(), 'preview snapshot cannot publish configuration; use its source run')
+    target = target.resolve()
+    require(not target.is_relative_to((REPO/'core/config/arc_config').resolve()),
+            'archived calibration can only update an external profile')
+    require(not target.is_relative_to((root/'reference').resolve()),
+            'copy the frozen reference profile before applying calibration')
+    require(target.is_file(), 'apply target must be an existing copy of the archived performance YAML')
     result = fit_all(root, manifest)
     before = yaml.safe_load((root/'reference/performance_950PR_9599.yaml').read_text())
     current = yaml.safe_load(target.read_text())

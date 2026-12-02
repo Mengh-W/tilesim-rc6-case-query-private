@@ -14,8 +14,9 @@ from core.common.tile_op_enum import TileOpCode
 
 def make_predictor(**overrides):
     return ConfiguredBandwidthPredictor({'paths': {'L0C->UB': {
-        'model': 'percore_short_linear_quantized_completion_v1',
-        'peak_gbps_per_core': 256, 't0_ns': 2, 'quantum_bytes': 4096, **overrides,
+        'model': 'percore_latency_shared_ceiling_v1',
+        'local_peak_GBs': 256, 'latency_floor_ns': 2, 'quantum_bytes': 4096,
+        'quantize_after_bytes': 2048, **overrides,
     }}})
 
 
@@ -38,7 +39,22 @@ def test_burst_product_defines_physical_bytes():
         BandwidthRequest(1,4096,MemLoc.L0C,MemLoc.UB,CoreType.AIC,28))
 
 
-@pytest.mark.parametrize('key',['peak_gbps_per_core','t0_ns','quantum_bytes'])
+def test_quantization_can_start_at_a_configured_payload():
+    predictor = make_predictor(quantize_after_bytes=1024)
+    for size, expected_ns in [(1024, 6), (1025, 16)]:
+        request = BandwidthRequest(1, size, MemLoc.L0C, MemLoc.UB, CoreType.AIC)
+        assert predictor.predict(request).latency == pytest.approx(expected_ns / 1000)
+
+
+@pytest.mark.parametrize("threshold", [-1, float("inf"), float("nan")])
+def test_invalid_quantization_threshold(threshold):
+    predictor = make_predictor(quantize_after_bytes=threshold)
+    request = BandwidthRequest(1, 1024, MemLoc.L0C, MemLoc.UB, CoreType.AIC)
+    with pytest.raises(ValueError, match="quantize_after_bytes"):
+        predictor.predict(request)
+
+
+@pytest.mark.parametrize('key',['local_peak_GBs','latency_floor_ns','quantum_bytes'])
 @pytest.mark.parametrize('value',[0,-1,float('inf'),float('nan')])
 def test_invalid_parameters(key,value):
     with pytest.raises(ValueError,match='positive finite'):

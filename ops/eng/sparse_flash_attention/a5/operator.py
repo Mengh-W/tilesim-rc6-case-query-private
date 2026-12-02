@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.backend.planning.core_mapping import CoreBinding, MappingContext
+from core.common.backend_config import CostModelSelection, CostModelSuite
 from core.common.entity import BackendType, DType, OpType
 from core.common.op_registry import op_registry
 from core.pipeline.tilesim_eng.eng_operator import EngineeringOperator
@@ -12,7 +13,7 @@ from ops.eng.sparse_flash_attention.a5.dsl import (
     sparse_flash_attention,
     sparse_flash_attention_empty,
 )
-
+from ops.eng.sparse_flash_attention.a5.access_identity import active_query_rows, sparse_physical_rows
 
 _BLOCK_N = 128
 _D = 512
@@ -31,6 +32,10 @@ class EngSparseFlashAttention(EngineeringOperator):
     engineering DSL; the wrapper remains responsible for validating the public
     shapes and preserving their branch-specific semantics.
     """
+
+    costmodel_selection = CostModelSelection(
+        suite=CostModelSuite.PLAIN, fallback_suite=CostModelSuite.ASCEND_C_API,
+    )
 
     @property
     def operator_dsl(self):
@@ -99,10 +104,16 @@ class EngSparseFlashAttention(EngineeringOperator):
 
     def _dynamic_shape_assign(self) -> dict[str, Any]:
         shape = self._shape_values()
+        inputs = self._input_metadata()
+        rows = sparse_physical_rows(shape, inputs)
+        active = active_query_rows(shape)
+        active_set = set(active)
         kv_tiles = _ceildiv(shape["selected_k"], _BLOCK_N) if shape["selected_k"] else 0
         return {
             "Q_TOTAL": max(1, shape["q_total"]),
-            "Q_ITEMS": shape["q_items"],
+            "Q_ITEMS": len(active),
+            "ACTIVE_QUERY_ROWS": active,
+            "PADDING_QUERY_ROWS": tuple(q for q in range(shape["q_total"]) if q not in active_set),
             "G": shape["g"],
             "G_PARTS": shape["g_parts"],
             "G_TILE": shape["g_tile"],
@@ -132,7 +143,15 @@ class EngSparseFlashAttention(EngineeringOperator):
             "IS_FP16": int(shape["dtype"] is DType.FP16),
             "SM_SCALE": shape["scale_value"],
             "WORKSPACE_GROUPS": max(1, self.op_input.aic_core_num // shape["g_parts"]),
+            "SPARSE_PHYSICAL_ROWS": rows,
+            "SPARSE_ROWS_KNOWN": int(rows is not None),
         }
+
+    def _input_metadata(self):
+        if self.op_input.input_dict:
+            return self.op_input.input_dict
+        candidate = (self.op_input.param.tuning_candidates or [{}])[0]
+        return {str(key).lower(): value for key, value in candidate.items()}
 
     def _shape_values(self) -> dict[str, Any]:
         if self.op_input.input_dict:
@@ -149,13 +168,14 @@ class EngSparseFlashAttention(EngineeringOperator):
         if layout_q == "BSND":
             s1 = int(input_dict["s1"])
             q_total = b * s1
-            q_lengths = _lengths(input_dict.get("actual_q_lengths"), b, s1, required=False)
+            q_lengths = _lengths(input_dict.get("actual_q_lengths"), b, s1, required=False, name="actual_q_lengths")
             _check_length_bound(q_lengths, s1, "actual_q_lengths")
             q_items = sum(q_lengths)
         else:
             q_total = int(input_dict.get("t1", input_dict.get("s1", 0)))
             q_lengths = _lengths(
-                input_dict.get("actual_q_lengths"), b, None, required=True, cumulative=True
+                input_dict.get("actual_q_lengths"), b, q_total if b == 1 else None,
+                required=b > 1, cumulative=True, name="actual_q_lengths"
             )
             if q_lengths[-1] != q_total:
                 raise ValueError("TND actual_q_lengths must be cumulative and end at T1")
@@ -172,20 +192,22 @@ class EngSparseFlashAttention(EngineeringOperator):
                 b,
                 None,
                 required=True,
+                name="actual_kv_lengths",
             )
             _check_length_bound(actual_kv, max_blocks * block_size, "actual_kv_lengths")
         elif layout_kv == "BSND":
             s2 = int(input_dict.get("s2", input_dict.get("actual_kv_len", 0)))
             block_size, block_num, max_blocks = 1, b, 1
             kv_tokens = b * s2
-            actual_kv = _lengths(input_dict.get("actual_kv_lengths"), b, s2, required=False)
+            actual_kv = _lengths(input_dict.get("actual_kv_lengths"), b, s2, required=False, name="actual_kv_lengths")
             _check_length_bound(actual_kv, s2, "actual_kv_lengths")
         else:
             t2 = int(input_dict.get("t2", input_dict.get("actual_kv_len", 0)))
             block_size, block_num, max_blocks = 1, 1, 1
             kv_tokens = t2
             actual_kv = _lengths(
-                input_dict.get("actual_kv_lengths"), b, None, required=True, cumulative=True
+                input_dict.get("actual_kv_lengths"), b, t2 if b == 1 else None,
+                required=b > 1, cumulative=True, name="actual_kv_lengths"
             )
             if actual_kv[-1] != t2:
                 raise ValueError("TND actual_kv_lengths must be cumulative and end at T2")
@@ -214,6 +236,8 @@ class EngSparseFlashAttention(EngineeringOperator):
             "b": b,
             "q_total": q_total,
             "q_items": q_items,
+            "q_batch_lengths": q_batch_lengths,
+            "kv_batch_lengths": kv_batch_lengths,
             "n1": n1,
             "n2": n2,
             "g": g,
@@ -234,7 +258,9 @@ class EngSparseFlashAttention(EngineeringOperator):
             "attention_mode": int(input_dict.get("attention_mode", 2)),
             "flash_decode": int(input_dict.get("flash_decode", 0)),
             "pipe_cap": int(input_dict.get("pipe_cap", 3)),
-            "scale_value": float(input_dict.get("scale_value", (1.0 / (_D + _D_ROPE)) ** 0.5)),
+            "scale_value": float(
+                input_dict.get("scale_value", (1.0 / (_D + _D_ROPE)) ** 0.5)
+            ),
             "dtype": dtype,
         }
 
@@ -250,8 +276,7 @@ class EngSparseFlashAttention(EngineeringOperator):
             or len(out_dtypes) != len(outputs)
         ):
             raise ValueError("SparseFlashAttention expects metadata for 9 inputs and 1 or 3 outputs")
-        candidate = (self.op_input.param.tuning_candidates or [{}])[0]
-        attrs = {str(key).lower(): value for key, value in candidate.items()}
+        attrs = self._input_metadata()
         layout_q = str(attrs.get("layout_query", "BSND")).upper()
         layout_kv = str(attrs.get("layout_kv", _LAYOUT_PA)).upper()
         _check_layout_pair(layout_q, layout_kv)
@@ -305,8 +330,44 @@ class EngSparseFlashAttention(EngineeringOperator):
 
         if kd != d or q_rope[-1] != _D_ROPE or key_rope[-1] != _D_ROPE:
             raise ValueError("query/KV/RoPE dimensions are inconsistent")
+        # Paged capacity is not an actual sequence length. Packed multi-batch
+        # layouts also need cumulative lengths to locate each batch.
+        q_lengths = _lengths(
+            attrs.get("actual_q_lengths"),
+            b,
+            q[1] if layout_q == "BSND" else (q_total if b == 1 else None),
+            required=layout_q == "TND" and b > 1,
+            cumulative=layout_q == "TND",
+            name="actual_q_lengths",
+        )
+        kv_lengths = _lengths(
+            attrs.get("actual_kv_lengths"),
+            b,
+            key[1] if layout_kv == "BSND" else (kv_tokens if layout_kv == "TND" and b == 1 else None),
+            required=page_attention or (layout_kv == "TND" and b > 1),
+            cumulative=layout_kv == "TND",
+            name="actual_kv_lengths",
+        )
+        if layout_q == "BSND":
+            _check_length_bound(q_lengths, q[1], "actual_q_lengths")
+            q_items = sum(q_lengths)
+        elif q_lengths[-1] != q_total:
+            raise ValueError("TND actual_q_lengths must be cumulative and end at T1")
+        if layout_kv == "BSND":
+            _check_length_bound(kv_lengths, key[1], "actual_kv_lengths")
+        elif page_attention:
+            _check_length_bound(kv_lengths, max_blocks * block_size, "actual_kv_lengths")
+        elif kv_lengths[-1] != kv_tokens:
+            raise ValueError("TND actual_kv_lengths must be cumulative and end at T2")
         sparse_size = sparse[-1]
         selected_k = min(int(attrs.get("valid_sparse_count", sparse_size)), sparse_size)
+        q_batch_lengths = _batch_lengths(q_lengths, cumulative=layout_q == "TND")
+        kv_batch_lengths = _batch_lengths(kv_lengths, cumulative=layout_kv == "TND")
+        max_actual_kv = max(
+            (length for q_length, length in zip(q_batch_lengths, kv_batch_lengths)
+             if q_length > 0), default=0,
+        )
+        selected_k = min(selected_k, max_actual_kv)
         return_lse = bool(attrs.get("return_softmax_lse", len(outputs) == 3))
         expected_out = q
         if outputs[0] != expected_out:
@@ -334,6 +395,10 @@ class EngSparseFlashAttention(EngineeringOperator):
             "b": b,
             "q_total": q_total,
             "q_items": q_items,
+            "q_batch_lengths": _batch_lengths(q_lengths, cumulative=layout_q == "TND"),
+            "kv_batch_lengths": _batch_lengths(
+                kv_lengths, cumulative=layout_kv == "TND"
+            ),
             "n1": n1,
             "n2": n2,
             "g": g,
@@ -354,7 +419,9 @@ class EngSparseFlashAttention(EngineeringOperator):
             "attention_mode": int(attrs.get("attention_mode", 2)),
             "flash_decode": int(attrs.get("flash_decode", 0)),
             "pipe_cap": int(attrs.get("pipe_cap", 3)),
-            "scale_value": float(attrs.get("scale_value", (1.0 / (d + q_rope[-1])) ** 0.5)),
+            "scale_value": float(
+                attrs.get("scale_value", (1.0 / (d + q_rope[-1])) ** 0.5)
+            ),
             "dtype": dtypes[0],
         }
 
@@ -373,10 +440,11 @@ def _lengths(
     *,
     required: bool,
     cumulative: bool = False,
+    name: str,
 ) -> list[int]:
     if value is None:
         if required:
-            raise ValueError("actual sequence lengths are required for this layout")
+            raise ValueError(f"{name} values are required for this layout")
         return [int(default or 0)] * batch
     if isinstance(value, int):
         if cumulative and batch != 1:

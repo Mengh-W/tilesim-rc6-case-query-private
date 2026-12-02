@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from finite_suite import PATHS, REPO, digest, save_json
+from inverse_model import MODEL, inverse_power_gbps
 sys.path.insert(0, str(REPO))
 from core.arch.performance.registry import PERFORMANCE_FUNCTIONS
 
@@ -245,4 +246,11 @@ def analyze_all(root, manifest):
 
 
 def configured_gbps(params, request):
+    if params['model'] == MODEL:
+        cores = max(float(request['core_count']), 1.0)
+        data_size = max(float(request['burst']) * float(request['burst_len']), 1.0)
+        if cores == 1 and 'single_core' in params:
+            params = params['single_core']
+        return inverse_power_gbps(data_size, cores, float(params['b0_gbps_per_core']), float(params['core_alpha']),
+                                  float(params.get('d0_bytes', 0.0)), float(params.get('data_beta', 1.0)))
     return PERFORMANCE_FUNCTIONS.evaluate(params['model'],request,params)

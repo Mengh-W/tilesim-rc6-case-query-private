@@ -55,7 +55,19 @@ def make_operator(kind, overrides, *, target=None, on_unsupported="error", copy_
     inp.param.l2_cache = L2CachePolicy("sdcm", on_unsupported=on_unsupported)
     inp.param.copy_overlap = copy_overlap
     inp.param.allow_vf_fallback = False
-    return cls(inp)
+    op = cls(inp)
+    if kind == "sfa":
+        # The access-identity rework consumes explicit sparse indices and page
+        # tables; provide the same identity inputs the production caller does.
+        shape = op._shape_values()
+        inp.input_dict["sparse_indices_values"] = [
+            list(range(shape["selected_k"])) for _ in range(shape["q_total"])
+        ]
+        if shape["page_attention"]:
+            inp.input_dict["block_table_values"] = [
+                list(range(shape["max_blocks"])) for _ in range(shape["b"])
+            ]
+    return op
 
 
 @pytest.mark.parametrize("name,kind,overrides", CASES, ids=[case[0] for case in CASES])
@@ -101,8 +113,12 @@ def test_workspace_read_matches_producer_physical_addresses(monkeypatch, kind, c
     overrides = {"s1": 1, "valid_sparse_count": 128} if kind == "sfa" else {"n1": 128 if kind == "kv_split" else 64}
     # Also exercise the production compatibility policy: success must be modeled,
     # even when fallback would have been permitted.
-    result = make_operator("sfa" if kind == "sfa" else "kv", overrides,
-                           on_unsupported="off", copy_overlap=copy_overlap).run()
+    op = make_operator("sfa" if kind == "sfa" else "kv", overrides,
+                       on_unsupported="off", copy_overlap=copy_overlap)
+    if not copy_overlap:
+        # The baseline scheduler has no shared-HBM service layer.
+        op.op_input.hardware.config.performance_models["bandwidth"].pop("shared_hbm")
+    result = op.run()
     assert result.tuning_result["l2_cache"]["status"] == "modeled"
     workspace = "sfa_v0_res_workspace" if kind == "sfa" else "kvqsa_v0_workspace"
     transfers = [t for group in collected.values() for t in group if t.storage[0] == workspace]

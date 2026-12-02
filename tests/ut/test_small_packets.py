@@ -62,7 +62,7 @@ def test_every_registered_bandwidth_model_uses_the_common_rule(monkeypatch, mode
 
 @pytest.mark.parametrize("ratio,expected", [(.899, True), (.9, False), (1., False)])
 def test_threshold_is_strict_and_reference_configurable(monkeypatch, ratio, expected):
-    name = "constant_per_core_bandwidth_v1"
+    name = "test_small_packet_threshold"
     monkeypatch.setitem(PERFORMANCE_FUNCTIONS._functions, name,
                         lambda r, p: 100 if r["burst_len"] == 4096 else 100 * ratio)
     predictor = ConfiguredBandwidthPredictor({"model": name, "small_packet_reference_bytes": 4096,
@@ -70,6 +70,21 @@ def test_threshold_is_strict_and_reference_configurable(monkeypatch, ratio, expe
     result = predictor.predict(BandwidthRequest(1, 32, MemLoc.GM, MemLoc.UB, CoreType.AIV))
     assert result.is_small_packet is expected
     assert result.reference_bytes == 4096
+
+
+@pytest.mark.parametrize("arch", ["950PR_9579", "950DT_9582"])
+@pytest.mark.parametrize("src,dst,core,last_small_bytes", [
+    (MemLoc.UB, MemLoc.UB, CoreType.AIV, 65138),
+    (MemLoc.L1, MemLoc.L0A, CoreType.AIC, 7019),
+    (MemLoc.L1, MemLoc.L0B, CoreType.AIC, 7019),
+    (MemLoc.L0C, MemLoc.L1, CoreType.AIC, 2447),
+])
+def test_950_fixed_latency_paths_preserve_small_packet_boundary(arch, src, dst, core, last_small_bytes):
+    # Last byte below 90% of the 1 MiB reference on each default path.
+    performance = load_arc_config(arch).performance
+    for size, expected in [(last_small_bytes, True), (last_small_bytes + 1, False)]:
+        request = BandwidthRequest(1, size, src, dst, core, core_count=4)
+        assert performance.predict_bandwidth(request).is_small_packet is expected
 
 
 def region(base, mem, offset=0, size=8):

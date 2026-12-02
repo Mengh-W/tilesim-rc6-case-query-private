@@ -17,9 +17,9 @@ from core.arch import (
     resolve_hardware,
     resolve_arch_config_path,
 )
-from core.arch.performance import BandwidthRequest
+from core.arch.performance import BandwidthRequest, CubeRequest, VectorRequest
 from core.arch.config import CoreConfig
-from core.common.entity import CoreType, MemLoc
+from core.common.entity import CoreType, DType, MemLoc
 
 
 def test_arch_name_from_value_accepts_enum_value_and_name():
@@ -173,98 +173,28 @@ def test_resolve_hardware_rejects_an_already_resolved_result():
         resolve_hardware(hardware)
 
 
-def _inverse_power_saturation_gbps(
-    *,
-    b0_gbps_per_core: float,
-    core_alpha: float,
-    d0_bytes: float,
-    data_beta: float,
-    data_size_bytes: int,
-    core_count: int,
-) -> float:
-    data_term = 1.0 + (d0_bytes / data_size_bytes) ** data_beta
-    return b0_gbps_per_core * core_count / (core_count ** core_alpha * data_term)
+def test_custom_csv_bandwidth_profile_reports_unsupported_format(tmp_path):
+    path = tmp_path / "custom.yaml"
+    path.write_text(
+        "arch_family: a2a3\nperformance_models:\n  bandwidth: {table: bandwidth.csv}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=r"CSV bandwidth tables.*bandwidth\.paths"):
+        load_arch_config(path)
 
 
-def test_david_v100_uses_a5_fitted_bandwidth_overrides():
-    config = load_arch_config(ArchName.N950PR_9599)
-    gm_to_ub = config.performance.predict_bandwidth(
-        BandwidthRequest(1, 4096, MemLoc.GM, MemLoc.UB, CoreType.AIV, core_count=56)
-    )
-    ub_to_gm = config.performance.predict_bandwidth(
-        BandwidthRequest(1, 4096, MemLoc.UB, MemLoc.GM, CoreType.AIV, core_count=56)
-    )
-    l0c_to_gm = config.performance.predict_bandwidth(
-        BandwidthRequest(1, 4096, MemLoc.L0C, MemLoc.GM, CoreType.AIC)
-    )
-    hbm_paths = [
-        (MemLoc.L1, MemLoc.L2),
-        (MemLoc.L2, MemLoc.L1),
-        (MemLoc.L2, MemLoc.GM),
-        (MemLoc.GM, MemLoc.L2),
-    ]
+@pytest.mark.parametrize("arch", [ArchName.N910B4_1, ArchName.N950PR_9599])
+def test_compute_only_profiles_have_no_bandwidth_paths(arch):
+    perf = load_arch_config(arch).performance
+    assert not any(perf.supports_bandwidth(src, dst) for src in MemLoc for dst in MemLoc)
+    request = BandwidthRequest(1, 256, MemLoc.GM, MemLoc.UB, CoreType.AIV)
+    with pytest.raises(KeyError, match="GM->UB"):
+        perf.predict_bandwidth(request)
+    with pytest.raises(KeyError, match="GM->UB"):
+        perf.predict_bandwidth_many(request, include_service=True)
 
-    assert gm_to_ub.bandwidth == pytest.approx(
-        _inverse_power_saturation_gbps(
-            b0_gbps_per_core=26.55036951948673,
-            core_alpha=0.002207047564908765,
-            d0_bytes=5907.271342475345,
-            data_beta=1.1045855116944276,
-            data_size_bytes=4096,
-            core_count=56,
-        )
-        * 1000.0
-    )
-    assert ub_to_gm.bandwidth == pytest.approx(
-        _inverse_power_saturation_gbps(
-            b0_gbps_per_core=27.38841610151947,
-            core_alpha=0.007101604996052158,
-            d0_bytes=5337.101633927123,
-            data_beta=1.1719316935442854,
-            data_size_bytes=4096,
-            core_count=56,
-        )
-        * 1000.0
-    )
-    for src_mem, dst_mem in hbm_paths:
-        prediction = config.performance.predict_bandwidth(
-            BandwidthRequest(1, 4096, src_mem, dst_mem, CoreType.AIC, core_count=28)
-        )
-        assert prediction.bandwidth == pytest.approx(
-            1238.599233 * 28 ** (1.0 - 0.951737) * 1000.0
-        )
-    assert l0c_to_gm.bandwidth > 0
-
-    # The selected vector domains cover the isolated AIV and paired AIV layout.
-    for src_mem, dst_mem, observations in [
-        (MemLoc.GM, MemLoc.UB, [3.8627777099609375, 7.491666793823242, 7.519999980926514]),
-        (MemLoc.UB, MemLoc.GM, [3.7899999618530273, 7.43055534362793, 7.449999809265137]),
-    ]:
-        for cores, observed_us in zip((1, 2, 64), observations):
-            prediction = config.performance.predict_bandwidth(
-                BandwidthRequest(1, 196608, src_mem, dst_mem, CoreType.AIV, core_count=cores)
-            )
-            assert prediction.latency == pytest.approx(observed_us, rel=0.10)
-
-    # Independent 9599 single-copy observations. GM permits the agreed
-    # held-out 10% large-payload tolerance; private paths have exact cycle
-    # slopes and should remain independent of the requested core count.
-    aic_completion_paths = [
-        (MemLoc.GM, MemLoc.L1, 24, 65536, 1.4505555629730225, 0.10),
-        (MemLoc.GM, MemLoc.L1, 32, 262144, 5.090555667877197, 0.10),
-        (MemLoc.L1, MemLoc.L0A, 32, 65536, 0.15833333134651184, 1e-5),
-        (MemLoc.L1, MemLoc.L0B, 32, 65536, 0.1577777862548828, 1e-5),
-        (MemLoc.L0C, MemLoc.UB, 32, 65536, 0.16611111164093018, 1e-5),
-    ]
-    for src_mem, dst_mem, cores, payload, observed_us, tolerance in aic_completion_paths:
-        path = f"{src_mem.value}->{dst_mem.value}"
-        assert config.performance_models["bandwidth"]["paths"][path]["model"] == "percore_inverse_power_saturation_v1"
-        prediction = config.performance.predict_bandwidth(
-            BandwidthRequest(1, payload, src_mem, dst_mem, CoreType.AIC, core_count=cores)
-        )
-        assert prediction.latency == pytest.approx(observed_us, rel=tolerance)
-        assert prediction.total_bytes == payload * cores
-        assert prediction.bandwidth * prediction.latency == pytest.approx(payload * cores)
+    assert perf.predict_cube(CubeRequest(16, 16, 16, DType.FP16)).cycles > 0
+    assert perf.predict_vector(VectorRequest("VADD", DType.FP16)).cycles > 0
 
 
 @pytest.mark.parametrize("arch", [ArchName.N910B1, ArchName.N910B3, ArchName.N950PR_9599])

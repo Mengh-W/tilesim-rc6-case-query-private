@@ -97,7 +97,7 @@ def test_default_align_is_preserved_and_hit_scaling_includes_odd_cores():
 
 @pytest.mark.parametrize("explicit_hit_dispatch", [False, True])
 def test_blending_preserves_legacy_default_but_rejects_missing_explicit_hit(explicit_hit_dispatch):
-    params = dict(model="constant_per_core_bandwidth_v1", gbps_per_core=100)
+    params = dict(model="percore_latency_shared_ceiling_v1", peak_gbps_per_core=100, latency_floor_ns=0.01)
     hit = {**params, "instructions": {}} if explicit_hit_dispatch else params
     p = ConfiguredBandwidthPredictor({"paths": {
         "GM->L1": {**params, "instructions": {"layout": params}}, "L2->L1": hit}})

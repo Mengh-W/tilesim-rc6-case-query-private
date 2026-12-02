@@ -541,6 +541,23 @@ def test_unlocated_hidden_gm_transfer_rejected():
         p.estimate(e)
 
 
+@pytest.mark.parametrize("read", [False, True])
+@pytest.mark.parametrize("explicit_pitch", [False, True])
+def test_align_dma_uses_explicit_byte_pitch_when_present(read, explicit_pitch):
+    gm = TensorRegion("A", (0,), (128,), MemLoc.GM, DType.FP16)
+    ub = TensorRegion("U", (0,), (32,), MemLoc.UB, DType.FP16)
+    event = Event(0, TileOpCode.DATA_COPY, reads=[gm if read else ub], writes=[ub if read else gm])
+    descriptor = {"instruction": "COPY_GM_TO_UBUF_ALIGN_B16" if read else "COPY_UBUF_TO_GM_ALIGN_B16",
+                  "src_mem": "GM" if read else "UB", "dst_mem": "UB" if read else "GM",
+                  "blockCount": 2, "bytes": 64,
+                  "srcStride": 2 if explicit_pitch else 64,
+                  "dstStride": 2 if explicit_pitch else 64}
+    if explicit_pitch:
+        descriptor.update(srcStrideBytes=96, dstStrideBytes=96)
+    transfer, = extract_l2_transfers(event, {"transfer_instructions": [descriptor]})
+    assert transfer.spans == ((0, 32), (96, 128))
+
+
 @pytest.mark.parametrize("opcode", [TileOpCode.SET_L2_CACHE_HINT,TileOpCode.DATA_CACHE_CLEAN_AND_INVALID,
                                      TileOpCode.SET_ATOMIC_ADD])
 def test_cache_controls_rejected_before_costing(opcode):

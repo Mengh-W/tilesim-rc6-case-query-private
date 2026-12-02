@@ -3,7 +3,7 @@
 ## 1. 总体结构
 
 TileSim 中，微架构性能预测由 `core.arch.performance` 统一实现。调用方不读取
-Hill 参数、带宽表、Cube period 或 tail cycles，只构造硬件请求并消费预测结果。
+搬运耗时参数、核数表、Cube period 或 tail cycles，只构造硬件请求并消费预测结果。
 
 ```text
 DSL / Adaptor
@@ -136,7 +136,7 @@ TileOp 使用 `prediction.latency` 作为事件时间，并根据 AIC/AIV 时钟
 
 910B3 配置了实测的 `UB->UB` 带宽模型，因此走 bandwidth predictor。
 
-910B1 和 950PR_9599 没有该通路的实测带宽表，使用 VCOPY 指令模型：
+910B4-1 和 950PR_9599 未配置该通路的带宽，使用 VCOPY 指令模型：
 
 ```python
 prediction = arc_config.performance.predict_vector(
@@ -297,9 +297,9 @@ arch_config.performance.predict_cube(
 ```text
 BandwidthRequest
   -> 生成物理路径名，例如 GM->UB
-  -> 从 config.paths[path] 取得模型名和参数
-  -> PERFORMANCE_FUNCTIONS.evaluate(model_name, request, params)
-  -> 得到 aggregate_gbps
+  -> 选物理通路和指令对应的耗时公式
+  -> 固定参数直接求值，按核数标定时选取对应行计算每核带宽
+  -> 按该通路的核数策略聚合为 aggregate_gbps
   -> 转成 B/us
   -> latency = total_bytes / aggregate_bandwidth
   -> BandwidthPrediction
@@ -309,10 +309,11 @@ BandwidthRequest
 
 | 模型 | 使用场景 |
 | --- | --- |
-| `percore_piecewise_hill_peak_v1` | 910B3 校准通路，按核数选择 Hill 参数，尾段使用 Vmax |
-| `startup_hill_peak_v1` | 实验配置，启动段 + Hill 中段 + 峰值尾段 |
-| `table_per_core_bandwidth_v1` | 910B1、950PR_9599 原始核数带宽表 |
-| `constant_per_core_bandwidth_v1` | 只有常数参数的物理通路 |
+| `percore_latency_shared_ceiling_v1` | 910、950 的 GM→UB 等通路共用。`local_peak_GBs` 控制与固定开销相加的传输耗时，`peak_gbps_per_core` 给出吞吐限制。`quantum_bytes` 和 `quantize_after_bytes` 控制按粒度计时的大小范围 |
+| `percore_gated_quantized_latency_v1` | 950 的 L2→L1 格式转换、UB→L2。随着块变大，附加延迟按门控函数衰减 |
+| `percore_alignment_latency_dual_ceiling_v1` | 950 的 L0C→GM 等写通路。根据每核字节长度的对齐情况及参与核数选带宽上限 |
+
+例如 9579 的 L2→UB 共用统一完成耗时公式，1、2 核使用第一组系数，3 到 56 核使用第二组。950 的逐核表对缺少的中间核数按单核带宽插值。910B1、910B3 和复用 B3 的 910B4 设置 `nearest_aggregate`，沿用最近标定核数的聚合带宽。
 
 ### 5.2 Cube
 

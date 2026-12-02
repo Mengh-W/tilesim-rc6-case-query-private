@@ -13,10 +13,10 @@ local_mem:
 share_mem:
   L2: 131072
   GM: 134217728
-# SDCM parameters copied verbatim from 910B1 at user request (2026-09-18).
-# These are borrowed model parameters, not calibrated 950PR physical capacity.
+# SDCM effective capacity fixed at 128 MiB for the controlled cold-L2 comparison.
+# Associativity is the existing borrowed 910B1 model parameter, without calibration.
 l2_model_sdcm:
-  effective_capacity_kb: 223232
+  effective_capacity_kb: 131072
   associativity: 24
 core_config:
   cube_core_num: 28

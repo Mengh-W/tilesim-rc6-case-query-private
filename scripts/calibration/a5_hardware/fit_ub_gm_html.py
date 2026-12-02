@@ -68,8 +68,8 @@ def fit(model, d, y):
 def parameters(model, x):
     p = np.exp(x).tolist()
     if model == 'quantized':
-        return dict(model='percore_quantized_bandwidth_v1', peak_gbps_per_core=p[0],
-                    t0_ns=p[1], quantum_bytes=128)
+        return dict(model='percore_latency_shared_ceiling_v1', peak_gbps_per_core=p[0],
+                    latency_floor_ns=p[1], quantum_bytes=128)
     if model == 'capped':
         return dict(model='percore_latency_shared_ceiling_v1', **dict(zip(
             ['local_peak_GBs','latency_floor_ns','latency_rise_ns','latency_scale_bytes','shared_peak_GBs'], p)))
@@ -141,7 +141,8 @@ def main():
                 candidates.append(record);fits.append((record,pred,cv))
             best=min(v[0]['cv']['MAPE_pct'] for v in fits)
             chosen=next(v for v in fits if v[0]['cv']['MAPE_pct']<=best+.25)
-            record,pred,cv=chosen;table[str(n)]=record['parameters']
+            record,pred,cv=chosen
+            table[str(n)] = record['parameters'].copy()
             qualities.append(dict(path=path,N=n,form=record['form'],**{'train_'+k:v for k,v in record['train'].items()},**{'cv_'+k:v for k,v in record['cv'].items()}))
             route_y.extend(y);route_pred.extend(pred);route_cv.extend(cv)
             for p,a,b in zip(ps,pred,cv):
@@ -150,7 +151,11 @@ def main():
                 predictions.append(item)
                 if p['flags'] or abs(item['error_pct'])>20:anomalies.append(item)
             print(path,n,record['form'],'MAPE',round(record['train']['MAPE_pct'],2),'CV',round(record['cv']['MAPE_pct'],2),flush=True)
-        configs[path]=dict(model='percore_curve_table_v1',per_core=table)
+        default_model = table[str(ns[0])]['model']
+        for row in table.values():
+            if row['model'] == default_model:
+                del row['model']
+        configs[path] = {'model': default_model, 'per_core': table}
         summary[path]=dict(train=metrics(np.array(route_y),np.array(route_pred)),cv=metrics(np.array(route_y),np.array(route_cv)),
                            domain=dict(N=ns,D_min_bytes=128,D_max_bytes=212992),form_counts={m:sum(q['path']==path and q['form']==m for q in qualities) for m in MODELS})
         (out/'partial_summary.json').write_text(json.dumps(summary,indent=2))

@@ -10,7 +10,7 @@
 
 比例 **严格小于 0.9** 时标记为小包，恰好 0.9 不标记。这里的“小包”是带宽效率标签；数据量本身不是额外的判定条件。
 
-当前带宽仍由原来的硬件模型计算。统一入口是 `ConfiguredBandwidthPredictor.predict()`，因此常量、反幂饱和、分段、查表等现有 15 类带宽模型都经过相同判定。常量模型如果对大小包给出相同带宽，比例就是 1，不会仅因字节数少而被标记。
+各条访存通路都通过 `ConfiguredBandwidthPredictor.predict()` 比较两次预测。如果当前搬运和参考搬运的带宽相同，比例为 1。
 
 默认参考带宽来自同一个模型的 **每核 1 MiB 连续搬运**：burst=1、burst_len=1048576、两端 stride=0；保持搬运路径、核数、指令选择、L2 命中概率和带宽缩放不变。它是可复现实验基准，不等于芯片宣传的全局理论峰值，也不保证正好是某条非单调曲线的最大值。
 
@@ -21,8 +21,9 @@ bandwidth:
   small_packet_reference_bytes: 1048576
   paths:
     GM->UB:
-      model: percore_inverse_power_saturation_v1
-      # 保留原有拟合参数
+      model: percore_latency_shared_ceiling_v1
+      local_peak_GBs: 40.0
+      latency_floor_ns: 100.0
       small_packet_reference_bytes: 2097152
 ```
 
