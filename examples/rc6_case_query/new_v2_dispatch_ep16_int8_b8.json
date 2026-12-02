@@ -1,0 +1,20 @@
+{
+  "case_id": "new-v2-dispatch-ep16-int8-b8",
+  "family": "V2",
+  "P": 16,
+  "B": 8,
+  "H": 4096,
+  "K": 2,
+  "E": 64,
+  "N": 48,
+  "dtype": "BF16",
+  "quantized": true,
+  "rc6_metadata": {
+    "quant": "('int8', 'bf16')",
+    "dtype": "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'INT8;FLOAT;INT32;INT64;INT32;INT32')",
+    "dx": 1,
+    "do": 1,
+    "q": 1,
+    "scale_bytes": 0
+  }
+}

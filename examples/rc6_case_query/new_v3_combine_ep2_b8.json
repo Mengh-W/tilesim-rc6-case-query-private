@@ -1,0 +1,11 @@
+{
+  "case_id": "new-v3-combine-ep2-b8",
+  "family": "V3",
+  "P": 2,
+  "B": 8,
+  "H": 256,
+  "K": 2,
+  "E": 8,
+  "N": 48,
+  "dtype": "BF16"
+}

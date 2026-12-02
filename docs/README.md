@@ -46,3 +46,12 @@
 
 - [工程结构说明](development/project_structure.md)。
 - [已知问题](development/known_issues.md)。
+
+## RC6 Fusion
+
+- [RC6 Fusion Case Query — Technical Design](rc6_case_query.md)
+- [RC6 Fusion Case Query — 中文使用说明](rc6_case_query_zh.md)
+- [RC6 Case Query — Test and Validation Report (2026-12-02)](rc6_case_query_test_report_20261202.md)
+- [RC6 Case Query Delivery Notes](rc6_case_query_delivery.md)
+- [RC6 Case Query PR Description](rc6_case_query_pr_body.md)
+- [Private Repository and PR Commands](rc6_case_query_pr_commands.md)

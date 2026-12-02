@@ -1,0 +1,12 @@
+{
+  "case_id": "new-v3-dispatch-ep2-b48-demo",
+  "family": "V3",
+  "P": 2,
+  "B": 48,
+  "H": 4096,
+  "K": 4,
+  "E": 14,
+  "N": 48,
+  "dtype": "BF16",
+  "G": 96
+}

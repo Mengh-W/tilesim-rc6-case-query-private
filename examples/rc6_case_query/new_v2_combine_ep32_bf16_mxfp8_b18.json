@@ -1,0 +1,20 @@
+{
+  "case_id": "new-v2-combine-ep32-bf16-mxfp8-b18",
+  "family": "V2",
+  "P": 32,
+  "B": 18,
+  "H": 3584,
+  "K": 16,
+  "E": 128,
+  "N": 48,
+  "dtype": "BF16",
+  "quantized": true,
+  "rc6_metadata": {
+    "quant": "('bf16', 'mx_fp8')",
+    "dtype": "('DT_BF16;INT32;INT32;INT32;FLOAT;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'DT_BF16;DT_UNDEFINED')",
+    "dx": 2,
+    "do": 2,
+    "q": 1,
+    "scale_bytes": 0
+  }
+}

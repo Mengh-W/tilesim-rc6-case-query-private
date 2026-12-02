@@ -12,6 +12,8 @@ packages = { find = { where = ["."] } }
 include-package-data = true
 
 [tool.setuptools.package-data]
+"ops.theo.common._rc6" = ["release_reference/*.md", "release_reference/*.json"]
+"ops.theo.common._rc6.model" = ["*.json"]
 # 指定包内需要包含的非 Python 文件（如模板、静态文件）
 "core" = [
     "*.json",

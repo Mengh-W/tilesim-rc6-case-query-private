@@ -303,6 +303,8 @@ class OpType(Enum):
         {"UnpadFlashAttentionMlaBF16NdKernel", "UnpadFlashAttentionBF16NdKernel"}, CoreType.MIX)
     MoeDistributeDispatchV2 = ({"MoeDistributeDispatchV2"}, CoreType.AIV)
     MoeDistributeCombineV2 = ({"MoeDistributeCombineV2"}, CoreType.AIV)
+    MoeDistributeDispatchV3 = ({"MoeDistributeDispatchV3"}, CoreType.AIV)
+    MoeDistributeCombineV3 = ({"MoeDistributeCombineV3"}, CoreType.AIV)
     ConcatD = ({"ConcatD"}, CoreType.AIV)
     TritonOp = ({"TTIR"}, CoreType.AIV)  # NEXT -- TritonOp暂时只有AIV类型的算子
     HIVM = ({"HIVM"}, CoreType.MIX)

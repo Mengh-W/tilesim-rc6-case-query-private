@@ -1,0 +1,135 @@
+# RC6 通算融合 Case 查询使用说明
+
+## 1. 功能目标
+
+本功能在 TileSim 的 THEO Fusion 路径中接入冻结的 RC6 1.0.0 拟合模型。调用方只需提供一个新的 Fusion Case 描述，TileSim 即可完成：
+
+1. 校验算子、EP、Batch、Hidden、Top-K、Experts、AIV、dtype 与拓扑合同；
+2. 根据 Case 元数据生成 RC6 所需的 40 项物理特征和 8 项通信特征；
+3. 调用冻结的 `RC6Model.predict_case()`，不重新拟合系数；
+4. 返回 Stage 1 四条 Pipeline 的耗时，以及 Stage 2 的 Mean、Persistent、Critical E2E 预测。
+
+**不需要调用方提供 `physical_feature_ledger.csv`，也不需要手工准备 48 项特征。**
+
+## 2. 支持范围
+
+| Fusion 算子 | EP | Node Scale | RC6 Domain |
+|---|---:|---|---|
+| `MoeDistributeDispatchV2` | 16 | double / 2 nodes | `V2_D16_DISPATCH` |
+| `MoeDistributeDispatchV2` | 32 | four / 4 nodes | `V2_D32_DISPATCH` |
+| `MoeDistributeCombineV2` | 32 | four / 4 nodes | `V2_C32_COMBINE` |
+| `MoeDistributeDispatchV3` | 2 | single / 1 node | `V3_SINGLE_DISPATCH_EP2` |
+| `MoeDistributeDispatchV3` | 4 | single / 1 node | `V3_SINGLE_DISPATCH_EP4` |
+| `MoeDistributeCombineV3` | 2 | single / 1 node | `V3_SINGLE_COMBINE_EP2` |
+| `MoeDistributeCombineV3` | 4 | single / 1 node | `V3_SINGLE_COMBINE_EP4` |
+
+当前冻结模型目标硬件为 `950DT_9582`，且要求 `AIV=48`。其他 EP、Node Scale、硬件或 AIV 设置不属于当前训练覆盖范围，输入校验会拒绝，而不是静默外推。
+
+## 3. 最简 CLI 查询
+
+在 TileSim 仓库根目录运行：
+
+```bash
+python scripts/query_rc6_case.py \
+  --op MoeDistributeDispatchV3 \
+  --case-json examples/rc6_case_query/new_v3_dispatch_ep2_b48.json \
+  --target critical \
+  --summary-only
+```
+
+`--target` 支持 `mean`、`persistent`、`critical`。不传 `--summary-only` 时会返回完整的 RC6 预测来源信息；调试特征时可额外传入 `--include-feature-ledger`。
+
+## 4. Python API 查询
+
+```python
+from api.operator_api.op_latency_predict import op_latency_predict
+
+request = {
+    "op_name": "MoeDistributeDispatchV3",
+    "backend_type": "theo",
+    "target": {"type": "builtin", "arch": "950DT_9582"},
+    "input_dict": {
+        "rc6_case_query": {
+            "case": {
+                "case_id": "new-v3-dispatch-ep2-b48",
+                "family": "V3",
+                "P": 2,
+                "B": 48,
+                "H": 4096,
+                "K": 4,
+                "E": 14,
+                "N": 48,
+                "dtype": "BF16",
+                "G": 96
+            }
+        }
+    },
+    "extra_param": {"rc6_latency_target": "critical"}
+}
+
+result = op_latency_predict(request)
+print(result["latency"])                         # selected Stage 2 latency, us
+print(result["tiling_info"]["rc6"]["stage1_us"]) # four pipelines
+print(result["tiling_info"]["rc6"]["e2e_us"])    # mean/persistent/critical
+```
+
+## 5. Case 字段与校验规则
+
+| 字段 | 含义 | 规则 |
+|---|---|---|
+| `case_id` | Case 标识 | 建议提供稳定且唯一的字符串 |
+| `family` | 算子家族 | `V2` 或 `V3`，必须与算子名一致 |
+| `P` | EP Rank 数 | 必须命中上表中的训练域 |
+| `B` | 每 Rank Token 数 | 正整数；各 Rank 必须均匀 |
+| `H` | Hidden Size | 正整数 |
+| `K` | Top-K | 正整数且 `K <= E` |
+| `E` | Experts 总数 | 用于 Case 合法性校验；必须满足训练合同 |
+| `N` | AIV 数 | 必须为 48 |
+| `dtype` | Activation dtype | 当前支持合同为 BF16/FP16；V2 默认自动生成路径为 BF16 |
+| `G` | Global Batch | 若提供，必须等于 `sum(tokens_per_rank)`；不能独立覆盖 |
+| `tokens_per_rank` | 每 Rank Token 数 | 可选；长度必须等于 P，所有元素必须相等且为正数 |
+| `node_ids` | Rank 到 Node 映射 | 可选；必须符合均衡连续分块的训练拓扑假设 |
+
+`nodes`、`node_scale` 若显式提供，必须与 EP 对应的训练域一致。`tokens_per_rank` 与 `B` 同时提供时，二者必须一致；`G` 由逐 Rank Batch 求和得到。
+
+## 6. 必须保留的 RC6 训练语义
+
+- **V2 的 E：** Case 必须提供 E，以便校验 `K <= E` 等输入约束；但 V2 的 100 条训练 metadata 均缺失 E，因此进入 RC6 的 metadata 仍保持 `E=None`。
+- **V3 的 E：** V3 训练 metadata 有真实 E，按 Case 值传入 RC6。
+- **q：** V2 训练数据全部使用 `q=1`，包括 BF16/BF16；V3 使用 `q=0`。不能把 q 直接解释成 `quantized` 布尔值。
+- **AIV：** 278 条训练 metadata 全部为 `N=48`，其他值拒绝。
+- **路由：** RC6 使用训练时的 expected-uniform route 语义；不是基于运行时测得的精确路由矩阵，也不支持任意倾斜路由的条件预测。
+- **特征生成：** 唯一生产生成器是 `rc6_feature_generator.py`，按 `physical(c, False)` 后 `physical(c, True)` 的历史顺序合并，重复键采用 last-write-wins。
+
+非零 `Ps`、非零 `shared_experts`、GroupSend、非均匀 Batch、不平衡/交错 Rank-to-Node、未知量化类别、训练域外 EP/硬件/拓扑会 fail closed。
+
+## 7. 返回结果
+
+`result["latency"]` 是选定的 Stage 2 E2E 预测值，单位微秒。`result["tiling_info"]["rc6"]` 提供：
+
+- `stage1_us`：MTE2、MTE3、Scalar、Vector 四条 Pipeline，分别对应 Mean、Persistent、Critical；
+- `e2e_us`：Mean、Persistent、Critical 三种 Stage 2 预测；
+- `selected_latency_target`：当前请求选择的目标；
+- `feature_generation`：特征生成器版本、特征数量、来源哈希、metadata binding 和场景假设；
+- `native_dsl_feature_parity_certified`：当前固定为 `false`，表示没有宣称原生 DSL/MIR/VF 与 RC6 训练特征已完成等价认证。
+
+RC6 不生成 Compute Workload、GM Volume、Memory Volume 等其他通用指标。TileSim 响应中的默认数值零不能被解释为 RC6 已预测出零工作量；请结合 `response_metric_availability` 判断字段是否可用。
+
+## 8. 预计算历史 Case 与在线新 Case 的区别
+
+本接口只执行在线路径：
+
+`新 Case → 自动生成 40+8 特征 → 冻结 RC6 推理 → TileSim API 返回`
+
+历史 278 Case 的预计算结果属于独立产品，不混入该 API。两种结果来源不同，不应伪装成同一条 Case-to-feature 计算链路。
+
+## 9. DSL 边界
+
+本次完成的是 RC6 Case 级在线推理接入。RC6 输入特征仍按原 `fit_rc4.py::physical()` 公式生成。当前没有完成 Ascend C Source → DSL → MIR → TileOp/VF → RC6 特征的逐项等价认证，也没有完成编译后 ELF/VF 计数验证。Native DSL/VF 工作量建模是后续独立工作，不得将其描述为本次已完成内容。
+
+## 10. 相关文档
+
+- [技术实现说明](rc6_case_query.md)
+- [测试与验证报告](rc6_case_query_test_report_20261202.md)
+- [交付说明](rc6_case_query_delivery.md)
+- [私仓与 PR 流程](rc6_case_query_pr_commands.md)

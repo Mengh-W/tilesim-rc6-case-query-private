@@ -1,0 +1,11 @@
+{
+  "case_id": "new-v2-dispatch-ep16-b8",
+  "family": "V2",
+  "P": 16,
+  "B": 8,
+  "H": 4096,
+  "K": 2,
+  "E": 64,
+  "N": 48,
+  "dtype": "BF16"
+}

@@ -1,0 +1,282 @@
+# TileSim RC6 Fusion Case Query
+
+## 1. Purpose
+
+TileSim THEO accepts a new MoE Fusion Case, constructs the frozen RC6 input
+features automatically, calls the released RC6 1.0.0 two-stage fitted model,
+and returns the selected E2E latency together with all Stage 1 and Stage 2
+targets.
+
+The caller does **not** need to provide `physical_feature_ledger.csv` or the
+40 physical + 8 communication feature rows.
+
+This endpoint has one explicit behavior: the caller supplies a Case object,
+TileSim generates its features, and `RC6Model.predict_case()` runs at request
+time. The historical 278-case prediction catalog is intentionally not mixed
+into this API because it is a separate precomputed result product and is not
+numerically interchangeable with this online Case-to-feature path.
+
+## 2. End-to-end path
+
+```text
+New Fusion Case JSON
+        |
+        v
+TileSim op_latency_predict()
+        |
+        v
+Registered THEO operator
+  (V2/V3 Dispatch/Combine)
+        |
+        v
+Strict Case/domain/topology validator
+        |
+        v
+RC4 fit_rc4.py physical() feature port
+        |
+        +--> 40 physical features
+        +--> 8 communication features
+        |
+        v
+Frozen RC6 1.0.0 RC6Model.predict_case()
+        |
+        +--> Stage 1: MTE2 / MTE3 / Scalar / Vector
+        +--> Stage 2: Mean / Persistent / Critical
+        |
+        v
+TileSim OperatorResult + tiling_info.rc6
+```
+
+The inference runtime, fitted model, and feature schema are copied unchanged
+from `RC6_NONNEGATIVE_RELEASE_1.0.0_20261130`. The adapter does not refit or
+modify model coefficients.
+
+## 3. Public API
+
+```python
+from api.operator_api.op_latency_predict import op_latency_predict
+
+request = {
+    "op_name": "MoeDistributeDispatchV3",
+    "backend_type": "theo",
+    "target": {"type": "builtin", "arch": "950DT_9582"},
+    "input_dict": {
+        "rc6_case_query": {
+            "case": {
+                "case_id": "new-v3-dispatch-ep2-b48",
+                "family": "V3",
+                "P": 2,
+                "B": 48,
+                "H": 4096,
+                "K": 4,
+                "E": 14,
+                "N": 48,
+                "dtype": "BF16",
+                "G": 96
+            }
+        }
+    },
+    "extra_param": {"rc6_latency_target": "critical"}
+}
+
+result = op_latency_predict(request)
+print(result["latency"])
+print(result["tiling_info"]["rc6"]["stage1_us"])
+print(result["tiling_info"]["rc6"]["e2e_us"])
+```
+
+The equivalent CLI query is:
+
+```bash
+python scripts/query_rc6_case.py \
+  --op MoeDistributeDispatchV3 \
+  --case-json examples/rc6_case_query/new_v3_dispatch_ep2_b48.json \
+  --target critical
+```
+
+For a concise response, append `--summary-only`. Use
+`--include-feature-ledger` only when debugging the generated 48 rows.
+
+## 4. Case contract
+
+### Required fields
+
+| Field | Meaning | Rule |
+|---|---|---|
+| `P` / `ep` | Expert-parallel rank count | Must match one of the seven trained domains |
+| `B` / `batch` or `tokens_per_rank` | Per-rank token count | Positive and uniform across ranks |
+| `H` / `hidden` | Hidden dimension | Positive integer |
+| `K` / `top_k` | Top-K | Positive integer, `K <= E` |
+| `E` / `experts` | Total experts | Required for Case validation; must be divisible by `P` |
+| `N` / `aiv` | Active AIV count | Must equal 48 |
+| `dtype` | Activation dtype | `BF16` or `FP16`; V2 auto-generation is BF16-only |
+
+If `tokens_per_rank` is supplied, it must contain exactly `P` equal positive
+integers. If `B` is also supplied, it must equal every entry. If `G` is
+supplied, it must equal `sum(tokens_per_rank)`; an independent global-batch
+override is rejected.
+
+`node_ids` is optional. If omitted, TileSim derives the trained balanced,
+contiguous rank-to-node placement. If supplied, it must have balanced rank
+counts and contiguous node blocks. Supplied `nodes` and `node_scale` must
+agree with the selected trained domain.
+
+### Frozen RC6 domains
+
+| Operator | P / EP | Node scale | Nodes | RC6 domain |
+|---|---:|---|---:|---|
+| V2 Dispatch | 16 | double | 2 | `V2_D16_DISPATCH` |
+| V2 Dispatch | 32 | four | 4 | `V2_D32_DISPATCH` |
+| V2 Combine | 32 | four | 4 | `V2_C32_COMBINE` |
+| V3 Dispatch | 2 | single | 1 | `V3_SINGLE_DISPATCH_EP2` |
+| V3 Dispatch | 4 | single | 1 | `V3_SINGLE_DISPATCH_EP4` |
+| V3 Combine | 2 | single | 1 | `V3_SINGLE_COMBINE_EP2` |
+| V3 Combine | 4 | single | 1 | `V3_SINGLE_COMBINE_EP4` |
+
+The only supported target is `950DT_9582` in the current release.
+
+### Metadata semantics that must not be changed
+
+- **V2 `E`:** the Case must supply `E` so that `K <= E` and `E % P == 0`
+  can be validated. However, all 100 V2 training metadata rows have `E`
+  missing. TileSim therefore intentionally passes `E=None` to RC6 for V2,
+  preserving the trained Missing-E fallback. The response provenance records
+  this distinction.
+- **V3 `E`:** the V3 training metadata contains real `E`; TileSim passes the
+  supplied expert count through to RC6.
+- **AIV:** all 278 training metadata rows use `N=48`; other values are rejected.
+- **`q` is not a synonym for the `quantized` contract flag:** all 100 V2 training
+  metadata rows use `q=1`, including the BF16/BF16 category; all V3 rows use
+  `q=0`. TileSim preserves this family-specific fitted-feature value.
+- **Global batch:** `G` is derived from `sum(tokens_per_rank)` and cannot be
+  independently overridden.
+- **Quant/dtype categories:** V2 unquantized and V3 categories are bound to
+  the frozen training schema, not guessed from arbitrary strings.
+
+### Quantized V2
+
+Non-default V2 quant/dtype categories require exact frozen categorical
+metadata under `rc6_metadata`. The `quantized` flag must agree with the
+operator-side quant category; V2's fitted `q` feature remains 1 in both the
+default BF16 and non-default categories:
+
+```json
+{
+  "case_id": "new-v2-dispatch-ep16-int8",
+  "family": "V2",
+  "P": 16,
+  "B": 8,
+  "H": 4096,
+  "K": 2,
+  "E": 64,
+  "N": 48,
+  "dtype": "BF16",
+  "quantized": true,
+  "rc6_metadata": {
+    "quant": "('int8', 'bf16')",
+    "dtype": "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'INT8;FLOAT;INT32;INT64;INT32;INT32')",
+    "dx": 1,
+    "do": 1,
+    "q": 1,
+    "scale_bytes": 0
+  }
+}
+```
+
+Do not replace these category strings with informal labels. The frozen model
+uses literal categorical one-hot names. Quantized V3 is not part of the
+current training coverage.
+
+### Rejected inputs
+
+The current RC6 training contract does not support nonzero `Ps`,
+`shared_experts`, GroupSend, nonuniform per-rank batches, unbalanced or
+interleaved rank-to-node placement, unsupported EP/node-scale combinations,
+or arbitrary measured route matrices. These inputs fail closed rather than
+silently producing a prediction.
+
+## 5. Feature-generation semantics
+
+The single production generator is
+`ops/theo/common/_rc6/rc6_feature_generator.py`. Its physical formulas are a
+direct port of `fit_rc4.py::physical(c, comm)` and preserve the source's two
+passes:
+
+1. `physical(case, False)`;
+2. `physical(case, True)`, with last-write-wins merging for duplicate physical
+   feature keys.
+
+The generated ledger contains 40 physical feature rows and 8 communication
+feature rows. Structural zeros represent absent feature keys in the original
+operator-specific branch; they are not measured zero work.
+
+The communication features use:
+
+- expected uniform route counts from `fit_rc4.py`;
+- balanced contiguous rank placement;
+- `intra_peers` carried by the MTE3 physical row and checked by RC6 runtime.
+
+An exact runtime route matrix is not consumed by this model. The result
+therefore represents the RC6 trained expected-route scenario, not a prediction
+conditioned on a measured or skewed routing assignment.
+
+The response includes the generator source hash, feature-ledger hash,
+feature counts, metadata bindings, topology assumptions, and
+`native_dsl_feature_parity_certified=false`.
+
+## 6. Output semantics
+
+- `latency`: the selected Stage 2 E2E prediction in microseconds.
+- `tiling_info.rc6.stage1_us`: all four Stage 1 pipelines (`mte2`, `mte3`,
+  `scalar`, `vec`) for `mean`, `persistent`, and `critical`.
+- `tiling_info.rc6.e2e_us`: all three Stage 2 targets.
+- `tiling_info.rc6.selected_latency_target`: the target used for `latency`.
+- `tiling_info.rc6.feature_generation`: provenance for new-Case inference.
+- `kernel_launch_overhead`: zero; TileSim does not append a generic launch term
+  to the already-calibrated RC6 E2E duration.
+- Compute workload, GM volume, memory volume, and non-RC6 component fields are
+  not predicted by RC6. TileSim's generic response schema currently serializes
+  some of these as numeric `0` or empty objects by default; the
+  `response_metric_availability` map marks them as unavailable, not measured
+  zero-work/zero-byte values.
+
+A new-Case response is an online model prediction, not a new profiling
+measurement. Historical RC6 validation accuracy does not establish accuracy
+for every possible out-of-distribution Case.
+
+## 7. Scope boundary
+
+This delivery completes **RC6 Case-level online inference inside TileSim**:
+Case metadata → automatic RC4 feature generation → frozen RC6 inference →
+TileSim result.
+
+It does not claim complete Ascend C source → DSL → MIR → TileOp/VF → RC6
+feature parity, compiler/ELF validation, or full A5 Skill acceptance. Native
+DSL/VF workload extraction is a separate workstream and is not substituted
+for the RC6 fitted features in this release.
+
+The precomputed 278-case release catalog is not routed through this endpoint.
+This avoids presenting catalog predictions and online Case-to-feature
+predictions as though they were the same calculation.
+
+## 8. Verification
+
+```bash
+PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python -m pytest -q tests/ut/ops/theo/test_rc6_case_query.py
+
+PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python -m pytest -q tests/ut/ops/theo/test_rc6_case_query_cli.py
+
+python scripts/query_rc6_case.py \
+  --op MoeDistributeDispatchV3 \
+  --case-json examples/rc6_case_query/new_v3_dispatch_ep2_b48.json \
+  --target critical --summary-only
+```
+
+The tests exercise all seven trained domains, V2 Missing-E and q semantics,
+quantized V2 categorical binding, target selection, and fail-closed validation.
+A supplemental validation evidence bundle records the 278-case adapter
+parity run: generated metadata, all 40+8 features, and all Stage 1/Stage 2
+predictions matched the frozen input metadata path with zero mismatches.
+These are software checks; no NPU is required.
