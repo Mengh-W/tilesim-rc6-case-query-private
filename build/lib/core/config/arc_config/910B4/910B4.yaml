@@ -1,0 +1,34 @@
+spec_name: "910B4"
+arch_family: "a2a3"
+clock_freq: 1650
+local_mem:
+  L1: 512
+  UB: 192
+  L0A: 64
+  L0B: 64
+  L0C: 128
+share_mem:
+  L2: 196608
+core_config:
+  cube_core_num: 20
+  vec_core_num: 40
+  cv_bind: True
+kernel_launch_overhead:
+  fixed_us: 1.0
+  per_block_us: 0.04
+cube_config:
+  cube_throughput: [ 16,32,16 ]
+  cube_repeat_cycles:
+    FP32: 2
+    HF32: 1
+    FP16: 1
+    BF16: 1
+    INT8: 1
+vec_config:
+  vec_size_single_repeat: 256
+performance_models:
+  bandwidth: ../910B3/bandwidth_910B3.yaml
+  cube: ../910B3/cube_910B3.yaml
+  vector: ../910B3/vec_910B3.yaml
+vec_intrinsics: ../910B1/vec_cycle_910B1.csv
+vec_no_bank_conflict_intrinsics: ../910B1/vec_cycle_no_bank_conflict_910B1.csv

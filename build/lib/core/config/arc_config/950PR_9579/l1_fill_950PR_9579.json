@@ -1,0 +1,59 @@
+{
+  "block_bytes": 32,
+  "points": {
+    "float16": [
+      [
+        1,
+        0.01213222346230159
+      ],
+      [
+        16,
+        0.012731894841269843
+      ],
+      [
+        128,
+        0.021237025669642858
+      ],
+      [
+        512,
+        0.05042109995039683
+      ],
+      [
+        1024,
+        0.0891119636656746
+      ],
+      [
+        2048,
+        0.16665380084325396
+      ]
+    ],
+    "bfloat16": [
+      [
+        1,
+        0.012020151289682543
+      ],
+      [
+        16,
+        0.012745101686507936
+      ],
+      [
+        128,
+        0.021191421750992066
+      ],
+      [
+        512,
+        0.050285745287698407
+      ],
+      [
+        1024,
+        0.0890633525545635
+      ],
+      [
+        2048,
+        0.16666606212797622
+      ]
+    ]
+  },
+  "source": "A5 Ascend950PR 2026-10-23; create_cbuf_matrix FP16 and create_cbuf_matrix_bf16 BF16; median of 7; slope(65536,1024); subtract identical empty-loop PIPE_ALL slope",
+  "limitation": "Isolated one-core completion cost including residual synchronization; not a multi-core throughput calibration"
+}

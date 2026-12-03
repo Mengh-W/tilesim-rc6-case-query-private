@@ -1,0 +1,38 @@
+bandwidth:
+  paths: {}
+
+cube:
+  # CANN 9.1.0 MMAD and MMAD_MX completion fit for 9579, 9599 and 9582.
+  # Samples initialize L0C, disable GEMV and use no bias.
+  model: a5_mmad_v2
+  instructions:
+    MAD:
+      dtypes: [FP8, FP16, BF16, INT8, FP32, HF32]
+    MAD_MX:
+      dtypes: [FP4, FP8]
+      # CAModel MX issue granule in logical K elements, shared by FP4/FP8.
+      k_alignment: 64
+  # CAModel single-instruction startup latency (cycles).
+  startup_cycles: 25
+  # Minimum billed M/N long side, measured in storage fractals.
+  min_long_side_fractals: 3
+  dtypes:
+    # fractal is storage MKN; k_elements_per_work is the timing K granule.
+    FP4:  {fractal: [16, 64, 16], k_elements_per_work: 64}
+    FP8:  {fractal: [16, 32, 16], k_elements_per_work: 32}
+    FP16: {fractal: [16, 16, 16], k_elements_per_work: 16}
+    BF16: {fractal: [16, 16, 16], k_elements_per_work: 16}
+    INT8: {fractal: [16, 32, 16], k_elements_per_work: 32}
+    FP32: {fractal: [16, 8, 16], k_elements_per_work: 1}
+    # HF32 is an unvalidated approximation inherited from this target.
+    HF32: {fractal: [16, 8, 16], k_elements_per_work: 16, work_scale: 16}
+
+# User-provided completion formulas, applied once per issued instruction.
+# These are VF-external costs; do not add VF startup/drain overhead.
+external_sort:
+  vbs32:
+    startup_cycles: 35
+    cycles_per_repeat: 16
+  vms4v2:
+    startup_cycles: 41
+    cycles_per_repeat: 64

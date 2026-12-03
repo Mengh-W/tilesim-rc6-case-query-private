@@ -1,0 +1,541 @@
+# Shared linear completion parameters plus a signed partial-repeat correction.
+# Common PIPE_V base: 16 cycles; intrinsic completion excludes mask/observer costs.
+# Export rounds parameters strictly within 0.01 of an integer; fitted observations stay unchanged.
+# Regenerate: python scripts/calibration/ascend_c_api/sync_910b1_vector_timing.py
+# Original calibration CSVs stay unchanged; tail measurements are in ../ascend_c_api_lib/benchmark/experiments/ascend_c_api_a2_accuracy/calibration/910B1/.
+vector:
+  pipe_barrier_cycles: 16
+  unsupported_intrinsics:
+    VMS4V2: ['*']
+    VSUBS: ['*']
+    VDIVS: ['*']
+  intrinsics:
+    SET_CMP_MASK:
+      UINT8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 16, cycles_per_beat: 1}
+        head_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 2}
+    VTRANS:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 3, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 0}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 12, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 1}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 12, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 1}
+    VSUB:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5.934157, cycles_per_beat: 2.065843}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5.935091, cycles_per_beat: 2.064909}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 7}
+    VRSQRT:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4.791896, cycles_per_beat: 1.064811}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 6.024456}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4.791896, cycles_per_beat: 1.064811}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 6.024456}
+    VSQRT:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 13, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 6}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 13, cycles_per_beat: 4}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 6}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 13}
+    VSEL:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 2}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 3}
+      INT64:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 16, alignment_bytes: 32, unaligned_cycles: 3}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 2}
+    VSEL_MODE2:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 2, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 6}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 2, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 6}
+    VREDUCEV2:
+      INT32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: -2, cycles_per_beat: 14}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 5, alignment_bytes: 32, unaligned_cycles: 20}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: -2, cycles_per_beat: 14}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 5, alignment_bytes: 32, unaligned_cycles: 20}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: -2, cycles_per_beat: 14}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 19, alignment_bytes: 32, unaligned_cycles: 20}
+    VMULS:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 6.0703125}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 6.0703125}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 6}
+    VMUL_SELF:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 11, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 6}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 11, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 6}
+    VMUL:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6.865515, cycles_per_beat: 2.134485}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6.868098, cycles_per_beat: 2.131902}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 8}
+    VMINS:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.907714844}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 3}
+    VMAXS:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.918554688}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 3}
+    VMAXS_RAW:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.918554688}
+    VMINS_RAW:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.907714844}
+    VMIN:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.907714844}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.907714844}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 4}
+    VMAX:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.907714844}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.889648438}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 4}
+    VEXP:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 12.011811999999999, cycles_per_beat: 3.988188}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 5.944614833}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 12, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 5.966261833}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 3, cycles_per_beat: 4}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 15}
+    VECTOR_DUP:
+      INT8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 3}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 1, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 6}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 1, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 6}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 3}
+      INT32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 1, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 6}
+    VDIV:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 13, cycles_per_beat: 8}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 5.975287225}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 13, cycles_per_beat: 4}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 5.961083669}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: -1, cycles_per_beat: 8}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 20}
+    VCOPY:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 0.936906, cycles_per_beat: 1.063094}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 0}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 13, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 0}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 8, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 3}
+    VCMPV_NE:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 10, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 10}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 10, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 10}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 10, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 10}
+    VCMPV_GE:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 10, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 10}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 10, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 10}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 10, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 10}
+    VCMPV_GT:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 3, cycles_per_beat: 1}
+        head_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 14}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 3, cycles_per_beat: 1}
+        head_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 14}
+    VCMPVS_EQ:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 3, cycles_per_beat: 1}
+        head_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 13}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 3, cycles_per_beat: 1}
+        head_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 13}
+    VCGMIN:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 19, alignment_bytes: 32, unaligned_cycles: 9}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 10}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 11, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 4}
+    VCGMAX:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 19, alignment_bytes: 32, unaligned_cycles: 9}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 10}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 11, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 4}
+    VCMAX:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 19, alignment_bytes: 32, unaligned_cycles: 10}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 8, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 10, alignment_bytes: 32, unaligned_cycles: 11}
+    VCMIN:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 19, alignment_bytes: 32, unaligned_cycles: 10}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 8, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 10, alignment_bytes: 32, unaligned_cycles: 11}
+    VCGADD:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 15, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 19, alignment_bytes: 32, unaligned_cycles: 7}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 12, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 10}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 11, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 11}
+    VCADD:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 20, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 10, alignment_bytes: 32, unaligned_cycles: 10}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 23, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 19, alignment_bytes: 32, unaligned_cycles: 7}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 7}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 37, alignment_bytes: 32, unaligned_cycles: 25}
+    VBRCB:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 1, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 15}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 1, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 15}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 18}
+    VADDS:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 6.0703125}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 6.0703125}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 6}
+    VADD:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5.9342120000000005, cycles_per_beat: 2.065788}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.943847656}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5.933726, cycles_per_beat: 2.066274}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 7}
+    VABS:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 6}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 6}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 4}
+    SILU:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 10, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 4}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 10, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 4}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 10, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 4}
+    RELU:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.922167969}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.918554688}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 3}
+    NULL_OP:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 0}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 0}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 0}
+    MOVEV:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 2}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 2}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 2}
+    LOG:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 14, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 5.9462585}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 13.985971, cycles_per_beat: 4.014029}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 5.987208137}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 18, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 0}
+    CONV_S322F32:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 3}
+      INT32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 0}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 3}
+    CONV_F322S32R:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 5}
+    CONV_F322F16:
+      FP32: {model: exp_fill_v1, c0: -9.83278980605, cs: 1, cf: 14.3148137545, tau: 20.7763498993}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 0}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 0}
+    CONV_F322F16O:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 4, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 4}
+    CONV_F322F16A:
+      FP32: {model: exp_fill_v1, c0: -10.04731634734, cs: 1, cf: 14.5320682728, tau: 20.9559502406}
+    CONV_F322BF16:
+      FP32: {model: exp_fill_v1, c0: -2.96980814408, cs: 1.53319991498, cf: 7.34550694743, tau: 8.27164169992}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 3}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 3}
+    CONV_F322BF16A:
+      FP32: {model: exp_fill_v1, c0: -2.81030370361, cs: 1.5323996238, cf: 7.29569981045, tau: 7.84302159992}
+    CONV_F162S8R:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 4}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 4}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 4}
+    CONV_F162F32:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 4}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 3}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 5, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 4}
+    CONV_DEQ:
+      INT32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 7}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 7}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 7}
+    CONV_BF162F32:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 6}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 6}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 6, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 6}
+    CMPY:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 11}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 11}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 11}
+    CMPV_GE:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 8, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 14}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 8, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 14}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 8, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 14}
+    CMPV_EQ:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 11}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 11}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 9, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 11}
+    BRCB:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 18}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 18}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 0, cycles_per_beat: 0}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 256, alignment_bytes: 32, unaligned_cycles: 18}
+    AXPY:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 18, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 0}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 18, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 0}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 18, cycles_per_beat: 2}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 0}
+    VBS32:
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 8, cycles_per_beat: 4}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 16, alignment_bytes: 32, unaligned_cycles: 4}
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 8, cycles_per_beat: 4}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 32, alignment_bytes: 32, unaligned_cycles: 4}
+      FP8:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 8, cycles_per_beat: 4}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 4}
+    VLRELU:
+      FP16:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 128, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+      FP32:
+        completion_cycles: {model: linear_repeat_v1, startup_cycles: 7, cycles_per_beat: 1}
+        tail_cycles: {model: aligned_repeat_tail_v1, granule_elements: 64, alignment_bytes: 32, unaligned_cycles: 5.92578125}
+  mask_protocol_cycles: 4
+  completion_boundary_cycles: 2

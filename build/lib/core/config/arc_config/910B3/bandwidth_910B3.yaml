@@ -1,0 +1,1674 @@
+# Ascend 910B3: fitted to the previous three-stage model's predicted completion times.
+# Source bandwidth YAML SHA-256 (LF): 479d28fb8e0b391611df79d2a0d3f77723a3c75118bd0e37d29287f4c45d152f
+# Per-core GB/s and ns; nearest-row selection preserves the calibrated aggregate rate.
+# The fitted per-core rate tends to the original row peak at large payloads.
+bandwidth:
+  model: percore_latency_shared_ceiling_v1
+  paths:
+    L1->GM:
+      source_intrinsic: copy_cbuf_to_gm
+      scenario: MISS
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 194.0
+          latency_floor_ns: 143.841672407
+        '2':
+          local_peak_GBs: 189.5
+          latency_floor_ns: 145.219227347
+        '3':
+          local_peak_GBs: 185.666666667
+          latency_floor_ns: 145.614823419
+        '4':
+          local_peak_GBs: 186.25
+          latency_floor_ns: 146.493595334
+        '5':
+          local_peak_GBs: 186.2
+          latency_floor_ns: 146.711350861
+        '6':
+          local_peak_GBs: 186.333333333
+          latency_floor_ns: 147.32991265
+        '7':
+          local_peak_GBs: 184.714285714
+          latency_floor_ns: 147.014282913
+        '8':
+          local_peak_GBs: 186.0
+          latency_floor_ns: 147.482373445
+        '9':
+          local_peak_GBs: 179.444444444
+          latency_floor_ns: 145.620155934
+        '10':
+          local_peak_GBs: 166.7
+          latency_floor_ns: 143.275054529
+        '11':
+          local_peak_GBs: 172.467532468
+          latency_floor_ns: 147.126493266
+          shared_peak_GBs: 150.909090909
+        '12':
+          local_peak_GBs: 157.904761905
+          latency_floor_ns: 142.063698043
+          shared_peak_GBs: 138.166666667
+        '13':
+          local_peak_GBs: 144.43956044
+          latency_floor_ns: 138.037344639
+          shared_peak_GBs: 126.384615385
+        '14':
+          local_peak_GBs: 132.653061224
+          latency_floor_ns: 134.120134233
+          shared_peak_GBs: 116.071428571
+        '15':
+          local_peak_GBs: 122.666666667
+          latency_floor_ns: 131.240495967
+          shared_peak_GBs: 107.333333333
+        '16':
+          local_peak_GBs: 133.333333333
+          latency_floor_ns: 137.964195037
+          shared_peak_GBs: 100.0
+        '17':
+          local_peak_GBs: 125.176470588
+          latency_floor_ns: 136.6388066
+          shared_peak_GBs: 93.8823529412
+        '18':
+          local_peak_GBs: 117.777777778
+          latency_floor_ns: 134.315658347
+          shared_peak_GBs: 88.3333333333
+        '19':
+          local_peak_GBs: 111.228070175
+          latency_floor_ns: 132.937466139
+          shared_peak_GBs: 83.4210526316
+        '20':
+          local_peak_GBs: 105.333333333
+          latency_floor_ns: 130.70835458
+          shared_peak_GBs: 79.0
+    L1->L2:
+      source_intrinsic: copy_cbuf_to_gm
+      scenario: HIT
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 209.0
+          latency_floor_ns: 140.029962938
+        '2':
+          local_peak_GBs: 205.0
+          latency_floor_ns: 141.099155271
+        '3':
+          local_peak_GBs: 202.333333333
+          latency_floor_ns: 140.530733984
+        '4':
+          local_peak_GBs: 201.75
+          latency_floor_ns: 143.79276756
+        '5':
+          local_peak_GBs: 199.6
+          latency_floor_ns: 151.402418532
+        '6':
+          local_peak_GBs: 200.0
+          latency_floor_ns: 152.711756072
+        '7':
+          local_peak_GBs: 199.571428571
+          latency_floor_ns: 153.465757365
+        '8':
+          local_peak_GBs: 199.375
+          latency_floor_ns: 155.132121299
+        '9':
+          local_peak_GBs: 198.333333333
+          latency_floor_ns: 154.981624613
+        '10':
+          local_peak_GBs: 197.2
+          latency_floor_ns: 154.622194814
+        '11':
+          local_peak_GBs: 194.545454545
+          latency_floor_ns: 154.661662348
+        '12':
+          local_peak_GBs: 193.916666667
+          latency_floor_ns: 154.249329517
+        '13':
+          local_peak_GBs: 193.615384615
+          latency_floor_ns: 154.939738918
+        '14':
+          local_peak_GBs: 193.285714286
+          latency_floor_ns: 155.191863888
+        '15':
+          local_peak_GBs: 192.666666667
+          latency_floor_ns: 154.393906705
+        '16':
+          local_peak_GBs: 192.25
+          latency_floor_ns: 154.240385832
+        '17':
+          local_peak_GBs: 192.235294118
+          latency_floor_ns: 155.177800358
+        '18':
+          local_peak_GBs: 191.777777778
+          latency_floor_ns: 156.011600023
+        '19':
+          local_peak_GBs: 191.263157895
+          latency_floor_ns: 155.823874057
+        '20':
+          local_peak_GBs: 190.95
+          latency_floor_ns: 153.721088918
+    GM->L1:
+      source_intrinsic: copy_gm_to_cbuf
+      scenario: MISS
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 136.0
+          latency_floor_ns: 195.641018795
+          latency_rise_ns: 69.0678821624
+          latency_scale_bytes: 1024.0
+        '2':
+          local_peak_GBs: 134.5
+          latency_floor_ns: 198.059217852
+          latency_rise_ns: 70.8755282488
+          latency_scale_bytes: 1024.0
+        '3':
+          local_peak_GBs: 133.333333333
+          latency_floor_ns: 197.97309619
+          latency_rise_ns: 70.9411572107
+          latency_scale_bytes: 1024.0
+        '4':
+          local_peak_GBs: 132.25
+          latency_floor_ns: 198.531353701
+          latency_rise_ns: 70.3030090204
+          latency_scale_bytes: 1024.0
+        '5':
+          local_peak_GBs: 130.6
+          latency_floor_ns: 198.406462539
+          latency_rise_ns: 69.8957535591
+          latency_scale_bytes: 1024.0
+        '6':
+          local_peak_GBs: 129.333333333
+          latency_floor_ns: 198.422884824
+          latency_rise_ns: 70.1489710654
+          latency_scale_bytes: 1024.0
+        '7':
+          local_peak_GBs: 128.0
+          latency_floor_ns: 198.089923792
+          latency_rise_ns: 70.2670578023
+          latency_scale_bytes: 1024.0
+        '8':
+          local_peak_GBs: 126.75
+          latency_floor_ns: 197.744601284
+          latency_rise_ns: 70.4331601078
+          latency_scale_bytes: 1024.0
+        '9':
+          local_peak_GBs: 125.222222222
+          latency_floor_ns: 197.18952652
+          latency_rise_ns: 70.7036654976
+          latency_scale_bytes: 1024.0
+        '10':
+          local_peak_GBs: 123.7
+          latency_floor_ns: 196.994240994
+          latency_rise_ns: 70.3329138349
+          latency_scale_bytes: 1024.0
+        '11':
+          local_peak_GBs: 121.727272727
+          latency_floor_ns: 199.84560196
+          latency_rise_ns: 67.3520940774
+          latency_scale_bytes: 1024.0
+        '12':
+          local_peak_GBs: 119.666666667
+          latency_floor_ns: 199.214922098
+          latency_rise_ns: 66.892446208
+          latency_scale_bytes: 1024.0
+        '13':
+          local_peak_GBs: 116.846153846
+          latency_floor_ns: 198.346296647
+          latency_rise_ns: 66.1300849412
+          latency_scale_bytes: 1024.0
+        '14':
+          local_peak_GBs: 113.928571429
+          latency_floor_ns: 197.521778371
+          latency_rise_ns: 64.8019655284
+          latency_scale_bytes: 1024.0
+        '15':
+          local_peak_GBs: 125.638095238
+          latency_floor_ns: 192.939253947
+          shared_peak_GBs: 109.933333333
+          latency_rise_ns: 90.8132591264
+          latency_scale_bytes: 1024.0
+        '16':
+          local_peak_GBs: 121.071428571
+          latency_floor_ns: 191.397153397
+          shared_peak_GBs: 105.9375
+          latency_rise_ns: 89.8686790092
+          latency_scale_bytes: 1024.0
+        '17':
+          local_peak_GBs: 115.697478992
+          latency_floor_ns: 189.570420374
+          shared_peak_GBs: 101.235294118
+          latency_rise_ns: 88.4219392082
+          latency_scale_bytes: 1024.0
+        '18':
+          local_peak_GBs: 110.857142857
+          latency_floor_ns: 188.108289313
+          shared_peak_GBs: 97.0
+          latency_rise_ns: 86.6645987497
+          latency_scale_bytes: 1024.0
+        '19':
+          local_peak_GBs: 105.142857143
+          latency_floor_ns: 186.656829798
+          shared_peak_GBs: 92.0
+          latency_rise_ns: 83.2532897544
+          latency_scale_bytes: 1024.0
+        '20':
+          local_peak_GBs: 100.057142857
+          latency_floor_ns: 184.375933532
+          shared_peak_GBs: 87.55
+          latency_rise_ns: 80.8890030588
+          latency_scale_bytes: 1024.0
+    L2->L1:
+      source_intrinsic: copy_gm_to_cbuf
+      scenario: HIT
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 292.0
+          latency_floor_ns: 113.325393672
+        '2':
+          local_peak_GBs: 289.0
+          latency_floor_ns: 115.703594728
+        '3':
+          local_peak_GBs: 286.0
+          latency_floor_ns: 118.644582293
+        '4':
+          local_peak_GBs: 284.25
+          latency_floor_ns: 119.404207048
+        '5':
+          local_peak_GBs: 282.6
+          latency_floor_ns: 123.018734325
+        '6':
+          local_peak_GBs: 282.0
+          latency_floor_ns: 124.980322828
+        '7':
+          local_peak_GBs: 280.428571429
+          latency_floor_ns: 126.337072546
+        '8':
+          local_peak_GBs: 278.5
+          latency_floor_ns: 126.794314687
+        '9':
+          local_peak_GBs: 277.0
+          latency_floor_ns: 127.839676341
+        '10':
+          local_peak_GBs: 276.4
+          latency_floor_ns: 128.224811313
+        '11':
+          local_peak_GBs: 275.727272727
+          latency_floor_ns: 129.259197465
+        '12':
+          local_peak_GBs: 273.833333333
+          latency_floor_ns: 129.575656887
+        '13':
+          local_peak_GBs: 272.923076923
+          latency_floor_ns: 129.669743183
+        '14':
+          local_peak_GBs: 272.642857143
+          latency_floor_ns: 130.078082814
+        '15':
+          local_peak_GBs: 260.933333333
+          latency_floor_ns: 128.304863269
+        '16':
+          local_peak_GBs: 258.1875
+          latency_floor_ns: 127.84897978
+        '17':
+          local_peak_GBs: 277.983193277
+          latency_floor_ns: 132.697311812
+          shared_peak_GBs: 243.235294118
+        '18':
+          local_peak_GBs: 273.26984127
+          latency_floor_ns: 132.095936859
+          shared_peak_GBs: 239.111111111
+        '19':
+          local_peak_GBs: 271.338345865
+          latency_floor_ns: 132.386880129
+          shared_peak_GBs: 237.421052632
+        '20':
+          local_peak_GBs: 269.428571429
+          latency_floor_ns: 133.425246853
+          shared_peak_GBs: 235.75
+    GM->UB:
+      source_intrinsic: copy_gm_to_ubuf
+      scenario: MISS
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 2256.0
+          latency_floor_ns: 4.63403477177
+          shared_peak_GBs: 141.0
+          latency_rise_ns: 5.44998743445
+          latency_scale_bytes: 64.0
+        '2':
+          local_peak_GBs: 1576.0
+          latency_floor_ns: 5.25377344504
+          shared_peak_GBs: 98.5
+          latency_rise_ns: 5.47821789881
+          latency_scale_bytes: 64.0
+        '3':
+          local_peak_GBs: 277.333333333
+          latency_floor_ns: 3.17182753842
+          shared_peak_GBs: 69.3333333333
+          latency_rise_ns: 6.06530004993
+          latency_scale_bytes: 16.0
+        '4':
+          local_peak_GBs: 276.0
+          latency_floor_ns: 3.10314448985
+          shared_peak_GBs: 69.0
+          latency_rise_ns: 6.09619994727
+          latency_scale_bytes: 16.0
+        '5':
+          local_peak_GBs: 182.933333333
+          latency_floor_ns: 3.16246186428
+          shared_peak_GBs: 68.6
+          latency_rise_ns: 5.64387379736
+          latency_scale_bytes: 16.0
+        '6':
+          local_peak_GBs: 181.777777778
+          latency_floor_ns: 3.17978814849
+          shared_peak_GBs: 68.1666666667
+          latency_rise_ns: 5.70275029626
+          latency_scale_bytes: 16.0
+        '7':
+          local_peak_GBs: 180.952380952
+          latency_floor_ns: 3.15718987126
+          shared_peak_GBs: 67.8571428571
+          latency_rise_ns: 5.68858909863
+          latency_scale_bytes: 16.0
+        '8':
+          local_peak_GBs: 269.5
+          latency_floor_ns: 3.1842843394
+          shared_peak_GBs: 67.375
+          latency_rise_ns: 6.17902253581
+          latency_scale_bytes: 16.0
+        '9':
+          local_peak_GBs: 267.555555556
+          latency_floor_ns: 3.1860274482
+          shared_peak_GBs: 66.8888888889
+          latency_rise_ns: 6.19432506995
+          latency_scale_bytes: 16.0
+        '10':
+          local_peak_GBs: 266.0
+          latency_floor_ns: 3.230914225
+          shared_peak_GBs: 66.5
+          latency_rise_ns: 6.17820568652
+          latency_scale_bytes: 16.0
+        '11':
+          local_peak_GBs: 264.0
+          latency_floor_ns: 3.24358408203
+          shared_peak_GBs: 66.0
+          latency_rise_ns: 6.23201268136
+          latency_scale_bytes: 16.0
+        '12':
+          local_peak_GBs: 262.0
+          latency_floor_ns: 3.30036629599
+          shared_peak_GBs: 65.5
+          latency_rise_ns: 6.19246772549
+          latency_scale_bytes: 16.0
+        '13':
+          local_peak_GBs: 260.307692308
+          latency_floor_ns: 3.33744091298
+          shared_peak_GBs: 65.0769230769
+          latency_rise_ns: 6.20526805423
+          latency_scale_bytes: 16.0
+        '14':
+          local_peak_GBs: 258.285714286
+          latency_floor_ns: 3.29781288284
+          shared_peak_GBs: 64.5714285714
+          latency_rise_ns: 6.24549282534
+          latency_scale_bytes: 16.0
+        '15':
+          local_peak_GBs: 256.533333333
+          latency_floor_ns: 3.31471196191
+          shared_peak_GBs: 64.1333333333
+          latency_rise_ns: 6.27250312501
+          latency_scale_bytes: 16.0
+        '16':
+          local_peak_GBs: 254.5
+          latency_floor_ns: 3.30150192653
+          shared_peak_GBs: 63.625
+          latency_rise_ns: 6.30023360853
+          latency_scale_bytes: 16.0
+        '17':
+          local_peak_GBs: 252.0
+          latency_floor_ns: 3.343877981
+          shared_peak_GBs: 63.0
+          latency_rise_ns: 6.38010306653
+          latency_scale_bytes: 16.0
+        '18':
+          local_peak_GBs: 249.555555556
+          latency_floor_ns: 3.46291010382
+          shared_peak_GBs: 62.3888888889
+          latency_rise_ns: 6.27892916432
+          latency_scale_bytes: 16.0
+        '19':
+          local_peak_GBs: 247.157894737
+          latency_floor_ns: 3.25254838235
+          shared_peak_GBs: 61.7894736842
+          latency_rise_ns: 6.43056591152
+          latency_scale_bytes: 16.0
+        '20':
+          local_peak_GBs: 244.6
+          latency_floor_ns: 3.2476933643
+          shared_peak_GBs: 61.15
+          latency_rise_ns: 6.47176685393
+          latency_scale_bytes: 16.0
+        '21':
+          local_peak_GBs: 483.428571429
+          latency_floor_ns: 3.30120941035
+          shared_peak_GBs: 60.4285714286
+          latency_rise_ns: 6.88440119321
+          latency_scale_bytes: 16.0
+        '22':
+          local_peak_GBs: 238.363636364
+          latency_floor_ns: 3.16047289701
+          shared_peak_GBs: 59.5909090909
+          latency_rise_ns: 6.52132150209
+          latency_scale_bytes: 16.0
+        '23':
+          local_peak_GBs: 470.260869565
+          latency_floor_ns: 3.42540695732
+          shared_peak_GBs: 58.7826086957
+          latency_rise_ns: 6.88704586407
+          latency_scale_bytes: 16.0
+        '24':
+          local_peak_GBs: 925.333333333
+          latency_floor_ns: 3.55340925692
+          shared_peak_GBs: 57.8333333333
+          latency_rise_ns: 7.08533992077
+          latency_scale_bytes: 16.0
+        '25':
+          local_peak_GBs: 909.44
+          latency_floor_ns: 3.62697385602
+          shared_peak_GBs: 56.84
+          latency_rise_ns: 7.06192836824
+          latency_scale_bytes: 16.0
+        '26':
+          local_peak_GBs: 890.461538462
+          latency_floor_ns: 3.85126688073
+          shared_peak_GBs: 55.6538461538
+          latency_rise_ns: 6.9888771128
+          latency_scale_bytes: 16.0
+        '27':
+          local_peak_GBs: 872.888888889
+          latency_floor_ns: 4.12263681196
+          shared_peak_GBs: 54.5555555556
+          latency_rise_ns: 6.8639063348
+          latency_scale_bytes: 16.0
+        '28':
+          local_peak_GBs: 852.571428571
+          latency_floor_ns: 4.38047938954
+          shared_peak_GBs: 53.2857142857
+          latency_rise_ns: 6.73702601096
+          latency_scale_bytes: 16.0
+        '29':
+          local_peak_GBs: 833.103448276
+          latency_floor_ns: 4.61714085642
+          shared_peak_GBs: 52.0689655172
+          latency_rise_ns: 6.63941849725
+          latency_scale_bytes: 16.0
+        '30':
+          local_peak_GBs: 811.733333333
+          latency_floor_ns: 5.19914845104
+          shared_peak_GBs: 50.7333333333
+          latency_rise_ns: 6.35266092637
+          latency_scale_bytes: 16.0
+        '31':
+          local_peak_GBs: 790.709677419
+          latency_floor_ns: 5.5724710913
+          shared_peak_GBs: 49.4193548387
+          latency_rise_ns: 6.1184340998
+          latency_scale_bytes: 16.0
+        '32':
+          local_peak_GBs: 191.875
+          latency_floor_ns: 10.0079408553
+          shared_peak_GBs: 47.96875
+        '33':
+          local_peak_GBs: 372.606060606
+          latency_floor_ns: 10.6695212316
+          shared_peak_GBs: 46.5757575758
+        '34':
+          local_peak_GBs: 723.294117647
+          latency_floor_ns: 11.312247455
+          shared_peak_GBs: 45.2058823529
+        '35':
+          local_peak_GBs: 702.171428571
+          latency_floor_ns: 11.7986880954
+          shared_peak_GBs: 43.8857142857
+        '36':
+          local_peak_GBs: 682.222222222
+          latency_floor_ns: 12.38653484
+          shared_peak_GBs: 42.6388888889
+        '37':
+          local_peak_GBs: 664.216216216
+          latency_floor_ns: 12.9861385634
+          shared_peak_GBs: 41.5135135135
+        '38':
+          local_peak_GBs: 645.473684211
+          latency_floor_ns: 13.4827280816
+          shared_peak_GBs: 40.3421052632
+        '39':
+          local_peak_GBs: 629.333333333
+          latency_floor_ns: 13.7845289412
+          shared_peak_GBs: 39.3333333333
+        '40':
+          local_peak_GBs: 614.0
+          latency_floor_ns: 14.6089978517
+          shared_peak_GBs: 38.375
+    L2->UB:
+      source_intrinsic: copy_gm_to_ubuf
+      scenario: HIT
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 621.333333333
+          latency_floor_ns: 37.7705872244
+          shared_peak_GBs: 233.0
+        '2':
+          local_peak_GBs: 501.333333333
+          latency_floor_ns: 36.1333622492
+          shared_peak_GBs: 188.0
+        '3':
+          local_peak_GBs: 411.555555556
+          latency_floor_ns: 37.127087297
+          shared_peak_GBs: 154.333333333
+        '4':
+          local_peak_GBs: 409.333333333
+          latency_floor_ns: 37.1088996226
+          shared_peak_GBs: 153.5
+        '5':
+          local_peak_GBs: 303.6
+          latency_floor_ns: 38.1348535828
+          shared_peak_GBs: 151.8
+        '6':
+          local_peak_GBs: 404.0
+          latency_floor_ns: 40.4924161196
+          shared_peak_GBs: 151.5
+        '7':
+          local_peak_GBs: 301.142857143
+          latency_floor_ns: 38.7938121187
+          shared_peak_GBs: 150.571428571
+        '8':
+          local_peak_GBs: 2396.0
+          latency_floor_ns: 30.6896107596
+          shared_peak_GBs: 149.75
+          latency_rise_ns: 19.0467579558
+          latency_scale_bytes: 256.0
+        '9':
+          local_peak_GBs: 298.444444444
+          latency_floor_ns: 38.4892564702
+          shared_peak_GBs: 149.222222222
+        '10':
+          local_peak_GBs: 299.6
+          latency_floor_ns: 38.6170134053
+          shared_peak_GBs: 149.8
+        '11':
+          local_peak_GBs: 295.090909091
+          latency_floor_ns: 38.9723604716
+          shared_peak_GBs: 147.545454545
+        '12':
+          local_peak_GBs: 591.666666667
+          latency_floor_ns: 44.8459795363
+          shared_peak_GBs: 147.916666667
+        '13':
+          local_peak_GBs: 292.307692308
+          latency_floor_ns: 39.0154495109
+          shared_peak_GBs: 146.153846154
+        '14':
+          local_peak_GBs: 391.428571429
+          latency_floor_ns: 43.1659088036
+          shared_peak_GBs: 146.785714286
+        '15':
+          local_peak_GBs: 389.511111111
+          latency_floor_ns: 43.0794635401
+          shared_peak_GBs: 146.066666667
+        '16':
+          local_peak_GBs: 582.75
+          latency_floor_ns: 45.1039705265
+          shared_peak_GBs: 145.6875
+        '17':
+          local_peak_GBs: 2315.29411765
+          latency_floor_ns: 32.7168703327
+          shared_peak_GBs: 144.705882353
+          latency_rise_ns: 20.5132665028
+          latency_scale_bytes: 256.0
+        '18':
+          local_peak_GBs: 292.777777778
+          latency_floor_ns: 43.286486636
+          shared_peak_GBs: 146.388888889
+        '19':
+          local_peak_GBs: 2313.26315789
+          latency_floor_ns: 34.0867534697
+          shared_peak_GBs: 144.578947368
+          latency_rise_ns: 20.1084633824
+          latency_scale_bytes: 256.0
+        '20':
+          local_peak_GBs: 388.0
+          latency_floor_ns: 43.8576251594
+          shared_peak_GBs: 145.5
+        '21':
+          local_peak_GBs: 231.847619048
+          latency_floor_ns: 40.7412267449
+          shared_peak_GBs: 144.904761905
+        '22':
+          local_peak_GBs: 287.363636364
+          latency_floor_ns: 41.9133196601
+          shared_peak_GBs: 143.681818182
+        '23':
+          local_peak_GBs: 230.539130435
+          latency_floor_ns: 40.2743447598
+          shared_peak_GBs: 144.086956522
+        '24':
+          local_peak_GBs: 286.916666667
+          latency_floor_ns: 42.4497501959
+          shared_peak_GBs: 143.458333333
+        '25':
+          local_peak_GBs: 287.28
+          latency_floor_ns: 43.4248890721
+          shared_peak_GBs: 143.64
+        '26':
+          local_peak_GBs: 380.717948718
+          latency_floor_ns: 45.1394444323
+          shared_peak_GBs: 142.769230769
+        '27':
+          local_peak_GBs: 382.320987654
+          latency_floor_ns: 49.7997340646
+          shared_peak_GBs: 143.37037037
+        '28':
+          local_peak_GBs: 2266.85714286
+          latency_floor_ns: 58.521004097
+          shared_peak_GBs: 141.678571429
+        '29':
+          local_peak_GBs: 2267.03448276
+          latency_floor_ns: 59.3113034731
+          shared_peak_GBs: 141.689655172
+        '30':
+          local_peak_GBs: 2189.86666667
+          latency_floor_ns: 59.040570596
+          shared_peak_GBs: 136.866666667
+        '31':
+          local_peak_GBs: 1091.09677419
+          latency_floor_ns: 58.8018998673
+          shared_peak_GBs: 136.387096774
+        '32':
+          local_peak_GBs: 2113.0
+          latency_floor_ns: 58.0417995179
+          shared_peak_GBs: 132.0625
+        '33':
+          local_peak_GBs: 2105.6969697
+          latency_floor_ns: 61.6608890756
+          shared_peak_GBs: 131.606060606
+        '34':
+          local_peak_GBs: 2049.88235294
+          latency_floor_ns: 61.3401464844
+          shared_peak_GBs: 128.117647059
+        '35':
+          local_peak_GBs: 2021.94285714
+          latency_floor_ns: 62.4372116187
+          shared_peak_GBs: 126.371428571
+        '36':
+          local_peak_GBs: 1976.0
+          latency_floor_ns: 57.7371769772
+          shared_peak_GBs: 123.5
+        '37':
+          local_peak_GBs: 980.540540541
+          latency_floor_ns: 57.9606313919
+          shared_peak_GBs: 122.567567568
+        '38':
+          local_peak_GBs: 1953.68421053
+          latency_floor_ns: 58.62878878
+          shared_peak_GBs: 122.105263158
+        '39':
+          local_peak_GBs: 975.794871795
+          latency_floor_ns: 59.9990184205
+          shared_peak_GBs: 121.974358974
+        '40':
+          local_peak_GBs: 1926.0
+          latency_floor_ns: 59.5714793737
+          shared_peak_GBs: 120.375
+    L0C->L1:
+      source_intrinsic: copy_matrix_cc_to_cbuf
+      scenario: ONCHIP
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 3120.0
+          latency_floor_ns: 133.383448457
+          shared_peak_GBs: 195.0
+    L0C->GM:
+      source_intrinsic: copy_matrix_cc_to_gm
+      scenario: MISS
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 338.0
+          latency_floor_ns: 243.42979976
+          shared_peak_GBs: 169.0
+        '2':
+          local_peak_GBs: 230.666666667
+          latency_floor_ns: 203.559563625
+          shared_peak_GBs: 173.0
+        '3':
+          local_peak_GBs: 218.222222222
+          latency_floor_ns: 208.84572493
+          shared_peak_GBs: 163.666666667
+        '4':
+          local_peak_GBs: 224.666666667
+          latency_floor_ns: 206.722974289
+          shared_peak_GBs: 168.5
+        '5':
+          local_peak_GBs: 259.52
+          latency_floor_ns: 225.122545426
+          shared_peak_GBs: 162.2
+        '6':
+          local_peak_GBs: 256.8
+          latency_floor_ns: 229.637665658
+          shared_peak_GBs: 160.5
+        '7':
+          local_peak_GBs: 218.095238095
+          latency_floor_ns: 212.956356309
+          shared_peak_GBs: 163.571428571
+        '8':
+          local_peak_GBs: 260.2
+          latency_floor_ns: 227.394299387
+          shared_peak_GBs: 162.625
+        '9':
+          local_peak_GBs: 253.333333333
+          latency_floor_ns: 231.16753934
+          shared_peak_GBs: 158.333333333
+        '10':
+          local_peak_GBs: 254.72
+          latency_floor_ns: 231.449700172
+          shared_peak_GBs: 159.2
+        '11':
+          local_peak_GBs: 244.945454545
+          latency_floor_ns: 232.308786669
+          shared_peak_GBs: 153.090909091
+        '12':
+          local_peak_GBs: 247.6
+          latency_floor_ns: 231.218533125
+          shared_peak_GBs: 154.75
+        '13':
+          local_peak_GBs: 208.0
+          latency_floor_ns: 216.791789606
+          shared_peak_GBs: 156.0
+        '14':
+          local_peak_GBs: 190.775510204
+          latency_floor_ns: 202.474999704
+          shared_peak_GBs: 166.928571429
+        '15':
+          local_peak_GBs: 221.6
+          latency_floor_ns: 225.163588927
+          shared_peak_GBs: 166.2
+        '16':
+          local_peak_GBs: 221.333333333
+          latency_floor_ns: 240.159493493
+          shared_peak_GBs: 166.0
+        '17':
+          local_peak_GBs: 216.941176471
+          latency_floor_ns: 242.58337489
+          shared_peak_GBs: 162.705882353
+        '18':
+          local_peak_GBs: 214.148148148
+          latency_floor_ns: 252.947539766
+          shared_peak_GBs: 160.611111111
+        '19':
+          local_peak_GBs: 208.070175439
+          latency_floor_ns: 252.665036268
+          shared_peak_GBs: 156.052631579
+        '20':
+          local_peak_GBs: 201.066666667
+          latency_floor_ns: 257.709394701
+          shared_peak_GBs: 150.8
+    L0C->L2:
+      source_intrinsic: copy_matrix_cc_to_gm
+      scenario: HIT
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 184.0
+          latency_floor_ns: 165.613449741
+          shared_peak_GBs: 161.0
+        '2':
+          local_peak_GBs: 189.142857143
+          latency_floor_ns: 168.073582906
+          shared_peak_GBs: 165.5
+        '3':
+          local_peak_GBs: 183.238095238
+          latency_floor_ns: 176.016068203
+          shared_peak_GBs: 160.333333333
+        '4':
+          local_peak_GBs: 172.5
+          latency_floor_ns: 150.992179338
+        '5':
+          local_peak_GBs: 241.92
+          latency_floor_ns: 229.693815888
+          shared_peak_GBs: 151.2
+        '6':
+          local_peak_GBs: 248.0
+          latency_floor_ns: 229.42216475
+          shared_peak_GBs: 155.0
+        '7':
+          local_peak_GBs: 196.081632653
+          latency_floor_ns: 187.915534414
+          shared_peak_GBs: 171.571428571
+        '8':
+          local_peak_GBs: 194.571428571
+          latency_floor_ns: 192.577038986
+          shared_peak_GBs: 170.25
+        '9':
+          local_peak_GBs: 189.841269841
+          latency_floor_ns: 195.901725212
+          shared_peak_GBs: 166.111111111
+        '10':
+          local_peak_GBs: 228.266666667
+          latency_floor_ns: 220.981713939
+          shared_peak_GBs: 171.2
+        '11':
+          local_peak_GBs: 228.0
+          latency_floor_ns: 213.432487104
+          shared_peak_GBs: 171.0
+        '12':
+          local_peak_GBs: 225.111111111
+          latency_floor_ns: 213.088931049
+          shared_peak_GBs: 168.833333333
+        '13':
+          local_peak_GBs: 192.967032967
+          latency_floor_ns: 199.101113837
+          shared_peak_GBs: 168.846153846
+        '14':
+          local_peak_GBs: 217.714285714
+          latency_floor_ns: 214.994688419
+          shared_peak_GBs: 163.285714286
+        '15':
+          local_peak_GBs: 228.266666667
+          latency_floor_ns: 223.454036538
+          shared_peak_GBs: 171.2
+        '16':
+          local_peak_GBs: 193.142857143
+          latency_floor_ns: 192.105062109
+          shared_peak_GBs: 169.0
+        '17':
+          local_peak_GBs: 285.176470588
+          latency_floor_ns: 269.188692648
+          shared_peak_GBs: 142.588235294
+        '18':
+          local_peak_GBs: 213.62962963
+          latency_floor_ns: 222.382058991
+          shared_peak_GBs: 160.222222222
+        '19':
+          local_peak_GBs: 223.789473684
+          latency_floor_ns: 217.781532922
+          shared_peak_GBs: 167.842105263
+        '20':
+          local_peak_GBs: 196.628571429
+          latency_floor_ns: 195.327617876
+          shared_peak_GBs: 172.05
+    UB->GM:
+      source_intrinsic: copy_ubuf_to_gm
+      scenario: MISS
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 204.571428571
+          latency_floor_ns: 135.134745819
+          shared_peak_GBs: 179.0
+        '2':
+          local_peak_GBs: 171.333333333
+          latency_floor_ns: 132.247141693
+          shared_peak_GBs: 128.5
+        '3':
+          local_peak_GBs: 136.0
+          latency_floor_ns: 120.653319749
+          shared_peak_GBs: 102.0
+        '4':
+          local_peak_GBs: 135.333333333
+          latency_floor_ns: 120.817106009
+          shared_peak_GBs: 101.5
+        '5':
+          local_peak_GBs: 134.133333333
+          latency_floor_ns: 121.863289213
+          shared_peak_GBs: 100.6
+        '6':
+          local_peak_GBs: 132.888888889
+          latency_floor_ns: 122.620629062
+          shared_peak_GBs: 99.6666666667
+        '7':
+          local_peak_GBs: 132.571428571
+          latency_floor_ns: 123.055548703
+          shared_peak_GBs: 99.4285714286
+        '8':
+          local_peak_GBs: 132.666666667
+          latency_floor_ns: 123.058798652
+          shared_peak_GBs: 99.5
+        '9':
+          local_peak_GBs: 132.148148148
+          latency_floor_ns: 124.007558667
+          shared_peak_GBs: 99.1111111111
+        '10':
+          local_peak_GBs: 132.266666667
+          latency_floor_ns: 124.600504221
+          shared_peak_GBs: 99.2
+        '11':
+          local_peak_GBs: 131.878787879
+          latency_floor_ns: 124.836405766
+          shared_peak_GBs: 98.9090909091
+        '12':
+          local_peak_GBs: 131.777777778
+          latency_floor_ns: 125.009685746
+          shared_peak_GBs: 98.8333333333
+        '13':
+          local_peak_GBs: 131.897435897
+          latency_floor_ns: 127.277250564
+          shared_peak_GBs: 98.9230769231
+        '14':
+          local_peak_GBs: 130.285714286
+          latency_floor_ns: 127.438761134
+          shared_peak_GBs: 97.7142857143
+        '15':
+          local_peak_GBs: 129.955555556
+          latency_floor_ns: 128.117891831
+          shared_peak_GBs: 97.4666666667
+        '16':
+          local_peak_GBs: 126.833333333
+          latency_floor_ns: 127.567952232
+          shared_peak_GBs: 95.125
+        '17':
+          local_peak_GBs: 120.862745098
+          latency_floor_ns: 127.27654161
+          shared_peak_GBs: 90.6470588235
+        '18':
+          local_peak_GBs: 114.148148148
+          latency_floor_ns: 126.490356223
+          shared_peak_GBs: 85.6111111111
+        '19':
+          local_peak_GBs: 108.210526316
+          latency_floor_ns: 126.842459213
+          shared_peak_GBs: 81.1578947368
+        '20':
+          local_peak_GBs: 102.733333333
+          latency_floor_ns: 122.44837658
+          shared_peak_GBs: 77.05
+        '21':
+          local_peak_GBs: 98.0317460317
+          latency_floor_ns: 126.110957338
+          shared_peak_GBs: 73.5238095238
+        '22':
+          local_peak_GBs: 93.5151515152
+          latency_floor_ns: 124.839453497
+          shared_peak_GBs: 70.1363636364
+        '23':
+          local_peak_GBs: 89.2753623188
+          latency_floor_ns: 123.336345837
+          shared_peak_GBs: 66.9565217391
+        '24':
+          local_peak_GBs: 85.3888888889
+          latency_floor_ns: 121.877510189
+          shared_peak_GBs: 64.0416666667
+        '25':
+          local_peak_GBs: 81.92
+          latency_floor_ns: 120.57767547
+          shared_peak_GBs: 61.44
+        '26':
+          local_peak_GBs: 78.6666666667
+          latency_floor_ns: 119.102251333
+          shared_peak_GBs: 59.0
+        '27':
+          local_peak_GBs: 75.6543209877
+          latency_floor_ns: 118.123165372
+          shared_peak_GBs: 56.7407407407
+        '28':
+          local_peak_GBs: 72.9047619048
+          latency_floor_ns: 116.352723166
+          shared_peak_GBs: 54.6785714286
+        '29':
+          local_peak_GBs: 70.2988505747
+          latency_floor_ns: 115.233049003
+          shared_peak_GBs: 52.724137931
+        '30':
+          local_peak_GBs: 67.9555555556
+          latency_floor_ns: 115.421819761
+          shared_peak_GBs: 50.9666666667
+        '31':
+          local_peak_GBs: 66.064516129
+          latency_floor_ns: 120.321183737
+          shared_peak_GBs: 49.5483870968
+        '32':
+          local_peak_GBs: 63.9166666667
+          latency_floor_ns: 119.113552189
+          shared_peak_GBs: 47.9375
+        '33':
+          local_peak_GBs: 61.9393939394
+          latency_floor_ns: 118.085069718
+          shared_peak_GBs: 46.4545454545
+        '34':
+          local_peak_GBs: 60.0784313725
+          latency_floor_ns: 116.882976954
+          shared_peak_GBs: 45.0588235294
+        '35':
+          local_peak_GBs: 58.3238095238
+          latency_floor_ns: 115.653348578
+          shared_peak_GBs: 43.7428571429
+        '36':
+          local_peak_GBs: 56.6666666667
+          latency_floor_ns: 114.451663921
+          shared_peak_GBs: 42.5
+        '37':
+          local_peak_GBs: 55.0990990991
+          latency_floor_ns: 113.096378839
+          shared_peak_GBs: 41.3243243243
+        '38':
+          local_peak_GBs: 53.6140350877
+          latency_floor_ns: 111.774153067
+          shared_peak_GBs: 40.2105263158
+        '39':
+          local_peak_GBs: 52.2051282051
+          latency_floor_ns: 110.362261277
+          shared_peak_GBs: 39.1538461538
+        '40':
+          local_peak_GBs: 50.8666666667
+          latency_floor_ns: 108.792675219
+          shared_peak_GBs: 38.15
+    UB->L2:
+      source_intrinsic: copy_ubuf_to_gm
+      scenario: HIT
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 216.0
+          latency_floor_ns: 126.759259506
+          shared_peak_GBs: 189.0
+        '2':
+          local_peak_GBs: 183.333333333
+          latency_floor_ns: 128.141993484
+          shared_peak_GBs: 137.5
+        '3':
+          local_peak_GBs: 144.888888889
+          latency_floor_ns: 116.723115842
+          shared_peak_GBs: 108.666666667
+        '4':
+          local_peak_GBs: 144.0
+          latency_floor_ns: 117.536533385
+          shared_peak_GBs: 108.0
+        '5':
+          local_peak_GBs: 170.88
+          latency_floor_ns: 128.989086605
+          shared_peak_GBs: 106.8
+        '6':
+          local_peak_GBs: 170.4
+          latency_floor_ns: 131.458111841
+          shared_peak_GBs: 106.5
+        '7':
+          local_peak_GBs: 169.142857143
+          latency_floor_ns: 132.290628267
+          shared_peak_GBs: 105.714285714
+        '8':
+          local_peak_GBs: 169.2
+          latency_floor_ns: 135.439928517
+          shared_peak_GBs: 105.75
+        '9':
+          local_peak_GBs: 168.177777778
+          latency_floor_ns: 135.927175702
+          shared_peak_GBs: 105.111111111
+        '10':
+          local_peak_GBs: 140.4
+          latency_floor_ns: 126.834423552
+          shared_peak_GBs: 105.3
+        '11':
+          local_peak_GBs: 168.0
+          latency_floor_ns: 139.659103444
+          shared_peak_GBs: 105.0
+        '12':
+          local_peak_GBs: 168.133333333
+          latency_floor_ns: 137.125606975
+          shared_peak_GBs: 105.083333333
+        '13':
+          local_peak_GBs: 167.630769231
+          latency_floor_ns: 139.11273771
+          shared_peak_GBs: 104.769230769
+        '14':
+          local_peak_GBs: 167.771428571
+          latency_floor_ns: 137.933206097
+          shared_peak_GBs: 104.857142857
+        '15':
+          local_peak_GBs: 167.253333333
+          latency_floor_ns: 138.860077009
+          shared_peak_GBs: 104.533333333
+        '16':
+          local_peak_GBs: 167.4
+          latency_floor_ns: 137.158732516
+          shared_peak_GBs: 104.625
+        '17':
+          local_peak_GBs: 167.152941176
+          latency_floor_ns: 140.015655757
+          shared_peak_GBs: 104.470588235
+        '18':
+          local_peak_GBs: 167.2
+          latency_floor_ns: 139.704702162
+          shared_peak_GBs: 104.5
+        '19':
+          local_peak_GBs: 166.063157895
+          latency_floor_ns: 139.011517659
+          shared_peak_GBs: 103.789473684
+        '20':
+          local_peak_GBs: 137.6
+          latency_floor_ns: 126.341644029
+          shared_peak_GBs: 103.2
+        '21':
+          local_peak_GBs: 164.342857143
+          latency_floor_ns: 138.772148355
+          shared_peak_GBs: 102.714285714
+        '22':
+          local_peak_GBs: 163.781818182
+          latency_floor_ns: 141.076925035
+          shared_peak_GBs: 102.363636364
+        '23':
+          local_peak_GBs: 162.713043478
+          latency_floor_ns: 140.771565607
+          shared_peak_GBs: 101.695652174
+        '24':
+          local_peak_GBs: 163.133333333
+          latency_floor_ns: 140.309336196
+          shared_peak_GBs: 101.958333333
+        '25':
+          local_peak_GBs: 162.624
+          latency_floor_ns: 140.411597205
+          shared_peak_GBs: 101.64
+        '26':
+          local_peak_GBs: 162.030769231
+          latency_floor_ns: 140.880090816
+          shared_peak_GBs: 101.269230769
+        '27':
+          local_peak_GBs: 161.540740741
+          latency_floor_ns: 140.434850176
+          shared_peak_GBs: 100.962962963
+        '28':
+          local_peak_GBs: 161.828571429
+          latency_floor_ns: 141.193232919
+          shared_peak_GBs: 101.142857143
+        '29':
+          local_peak_GBs: 161.379310345
+          latency_floor_ns: 140.958448757
+          shared_peak_GBs: 100.862068966
+        '30':
+          local_peak_GBs: 161.493333333
+          latency_floor_ns: 142.035139528
+          shared_peak_GBs: 100.933333333
+        '31':
+          local_peak_GBs: 161.290322581
+          latency_floor_ns: 141.301557152
+          shared_peak_GBs: 100.806451613
+        '32':
+          local_peak_GBs: 161.0
+          latency_floor_ns: 141.015005544
+          shared_peak_GBs: 100.625
+        '33':
+          local_peak_GBs: 160.96969697
+          latency_floor_ns: 142.68181213
+          shared_peak_GBs: 100.606060606
+        '34':
+          local_peak_GBs: 160.894117647
+          latency_floor_ns: 141.758139084
+          shared_peak_GBs: 100.558823529
+        '35':
+          local_peak_GBs: 160.411428571
+          latency_floor_ns: 141.342471063
+          shared_peak_GBs: 100.257142857
+        '36':
+          local_peak_GBs: 160.755555556
+          latency_floor_ns: 142.96738628
+          shared_peak_GBs: 100.472222222
+        '37':
+          local_peak_GBs: 160.172972973
+          latency_floor_ns: 142.449613411
+          shared_peak_GBs: 100.108108108
+        '38':
+          local_peak_GBs: 160.042105263
+          latency_floor_ns: 141.773234122
+          shared_peak_GBs: 100.026315789
+        '39':
+          local_peak_GBs: 159.876923077
+          latency_floor_ns: 142.358442734
+          shared_peak_GBs: 99.9230769231
+        '40':
+          local_peak_GBs: 159.72
+          latency_floor_ns: 142.813894097
+          shared_peak_GBs: 99.825
+    UB->UB:
+      source_intrinsic: copy_ubuf_to_ubuf
+      scenario: ONCHIP
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 462.0
+          latency_floor_ns: 21.3327451886
+    L1->L0A:
+      source_intrinsic: load_cbuf_to_ca
+      scenario: ONCHIP
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 455.0
+          latency_floor_ns: 11.6585945938
+          latency_rise_ns: 7.82599958905
+          latency_scale_bytes: 256.0
+    L1->L0B:
+      source_intrinsic: load_cbuf_to_cb
+      scenario: ONCHIP
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 231.0
+          latency_floor_ns: 12.4251430265
+          latency_rise_ns: 7.78760979183
+          latency_scale_bytes: 256.0
+    GM->L0A:
+      source_intrinsic: load_gm_to_ca
+      scenario: MISS
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 144.0
+          latency_floor_ns: 218.078501824
+          shared_peak_GBs: 126.0
+          latency_rise_ns: 59.5980599461
+          latency_scale_bytes: 1024.0
+        '2':
+          local_peak_GBs: 142.857142857
+          latency_floor_ns: 221.927375126
+          shared_peak_GBs: 125.0
+          latency_rise_ns: 58.774630964
+          latency_scale_bytes: 1024.0
+        '3':
+          local_peak_GBs: 142.095238095
+          latency_floor_ns: 221.312535047
+          shared_peak_GBs: 124.333333333
+          latency_rise_ns: 60.7801871709
+          latency_scale_bytes: 1024.0
+        '4':
+          local_peak_GBs: 141.428571429
+          latency_floor_ns: 222.750906612
+          shared_peak_GBs: 123.75
+          latency_rise_ns: 60.3981239919
+          latency_scale_bytes: 1024.0
+        '5':
+          local_peak_GBs: 141.028571429
+          latency_floor_ns: 223.055757291
+          shared_peak_GBs: 123.4
+          latency_rise_ns: 61.2419302572
+          latency_scale_bytes: 1024.0
+        '6':
+          local_peak_GBs: 140.571428571
+          latency_floor_ns: 223.066164763
+          shared_peak_GBs: 123.0
+          latency_rise_ns: 62.0000337499
+          latency_scale_bytes: 1024.0
+        '7':
+          local_peak_GBs: 140.081632653
+          latency_floor_ns: 222.991440409
+          shared_peak_GBs: 122.571428571
+          latency_rise_ns: 62.758580227
+          latency_scale_bytes: 1024.0
+        '8':
+          local_peak_GBs: 139.571428571
+          latency_floor_ns: 222.959956188
+          shared_peak_GBs: 122.125
+          latency_rise_ns: 63.3543717506
+          latency_scale_bytes: 1024.0
+        '9':
+          local_peak_GBs: 138.793650794
+          latency_floor_ns: 222.899486145
+          shared_peak_GBs: 121.444444444
+          latency_rise_ns: 64.5725510121
+          latency_scale_bytes: 1024.0
+        '10':
+          local_peak_GBs: 138.171428571
+          latency_floor_ns: 222.863537824
+          shared_peak_GBs: 120.9
+          latency_rise_ns: 64.9137980632
+          latency_scale_bytes: 1024.0
+        '11':
+          local_peak_GBs: 137.350649351
+          latency_floor_ns: 225.827137798
+          shared_peak_GBs: 120.181818182
+          latency_rise_ns: 63.121385348
+          latency_scale_bytes: 1024.0
+        '12':
+          local_peak_GBs: 136.571428571
+          latency_floor_ns: 225.845625199
+          shared_peak_GBs: 119.5
+          latency_rise_ns: 63.8567115803
+          latency_scale_bytes: 1024.0
+        '13':
+          local_peak_GBs: 135.56043956
+          latency_floor_ns: 225.842178641
+          shared_peak_GBs: 118.615384615
+          latency_rise_ns: 64.8093530039
+          latency_scale_bytes: 1024.0
+        '14':
+          local_peak_GBs: 134.448979592
+          latency_floor_ns: 225.891871108
+          shared_peak_GBs: 117.642857143
+          latency_rise_ns: 65.2952102083
+          latency_scale_bytes: 1024.0
+        '15':
+          local_peak_GBs: 132.723809524
+          latency_floor_ns: 226.064459348
+          shared_peak_GBs: 116.133333333
+          latency_rise_ns: 65.6837976494
+          latency_scale_bytes: 1024.0
+        '16':
+          local_peak_GBs: 114.3125
+          latency_floor_ns: 229.173879174
+          latency_rise_ns: 43.9908128947
+          latency_scale_bytes: 1024.0
+        '17':
+          local_peak_GBs: 111.882352941
+          latency_floor_ns: 229.598249319
+          latency_rise_ns: 43.5393978891
+          latency_scale_bytes: 1024.0
+        '18':
+          local_peak_GBs: 107.611111111
+          latency_floor_ns: 229.42249214
+          latency_rise_ns: 41.2967432786
+          latency_scale_bytes: 1024.0
+        '19':
+          local_peak_GBs: 117.954887218
+          latency_floor_ns: 226.500695311
+          shared_peak_GBs: 103.210526316
+          latency_rise_ns: 61.8102823333
+          latency_scale_bytes: 1024.0
+        '20':
+          local_peak_GBs: 112.914285714
+          latency_floor_ns: 227.262042355
+          shared_peak_GBs: 98.8
+          latency_rise_ns: 57.6646446815
+          latency_scale_bytes: 1024.0
+    L2->L0A:
+      source_intrinsic: load_gm_to_ca
+      scenario: HIT
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 265.0
+          latency_floor_ns: 108.225065665
+        '2':
+          local_peak_GBs: 263.0
+          latency_floor_ns: 110.5080839
+        '3':
+          local_peak_GBs: 300.952380952
+          latency_floor_ns: 120.239604754
+          shared_peak_GBs: 263.333333333
+        '4':
+          local_peak_GBs: 301.142857143
+          latency_floor_ns: 123.405667758
+          shared_peak_GBs: 263.5
+        '5':
+          local_peak_GBs: 292.342857143
+          latency_floor_ns: 122.112879552
+          shared_peak_GBs: 255.8
+        '6':
+          local_peak_GBs: 289.714285714
+          latency_floor_ns: 127.962634493
+          shared_peak_GBs: 253.5
+        '7':
+          local_peak_GBs: 290.612244898
+          latency_floor_ns: 129.396553146
+          shared_peak_GBs: 254.285714286
+        '8':
+          local_peak_GBs: 290.428571429
+          latency_floor_ns: 130.441899204
+          shared_peak_GBs: 254.125
+        '9':
+          local_peak_GBs: 286.73015873
+          latency_floor_ns: 131.289587599
+          shared_peak_GBs: 250.888888889
+        '10':
+          local_peak_GBs: 288.571428571
+          latency_floor_ns: 130.282044609
+          shared_peak_GBs: 252.5
+        '11':
+          local_peak_GBs: 285.194805195
+          latency_floor_ns: 132.858650794
+          shared_peak_GBs: 249.545454545
+        '12':
+          local_peak_GBs: 285.238095238
+          latency_floor_ns: 133.517059041
+          shared_peak_GBs: 249.583333333
+        '13':
+          local_peak_GBs: 282.549450549
+          latency_floor_ns: 133.642855447
+          shared_peak_GBs: 247.230769231
+        '14':
+          local_peak_GBs: 281.714285714
+          latency_floor_ns: 133.626132884
+          shared_peak_GBs: 246.5
+        '15':
+          local_peak_GBs: 278.704761905
+          latency_floor_ns: 133.063113021
+          shared_peak_GBs: 243.866666667
+        '16':
+          local_peak_GBs: 278.785714286
+          latency_floor_ns: 133.870989052
+          shared_peak_GBs: 243.9375
+        '17':
+          local_peak_GBs: 272.806722689
+          latency_floor_ns: 133.600143908
+          shared_peak_GBs: 238.705882353
+        '18':
+          local_peak_GBs: 310.962962963
+          latency_floor_ns: 137.878161836
+          shared_peak_GBs: 233.222222222
+        '19':
+          local_peak_GBs: 304.140350877
+          latency_floor_ns: 137.234121624
+          shared_peak_GBs: 228.105263158
+        '20':
+          local_peak_GBs: 305.466666667
+          latency_floor_ns: 140.670911431
+          shared_peak_GBs: 229.1
+    GM->L0B:
+      source_intrinsic: load_gm_to_cb
+      scenario: MISS
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 141.714285714
+          latency_floor_ns: 219.882012896
+          shared_peak_GBs: 124.0
+          latency_rise_ns: 59.5924263016
+          latency_scale_bytes: 1024.0
+        '2':
+          local_peak_GBs: 141.142857143
+          latency_floor_ns: 222.657296279
+          shared_peak_GBs: 123.5
+          latency_rise_ns: 58.6365959107
+          latency_scale_bytes: 1024.0
+        '3':
+          local_peak_GBs: 140.571428571
+          latency_floor_ns: 222.659350309
+          shared_peak_GBs: 123.0
+          latency_rise_ns: 59.7815636494
+          latency_scale_bytes: 1024.0
+        '4':
+          local_peak_GBs: 140.0
+          latency_floor_ns: 224.188190432
+          shared_peak_GBs: 122.5
+          latency_rise_ns: 59.6279053079
+          latency_scale_bytes: 1024.0
+        '5':
+          local_peak_GBs: 139.428571429
+          latency_floor_ns: 223.076184027
+          shared_peak_GBs: 122.0
+          latency_rise_ns: 61.5924041445
+          latency_scale_bytes: 1024.0
+        '6':
+          local_peak_GBs: 139.047619048
+          latency_floor_ns: 224.281668832
+          shared_peak_GBs: 121.666666667
+          latency_rise_ns: 61.2880013274
+          latency_scale_bytes: 1024.0
+        '7':
+          local_peak_GBs: 138.285714286
+          latency_floor_ns: 224.219452867
+          shared_peak_GBs: 121.0
+          latency_rise_ns: 62.0385375902
+          latency_scale_bytes: 1024.0
+        '8':
+          local_peak_GBs: 138.0
+          latency_floor_ns: 224.320239262
+          shared_peak_GBs: 120.75
+          latency_rise_ns: 62.7518781539
+          latency_scale_bytes: 1024.0
+        '9':
+          local_peak_GBs: 137.396825397
+          latency_floor_ns: 224.158056323
+          shared_peak_GBs: 120.222222222
+          latency_rise_ns: 63.8705228602
+          latency_scale_bytes: 1024.0
+        '10':
+          local_peak_GBs: 136.914285714
+          latency_floor_ns: 223.782763088
+          shared_peak_GBs: 119.8
+          latency_rise_ns: 64.7349625948
+          latency_scale_bytes: 1024.0
+        '11':
+          local_peak_GBs: 136.0
+          latency_floor_ns: 226.802652954
+          shared_peak_GBs: 119.0
+          latency_rise_ns: 62.8808574316
+          latency_scale_bytes: 1024.0
+        '12':
+          local_peak_GBs: 135.238095238
+          latency_floor_ns: 226.710301487
+          shared_peak_GBs: 118.333333333
+          latency_rise_ns: 63.6833360754
+          latency_scale_bytes: 1024.0
+        '13':
+          local_peak_GBs: 134.065934066
+          latency_floor_ns: 226.667286856
+          shared_peak_GBs: 117.307692308
+          latency_rise_ns: 64.295556366
+          latency_scale_bytes: 1024.0
+        '14':
+          local_peak_GBs: 133.224489796
+          latency_floor_ns: 226.841228804
+          shared_peak_GBs: 116.571428571
+          latency_rise_ns: 64.8718874502
+          latency_scale_bytes: 1024.0
+        '15':
+          local_peak_GBs: 131.580952381
+          latency_floor_ns: 226.921100024
+          shared_peak_GBs: 115.133333333
+          latency_rise_ns: 65.4518948062
+          latency_scale_bytes: 1024.0
+        '16':
+          local_peak_GBs: 129.5
+          latency_floor_ns: 227.201178798
+          shared_peak_GBs: 113.3125
+          latency_rise_ns: 65.546715198
+          latency_scale_bytes: 1024.0
+        '17':
+          local_peak_GBs: 110.117647059
+          latency_floor_ns: 230.067237477
+          latency_rise_ns: 42.5341379502
+          latency_scale_bytes: 1024.0
+        '18':
+          local_peak_GBs: 120.825396825
+          latency_floor_ns: 226.827950541
+          shared_peak_GBs: 105.722222222
+          latency_rise_ns: 62.935837503
+          latency_scale_bytes: 1024.0
+        '19':
+          local_peak_GBs: 116.270676692
+          latency_floor_ns: 227.0495734
+          shared_peak_GBs: 101.736842105
+          latency_rise_ns: 60.9916858798
+          latency_scale_bytes: 1024.0
+        '20':
+          local_peak_GBs: 111.371428571
+          latency_floor_ns: 227.69834821
+          shared_peak_GBs: 97.45
+          latency_rise_ns: 56.9123683753
+          latency_scale_bytes: 1024.0
+    L2->L0B:
+      source_intrinsic: load_gm_to_cb
+      scenario: HIT
+      core_count_policy: nearest_aggregate
+      per_core:
+        '1':
+          local_peak_GBs: 203.0
+          latency_floor_ns: 105.432485588
+        '2':
+          local_peak_GBs: 233.714285714
+          latency_floor_ns: 113.350344833
+          shared_peak_GBs: 204.5
+        '3':
+          local_peak_GBs: 233.904761905
+          latency_floor_ns: 119.983830544
+          shared_peak_GBs: 204.666666667
+        '4':
+          local_peak_GBs: 235.428571429
+          latency_floor_ns: 120.913893286
+          shared_peak_GBs: 206.0
+        '5':
+          local_peak_GBs: 232.228571429
+          latency_floor_ns: 125.540403569
+          shared_peak_GBs: 203.2
+        '6':
+          local_peak_GBs: 230.857142857
+          latency_floor_ns: 128.301083622
+          shared_peak_GBs: 202.0
+        '7':
+          local_peak_GBs: 234.448979592
+          latency_floor_ns: 130.543017171
+          shared_peak_GBs: 205.142857143
+        '8':
+          local_peak_GBs: 235.142857143
+          latency_floor_ns: 131.654953421
+          shared_peak_GBs: 205.75
+        '9':
+          local_peak_GBs: 236.19047619
+          latency_floor_ns: 131.520826779
+          shared_peak_GBs: 206.666666667
+        '10':
+          local_peak_GBs: 239.2
+          latency_floor_ns: 133.195510186
+          shared_peak_GBs: 209.3
+        '11':
+          local_peak_GBs: 235.74025974
+          latency_floor_ns: 133.636057132
+          shared_peak_GBs: 206.272727273
+        '12':
+          local_peak_GBs: 236.666666667
+          latency_floor_ns: 133.609286202
+          shared_peak_GBs: 207.083333333
+        '13':
+          local_peak_GBs: 235.868131868
+          latency_floor_ns: 133.844645596
+          shared_peak_GBs: 206.384615385
+        '14':
+          local_peak_GBs: 236.653061224
+          latency_floor_ns: 134.110357207
+          shared_peak_GBs: 207.071428571
+        '15':
+          local_peak_GBs: 241.447619048
+          latency_floor_ns: 137.097770539
+          shared_peak_GBs: 211.266666667
+        '16':
+          local_peak_GBs: 237.857142857
+          latency_floor_ns: 135.171041369
+          shared_peak_GBs: 208.125
+        '17':
+          local_peak_GBs: 236.773109244
+          latency_floor_ns: 134.552207274
+          shared_peak_GBs: 207.176470588
+        '18':
+          local_peak_GBs: 238.095238095
+          latency_floor_ns: 135.334898401
+          shared_peak_GBs: 208.333333333
+        '19':
+          local_peak_GBs: 239.639097744
+          latency_floor_ns: 137.020975893
+          shared_peak_GBs: 209.684210526
+        '20':
+          local_peak_GBs: 236.8
+          latency_floor_ns: 135.391869845
+          shared_peak_GBs: 207.2

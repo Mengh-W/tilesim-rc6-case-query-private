@@ -1,0 +1,20 @@
+# Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
+"""Lower RegTensor ``Reg::Interleave`` to the dav_c310 ``vintlv`` leaf."""
+
+from core.common.entity import DType
+from core.backend.vf_costmodel.entity import VfValueEntity
+from core.backend.vf_costmodel.entity import VfInstEntity
+
+from ._instruction import _B8_B16_B32_DTYPES, lower_placeholder_instruction, require_dtype
+
+
+def lower_reg_interleave(
+    dst0: VfValueEntity, dst1: VfValueEntity, src0: VfValueEntity, src1: VfValueEntity, dtype: DType
+) -> VfInstEntity:
+    require_dtype("Reg::Interleave", dtype, _B8_B16_B32_DTYPES)
+    return lower_placeholder_instruction(
+        "Reg::Interleave", "VINTLV", src=[src0, src1], dst=[dst0, dst1]
+    )
+
+
+__all__ = ["lower_reg_interleave"]
