@@ -1,11 +1,11 @@
 from core.common import BackendType, OpType, op_registry
-from ops.theo.common._rc6.operator_base import RC6ExtraParam, RC6TheoreticalOperator
+from ops.theo.common.computer_comm_fuse_model.operator_base import ComputerCommFuseModelExtraParam, ComputerCommFuseModelOperator
 
 
 @op_registry.register(OpType.MoeDistributeCombineV2, BackendType.THEO)
-class TheoMoeDistributeCombineV2(RC6TheoreticalOperator):
-    """Frozen RC6 THEO Case-query backend for V2 combine."""
+class TheoMoeDistributeCombineV2(ComputerCommFuseModelOperator):
+    """Frozen Computer-Comm-Fuse-Model THEO Case-query backend for V2 combine."""
 
-    extra_param_class = RC6ExtraParam
-    rc6_operator = "combine"
+    extra_param_class = ComputerCommFuseModelExtraParam
+    fusion_operator = "combine"
     fusion_family = "V2"

@@ -1,25 +1,25 @@
-# TileSim RC6 Fusion Case Query 1.0.0 测试与验证报告
+# TileSim Computer-Comm-Fuse-Model Fusion Case Query 1.0.0 测试与验证报告
 
-- **报告日期：** 2026-12-02
-- **交付版本：** TileSim RC6 Case Query 1.0.0
-- **测试对象：** 基于上传的 TileSim 源码快照构建的 RC6 Case Query 集成代码
+- **报告日期：** 2026-12-03
+- **交付标识：** Computer-Comm-Fuse-Model（模型文件 release metadata 仍为 1.0.0）
+- **测试对象：** 基于上传的 TileSim 源码快照构建的 Computer-Comm-Fuse-Model Case Query 集成代码
 - **测试性质：** 软件功能、特征公式回放、冻结模型调用和 Case Adapter 一致性验证
 - **结论：** 在线 Case 查询专项验证、训练范围诊断和 TileSim THEO 目录回归通过。全仓 CI 尚未在本地环境完整通过，不将其标记为 PASS。
 
 ## 1. 测试目标与范围
 
-验证用户给出一个**不要求存在于历史 278 Case 集合中的新 Fusion Case** 时，TileSim 能否从公共 `op_latency_predict()` 入口完成 Case 合同校验、自动生成 RC6 模型输入、调用冻结 RC6 1.0.0，并返回 Stage 1 与 Stage 2 预测。
+验证用户给出一个**不要求存在于历史 278 Case 集合中的新 Fusion Case** 时，TileSim 能否从公共 `op_latency_predict()` 入口完成 Case 合同校验、自动生成 Computer-Comm-Fuse-Model 模型输入、调用冻结 Computer-Comm-Fuse-Model 1.0.0，并返回 Stage 1 与 Stage 2 预测。
 
 本次覆盖：
 
 1. 四个 V2/V3 Dispatch/Combine THEO 算子入口；
 2. 七个冻结训练域的 Case 合同与拒绝逻辑；
 3. 40 项物理特征 + 8 项通信特征自动生成；
-4. 冻结 RC6 Runtime / Schema / Coefficients 加载与预测；
+4. 冻结 Computer-Comm-Fuse-Model Runtime / Schema / Coefficients 加载与预测；
 5. Mean、Persistent、Critical 三种预测目标；
 6. 278 Case 的源公式 AST 回放和 Case Adapter parity。
 
-本次不覆盖：NPU 真机测量、编译器/ELF 生成验证、任意 OOD Case 精度保证、Native DSL/MIR/VF 与 RC6 特征逐项等价认证。
+本次不覆盖：NPU 真机测量、编译器/ELF 生成验证、任意 OOD Case 精度保证、Native DSL/MIR/VF 与 Computer-Comm-Fuse-Model 特征逐项等价认证。
 
 ## 2. 测试基线与环境
 
@@ -27,10 +27,10 @@
 
 | 项目 | 值 |
 |---|---|
-| 输入源码 | `tilesim-master (1).zip` |
-| 输入源码 SHA256 | `42b1ae7ce4e2b7dfd398c4fdf46a63d07b3602365fb9c513d109864854d60fe5` |
-| ZIP 内 Git archive commit 标记 | `449c220340cce5ccc71cab13932764225c9db47f` |
-| RC6 模型版本 | `RC6_NONNEGATIVE_RELEASE 1.0.0` |
+| 输入源码 | 用户上传的 TileSim 仓库快照 |
+| 输入源码 SHA256 | `6b72ad37d759afe6f99c74978b005be3b3db559e69f1fbee55044bf0925ee2de` |
+| 预期 Git 基线 | `ee5f068e5652bcd25a54cefc375f9ddebc258321`（来自用户此前推送日志；ZIP 不含 .git，无法从 ZIP 独立认证） |
+| Computer-Comm-Fuse-Model 标识 | `computer_comm_fuse_model_nonnegative_stage2` |
 | 目标架构 | `950DT_9582` |
 
 源码 ZIP 不包含 `.git` 目录。补丁按该 ZIP 解压后的文件树生成，并在交付前对该文件树进行 patch apply 检查；提交前仍需在实际 PR 分支上核对 `upstream/master` 与最终 Compare Diff。
@@ -46,24 +46,45 @@
 | pandas | 2.2.3 |
 | PyYAML | 6.0.3 |
 | VFSim | 0.5.0，本地仓库 wheel 安装到临时目录用于全仓测试尝试 |
-| pygad | 未安装；导致一个与 RC6 无关的全仓 UT 首个失败 |
+| pygad | 未安装；导致一个与 Computer-Comm-Fuse-Model 无关的全仓 UT 首个失败 |
 
 本次测试没有联网安装依赖。VFSim 使用仓库内 `third_party/wheels/vfsimulator-0.5.0-py3-none-any.whl`，通过 `pip --no-index --no-deps --target` 安装到临时目录。
 
+## 2.3 产品命名重构验证（2026-12-03）
+
+本轮重构只统一产品、代码和接口命名，不重新拟合模型，不改变 Stage 1 /
+Stage 2 数值系数及预测公式。
+
+- Python 包目录：`ops/theo/common/computer_comm_fuse_model/`
+- 模型文件：`fitted_model.json`、`feature_schema.json`、`training_support.json`
+- Runtime：`model/model.py`
+- 统一 API：`input_dict.computer_comm_fuse_model.case`
+- 目标字段：`computer_comm_fuse_model_latency_target`
+- 返回元数据：`tiling_info.computer_comm_fuse_model`
+- CLI：`scripts/query_computer_comm_fuse_model.py`
+- 原始系数载荷 SHA256：`925e7adfba7823231ab45289e7ef8905d88f1bce4cd3b52bd0b16e9d97855bc5`，与重构前完全一致。
+- 专项测试：31 passed（8.75 s）；THEO 目录回归：33 passed（8.43 s）。
+- Wheel 构建：PASS，SHA256 `82f81ac3070ee7ae01f949feddf86af8660ce63a878e82e7a9d008750568c59b`；wheel 中确认包含新模块及模型文件。
+
+历史源发布证据被原样保存在
+`ops/theo/common/computer_comm_fuse_model/provenance/original_model_release/`。
+其中旧名称只作为不可变来源证据，不再作为当前模块、API、CLI、测试或产品文档名称。
+旧的生成式 `build/lib` 快照不纳入本次源码交付；安装包从现役源码重新构建。
+
 ## 3. 专项测试结果
 
-### 3.1 RC6 Case Query + CLI 单元测试
+### 3.1 Computer-Comm-Fuse-Model Case Query + CLI 单元测试
 
 命令：
 
 ```bash
 PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
   python -m pytest -q \
-  tests/ut/ops/theo/test_rc6_case_query.py \
-  tests/ut/ops/theo/test_rc6_case_query_cli.py
+  tests/ut/ops/theo/test_computer_comm_fuse_model.py \
+  tests/ut/ops/theo/test_computer_comm_fuse_model_cli.py
 ```
 
-结果：**31 passed**（5.78 s）。新增测试覆盖训练范围诊断、V2 Missing-E 的 OOD 处理、严格拒绝无效通用参数、无 stdout 副作用及系数载荷哈希。
+结果：**31 passed**（8.75 s，最终命名及哈希更新后复测）。新增测试覆盖训练范围诊断、V2 Missing-E 的 OOD 处理、严格拒绝无效通用参数、无 stdout 副作用及系数载荷哈希。
 
 ### 3.2 TileSim THEO 目录回归
 
@@ -75,7 +96,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
   python -m pytest -q tests/ut/ops/theo --tb=short
 ```
 
-结果：**33 passed**（5.08 s）。其中包含 Case Query API/CLI 测试及 THEO 目录中原有的相关测试。
+结果：**33 passed**（8.43 s，最终命名及哈希更新后复测）。其中包含 Case Query API/CLI 测试及 THEO 目录中原有的相关测试。
 
 ### 3.3 Wheel 打包验证
 
@@ -85,7 +106,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 python -m pip wheel . --no-deps --no-build-isolation -w /tmp/tilesim-wheel
 ```
 
-结果：**PASS**。生成 `tilesim-0.1.0-py3-none-any.whl`，SHA256 为 `552be6cf897cd4355cc79696cd687837327d903a48f0e8bda3167fa960fb0ca1`；检查确认 wheel 内包含 `ops/theo/common/_rc6/model/rc6_training_support.json` 与拟合模型 JSON。当前容器没有安装 `build` 模块，因此使用仓库已有 setuptools 构建后端通过 `pip wheel` 完成离线打包验证；没有下载依赖。
+结果：**PASS**。生成 `tilesim-0.1.0-py3-none-any.whl`，SHA256 为 `82f81ac3070ee7ae01f949feddf86af8660ce63a878e82e7a9d008750568c59b`；检查确认 wheel 内包含 `ops/theo/common/computer_comm_fuse_model/model/training_support.json` 与拟合模型 JSON。当前容器没有安装 `build` 模块，因此使用仓库已有 setuptools 构建后端通过 `pip wheel` 完成离线打包验证；没有下载依赖。
 
 ### 3.4 新 Case CLI 端到端查询
 
@@ -93,9 +114,9 @@ python -m pip wheel . --no-deps --no-build-isolation -w /tmp/tilesim-wheel
 
 ```bash
 PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-  python scripts/query_rc6_case.py \
+  python scripts/query_computer_comm_fuse_model.py \
     --op MoeDistributeDispatchV3 \
-    --case-json examples/rc6_case_query/new_v3_dispatch_ep2_b48.json \
+    --case-json examples/computer_comm_fuse_model/new_v3_dispatch_ep2_b48.json \
     --target critical --summary-only
 ```
 
@@ -115,7 +136,7 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 
 ### 3.5 九个新 Case 的训练范围诊断
 
-使用新增的 per-domain 训练集边界诊断重新查询此前九个新 Case。该检查只做单字段数值 min/max 和类别成员关系检查，不阻断推理。
+使用重命名后的 CLI `scripts/query_computer_comm_fuse_model.py` 重新查询此前九个新 Case。九个查询均返回有效预测和训练支持诊断（9/9 PASS）。该检查只做单字段数值 min/max 和类别成员关系检查，不阻断推理。
 
 | Case | Domain | Critical (μs) | 诊断 | 超出字段 |
 |---|---|---:|---|---|
@@ -133,7 +154,7 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 
 ## 4. 278 Case 源公式回放
 
-验证脚本：`validation/rc6_l2_feature_generator_20261202/replay.py`
+验证脚本：`validation/computer_comm_fuse_model_l2_feature_generator_20261202/replay.py`
 
 数据来源：随验证证据包提供的 `fit_rc4.py` 源码快照及 278 条输入 metadata 快照。该检查通过 AST 提取原始 `physical()` 函数并执行，与 TileSim 移植后的生成器逐项比较。
 
@@ -143,7 +164,7 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 | 每 Case 特征 | 40 physical + 8 communication = 48 |
 | 生成特征总行数 | 13,344 |
 | 原始 `physical()` AST 最大绝对差 | **0.0** |
-| RC6 `predict_case()` 成功数 | 278/278 |
+| Computer-Comm-Fuse-Model `predict_case()` 成功数 | 278/278 |
 | V2 quant/dtype 类别检查 | 100 条 |
 | V2 Missing-E | 100/100 保留 |
 | AIV=48 | 278/278 |
@@ -166,7 +187,7 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 
 ## 5. 278 Case 新 Case Adapter parity
 
-验证脚本：`validation/rc6_l2_feature_generator_20261202/verify_case_adapter_278.py`
+验证脚本：`validation/computer_comm_fuse_model_l2_feature_generator_20261202/verify_case_adapter_278.py`
 
 | 比较项目 | 结果 |
 |---|---:|
@@ -185,33 +206,33 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 
 1. 首次收集时，环境没有安装 VFSim，10 个测试模块因 `ModuleNotFoundError: vfsimulator` 无法收集。
 2. 使用仓库自带 VFSim 0.5.0 wheel 离线安装后，全仓 UT 开始运行；300 秒限制的完整尝试推进至约 64% 后超时，因此没有全仓总结结果。
-3. 随后用 `--maxfail=1` 隔离首个失败，定位到 `tests/ut/api/operator_api/test_vllm_quant_lightning_indexer.py::test_deepseek_dsa_main_path`。错误为环境缺少 `pygad`，而 `requirements.txt` 声明了 `pygad>=3.6`。这不是 RC6 Case Query 路径，但仍意味着全仓 CI 状态尚未验证为绿。
-4. 本次专项 RC6 测试和整个 `tests/ut/ops/theo` 目录均通过。全仓 UT/ST 最终结果必须以 PR 目标仓库的 CI 为准。
+3. 随后用 `--maxfail=1` 隔离首个失败，定位到 `tests/ut/api/operator_api/test_vllm_quant_lightning_indexer.py::test_deepseek_dsa_main_path`。错误为环境缺少 `pygad`，而 `requirements.txt` 声明了 `pygad>=3.6`。这不是 Computer-Comm-Fuse-Model Case Query 路径，但仍意味着全仓 CI 状态尚未验证为绿。
+4. 本次专项 Computer-Comm-Fuse-Model 测试和整个 `tests/ut/ops/theo` 目录均通过。全仓 UT/ST 最终结果必须以 PR 目标仓库的 CI 为准。
 
 因此，正式 PR 仍应以目标仓库 GitHub Actions 的 UT/ST 结果作为最终全仓验收；如 CI 环境也失败，应按失败日志单独处理，不得用专项测试 PASS 替代全仓 CI PASS。
 
-## 7. RC6 输入合同与风险边界
+## 7. Computer-Comm-Fuse-Model 输入合同与风险边界
 
-- V2 Case 的 `E` 用于输入合法性检查，但传给 RC6 的 E 仍为 Missing-E，以匹配 100 条 V2 训练 metadata。
+- V2 Case 的 `E` 用于输入合法性检查，但传给 Computer-Comm-Fuse-Model 的 E 仍为 Missing-E，以匹配 100 条 V2 训练 metadata。
 - V2 `q=1`，包括 BF16/BF16；V3 `q=0`。`q` 不等于 `quantized` 布尔标志。
 - AIV 固定为 48；目标架构固定为 `950DT_9582`。
 - 只支持表列七个训练域、训练拓扑和均匀 per-rank Batch。
 - 路由特征是 expected uniform routes，不消费任意实测 route matrix，也不代表 skewed routing 预测。
 - 未覆盖的 GroupSend、非零 Ps/shared experts、非均匀 Batch、非训练拓扑和未知类别应 fail closed。
-- `native_dsl_feature_parity_certified=false`：当前没有完成 Ascend C Source → DSL → MIR → TileOp/VF → RC6 特征的等价认证。
+- `native_dsl_feature_parity_certified=false`：当前没有完成 Ascend C Source → DSL → MIR → TileOp/VF → Computer-Comm-Fuse-Model 特征的等价认证。
 
 ## 8. 模型文件公开分发与完整性
 
-为避免公开 TileSim 仓库暴露内部服务器绝对路径，对拟合模型 JSON 的 `input_sha256` 键名进行了逻辑路径归一化；模型训练输入的 SHA256 值、Stage 1/Stage 2 数值系数和推理公式均未改变。由于 JSON provenance 键名变化，打包模型文件 SHA256 与原始发布文件不同，不能再将二者描述为字节级相同。
+为避免公开 TileSim 仓库暴露内部服务器绝对路径，模型 JSON 的训练输入 provenance 键名继续采用逻辑路径。此次产品化重命名更新了 `model_name`、`model_version`、`family` 等身份字段，并同步重命名 Runtime、Schema、API 与文件路径；Stage 1 / Stage 2 数值系数和推理公式均未重新拟合、未改变。因身份字段及源码命名更新，当前打包模型文件、Runtime 和 Schema 的 SHA256 与旧发布文件不同；系数载荷 SHA256 保持完全一致。
 
 | 校验对象 | SHA256 | 说明 |
 |---|---|---|
 | 原始发布模型 JSON | `bd808d04f790264590f91f0cf61958a5407ac4697e80c6f270984309a3e41a2a` | 归一化前原始文件哈希 |
-| TileSim 打包模型 JSON | `7e9e3fcce0df9372895baa2d20f93f9c43820c04bbd4eafa550b72af11c13ce7` | 仅 provenance 路径键归一化后的文件哈希 |
+| TileSim 打包模型 JSON | `d4ccfb171f9ba02b102951558e2b893ec04e107c11e432681a452e27804ccf15` | 产品命名与模型身份字段更新后的打包模型文件哈希 |
 | Stage 1 + Stage 2 系数载荷 | `925e7adfba7823231ab45289e7ef8905d88f1bce4cd3b52bd0b16e9d97855bc5` | 规范化 JSON 后的数值模型载荷哈希 |
-| 推理 Runtime（打包版） | `2651ed59c2a517629398f9155a2a614ca58973ff14861d2aea7d70908ad460de` | 移除模型加载时 stdout 打印后的哈希 |
-| Feature Schema | `5b17f37c96b751c6a3894b3aff823439914b5580c65b732fba20a592df7bfe75` | 保持原始哈希 |
-| 训练范围配置 | `f28d885b1ddbebdd2dd12cf0867afc4152b057650a732b8af985a140759b4073` | 从 242 条训练 split metadata 生成 |
+| 推理 Runtime（打包版） | `1fea94fd07ba66424a00980d08ba905dcac3cc2667675036f9962a25bf30b5a6` | 重命名后的推理 Runtime 哈希 |
+| Feature Schema | `17d7fe823b46f9e2b202f727bd110906ff55daedd69dc8c3da96480cf685a7a3` | 产品模型标识更新后的 Schema 哈希 |
+| 训练范围配置 | `f4a6dd366d94bf4b2ccf225df878bc0812835539b33e291687d0c8c46d9df0c4` | 从 242 条训练 split metadata 生成；文件描述字段已同步改名 |
 
 运行时分别校验打包模型、Runtime、Schema、训练范围配置，并额外校验 Stage 1/Stage 2 系数载荷哈希。
 
@@ -230,4 +251,4 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 | NPU 真机验证 | 本次未执行，非软件接入阻塞 |
 | Native DSL/MIR/VF parity | 后续独立工作 |
 
-**本报告支持的结论是：TileSim 的 RC6 Case 级在线软件接入已经完成并通过专项验证。它不支持“全仓 CI 已通过”“新 Case 真机精度已验证”或“完整 A5 DSL Skill 已验收”的表述。**
+**本报告支持的结论是：TileSim 的 Computer-Comm-Fuse-Model Case 级在线软件接入已经完成并通过专项验证。它不支持“全仓 CI 已通过”“新 Case 真机精度已验证”或“完整 A5 DSL Skill 已验收”的表述。**

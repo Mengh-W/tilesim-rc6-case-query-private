@@ -1,8 +1,8 @@
 {
-  "model_name": "RC6_HYBRID",
-  "model_version": "RC6_FINAL_NONNEG_STAGE2",
+  "model_name": "computer_comm_fuse_model",
+  "model_version": "computer_comm_fuse_model_nonnegative_stage2",
   "data_mode": "RAW",
-  "family": "RC6_HYBRID",
+  "family": "computer_comm_fuse_model_hybrid",
   "source_sha256": "60907595acb8ae040263ca6c03745425c4ab9ddf60c467daecc38e92690b4d3b",
   "exporter_sha256": "8cc608d118e412b4d7daef48cdb80493dbabfa2df47e535971c9ee5d26c98682",
   "train_cases": 242,

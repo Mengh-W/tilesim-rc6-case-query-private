@@ -1,6 +1,6 @@
 # Captured TTIR is checksum-verified by regression manifests. Preserve bytes,
 # including CRLF captures; keep ordinary whitespace checks enabled.
 *.ttir -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-/ops/theo/common/_rc6/model/rc6_fitted_model.json -text
-/ops/theo/common/_rc6/model/rc6_feature_schema.json -text
-/ops/theo/common/_rc6/model/rc6_model.py -text
+/ops/theo/common/computer_comm_fuse_model/model/fitted_model.json -text
+/ops/theo/common/computer_comm_fuse_model/model/feature_schema.json -text
+/ops/theo/common/computer_comm_fuse_model/model/model.py -text

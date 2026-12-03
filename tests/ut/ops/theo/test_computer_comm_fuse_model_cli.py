@@ -5,9 +5,9 @@ import subprocess
 import sys
 
 
-def test_new_case_query_cli_returns_online_rc6_prediction(tmp_path):
+def test_new_case_query_cli_returns_online_computer_comm_fuse_model_prediction(tmp_path):
     root = Path(__file__).resolve().parents[4]
-    request_case = root / "examples/rc6_case_query/new_v3_dispatch_ep2_b48.json"
+    request_case = root / "examples/computer_comm_fuse_model/new_v3_dispatch_ep2_b48.json"
     output = tmp_path / "response.json"
     env = os.environ.copy()
     env["PYTHONPATH"] = str(root)
@@ -17,7 +17,7 @@ def test_new_case_query_cli_returns_online_rc6_prediction(tmp_path):
     completed = subprocess.run(
         [
             sys.executable,
-            str(root / "scripts/query_rc6_case.py"),
+            str(root / "scripts/query_computer_comm_fuse_model.py"),
             "--op", "MoeDistributeDispatchV3",
             "--case-json", str(request_case),
             "--target", "critical",

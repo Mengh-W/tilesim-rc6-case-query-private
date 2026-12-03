@@ -33,7 +33,7 @@ META_CAT = (
 )
 
 
-class RC6Model:
+class ComputerCommFuseModel:
 
     def __init__(self, model):
 
@@ -362,7 +362,7 @@ class RC6Model:
             read_window = H*do*u
             send_payload = H*do*s
 
-        # Same topology split as original RC6.
+        # Same topology split as original Computer-Comm-Fuse-Model.
         nlocal = 1.
         nintra = min(P, 8.) - 1.
         ninter = max(P - 8., 0.)
@@ -877,7 +877,7 @@ class RC6Model:
                 f"Unsupported node scale: {scale}"
             )
 
-        # Preserve original RC6 missing-E semantics:
+        # Preserve original Computer-Comm-Fuse-Model missing-E semantics:
         # E_missing=1, state terms=0, Nc=8 fallback.
 
         ledger, comm = self._collect_ledger(

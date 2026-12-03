@@ -9,7 +9,7 @@
   "N": 48,
   "dtype": "BF16",
   "quantized": true,
-  "rc6_metadata": {
+  "model_metadata": {
     "quant": "('bf16', 'mx_fp8')",
     "dtype": "('DT_BF16;INT32;INT32;INT32;FLOAT;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'DT_BF16;DT_UNDEFINED')",
     "dx": 2,

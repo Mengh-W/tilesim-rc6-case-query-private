@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Run a new Fusion Case through TileSim's frozen RC6 online inference path.
+"""Run a new Fusion Case through TileSim's frozen Computer-Comm-Fuse-Model online inference path.
 
 Example:
-  python scripts/query_rc6_case.py \
+  python scripts/query_computer_comm_fuse_model.py \
       --op MoeDistributeDispatchV3 \
-      --case-json examples/rc6_case_query/new_v3_dispatch_ep2_b48.json \
+      --case-json examples/computer_comm_fuse_model/new_v3_dispatch_ep2_b48.json \
       --target critical
 """
 from __future__ import annotations
@@ -33,21 +33,21 @@ TARGETS = ("mean", "persistent", "critical")
 
 
 def _summary(result: dict) -> dict:
-    rc6 = result.get("tiling_info", {}).get("rc6", {})
+    computer_comm_fuse_model = result.get("tiling_info", {}).get("computer_comm_fuse_model", {})
     return {
         "op_name": result.get("op_name"),
         "latency_us": result.get("latency"),
-        "query_mode": rc6.get("query_mode"),
-        "case_id": rc6.get("case_id"),
-        "domain": rc6.get("domain"),
-        "node_scale": rc6.get("node_scale"),
-        "selected_target": rc6.get("selected_latency_target"),
-        "mean_us": rc6.get("e2e_us", {}).get("mean"),
-        "persistent_us": rc6.get("e2e_us", {}).get("persistent"),
-        "critical_us": rc6.get("e2e_us", {}).get("critical"),
-        "stage1_us": rc6.get("stage1_us"),
-        "feature_generation": rc6.get("feature_generation"),
-        "native_dsl_feature_parity_certified": rc6.get("native_dsl_feature_parity_certified"),
+        "query_mode": computer_comm_fuse_model.get("query_mode"),
+        "case_id": computer_comm_fuse_model.get("case_id"),
+        "domain": computer_comm_fuse_model.get("domain"),
+        "node_scale": computer_comm_fuse_model.get("node_scale"),
+        "selected_target": computer_comm_fuse_model.get("selected_latency_target"),
+        "mean_us": computer_comm_fuse_model.get("e2e_us", {}).get("mean"),
+        "persistent_us": computer_comm_fuse_model.get("e2e_us", {}).get("persistent"),
+        "critical_us": computer_comm_fuse_model.get("e2e_us", {}).get("critical"),
+        "stage1_us": computer_comm_fuse_model.get("stage1_us"),
+        "feature_generation": computer_comm_fuse_model.get("feature_generation"),
+        "native_dsl_feature_parity_certified": computer_comm_fuse_model.get("native_dsl_feature_parity_certified"),
     }
 
 
@@ -79,10 +79,10 @@ def main() -> int:
         "op_name": args.op,
         "backend_type": "theo",
         "target": {"type": "builtin", "arch": args.arch},
-        "input_dict": {"rc6_case_query": query},
-        "extra_param": {"rc6_latency_target": args.target},
+        "input_dict": {"computer_comm_fuse_model": query},
+        "extra_param": {"computer_comm_fuse_model_latency_target": args.target},
     }
-    # The frozen RC6 runtime prints its one-time integrity banner to stdout.
+    # The frozen Computer-Comm-Fuse-Model runtime prints its one-time integrity banner to stdout.
     # Capture it so this CLI emits one valid JSON document.
     with contextlib.redirect_stdout(io.StringIO()):
         result = op_latency_predict(request)

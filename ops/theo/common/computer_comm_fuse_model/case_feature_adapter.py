@@ -1,9 +1,9 @@
-"""Strict Case-to-RC6 adapter.
+"""Strict Case-to-Computer-Comm-Fuse-Model adapter.
 
 The public Case API deliberately accepts shape/topology metadata, not a
 caller-built feature ledger. It normalizes that metadata into the exact
 training-domain contract, then delegates the 40+8 feature calculation to the
-single RC4 physical() port in rc6_feature_generator.py.
+single RC4 physical() port in feature_generator.py.
 """
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from core.common import DType
 
 from .training_support import assess_training_support
 
-from .rc6_feature_generator import (
-    build_rc6_metadata_from_contract,
-    generate_rc6_feature_rows,
+from .feature_generator import (
+    build_model_metadata_from_contract,
+    generate_computer_comm_fuse_model_feature_rows,
 )
 
 UNSUPPORTED_FEATURES = (
@@ -35,7 +35,7 @@ _ALLOWED_CASE_FIELDS = {
     "G", "global_bs", "global_batch", "routing_mode",
     "Ps", "shared_ranks", "shared_experts", "gs", "group_send",
     "quant", "quantized", "dx", "do", "q", "scale_bytes",
-    "rc6_metadata",
+    "model_metadata",
 }
 _ROUTE_FIELDS = {
     "dispatch_route_counts", "route_matrix", "routing_matrix",
@@ -51,7 +51,7 @@ def _one(case: dict[str, Any], names: tuple[str, ...], label: str, *, required: 
     values = _present(case, names)
     if not values:
         if required:
-            raise ValueError(f"new RC6 Case requires {label} ({'/'.join(names)})")
+            raise ValueError(f"new Computer-Comm-Fuse-Model Case requires {label} ({'/'.join(names)})")
         return None
     first_name, first_value = values[0]
     for name, value in values[1:]:
@@ -102,10 +102,10 @@ def _domain(operator: str, family: str, ep: int) -> tuple[str, int, str]:
             return "four", 4, "V2_D32_DISPATCH"
         if operator == "combine" and ep == 32:
             return "four", 4, "V2_C32_COMBINE"
-        raise ValueError(f"RC6 has no trained V2 domain for {operator}/EP{ep}")
+        raise ValueError(f"Computer-Comm-Fuse-Model has no trained V2 domain for {operator}/EP{ep}")
     if family == "V3" and ep in (2, 4):
         return "single", 1, f"V3_SINGLE_{operator.upper()}_EP{ep}"
-    raise ValueError(f"RC6 has no trained V3 single-node domain for {operator}/EP{ep}")
+    raise ValueError(f"Computer-Comm-Fuse-Model has no trained V3 single-node domain for {operator}/EP{ep}")
 
 
 def _node_ids(case: dict[str, Any], ep: int, nodes: int) -> tuple[list[int], bool]:
@@ -125,7 +125,7 @@ def _node_ids(case: dict[str, Any], ep: int, nodes: int) -> tuple[list[int], boo
         if value not in unique:
             unique.append(value)
     if len(unique) != nodes:
-        raise ValueError(f"node_ids must describe exactly {nodes} nodes for this RC6 domain")
+        raise ValueError(f"node_ids must describe exactly {nodes} nodes for this Computer-Comm-Fuse-Model domain")
     counts = [values.count(value) for value in unique]
     if len(set(counts)) != 1:
         raise ValueError("node_ids must have balanced rank counts across nodes")
@@ -146,27 +146,27 @@ def _balanced_routes(tokens: list[int], ep: int, top_k: int) -> list[list[int]]:
     return routes
 
 
-def build_rc6_case_features(
+def build_computer_comm_fuse_model_case_features(
     case: dict[str, Any],
     *,
     operator: str,
     family: str,
     hardware_aiv_core_num: int,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
-    """Normalize one unseen Case and generate the frozen RC6 40+8 feature rows.
+    """Normalize one unseen Case and generate the frozen Computer-Comm-Fuse-Model 40+8 feature rows.
 
     V2 ``E`` is used to validate the Case and route feasibility but is
-    intentionally omitted from RC6 model metadata, matching all 100 V2
+    intentionally omitted from Computer-Comm-Fuse-Model model metadata, matching all 100 V2
     training metadata rows. V3 keeps the observed ``E`` value.
     """
     if not isinstance(case, dict):
-        raise ValueError("rc6_case_query.case must be a JSON object")
+        raise ValueError("computer_comm_fuse_model.case must be a JSON object")
     unknown = set(case) - _ALLOWED_CASE_FIELDS - _ROUTE_FIELDS
     if unknown:
-        raise ValueError(f"unsupported new RC6 Case fields: {sorted(unknown)}")
+        raise ValueError(f"unsupported new Computer-Comm-Fuse-Model Case fields: {sorted(unknown)}")
     if set(case) & _ROUTE_FIELDS:
         raise ValueError(
-            "RC6 uses expected uniform routes, not measured/exact route matrices; "
+            "Computer-Comm-Fuse-Model uses expected uniform routes, not measured/exact route matrices; "
             "remove route fields and use routing_mode='balanced_scenario'"
         )
 
@@ -189,7 +189,7 @@ def build_rc6_case_features(
         "balanced_scenario", "balanced", "uniform_expected",
     }:
         raise ValueError(
-            "RC6 fit_rc4 feature generation uses expected uniform routes; "
+            "Computer-Comm-Fuse-Model fit_rc4 feature generation uses expected uniform routes; "
             "exact/measured routing is not consumed. Use balanced_scenario."
         )
 
@@ -201,7 +201,7 @@ def build_rc6_case_features(
             raise ValueError("tokens_per_rank must contain exactly P entries")
         tokens = [_positive_int(value, "tokens_per_rank entry") for value in token_raw]
         if len(set(tokens)) != 1:
-            raise ValueError("RC6 Case-level inference requires uniform tokens_per_rank")
+            raise ValueError("Computer-Comm-Fuse-Model Case-level inference requires uniform tokens_per_rank")
         if batch_raw is not None and _positive_int(batch_raw, "B/batch") != tokens[0]:
             raise ValueError("B/batch conflicts with tokens_per_rank")
         batch = tokens[0]
@@ -213,28 +213,28 @@ def build_rc6_case_features(
     top_k = _positive_int(_one(case, ("K", "top_k", "topk"), "K/top_k"), "K/top_k")
     experts = _positive_int(_one(case, ("E", "experts", "num_experts"), "E/experts"), "E/experts")
     if top_k > experts or experts % ep:
-        raise ValueError("RC6 Case requires K <= E and E divisible by P")
+        raise ValueError("Computer-Comm-Fuse-Model Case requires K <= E and E divisible by P")
 
     aiv = _positive_int(_one(case, ("N", "aiv", "aiv_num", "aiv_cores"), "N/aiv"), "N/aiv")
     if aiv != 48:
-        raise ValueError(f"Frozen RC6 training metadata uses AIV N=48 only; got N={aiv}")
+        raise ValueError(f"Frozen Computer-Comm-Fuse-Model training metadata uses AIV N=48 only; got N={aiv}")
     if aiv > hardware_aiv_core_num:
         raise ValueError(f"Case AIV N={aiv} exceeds selected hardware capacity {hardware_aiv_core_num}")
 
     dtype_name = str(_one(case, ("dtype",), "dtype")).strip().upper()
     if dtype_name not in {"BF16", "FP16"}:
-        raise ValueError("RC6 Case dtype must be BF16 or FP16")
+        raise ValueError("Computer-Comm-Fuse-Model Case dtype must be BF16 or FP16")
     dtype = DType.from_str(dtype_name)
     if family == "V2" and dtype_name != "BF16":
-        raise ValueError("Automatic V2 RC6 feature generation currently supports BF16 only")
+        raise ValueError("Automatic V2 Computer-Comm-Fuse-Model feature generation currently supports BF16 only")
 
     node_scale, expected_nodes, expected_domain = _domain(operator, family, ep)
     supplied_scale = _one(case, ("node_scale",), "node_scale", required=False)
     if supplied_scale is not None and str(supplied_scale).strip().lower() != node_scale:
-        raise ValueError(f"node_scale conflicts with trained RC6 domain {expected_domain}")
+        raise ValueError(f"node_scale conflicts with trained Computer-Comm-Fuse-Model domain {expected_domain}")
     supplied_nodes = _one(case, ("nodes", "node_count"), "nodes", required=False)
     if supplied_nodes is not None and _positive_int(supplied_nodes, "nodes") != expected_nodes:
-        raise ValueError(f"nodes conflicts with trained RC6 domain {expected_domain}; expected {expected_nodes}")
+        raise ValueError(f"nodes conflicts with trained Computer-Comm-Fuse-Model domain {expected_domain}; expected {expected_nodes}")
     node_ids, node_ids_assumed = _node_ids(case, ep, expected_nodes)
 
     global_batch_raw = _one(case, ("G", "global_bs", "global_batch"), "G/global_batch", required=False)
@@ -242,7 +242,7 @@ def build_rc6_case_features(
     if global_batch_raw is not None and _positive_int(global_batch_raw, "G/global_batch") != global_batch:
         raise ValueError(
             f"G/global_batch={global_batch_raw!r} must equal sum(tokens_per_rank)={global_batch}; "
-            "RC6 training contract does not support an independently overridden global batch"
+            "Computer-Comm-Fuse-Model training contract does not support an independently overridden global batch"
         )
 
     ps_raw = _one(case, ("Ps", "shared_ranks"), "Ps/shared_ranks", required=False)
@@ -252,56 +252,56 @@ def build_rc6_case_features(
     gs_raw = _one(case, ("gs", "group_send"), "gs/group_send", required=False)
     group_send = False if gs_raw is None else _bool(gs_raw, "gs/group_send")
     if ps != 0 or shared_experts != 0 or group_send:
-        raise ValueError("Current frozen RC6 Case domains exclude Ps/shared_experts and GroupSend; these must be zero/false")
+        raise ValueError("Current frozen Computer-Comm-Fuse-Model Case domains exclude Ps/shared_experts and GroupSend; these must be zero/false")
 
     quantized_raw = _one(case, ("quantized",), "quantized", required=False)
     quantized_requested = None if quantized_raw is None else _bool(quantized_raw, "quantized")
-    rc6_metadata = _one(case, ("rc6_metadata",), "rc6_metadata", required=False)
+    model_metadata = _one(case, ("model_metadata",), "model_metadata", required=False)
     metadata_override = None
     quantized = False
-    if rc6_metadata is not None:
+    if model_metadata is not None:
         if family != "V2":
-            raise ValueError("The frozen RC6 V3 domains require unknown quant/dtype categories and reject rc6_metadata")
+            raise ValueError("The frozen Computer-Comm-Fuse-Model V3 domains require unknown quant/dtype categories and reject model_metadata")
         if dtype_name != "BF16":
-            raise ValueError("V2 RC6 category overrides require BF16 activation dtype")
-        if not isinstance(rc6_metadata, dict):
-            raise ValueError("rc6_metadata must be an object")
+            raise ValueError("V2 Computer-Comm-Fuse-Model category overrides require BF16 activation dtype")
+        if not isinstance(model_metadata, dict):
+            raise ValueError("model_metadata must be an object")
         allowed_metadata = {"quant", "dtype", "dx", "do", "scale_bytes", "q"}
-        if set(rc6_metadata) - allowed_metadata:
-            raise ValueError(f"unsupported rc6_metadata fields: {sorted(set(rc6_metadata) - allowed_metadata)}")
-        missing = {"quant", "dtype", "dx", "do"} - set(rc6_metadata)
+        if set(model_metadata) - allowed_metadata:
+            raise ValueError(f"unsupported model_metadata fields: {sorted(set(model_metadata) - allowed_metadata)}")
+        missing = {"quant", "dtype", "dx", "do"} - set(model_metadata)
         if missing:
-            raise ValueError(f"rc6_metadata missing fields: {sorted(missing)}")
-        if not isinstance(rc6_metadata["quant"], str) or not isinstance(rc6_metadata["dtype"], str):
-            raise ValueError("rc6_metadata.quant and dtype must be exact frozen category strings")
+            raise ValueError(f"model_metadata missing fields: {sorted(missing)}")
+        if not isinstance(model_metadata["quant"], str) or not isinstance(model_metadata["dtype"], str):
+            raise ValueError("model_metadata.quant and dtype must be exact frozen category strings")
         try:
             import ast
-            quant_tuple = ast.literal_eval(rc6_metadata["quant"])
+            quant_tuple = ast.literal_eval(model_metadata["quant"])
         except (ValueError, SyntaxError):
-            raise ValueError("rc6_metadata.quant must be an exact frozen two-element tuple string") from None
+            raise ValueError("model_metadata.quant must be an exact frozen two-element tuple string") from None
         if not isinstance(quant_tuple, (tuple, list)) or len(quant_tuple) != 2:
-            raise ValueError("rc6_metadata.quant must be an exact frozen two-element tuple string")
+            raise ValueError("model_metadata.quant must be an exact frozen two-element tuple string")
         quant_side = str(quant_tuple[0 if operator == "dispatch" else 1]).strip().lower()
         quantized = quant_side not in {"bf16", "fp16", "float16", "bfloat16", "none"}
         if quantized_requested is not None and quantized_requested != quantized:
-            raise ValueError("quantized flag conflicts with the frozen RC6 quant category")
-        if quantized and "q" in rc6_metadata and _nonnegative_number(rc6_metadata["q"], "rc6_metadata.q") != 1:
-            raise ValueError("quantized RC6 category requires q=1")
+            raise ValueError("quantized flag conflicts with the frozen Computer-Comm-Fuse-Model quant category")
+        if quantized and "q" in model_metadata and _nonnegative_number(model_metadata["q"], "model_metadata.q") != 1:
+            raise ValueError("quantized Computer-Comm-Fuse-Model category requires q=1")
         for name in ("dx", "do"):
-            if _nonnegative_number(rc6_metadata[name], f"rc6_metadata.{name}") not in (0.5, 1, 2, 4, 8):
-                raise ValueError(f"rc6_metadata.{name} must be a supported element byte width")
-        if "scale_bytes" in rc6_metadata:
-            _nonnegative_number(rc6_metadata["scale_bytes"], "rc6_metadata.scale_bytes")
-        metadata_override = dict(rc6_metadata)
+            if _nonnegative_number(model_metadata[name], f"model_metadata.{name}") not in (0.5, 1, 2, 4, 8):
+                raise ValueError(f"model_metadata.{name} must be a supported element byte width")
+        if "scale_bytes" in model_metadata:
+            _nonnegative_number(model_metadata["scale_bytes"], "model_metadata.scale_bytes")
+        metadata_override = dict(model_metadata)
     else:
         if quantized_requested:
-            raise ValueError("quantized V2 Case requires exact rc6_metadata category strings and dx/do")
+            raise ValueError("quantized V2 Case requires exact model_metadata category strings and dx/do")
         quantized = False
         quant_label = _one(case, ("quant",), "quant", required=False)
         if quant_label is not None and str(quant_label).strip().lower() not in {
             "bf16", "fp16", "float16", "bfloat16", "none", "no_quant", "unquantized",
         }:
-            raise ValueError("non-default V2 quant categories require exact rc6_metadata")
+            raise ValueError("non-default V2 quant categories require exact model_metadata")
 
     # Numeric aliases, when present, are assertions, never silent overrides.
     expected_dx = float(dtype.size) if not quantized else float(metadata_override["dx"])
@@ -318,7 +318,7 @@ def build_rc6_case_features(
         if supplied is not None and not math.isclose(
             _nonnegative_number(supplied, label), expected, rel_tol=0.0, abs_tol=1e-9
         ):
-            raise ValueError(f"Case {label} conflicts with the frozen RC6 metadata contract")
+            raise ValueError(f"Case {label} conflicts with the frozen Computer-Comm-Fuse-Model metadata contract")
 
     # Build the normalized contract consumed by the original RC4 metadata binder.
     case_id = _one(case, ("case_id", "id"), "case_id", required=False)
@@ -350,7 +350,7 @@ def build_rc6_case_features(
         },
     }
 
-    # The RC6 metadata binder requires the validated-contract tuple used by
+    # The Computer-Comm-Fuse-Model metadata binder requires the validated-contract tuple used by
     # validate_contract(); route_matrix is only a balanced feasibility check,
     # never passed into the fitted feature generator.
     routes = _balanced_routes(tokens, ep, top_k)
@@ -360,7 +360,7 @@ def build_rc6_case_features(
     validated_contract = (
         ep, hidden, top_k, aiv, tokens, node_ids, dtype, routes, None,
     )
-    metadata, metadata_bindings = build_rc6_metadata_from_contract(
+    metadata, metadata_bindings = build_model_metadata_from_contract(
         contract,
         operator=operator,
         family=family,
@@ -368,7 +368,7 @@ def build_rc6_case_features(
         metadata_override=metadata_override,
         legacy_ledger_compatibility=False,
     )
-    rows, feature_diagnostics = generate_rc6_feature_rows(metadata)
+    rows, feature_diagnostics = generate_computer_comm_fuse_model_feature_rows(metadata)
     training_support = assess_training_support(metadata)
     ledger_sha256 = hashlib.sha256(
         json.dumps(rows, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -391,8 +391,8 @@ def build_rc6_case_features(
             "H": hidden,
             "K": top_k,
             "E_for_case_validation": experts,
-            "E_in_RC6_metadata": metadata.get("E"),
-            "q_in_RC6_metadata": metadata.get("q"),
+            "E_in_model_metadata": metadata.get("E"),
+            "q_in_model_metadata": metadata.get("q"),
             "N": aiv,
             "dtype": dtype_name,
             "routing_mode": "balanced_scenario",
@@ -403,7 +403,7 @@ def build_rc6_case_features(
             "node_ids_assumed": node_ids_assumed,
             "global_batch": "sum(tokens_per_rank)",
             "aiv": "must_equal_48",
-            "v2_experts": "used_for_case_validation_but_intentionally_missing_in_rc6_metadata",
+            "v2_experts": "used_for_case_validation_but_intentionally_missing_in_model_metadata",
             "native_dsl_feature_parity_certified": False,
         },
     }

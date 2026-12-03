@@ -1,4 +1,4 @@
-"""Generate the frozen RC6 40+8 input ledger from a fusion Case.
+"""Generate the frozen Computer-Comm-Fuse-Model 40+8 input ledger from a fusion Case.
 
 The physical formulas are a direct port of ``fit_rc4.py::physical``.  This is
 an analytical, case-level legacy feature generator: it intentionally preserves
@@ -6,10 +6,10 @@ the RC4 training assumptions (expected uniform routes and balanced contiguous
 rank placement).  It does not claim to recover measured per-rank traffic or to
 replace source/MIR/VF workload accounting.
 
-The RC6 model's own ``_manual_hybrid_features`` remains authoritative for the
+The Computer-Comm-Fuse-Model model's own ``_manual_hybrid_features`` remains authoritative for the
 additional source-derived hybrid terms.  This module only constructs the
 40 legacy physical ledger fields plus the 8 communication fields consumed by
-the frozen RC6 inference runtime.
+the frozen Computer-Comm-Fuse-Model inference runtime.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from typing import Any
 
 from .feature_schema import COMMUNICATION_FEATURES, LEGACY_PHYSICAL_FEATURES
 
-GENERATOR_VERSION = "RC6_RC4_PHYSICAL_PORT_1.0.0"
+GENERATOR_VERSION = "computer_comm_fuse_model_rc4_physical_port_1.0.0"
 RC4_SOURCE_SHA256 = "53fdf9d40c4595f8daf76ce6762c16aaeee8f8c3e994296eb7a569b4dcbed124"
 PIPES = ("mte2", "mte3", "scalar", "vec")
 
@@ -48,7 +48,7 @@ def _number(metadata: dict[str, Any], name: str, *, default: float | None = None
 def _integer(metadata: dict[str, Any], name: str, *, minimum: int = 1) -> int:
     value = _number(metadata, name)
     if value is None or not value.is_integer() or value < minimum:
-        raise ValueError(f"RC6 feature generation requires integer metadata.{name} >= {minimum}; got {value!r}")
+        raise ValueError(f"Computer-Comm-Fuse-Model feature generation requires integer metadata.{name} >= {minimum}; got {value!r}")
     return int(value)
 
 
@@ -65,11 +65,11 @@ def _boolean(value: Any, *, default: bool = False) -> bool:
 
 def _normalized_case(metadata: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(metadata, dict):
-        raise ValueError("RC6 feature generator metadata must be a dictionary")
+        raise ValueError("Computer-Comm-Fuse-Model feature generator metadata must be a dictionary")
 
     operator = str(_value(metadata, "operator", default=_value(metadata, "op", default=""))).lower()
     if operator not in {"dispatch", "combine"}:
-        raise ValueError(f"RC6 feature generator does not support operator={operator!r}")
+        raise ValueError(f"Computer-Comm-Fuse-Model feature generator does not support operator={operator!r}")
 
     b = _integer(metadata, "B")
     h = _integer(metadata, "H")
@@ -89,9 +89,9 @@ def _normalized_case(metadata: dict[str, Any]) -> dict[str, Any]:
     dx = _number(metadata, "dx")
     do = _number(metadata, "do")
     if dx not in (0.5, 1.0, 2.0, 4.0, 8.0):
-        raise ValueError(f"RC6 feature generation requires supported metadata.dx; got {dx!r}")
+        raise ValueError(f"Computer-Comm-Fuse-Model feature generation requires supported metadata.dx; got {dx!r}")
     if do not in (0.5, 1.0, 2.0, 4.0, 8.0):
-        raise ValueError(f"RC6 feature generation requires supported metadata.do; got {do!r}")
+        raise ValueError(f"Computer-Comm-Fuse-Model feature generation requires supported metadata.do; got {do!r}")
 
     q = _number(metadata, "q")
     if q is None:
@@ -109,7 +109,7 @@ def _normalized_case(metadata: dict[str, Any]) -> dict[str, Any]:
             except (ValueError, SyntaxError, IndexError, TypeError):
                 q = 0.0
     if q not in (0.0, 1.0):
-        raise ValueError(f"RC6 feature generation requires binary metadata.q; got {q!r}")
+        raise ValueError(f"Computer-Comm-Fuse-Model feature generation requires binary metadata.q; got {q!r}")
 
     scale_bytes = _number(metadata, "scale_bytes", default=0.0)
     if scale_bytes is None or scale_bytes < 0:
@@ -117,10 +117,10 @@ def _normalized_case(metadata: dict[str, Any]) -> dict[str, Any]:
 
     nodes = _integer(metadata, "nodes")
     if p % nodes:
-        raise ValueError(f"RC6 legacy topology assumes balanced rank placement; P={p} is not divisible by nodes={nodes}")
+        raise ValueError(f"Computer-Comm-Fuse-Model legacy topology assumes balanced rank placement; P={p} is not divisible by nodes={nodes}")
 
     if ps < 0 or shared_experts < 0:
-        raise ValueError("RC6 feature generation requires nonnegative Ps/shared_experts")
+        raise ValueError("Computer-Comm-Fuse-Model feature generation requires nonnegative Ps/shared_experts")
 
     return {
         "operator": operator,
@@ -302,11 +302,11 @@ def _physical(c: dict[str, Any], comm: bool) -> tuple[dict[str, dict[str, float]
     return out, topo
 
 
-def generate_rc6_feature_rows(metadata: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Return exactly 40 physical + 8 communication rows for frozen RC6.
+def generate_computer_comm_fuse_model_feature_rows(metadata: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Return exactly 40 physical + 8 communication rows for frozen Computer-Comm-Fuse-Model.
 
     The source writes ``physical(c, False)`` and then ``physical(c, True)``.
-    RC6's fitting reducer is last-write-wins for duplicate physical keys, so
+    Computer-Comm-Fuse-Model's fitting reducer is last-write-wins for duplicate physical keys, so
     this function merges the two maps in that same order.  Fields absent from
     the operator-specific RC4 branch are emitted as explicit structural zeros;
     the frozen inference runtime would otherwise read those absent keys as 0.
@@ -338,7 +338,7 @@ def generate_rc6_feature_rows(metadata: dict[str, Any]) -> tuple[list[dict[str, 
                 value = 0.0
                 structural_zeros.append(f"{pipe}/{feature}")
             if not math.isfinite(value) or value < 0:
-                raise ValueError(f"Invalid generated RC6 feature {pipe}/{feature}={value!r}")
+                raise ValueError(f"Invalid generated Computer-Comm-Fuse-Model feature {pipe}/{feature}={value!r}")
             rows.append({"pipe": pipe, "feature": feature, "value": value})
 
     communication = {
@@ -357,7 +357,7 @@ def generate_rc6_feature_rows(metadata: dict[str, Any]) -> tuple[list[dict[str, 
     for feature in COMMUNICATION_FEATURES:
         value = float(communication[feature])
         if not math.isfinite(value) or value < 0:
-            raise ValueError(f"Invalid generated RC6 communication feature {feature}={value!r}")
+            raise ValueError(f"Invalid generated Computer-Comm-Fuse-Model communication feature {feature}={value!r}")
         rows.append({
             "pipe": "communication",
             "feature": feature,
@@ -366,7 +366,7 @@ def generate_rc6_feature_rows(metadata: dict[str, Any]) -> tuple[list[dict[str, 
         })
 
     if len(rows) != 48:
-        raise RuntimeError(f"RC6 feature generator emitted {len(rows)} rows, expected 48")
+        raise RuntimeError(f"Computer-Comm-Fuse-Model feature generator emitted {len(rows)} rows, expected 48")
 
     diagnostics = {
         "generator": GENERATOR_VERSION,
@@ -381,7 +381,7 @@ def generate_rc6_feature_rows(metadata: dict[str, Any]) -> tuple[list[dict[str, 
         "communication_reducer": "single enabled case-level row per feature; intra_peers duplicated in MTE3 for consistency check",
         "route_semantics": "expected_uniform_routes_not_measured_route_matrix",
         "topology_semantics": "balanced_contiguous_rank_placement_assumption_from_fit_rc4.py",
-        "native_mir_counts_used_as_rc6_features": False,
+        "native_mir_counts_used_as_computer_comm_fuse_model_features": False,
         "hardware_or_compiler_claim": "none_source_formula_reconstruction_only",
     }
     return rows, diagnostics
@@ -417,7 +417,7 @@ V2_COMBINE_DTYPE_CATEGORY_BY_QUANT = {
 }
 
 
-def build_rc6_metadata_from_contract(
+def build_model_metadata_from_contract(
     contract: dict[str, Any],
     *,
     operator: str,
@@ -426,30 +426,30 @@ def build_rc6_metadata_from_contract(
     metadata_override: dict[str, Any] | None = None,
     legacy_ledger_compatibility: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Bind a validated TileSim fusion Case to the frozen RC6 metadata contract.
+    """Bind a validated TileSim fusion Case to the frozen Computer-Comm-Fuse-Model metadata contract.
 
     The public Case supplies shape, EP, AIV, experts, topology and payload dtype.
-    Optional ``rc6_metadata`` carries exact historical categorical provenance
+    Optional ``model_metadata`` carries exact historical categorical provenance
     and, for quantized V2, the input/output byte widths. It never carries the
     40+8 physical feature ledger.
     """
     if not isinstance(contract, dict):
         raise ValueError("fusion_contract must be a dictionary")
     if operator not in {"dispatch", "combine"} or family not in {"V2", "V3"}:
-        raise ValueError(f"Unsupported RC6 contract family/operator: {family}/{operator}")
+        raise ValueError(f"Unsupported Computer-Comm-Fuse-Model contract family/operator: {family}/{operator}")
     p, h, k, n, tokens, node_ids, dtype, _route_matrix, _link_capacity = validated_contract
     if len(set(tokens)) != 1 or tokens[0] <= 0:
-        raise ValueError("RC6 case-level feature generation requires uniform positive tokens_per_rank")
+        raise ValueError("Computer-Comm-Fuse-Model case-level feature generation requires uniform positive tokens_per_rank")
 
     node_values = sorted(set(node_ids))
     nodes = len(node_values)
     scale = {1: "single", 2: "double", 4: "four"}.get(nodes)
     if scale is None:
-        raise ValueError(f"RC6 trained model does not support {nodes} nodes")
+        raise ValueError(f"Computer-Comm-Fuse-Model trained model does not support {nodes} nodes")
     node_counts = {node: node_ids.count(node) for node in node_values}
     if p % nodes or len(set(node_counts.values())) != 1:
         raise ValueError(
-            "RC6 legacy topology formula assumes the same number of ranks per node; "
+            "Computer-Comm-Fuse-Model legacy topology formula assumes the same number of ranks per node; "
             f"observed node rank counts={node_counts}"
         )
     ranks_per_node = p // nodes
@@ -464,7 +464,7 @@ def build_rc6_metadata_from_contract(
             or len({node for node, _ in contiguous_groups}) != nodes
             or any(count != ranks_per_node for _, count in contiguous_groups)):
         raise ValueError(
-            "RC6 legacy topology formula requires each node to occupy one balanced "
+            "Computer-Comm-Fuse-Model legacy topology formula requires each node to occupy one balanced "
             f"contiguous rank block of {ranks_per_node}; got node_ids={node_ids}"
         )
 
@@ -481,70 +481,70 @@ def build_rc6_metadata_from_contract(
         )
     if expected is None:
         raise ValueError(
-            f"Unsupported frozen RC6 domain: family={family}, operator={operator}, "
+            f"Unsupported frozen Computer-Comm-Fuse-Model domain: family={family}, operator={operator}, "
             f"EP={p}, node_scale={scale}"
         )
 
     dtype_name = getattr(dtype, "name", str(dtype)).upper()
     if n != 48:
         raise ValueError(
-            f"The frozen RC6 training metadata uses N=48 for all 278 cases; got AIV={n}. "
+            f"The frozen Computer-Comm-Fuse-Model training metadata uses N=48 for all 278 cases; got AIV={n}. "
             "AIV extrapolation is not enabled in the automatic Case path."
         )
     quantized = contract.get("unsupported_features", {}).get("quantized", False) is True
     override = metadata_override or {}
     if not isinstance(override, dict):
-        raise ValueError("rc6_metadata must be a dictionary when supplied")
+        raise ValueError("model_metadata must be a dictionary when supplied")
 
     if quantized:
         if family != "V2":
-            raise ValueError("The frozen RC6 V3 domains do not contain a quantized training category")
+            raise ValueError("The frozen Computer-Comm-Fuse-Model V3 domains do not contain a quantized training category")
         if dtype_name != "BF16":
-            raise ValueError("Quantized V2 RC6 DSL input currently requires the trained BF16 activation dtype")
+            raise ValueError("Quantized V2 Computer-Comm-Fuse-Model DSL input currently requires the trained BF16 activation dtype")
         required_quant_meta = ("quant", "dtype", "dx", "do")
         missing = [name for name in required_quant_meta if override.get(name) in (None, "")]
         if missing:
             raise ValueError(
-                "Quantized RC6 DSL requires rc6_metadata fields " + ", ".join(missing)
+                "Quantized Computer-Comm-Fuse-Model DSL requires model_metadata fields " + ", ".join(missing)
                 + "; physical feature rows are still generated automatically"
             )
         quant_text = override["quant"]
         if not isinstance(quant_text, str):
-            raise ValueError("rc6_metadata.quant must be the exact frozen category string")
+            raise ValueError("model_metadata.quant must be the exact frozen category string")
         try:
             import ast
             quant_tuple = ast.literal_eval(quant_text)
         except (ValueError, SyntaxError):
-            raise ValueError("rc6_metadata.quant must be a frozen two-element tuple string") from None
+            raise ValueError("model_metadata.quant must be a frozen two-element tuple string") from None
         if not isinstance(quant_tuple, (tuple, list)) or len(quant_tuple) != 2:
-            raise ValueError("rc6_metadata.quant must be a frozen two-element tuple string")
+            raise ValueError("model_metadata.quant must be a frozen two-element tuple string")
         quant_mode = str(quant_tuple[0 if operator == "dispatch" else 1]).lower()
         expected_q = float(quant_mode not in {
             "bf16", "fp16", "float16", "bfloat16", "none",
         })
         if expected_q != 1.0:
-            raise ValueError("unsupported_features.quantized=true conflicts with an unquantized RC6 category")
+            raise ValueError("unsupported_features.quantized=true conflicts with an unquantized Computer-Comm-Fuse-Model category")
         dx = _number(override, "dx")
         do = _number(override, "do")
         if dx not in (0.5, 1.0, 2.0, 4.0, 8.0) or do not in (0.5, 1.0, 2.0, 4.0, 8.0):
-            raise ValueError("Quantized RC6 metadata.dx/do must be supported element byte widths")
+            raise ValueError("Quantized Computer-Comm-Fuse-Model metadata.dx/do must be supported element byte widths")
         q = 1
         scale_bytes = _number(override, "scale_bytes", default=0.0)
         if scale_bytes is None or scale_bytes < 0:
-            raise ValueError("Quantized RC6 metadata.scale_bytes must be nonnegative")
+            raise ValueError("Quantized Computer-Comm-Fuse-Model metadata.scale_bytes must be nonnegative")
         quant_category = quant_text
         dtype_category = override["dtype"]
         if not isinstance(dtype_category, str):
-            raise ValueError("rc6_metadata.dtype must be the exact frozen category string")
+            raise ValueError("model_metadata.dtype must be the exact frozen category string")
     else:
         if family == "V2" and dtype_name != "BF16":
             raise ValueError(
                 "Automatic V2 DSL feature generation currently supports the trained BF16 input category only; "
-                f"got {dtype_name}. Supply an explicitly reviewed RC6 category mapping before extending it."
+                f"got {dtype_name}. Supply an explicitly reviewed Computer-Comm-Fuse-Model category mapping before extending it."
             )
         dx = float(dtype.size)
         do = float(dtype.size)
-        # The fitted RC6 input metadata records q=1 for every V2 training
+        # The fitted Computer-Comm-Fuse-Model input metadata records q=1 for every V2 training
         # row (including the BF16/BF16 category), while all V3 rows use q=0.
         # q is therefore a trained physical feature, not a boolean alias for
         # unsupported_features.quantized.
@@ -557,7 +557,7 @@ def build_rc6_metadata_from_contract(
                 if operator == "dispatch" else V2_COMBINE_BF16_DTYPE_CATEGORY
             )
         else:
-            # RC6 training metadata for V3 used explicit unknown categories.
+            # Computer-Comm-Fuse-Model training metadata for V3 used explicit unknown categories.
             quant_category = "unknown"
             dtype_category = "unknown"
 
@@ -617,11 +617,11 @@ def build_rc6_metadata_from_contract(
 
     if override.get("quant") not in (None, ""):
         if not isinstance(override["quant"], str):
-            raise ValueError("rc6_metadata.quant must be the exact frozen category string")
+            raise ValueError("model_metadata.quant must be the exact frozen category string")
         base["quant"] = override["quant"]
     if override.get("dtype") not in (None, ""):
         if not isinstance(override["dtype"], str):
-            raise ValueError("rc6_metadata.dtype must be the exact frozen category string")
+            raise ValueError("model_metadata.dtype must be the exact frozen category string")
         base["dtype"] = override["dtype"]
     if override.get("case_id") not in (None, ""):
         base["case_id"] = str(override["case_id"])
@@ -634,15 +634,15 @@ def build_rc6_metadata_from_contract(
         expected_dtype_category = category_map.get(base["quant"])
         if expected_dtype_category is None:
             raise ValueError(
-                f"V2 RC6 quant category {base['quant']!r} is not present in the trained {operator} domain"
+                f"V2 Computer-Comm-Fuse-Model quant category {base['quant']!r} is not present in the trained {operator} domain"
             )
         if base["dtype"] != expected_dtype_category:
             raise ValueError(
-                "V2 RC6 quant/dtype category pair does not match the frozen training metadata"
+                "V2 Computer-Comm-Fuse-Model quant/dtype category pair does not match the frozen training metadata"
             )
     elif not legacy_ledger_compatibility and (base["quant"] != "unknown" or base["dtype"] != "unknown"):
         raise ValueError(
-            "Automatic V3 RC6 generation must preserve the trained unknown quant/dtype categories; "
+            "Automatic V3 Computer-Comm-Fuse-Model generation must preserve the trained unknown quant/dtype categories; "
             "explicit V3 categories are accepted only through the legacy ledger compatibility path"
         )
 
@@ -659,10 +659,10 @@ def build_rc6_metadata_from_contract(
         ),
         "experts_for_route_validation": "fusion_contract.experts",
         "N": "fusion_contract.aiv",
-        "dx_do": "fusion_contract.dtype.size" if not quantized else "rc6_metadata.dx_do",
+        "dx_do": "fusion_contract.dtype.size" if not quantized else "model_metadata.dx_do",
         "q": "frozen_training_metadata_family_value_V2_1_V3_0",
         "scale_bytes": (
-            "rc6_metadata.scale_bytes" if quantized and override.get("scale_bytes") not in (None, "")
+            "model_metadata.scale_bytes" if quantized and override.get("scale_bytes") not in (None, "")
             else "zero_default_from_rc4_metadata_contract"
         ),
         "quant_dtype_categories": (

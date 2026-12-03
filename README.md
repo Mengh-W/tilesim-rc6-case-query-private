@@ -162,20 +162,19 @@ python -m build
 ```
 
 
-## RC6 通算融合算子 Case 查询
+## Computer-Comm-Fuse-Model 通算融合算子 Case 查询
 
-THEO 后端支持使用冻结的 RC6 1.0.0 拟合模型查询通算融合算子 Case。新 Case 无需手工准备
-40+8 特征账本：TileSim 会从 Case 元数据自动生成 RC4 物理特征，再调用 RC6 两阶段模型，
+THEO 后端支持使用冻结的 Computer-Comm-Fuse-Model 1.0.0 拟合模型查询通算融合算子 Case。新 Case 无需手工准备
+40+8 特征账本：TileSim 会从 Case 元数据自动生成 RC4 物理特征，再调用 Computer-Comm-Fuse-Model 两阶段模型，
 返回 Mean / Persistent / Critical 的 Stage 1 四流水和 Stage 2 E2E 预测。
 
 ```bash
-python scripts/query_rc6_case.py \
+python scripts/query_computer_comm_fuse_model.py \
   --op MoeDistributeDispatchV3 \
-  --case-json examples/rc6_case_query/new_v3_dispatch_ep2_b48.json \
+  --case-json examples/computer_comm_fuse_model/new_v3_dispatch_ep2_b48.json \
   --target critical
 ```
 
 支持的训练域、输入合同、模型假设及公共 API 见
-[RC6 Fusion Case Query](docs/rc6_case_query.md)。当前仅支持 AIV=48、`950DT_9582` 和 RC6
-已有的七个训练域；V2 的 RC6 特征 `q` 按训练元数据固定为 1（包括 BF16 类别），V3 为 0。
+[Computer-Comm-Fuse-Model Fusion Case Query](docs/computer_comm_fuse_model.md)。当前仅支持 AIV=48、`950DT_9582` 和已有的七个训练域；V2 的 Computer-Comm-Fuse-Model 特征 `q` 按训练元数据固定为 1（包括 BF16 类别），V3 为 0。
 该 Case-to-feature 路径基于 `fit_rc4.py` 公式，不代表完整 Ascend C DSL/MIR/VF 特征等价验收。

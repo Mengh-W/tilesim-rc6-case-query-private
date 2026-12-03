@@ -1,4 +1,4 @@
-"""Frozen RC6 legacy feature names consumed by the fitted model."""
+"""Frozen Computer-Comm-Fuse-Model legacy feature names consumed by the fitted model."""
 
 COMMUNICATION_FEATURES = (
     "inter_payload_bytes",

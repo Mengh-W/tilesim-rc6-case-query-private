@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Per-domain marginal support bounds derived only from RC6 training-split metadata. This is a warning signal, not a statistical joint-support or accuracy guarantee.",
+  "description": "Per-domain marginal support bounds derived only from Computer-Comm-Fuse-Model training-split metadata. This is a warning signal, not a statistical joint-support or accuracy guarantee.",
   "split_used": "train",
   "training_cases_total": 242,
   "source_metadata_sha256": {

@@ -8,20 +8,20 @@ import math
 from pathlib import Path
 from typing import Any
 
-RC6_TRAINING_SUPPORT_SHA256 = "f28d885b1ddbebdd2dd12cf0867afc4152b057650a732b8af985a140759b4073"
+TRAINING_SUPPORT_SHA256 = "f4a6dd366d94bf4b2ccf225df878bc0812835539b33e291687d0c8c46d9df0c4"
 
 
 @lru_cache(maxsize=1)
 def load_training_support() -> dict[str, Any]:
-    path = Path(__file__).resolve().parent / "model" / "rc6_training_support.json"
+    path = Path(__file__).resolve().parent / "model" / "training_support.json"
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if digest != RC6_TRAINING_SUPPORT_SHA256:
-        raise RuntimeError("Bundled RC6 training-support profile hash mismatch")
+    if digest != TRAINING_SUPPORT_SHA256:
+        raise RuntimeError("Bundled Computer-Comm-Fuse-Model training-support profile hash mismatch")
     profile = json.loads(path.read_text(encoding="utf-8"))
     if profile.get("schema_version") != 1 or profile.get("split_used") != "train":
-        raise RuntimeError("Unsupported RC6 training-support profile schema")
+        raise RuntimeError("Unsupported Computer-Comm-Fuse-Model training-support profile schema")
     if profile.get("training_cases_total") != 242:
-        raise RuntimeError("Unexpected RC6 training-support case count")
+        raise RuntimeError("Unexpected Computer-Comm-Fuse-Model training-support case count")
     return profile
 
 
@@ -36,7 +36,7 @@ def assess_training_support(metadata: dict[str, Any]) -> dict[str, Any]:
     domain = str(metadata.get("domain", ""))
     domain_profile = profile["domains"].get(domain)
     if domain_profile is None:
-        raise ValueError(f"No training-support profile for RC6 domain {domain!r}")
+        raise ValueError(f"No training-support profile for Computer-Comm-Fuse-Model domain {domain!r}")
 
     out_of_range: list[dict[str, Any]] = []
     numeric_checked = 0
@@ -52,9 +52,9 @@ def assess_training_support(metadata: dict[str, Any]) -> dict[str, Any]:
         try:
             value = float(raw)
         except (TypeError, ValueError):
-            raise ValueError(f"RC6 training-support field {name} is not numeric: {raw!r}") from None
+            raise ValueError(f"Computer-Comm-Fuse-Model training-support field {name} is not numeric: {raw!r}") from None
         if not math.isfinite(value):
-            raise ValueError(f"RC6 training-support field {name} must be finite")
+            raise ValueError(f"Computer-Comm-Fuse-Model training-support field {name} must be finite")
         numeric_checked += 1
         minimum = float(bounds["min"])
         maximum = float(bounds["max"])
@@ -95,6 +95,6 @@ def assess_training_support(metadata: dict[str, Any]) -> dict[str, Any]:
             "Marginal bounds do not detect joint-distribution OOD; MARGINAL_IN_RANGE "
             "is not a prediction-accuracy guarantee."
         ),
-        "support_profile_sha256": RC6_TRAINING_SUPPORT_SHA256,
+        "support_profile_sha256": TRAINING_SUPPORT_SHA256,
         "source_metadata_sha256": profile["source_metadata_sha256"],
     }

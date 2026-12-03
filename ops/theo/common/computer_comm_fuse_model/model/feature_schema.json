@@ -1,5 +1,5 @@
 {
-  "model_version": "RC6_FINAL_NONNEG_STAGE2",
+  "model_version": "computer_comm_fuse_model_nonnegative_stage2",
   "pipelines": {
     "mte2": {
       "feature_count": 228,
