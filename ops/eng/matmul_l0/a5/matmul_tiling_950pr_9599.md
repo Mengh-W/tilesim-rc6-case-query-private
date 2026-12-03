@@ -1,8 +1,8 @@
-# MatMul算子 tiling 策略（Ascend950PR_9599）
+# Ascend C MatMul tiling 策略（950PR_9599）
 
-本文档提供MatMul算子在不同情况下的AscendC默认tiling策略，用户可以酌情选择来作为TileSim MatMul类算子的输入，以达到预测性能和AscendC实现的算子实测相近。默认tiling策略来源于算子源码仓：https://gitcode.com/cann/ops-nn。
+下文整理了 Ascend C 在 950PR_9599 上的 MatMul host tiling 策略，供核对不同形状、数据类型和缓冲容量下的分块条件。[Ascend C 算子源码](https://gitcode.com/cann/ops-nn)
 
-本文按照策略执行优先级从高到低排列。
+TileSim 的 A5 MatMulV3 当前覆盖二维 ND、BF16 输入和输出、左矩阵不转置、右矩阵转置、无 bias，且 M、N、K 均为正的情形。在这个范围内，满足 Stream-K 条件时选择 `BASIC_STREAM_K`，其余输入选择 `BASIC_ASWT`。A 或 B 的 L1 全载由 ASWT 分支内的条件决定。核对单个 case 时，以模型记录的源码版本和实际分派为准。[模型范围与源码版本](MODELING.md) · [TileSim tiling 实现](tiling.py)
 
 ## 1 K_EQUAL_ZERO Tiling
   - 触发条件:

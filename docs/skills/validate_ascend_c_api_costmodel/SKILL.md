@@ -5,6 +5,8 @@ description: 在当前可用的真实 NPU 上建立并运行 Ascend C API 指令
 
 # 验证 Ascend C API Costmodel
 
+本流程从目标指令和可用 NPU 产出可复查的 kernel、原始 cycles 和预测对照。定位到 API 展开或参数问题后，分别参阅 [API handler 构建](../ascend_c_api_tileop_costmodel/SKILL.md) 和[微基准参数建模](../tileop_costmodel_from_microbench/SKILL.md)。
+
 ## 输入
 
 开始前取得且只要求用户提供以下两个输入：

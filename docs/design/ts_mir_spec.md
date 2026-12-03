@@ -64,7 +64,7 @@ TS-MIR 是 TileSim Modeling IR。它表达 tile 级建模语义，不承诺通�
 - `order_expr`
 - `sync_scope`
 
-`TaskOp` 是最小可调度/可寻优单元。DSL 不再强制要求 `Kernel` 或 `Scope` 包住 task；硬件核组数量来自 backend config，资源域由 `core_type` 表达。
+`TaskOp` 保存工作模板与索引范围。Planner 按范围展开 `SubTask` 实例，并以实例为单位绑定核和排序。硬件核组数量来自 backend config，执行类型由 `core_type` 指定。[DSL 的 task 与 grid](../reference/dsl_api_reference.md#task-与-grid)
 
 ### ForOp
 
@@ -109,20 +109,22 @@ TS-MIR 是 TileSim Modeling IR。它表达 tile 级建模语义，不承诺通�
 - `effects`
 - `loc`
 
-通道同步使用 schema-backed op：
+每个操作在 [op_defs.py](../../core/frontend/ir/mir/op_defs.py) 按 MIR 名称登记一个 [OpDef](../../core/frontend/ir/mir/schema.py)，声明对应的 `TileOpCode`、输入输出、属性和 effects。`normalize_attrs` 填充默认值，并检查必填项、未知属性和取值类型。[verify_op](../../core/frontend/ir/mir/verifier.py) 按定义检查操作数，再检查专用约束、effects 和内存位置。新增共享操作时，在此定义契约并同步修改对应前端的 lowering。完整校验规则见 [Verifier](verifier_rules.md)。
 
-- `ts.channel_push(channel, token, workspace_slot?)`
-- `ts.channel_pop(channel, token, consumer?)`
+通道同步操作用属性指定 channel、token 和 stage。可选属性按操作区分。
+
+- `ts.channel_push` 接受 `workspace_slot` 和 `fanout`。
+- `ts.channel_pop` 接受 `consumer`。
 - `ts.barrier_all`
 
 它们主要影响 SubTaskGraph/EventEvaluator 的依赖关系，不一定生成有耗时的计算 event。
 
-矩阵计算第一阶段区分：
+矩阵计算根据输入存储位置选择 MIR 操作。
 
 - `ts.mmad`: L0A/L0B -> L0C，映射 `TileOpCode.MMAD`。
 - `ts.gemm`: L1/L1 -> L0C 或更高层 GEMM 建模，映射 `TileOpCode.GEMM`。
 
-DSL `T.gemm_v0` lowering 时会根据输入 mem_loc 选择 `ts.mmad` 或 `ts.gemm`。
+DSL `T.compute.gemm` lowering 时会根据输入 mem_loc 选择 `ts.mmad` 或 `ts.gemm`。
 
 ## 3. Channel
 

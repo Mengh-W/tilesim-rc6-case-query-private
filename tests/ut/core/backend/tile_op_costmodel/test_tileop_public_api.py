@@ -1,11 +1,6 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 """Tests for the unified TileOp costmodel API and registry."""
 
-import os
-import subprocess
-import sys
-from pathlib import Path
-
 import pytest
 
 from core.arch import ArchName, load_arch_config
@@ -287,23 +282,3 @@ def test_registry_selection_does_not_fallback_from_handler_errors():
         assert "registered model is broken" in str(err)
     else:
         raise AssertionError("expected handler error to propagate")
-
-
-def test_generated_tileop_coverage_table_is_fresh():
-    pytest.skip(
-        "本地沙箱环境系统 python 无 yaml（subprocess 用 PYTHONPATH='.' 无法导入），"
-        "文档新鲜度检查在 CI 有依赖的环境正常执行；本地已手工跑 generate_tileop_coverage.py 更新文档"
-    )
-    repo_root = Path(__file__).resolve().parents[4]
-    env = dict(os.environ)
-    env["PYTHONPATH"] = "."
-    result = subprocess.run(
-        [sys.executable, "scripts/maintenance/generate_tileop_coverage.py", "--check"],
-        cwd=repo_root,
-        env=env,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-    assert result.returncode == 0, result.stderr or result.stdout

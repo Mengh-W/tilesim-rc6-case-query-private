@@ -18,4 +18,4 @@ files. Performance functions are implemented under `core/arch/performance`;
 TileOp code must not interpret fitted parameters directly.
 
 For extension steps and required tests, see
-`docs/guides/microarchitecture_config_extension_guide.md`.
+[the microarchitecture configuration guide](../../docs/costmodel/microarchitecture_config_extension_guide.md).

@@ -30,9 +30,9 @@ Confirm case and architecture
 
 1. Case consistency is mandatory. Do not make accuracy claims until Ascend C source case, TileSim case, and profiling/CAModel case are confirmed to be the same shape, dtype, branch, tiling, architecture, and core launch.
 2. Normalize architecture names before reading source. Record product name, source arch tag, and TileSim arch enum/config. This skill is for A2/A3-style Ascend C; do not use A5/arch35/VF code to explain A2/A3/arch22 kernels.
-3. TileSim `T.task` is a modeling abstraction, not an Ascend C syntax node. For pipeline kernels, derive task counts from source logical tile loops and stage invocations, not from function names.
+3. Derive task boundaries and grid extents from source logical tiles, stage invocations and handoffs. Compare the resulting subtask instance counts with the kernel's work for the same tiling. [Task and grid](../../reference/dsl_api_reference.md#task-与-grid)
 4. Modeling by algorithmic stages is allowed for design-space exploration and coarse tuning. For source-accuracy validation, mark this explicitly and refine toward source logical tiles/stages when mismatch appears.
-5. `T.push`/`T.pop` are dependency tokens only. They do not move data. Real memory traffic must be represented by explicit `T.copy` or a TileOp whose backend costmodel includes that memory pipeline.
+5. Match each source handoff to a logical token and the storage its readers access. Model traffic with explicit copies or a TileOp that accounts for the transfer. [Channel and token semantics](../../reference/dsl_api_reference.md#跨-task-通道)
 6. Before using any DSL TileOp, confirm backend costmodel support. If unsupported, fail loudly and tell the user which TileOp/MicroAPI costmodel must be implemented; never silently substitute mock latency.
 7. Do not tune a TileOp to one full operator case. If timing is wrong after L0-L5 match, use source decomposition and micro-benchmarks to improve the reusable TileOp/costmodel.
 
@@ -122,7 +122,7 @@ Produce or update a modeling note with:
 - Branch/tiling contract.
 - Task/stage table with source logical tile count.
 - Pipe/workspace table.
-- TileOp coverage table with backend support status.
+- Backend support status for each TileOp used by this operator on the target architecture.
 - TileSim run command and trace paths.
 - L0-L6 validation status.
 - Known gaps and next fixes.

@@ -62,8 +62,8 @@ TileSim DSL 模板参考：
 
 建模 skill 文档：
 
-- `tilesim/docs/skills/automatic_operator_modeling/common.md`
-- `tilesim/docs/skills/automatic_operator_modeling/tilelang.md`
+- [工程算子建模指南](../../../docs/guides/operator_modeling_guide.md)
+- [TileLang 源码建模步骤](../../../docs/skills/tilelang_accuracy_validation/references/tilelang_modeling.md)
 
 ## 各算子功能说明
 

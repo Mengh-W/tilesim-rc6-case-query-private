@@ -5,6 +5,8 @@ description: Validate TileSim engineering models for tilelang kernels against CA
 
 # Tilelang 精度验证 Skill
 
+已有 TileLang 实现、需要先建立工程模型时，参阅 [TileLang kernel 到 TileSim 的映射](references/tilelang_modeling.md)。模型就绪后再按下面的流程采集同一 case。
+
 本 skill 用于 **TileSim 工程建模算子** 与 **tilelang 参考实现** 的 CANN Lab msprof op simulator 精度校验，覆盖 GEMM / Vector / Complex 三类算子族。
 
 目标：按固定顺序定位 case 一致性 → 拓扑 → 指令数量 → 数据量 → 依赖 → 时间，最终输出 `VALIDATION_INDEX.csv` 汇总表。
@@ -369,16 +371,9 @@ case,family,node,L0,L1,L2,L3,L4,L5,L6_ratio,conclusion,tilesim_latency_us,camode
 | bisheng 编译卡住 | tilelang kernel 复杂 | 用 `timeout` 限制，降级 shape |
 | `buffer region IndexError` | tilelang 参考实现 bug | 跳过该算子，标记 `camodel_missing` |
 
-## TileSim Lowerer 限制
+## 缩小复现用例
 
-| 算子类型 | 限制 | 降级策略 |
-|---|---|---|
-| ROPE (pair 循环) | rope_dim > 64 或 M > 1024 时挂起 | 降级 rope_dim=64, M=1024 |
-| SPARSE_MLA | topk * s_kv 过大时挂起 | 降级 topk=32, s_kv=64 |
-| GROUPED_GEMM | batch_sum_padded * K 过大时挂起 | 降级 batch_sum_padded=128, K=512 |
-| MOE_PERMUTE | hidden > 512 时嵌套循环挂起 | 降级 hidden=512 |
-
-**降级后必须同步更新 batch_cases.py 中的 input_dict 和 tilelang 参数。**
+若特定 case 的 lowering 或仿真超过可用时间，可缩小触发分支所需的最少维度。同步更新 TileSim 和 TileLang 两端的 shape、tile 与输入，确认仍经过同一 kernel 分支，分别记录原 case 与缩小 case 的结果。
 
 ## 验证命令
 
@@ -406,16 +401,6 @@ cut -d',' -f11 output/accuracy/<model>_validation/VALIDATION_INDEX.csv | sort | 
 4. `batch_compare_results_*.json`：对比结果 JSON
 5. `camodel/batch_*_msprof/<NODE>/`：CAModel 原始数据
 6. `<family>/<node>/tilesim/`：TileSim trace 数据
-
-**结论统计示例**：
-```text
-33 cases total
-  accept_with_known_gap: 18
-  accept_with_time_gap: 7
-  approximation: 1
-  approximation_no_camodel: 2
-  fix_required: 5
-```
 
 ## 参考文件
 

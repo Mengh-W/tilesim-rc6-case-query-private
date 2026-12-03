@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import pytest
 
+from core.backend.planning.subtask_graph import SubTaskGraph
+from core.backend.planning.symbols import SymbolEnv
 from core.common.entity import DType, MemLoc
-from core.frontend.ir.mir.channel import ChannelDef
-from core.frontend.ir.mir.core import ForOp, FuncOp, IndexVar, MirOp, Module, TaskOp, Value
+from core.frontend.ir.mir.channel import ChannelDef, ChannelMode
+from core.frontend.ir.mir.core import ForOp, FuncOp, IfOp, IndexVar, MirOp, Module, TaskOp, Value
 from core.frontend.ir.mir.effects import Effect, TensorRegion
 from core.frontend.ir.mir.verifier import VerificationError, VerifyOptions, verify_module
 
@@ -26,7 +28,7 @@ def _pop(channel: str, token, consumer=0) -> MirOp:
     )
 
 
-def _module_with_channel(channel: ChannelDef, producer_body, consumer_body, producer_ranges=(1,)):
+def _module_with_channel(channel: ChannelDef, producer_body, consumer_body, producer_ranges=(1,), consumer_ranges=(1,)):
     return Module(
         [
             FuncOp(
@@ -34,7 +36,7 @@ def _module_with_channel(channel: ChannelDef, producer_body, consumer_body, prod
                 channels=[channel],
                 body=[
                     TaskOp("producer", [IndexVar("i")], list(producer_ranges), producer_body, attrs={"core_type": "AIC"}),
-                    TaskOp("consumer", [IndexVar("j")], [1], consumer_body, attrs={"core_type": "AIV"}),
+                    TaskOp("consumer", [IndexVar("j")], list(consumer_ranges), consumer_body, attrs={"core_type": "AIV"}),
                 ],
             )
         ]
@@ -69,7 +71,6 @@ def test_task_recurrence_accepts_previous_instance_token():
         TaskOp("finish", [], [], [_pop("state", 3)]),
     ])])
     verify_module(module)
-    from core.backend.planning.subtask_graph import SubTaskGraph
     graph = SubTaskGraph.from_func(module.funcs[0])
     assert graph.dependencies["step(0,)"] == {"seed()"}
     assert graph.dependencies["step(1,)"] == {"step(0,)"}
@@ -84,11 +85,108 @@ def test_empty_task_does_not_require_a_producer():
     verify_module(module)
 
 
-def test_token_coverage_rejects_unmatched_pop_token():
+def test_token_coverage_checks_only_the_active_ends_of_a_tile_chain():
+    pop = _pop("pipe", "t - 1")
+    step = TaskOp("step", [IndexVar("t")], [3], [
+        IfOp("t > 0", then_body=[pop]),
+        IfOp("t < 2", then_body=[_push("pipe", "t")]),
+    ])
+    module = Module([FuncOp("kernel", channels=[ChannelDef("pipe")], body=[step])])
+    verify_module(module)
+
+    step.body[0] = pop  # Removing the guard makes tile 0 consume token -1.
+    with pytest.raises(VerificationError, match=r"pop token\(s\) \[-1\] have no matching producer"):
+        verify_module(module)
+
+
+def test_nested_inactive_else_cannot_produce_a_token():
+    module = _module_with_channel(
+        ChannelDef("pipe"),
+        producer_body=[IfOp("i > 0", then_body=[
+            IfOp("i == 1", then_body=[_push("pipe", 0)], else_body=[_push("pipe", 7)]),
+        ])],
+        consumer_body=[_pop("pipe", 7)],
+        producer_ranges=(2,),
+    )
+    with pytest.raises(VerificationError, match=r"pop token\(s\) \[7\] have no matching producer"):
+        verify_module(module)
+
+
+@pytest.mark.parametrize(("extent", "pop"), [
+    (1, IfOp("j > 0", then_body=[_pop("pipe", 3)])),
+    (1, IfOp("ACTIVE[j]", then_body=[_pop("pipe", 3)])),
+    ("tiles", _pop("pipe", 3)),
+])
+def test_pop_that_may_never_run_does_not_require_a_producer(extent, pop):
+    module = _module_with_channel(
+        ChannelDef("pipe"), producer_body=[], consumer_body=[pop], consumer_ranges=(extent,),
+    )
+    verify_module(module)
+
+
+def test_conditional_queue_consumption_is_checked_after_input_binding():
+    reader = IfOp("ACTIVE[j]", then_body=[_pop("pipe", "j")])
+    module = _module_with_channel(
+        ChannelDef("pipe"), [IfOp("i == 1", then_body=[_push("pipe", "i")])], [reader],
+        producer_ranges=(2,), consumer_ranges=(2,),
+    )
+    verify_module(module)
+    graph = SubTaskGraph.from_func(module.funcs[0], symbols=SymbolEnv({"ACTIVE": [0, 1]}))
+    assert [(edge.src, edge.dst, edge.token) for edge in graph.edges] == [("producer(1,)", "consumer(1,)", 1)]
+    with pytest.raises(ValueError, match=r"Token has no producer: \('pipe', 0,"):
+        SubTaskGraph.from_func(module.funcs[0], symbols=SymbolEnv({"ACTIVE": [1, 1]}))
+
+    reader.condition = "j == 0 or ACTIVE[j]"
+    with pytest.raises(VerificationError, match=r"pop token\(s\) \[0\]"):
+        verify_module(module)
+
+
+def test_broadcast_fanout_requires_a_definite_publication():
+    writer = IfOp("ACTIVE[i]", then_body=[_push("pipe", "i")])
+    module = _module_with_channel(
+        ChannelDef("pipe", mode=ChannelMode.BROADCAST, fanout=2), [writer],
+        [IfOp("ACTIVE[j]", then_body=[_pop("pipe", "j", consumer=0)])], producer_ranges=(2,), consumer_ranges=(2,),
+    )
+    verify_module(module)
+    assert not SubTaskGraph.from_func(module.funcs[0], symbols=SymbolEnv({"ACTIVE": [0, 0]})).edges
+    with pytest.raises(ValueError, match="requires 2 distinct consumers"):
+        SubTaskGraph.from_func(module.funcs[0], symbols=SymbolEnv({"ACTIVE": [0, 1]}))
+
+    writer.condition = "i == 1 or ACTIVE[i]"
+    with pytest.raises(VerificationError, match=r"broadcast fanout 2 does not match consumers \[0\]"):
+        verify_module(module)
+
+
+def test_broadcast_fanout_counts_only_active_readers():
+    channel = ChannelDef("pipe", mode=ChannelMode.BROADCAST, fanout=2)
+    producer = TaskOp("producer", [], [], [_push("pipe", 0)])
+    readers = TaskOp("readers", [IndexVar("j")], [2], [
+        IfOp("j == 0", then_body=[_pop("pipe", 0, consumer="j")]),
+    ])
+    module = Module([FuncOp("kernel", channels=[channel], body=[producer, readers])])
+    with pytest.raises(VerificationError, match=r"broadcast fanout 2 does not match consumers \[0\]"):
+        verify_module(module)
+
+
+@pytest.mark.parametrize("condition", ["runtime_flag", None])
+def test_unresolved_condition_keeps_both_possible_branches(condition):
+    module = _module_with_channel(
+        ChannelDef("pipe"),
+        producer_body=[IfOp(condition, then_body=[_push("pipe", 0)], else_body=[_push("pipe", 1)])],
+        consumer_body=[_pop("pipe", 0), _pop("pipe", 1)],
+    )
+    verify_module(module)
+    module.funcs[0].body[1].body.append(_pop("pipe", 2))
+    with pytest.raises(VerificationError, match=r"pop token\(s\) \[2\] have no matching producer"):
+        verify_module(module)
+
+
+@pytest.mark.parametrize("token", [5, "5 if j == 0 else runtime_token"])
+def test_token_coverage_rejects_unmatched_pop_token(token):
     module = _module_with_channel(
         ChannelDef("pipe"),
         producer_body=[_push("pipe", 0)],
-        consumer_body=[_pop("pipe", 5)],
+        consumer_body=[_pop("pipe", token)], consumer_ranges=(2,),
     )
     with pytest.raises(VerificationError, match="pop token.*5.*no matching producer"):
         verify_module(module)

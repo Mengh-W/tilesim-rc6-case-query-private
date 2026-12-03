@@ -11,7 +11,7 @@ class MatMulTilingPredictor:
     MatMul tiling策略预测器
 
     按照 AscendC 的默认tiling策略，根据输入参数预测合适的tiling配置。当前只支持910B和310P芯片
-    策略说明见docs/guides/tiling/matmul_tiling_910b_310p.md
+    策略说明见本目录的 matmul_tiling_910b_310p.md。
     策略优先级从高到低：
     1. BL1FullloadWithFixpipeTiling
     2. AL1FullLoadTiling

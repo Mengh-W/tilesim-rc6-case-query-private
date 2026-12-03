@@ -1,5 +1,7 @@
 # TileSim DSL Programming Guide
 
+The [DSL API reference](../reference/dsl_api_reference.md) defines tasks, grids, tokens and channel parameters. The examples below show how these constructs model operator work.
+
 This guide is for people who write operator models. It explains how to write the current TileSim DSL so that it can lower to TS-MIR and run through EventEval or RooflineEval.
 
 TileSim DSL is a Python DSL for performance modeling. It encourages explicit local buffers, data movement, compute TileOps, synchronization, and schedulable tasks. Treat it as a model of hardware execution, not as a plain mathematical expression or a code generation template.
@@ -11,8 +13,11 @@ flowchart LR
     A["Python DSL"] --> B["TS-MIR"]
     B --> C["SubTaskGraph"]
     C --> D["ExecutionPlan"]
-    D --> E["EventEvaluator / RooflineEval"]
+    D --> E["EventEvaluator"]
     E --> F["OperatorResult"]
+    B --> G["LogicalGraph"]
+    G --> H["RooflineEval"]
+    H --> F
 ```
 
 When writing a DSL model, describe three things:
@@ -27,14 +32,14 @@ When writing a DSL model, describe three things:
 |---|---|---|
 | Operator function | `@T.prim_func` | A DSL function that can be lowered. |
 | Input/output tensors | `T.Tensor(shape, dtype)` | Operator arguments in GM. |
-| Schedulable unit | `T.task(name, grid=..., core_type=...)` | The basic task visible to Eval and Optim. |
+| Work template | `T.task(name, grid=..., core_type=...)` | Each grid coordinate expands into one schedulable SubTask. |
 | Local storage | `T.alloc.ub/l1/l0a/l0b/l0c(...)` | Explicit on-chip buffers. |
 | Data movement | `T.copy(src, dst, ...)` | Timed by movement TileOp costmodels. |
 | Compute | `T.compute.*(...)` | Timed by compute TileOp costmodels. |
 | Static loop inside a task | `for k in T.serial(n)` | Expanded when a subtask body is evaluated. |
 | CV communication | `T.QueuePipe` / `T.BroadcastPipe` | Producer-consumer dependencies and fanout. |
 
-`T.task` is the central TileSim DSL construct. Each task describes a unit of work that the backend can expand, place, schedule, and evaluate:
+The QK template below expands into `blocks` instances. The Softmax template expands into `blocks × 2` instances. Placement assigns their cores and lanes. [Task and grid](../reference/dsl_api_reference.md#task-与-grid)
 
 ```python
 with T.task("qk", grid=(blocks,), core_type="AIC") as bid:
@@ -43,8 +48,6 @@ with T.task("qk", grid=(blocks,), core_type="AIC") as bid:
 with T.task("softmax", grid=(blocks, 2), core_type="AIV") as (bid, lane):
     ...
 ```
-
-This makes scheduling, placement, pipelining, and producer-consumer relations explicit at the task/subtask level.
 
 ## Minimal Engineering Model
 
@@ -85,12 +88,12 @@ Notes:
 - `T.task(..., core_type="AIV")` marks this work as vector-side work.
 - `grid=(...)` determines how many subtasks will be created.
 - Slices affect both data movement size and compute shape.
-- Single indexes follow Python semantics: `x[i]` means one element. TileSim does not infer block size from `grid`; use explicit slices such as `x[i * block:(i + 1) * block]` for block movement.
+- For a one-dimensional tensor, `x[i]` selects one element. Use explicit slices such as `x[i * block:(i + 1) * block]` for block movement.
 - Timed compute TileOps should use `T.compute.xxx`. Top-level `T.xxx` is reserved for structured DSL entries.
 
 ## Cube / Matmul Model
 
-The following L0 matmul model uses `T.compute.gemm` as the public cube compute entry. The input and output buffer memory locations determine whether it lowers to high-level GEMM or lower-level MMAD.
+The following L0 matmul model uses `T.compute.gemm` as the public cube compute entry. Lowering selects GEMM or MMAD from the memory locations of the two input buffers.
 
 ```python
 from core.frontend.dsl import T
@@ -132,26 +135,26 @@ def matmul_l0(
             T.copy(B[k_start:k_end, col_start:col_end], B_l1[0:k_size, 0:col_size])
             T.copy(A_l1[0:row_size, 0:k_size], A_l0a[0:row_size, 0:k_size])
             T.copy(B_l1[0:k_size, 0:col_size], B_l0b[0:k_size, 0:col_size])
-            T.compute.gemm(
-                A_l0a[0:row_size, 0:k_size],
-                B_l0b[0:k_size, 0:col_size],
-                C_l0c[0:row_size, 0:col_size],
-                init=(ki == 0),
-            )
+            if ki == 0:
+                T.compute.gemm(A_l0a[0:row_size, 0:k_size], B_l0b[0:k_size, 0:col_size],
+                               C_l0c[0:row_size, 0:col_size], init=True)
+            else:
+                T.compute.gemm(A_l0a[0:row_size, 0:k_size], B_l0b[0:k_size, 0:col_size],
+                               C_l0c[0:row_size, 0:col_size], init=False)
 
         T.copy(C_l0c[0:row_size, 0:col_size], C[row_start:row_end, col_start:col_end])
 ```
 
 `T.compute.gemm` has two common lowering paths:
 
-- L0A/L0B inputs with an L0C accumulator: lowers to `ts.mmad`, which is useful when matching hardware MMAD traces.
+- Inputs in L0A and L0B, respectively, lower to `ts.mmad`. The example uses an L0C accumulator.
 - Non-L0 inputs: lowers to higher-level `ts.gemm`, which may include implicit movement components.
 
 For accuracy work against CAModel traces that expose MMAD, MTE1, and FIXPIPE events, prefer explicit L1 to L0A/L0B copies, `T.compute.gemm`, and L0C writeback.
 
 ## CV Fusion and Pipes
 
-On the target NPU, a CV group can be modeled as `1 AIC + 2 AIV`. If AIC produces one intermediate result and both AIV0 and AIV1 consume it, do not rely on workspace address aliasing to infer dependencies. Use a pipe:
+This example targets a CV group with one AIC and two AIV lanes. The AIC produces a tile and each AIV reader consumes a nonempty row range. `consumer=lane` identifies the logical reader of this token. Placement determines the physical core.
 
 ```python
 score_pipe = T.BroadcastPipe("score_workspace", shape=(BM, BN), dtype="float32",
@@ -188,6 +191,8 @@ T.copy(workspace[...], score_ub)   # AIV task
 
 It may let region analysis infer some RAW/WAR/WAW ordering, but it cannot express fanout, capacity, backpressure, or CV binding.
 
+One task instance may consume an existing token and publish a different token on the same pipe if the publications, readers and capacity permit it. To transform the **same token** in the same physical slot, use a single-producer fixed-slot Queue. The transforming instance calls `pop(token=t, stage=0)`, reads and rewrites the slot, then calls `push(token=t, slot=s, stage=1)`. These channel rules apply to AIC, AIV and MIX tasks. [Channel API](../reference/dsl_api_reference.md#跨-task-通道) · [FlashAttention staged example](cv_pipe_modeling_guide.md#flashattention-的同槽分阶段发布)
+
 ## When To Use MIX Tasks
 
 For most engineering models, prefer separate `AIC` and `AIV` tasks. This makes scheduling search and trace comparison easier.
@@ -198,8 +203,6 @@ Use a `MIX` task when the real kernel behaves like tightly coupled AIC/AIV work 
 with T.task("fa_single_s1", grid=(q_tiles,), core_type="MIX") as qb:
     ...
 ```
-
-A `MIX` task is useful for local AIC/AIV collaboration within one subtask. Cross-task CV communication still uses `bind="same_cv_group"`. One task must not both push and pop the same channel.
 
 ## Theoretical-Limit Models
 
@@ -220,81 +223,16 @@ If scheduling is irrelevant, omit `T.task`. If a theoretical model needs tiling 
 
 ## Where To Put Operator Code
 
-For engineering models, keep DSL kernels separate from operator entry classes:
+Engineering models normally keep two files under `ops/eng/<op>/<arch>/`. For example, the A2/A3 Add implementation uses:
 
-```text
-ops/eng/
-  dsl_kernels/
-    basic_vec_ops.py
-    matmul_ops.py
-    flash_attention_ops.py
-  vec_op/
-  cube_op/
-  cv_fused_op/
-```
-
-Rules:
-
-- `dsl_kernels/**` owns `@T.prim_func`, `T.define_symbol`, `T.task`, `T.copy`, `T.compute.*`, and pipes.
-- `vec_op/**`, `cube_op/**`, and `cv_fused_op/**` own operator entry classes, registration, input checks, dynamic shape binding, tiling, and core mapping.
-- Operator entry classes should reference kernels via `operator_dsl = kernel_func`.
-- Do not define DSL kernels inside operator entry class files.
-
-Operator entry class skeleton:
-
-```python
-from core.common.register import Register
-from core.common.type import OpType
-from core.ops import EngineeringOperator
-from ops.eng.add.a2a3.dsl import add_l0
-
-
-@Register.Operator(OpType.Add)
-class Add(EngineeringOperator):
-    operator_dsl = add_l0
-
-    def _input_check(self):
-        ...
-
-    def _dynamic_shape_assign(self):
-        shape = self._input_shape("x1")
-        return {
-            "ROW": shape[0],
-            "COL": shape[1],
-            "TM": self.tiling.get("tm", 128),
-            "dtype_x": self._input_dtype("x1"),
-            "dtype_y": self._output_dtype("y"),
-        }
-```
+- `dsl.py` for `add_l0`, its symbols, tile ranges, data movement and compute. [Add DSL](../../ops/eng/add/a2a3/dsl.py)
+- `operator.py` for `EngAdd`, which binds `operator_dsl = add_l0`, validates inputs, and supplies shape, dtype and tiling values through `_dynamic_shape_assign()`. [Add operator](../../ops/eng/add/a2a3/operator.py)
 
 ## Common APIs
 
-| API | Usage |
-|---|---|
-| `T.define_symbol(n)` | Declare symbolic parameters used in DSL code. |
-| `@T.prim_func` | Mark a function as a TileSim DSL kernel. |
-| `T.Tensor(shape, dtype)` | Annotate function argument shape and dtype. |
-| `T.task(name, grid=..., core_type="AIC/AIV/MIX")` | Declare schedulable work. |
-| `T.serial(n)` | Serial loop inside a task. |
-| `T.alloc.gm/ub/l1/l0a/l0b/l0c(shape, dtype)` | Declare storage. |
-| `T.copy(src, dst, **attrs)` | Model data movement. |
-| `T.compute.add/sub/mul/div/max/min(...)` | Binary vector compute. |
-| `T.compute.abs/exp/log/sqrt/relu/cast/muls(...)` | Unary or scalar vector compute. |
-| `T.compute.reduce_sum/reduce_max/reduce_min(...)` | Reduction compute. |
-| `T.compute.broadcast/view(...)` | Broadcast or view. |
-| `T.compute.gemm(...)` | Cube compute; L0A/L0B/L0C path can match MMAD. |
-| `T.compute.topk/fill/cumsum(...)` | Special vector ops; check coverage before using them for accuracy work. |
-| `T.scatter(src, dst, ...)` | Scatter-like modeling entry; check coverage first. |
-| `T.QueuePipe(...)` | One-to-one or multi-producer token channel. |
-| `T.BroadcastPipe(...)` | One-to-many token channel. |
-| `T.sync.barrier_all()` | Explicit barrier dependency; currently mostly zero-latency sync structure. |
-| `T.ceildiv/T.min/T.max` | Shape, grid, tile-tail, and bound helpers. |
+For task, allocation, copy, compute and pipe signatures and defaults, see the [DSL API reference](../reference/dsl_api_reference.md).
 
-Costmodel coverage:
-
-- `docs/reference/tileop_dsl_costmodel_matrix.md`
-- `docs/reference/tileop_costmodel_coverage.md`
-- `docs/development/known_issues.md`
+Use the [TileOp registry](../costmodel/tileop_costmodel_registry.md) to resolve the handler for the target architecture.
 
 ## Programming Principles
 
@@ -323,20 +261,14 @@ Costmodel coverage:
 | `T.alloc_ub(shape, dtype)` | `T.alloc.ub(shape, dtype)` |
 | `T.barrier_all()` | `T.sync.barrier_all()` |
 | `T.copy(workspace, ub)` as CV sync | `pipe.pop(...)`, then `T.copy(pipe[0:m, 0:n], ub)` |
-| `@T.prim_func` inside operator entry class files | Put kernels under `ops/eng/<op>/<arch>/dsl.py**` |
+| `@T.prim_func` inside operator entry class files | Put kernels under `ops/eng/<op>/<arch>/dsl.py` |
 
 ## Minimal Verification
 
 Structure guard:
 
 ```bash
-PYTHONPATH=. pytest tests/ut/ops/eng/test_ops_structure.py -q
-```
-
-TileOp coverage check:
-
-```bash
-PYTHONPATH=. python scripts/maintenance/generate_tileop_coverage.py --check
+PYTHONPATH=. pytest tests/ut/ops/engineering_model/test_ops_structure.py -q
 ```
 
 For accuracy work, export a Chrome tracing JSON and inspect:

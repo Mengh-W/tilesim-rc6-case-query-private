@@ -2,9 +2,7 @@
 
 这份文档只讲工程可达这条链路，也就是用户要估一个算子在某个硬件配置上的实际可达耗时。代码里它对应 `BackendType.ENG`、`EngineeringOperator`、`mir_module_to_eng_sim` 这一条路。
 
-先说一句总览：
-
-用户给一个算子请求，前端先把它变成 TileSim 看得懂的步骤；中间层检查这些步骤有没有写错，并决定每个小步骤放到哪个核、按什么顺序跑；后端逐个步骤估耗时，最后把总耗时、各部分耗时、搬运量、trace 等结果装回 `OperatorResult`。
+DSL 和外部工程 IR 在前端转为 [TS-MIR](../design/ts_mir_spec.md)。Verifier 检查操作与访问约束后，默认 Planner 展开 task，给每个 subtask 绑定核与 lane，并生成满足依赖的顺序。Evaluation 重放[执行计划](../design/evaluation_api_design.md)，根据资源、同步和 TileOp 成本计算事件时间，汇总到 `OperatorResult`。各模块目录见[工程结构](project_structure.md)。
 
 ## 先把几个代码名翻译成人话
 

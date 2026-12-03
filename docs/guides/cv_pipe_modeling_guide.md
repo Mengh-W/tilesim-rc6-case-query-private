@@ -1,5 +1,7 @@
 # CV Pipe 建模说明
 
+本文用 CV 算子的生产者、消费者和缓冲槽说明如何选择通道。构造参数、绑定范围、视图和阶段约束统一见 [DSL API 的跨 task 通道](../reference/dsl_api_reference.md#跨-task-通道)。
+
 本文档固化工程可达模型中的 CV 通信规则，适用于 `1 AIC + 2 AIV` 核组结构下的 AIC/AIV 生产消费流水。
 
 ## 为什么不用裸 workspace copy
@@ -67,34 +69,33 @@ with T.task("read_full_tile", grid=(tiles, 2), core_type="AIV") as (i, lane):
 
 ## Fanout 与 producers
 
-AIC push 一次、AIV0/AIV1 各 pop 一次：
+下例只展示同步，假设在一个 CV group 中运行。前两块各有两个读者，尾块只有一个。发布时的 `fanout` 要与该 token 实际执行的 `pop` 数一致。
 
 ```python
-pipe = T.BroadcastPipe(capacity=2, fanout=2, bind="same_cv_group")
-pipe.push(token=token)
-pipe.pop(token=token, consumer=0)
-pipe.pop(token=token, consumer=1)
+pipe = T.BroadcastPipe(capacity=2, fanout=2)
+with T.task("publish", grid=(3,), core_type="AIC") as tile:
+    if tile == 2:
+        pipe.push(token=tile, fanout=1)
+    else:
+        pipe.push(token=tile)
+
+with T.task("read", grid=(3, 2), core_type="AIV") as (tile, lane):
+    if tile < 2 or lane == 0:
+        pipe.pop(token=tile, consumer=lane)
 ```
 
-若尾块只有一个读者，生产者在同一条 pipe 上指定本次读者数。该读者消费后即可释放尾块的槽。
-
-```python
-pipe.push(token=tail, fanout=1)
-pipe.pop(token=tail, consumer=0)
-```
-
-两个生产者也可以共同发布给一个读者。下例各条调用分别位于对应的生产或消费 task 中。
+多个生产者也可共同发布一个 token。下面用两个 AIV 实例生产，另一个 AIC 实例消费。两个生产者都指定本次只有一个读者；若仅其中一个传 `fanout=1`，另一个会继承默认值 2，规划时报错。
 
 ```python
 pipe = T.BroadcastPipe(capacity=1, producers=2, fanout=2)
-pipe.push(token=i, fanout=1)  # 生产者 A
-pipe.push(token=i, fanout=1)  # 生产者 B
-pipe.pop(token=i, consumer=0)  # 等两个生产者都已发布
+with T.task("write_part", grid=(2,), core_type="AIV") as part:
+    pipe.push(token=0, fanout=1)
+
+with T.task("read_joined", grid=(1,), core_type="AIC") as tile:
+    pipe.pop(token=0, consumer=0)
 ```
 
-若 B 省略 `fanout`，它将继承声明值 2，与 A 的 1 不一致，该 token 的发布会报错。
-
-第一版只表达同步和搬运时间，不隐含 reduce/accumulate 语义。如果多个 producer 写同一 pipe workspace，算子 DSL 必须通过 copy slice 明确说明这是覆盖、拼接还是后续归约。
+有数据交接时，用 `pipe[...]` 的切片表达各生产者写入的区间。如果需要累加，还要在 DSL 中写出相应计算。
 
 ## KVQuant 的 L1 三缓冲
 
@@ -128,7 +129,7 @@ A5 的 KVQuant 和 SparseFlashAttention 在每组 workspace 最多处理一个 q
 
 ## FlashAttention 的同槽分阶段发布
 
-arch22 的 BMM1 将 FP32 QK 写入 GM，Vec1 分行块读 QK，将 cast 后的 FP16/BF16 P 写回同一槽，BMM2 再将 P 读入 L1。三个任务共享一个固定槽 Queue。以下节选用 `T.copy` 简写实际算子的 Fixpipe、DataCopy 和 ND2NZ DataCopy。
+arch22 的 BMM1 将 FP32 QK 写入 GM，Vec1 分行块读 QK，将 cast 后的 FP16/BF16 P 写回同一槽，BMM2 再将 P 读入 L1。三个任务通过单生产者固定槽 Queue 交接同一个 token。下面分别节选三个 task 的主体。每个主体里的 `token` 和 `gm_slot` 由当前 tile 的相同映射计算，`T.copy` 简写实际算子的 Fixpipe、DataCopy 和 ND2NZ DataCopy。
 
 ```python
 QK_READY = 0
@@ -137,14 +138,22 @@ slot_cols = T.ceildiv(BLOCK_M * KV_TILE, 128) * 128 // BLOCK_M
 score_pipe = T.QueuePipe("fa_mm1_stage1", shape=(BLOCK_M, slot_cols),
                          dtype="float32", capacity=4, fixed_slots=True, ordered_tokens=True)
 
-# BMM1 逐列块写入 QK，最后发布整块。
+```
+
+BMM1 task 逐列块写入 QK，最后发布整块。
+
+```python
 for nr in T.serial(bmm1_chunks):
     # chunk_start、chunk_end 和 chunk_size 由当前列块决定。
     T.copy(S_L0[0:q_count, 0:chunk_size],
            score_pipe[0:q_count, chunk_start:chunk_end], gm_strides=(k_count, 1))
 score_pipe.push(token=token, slot=gm_slot, stage=QK_READY)
 
-# Vec1 逐行块读取 QK，完成 softmax 和 cast 后写入紧密排列的 P。
+```
+
+同一个 Vec1 task 实例先消费阶段 0，逐行块做 softmax、cast 并写回，再发布阶段 1。
+
+```python
 score_pipe.pop(token=token, stage=QK_READY)
 p_dst = score_pipe.view(shape=(q_count, k_count), dtype=C_TYPE)
 for vi in T.serial(T.ceildiv(q_count, VEC1_S1_BLOCK)):
@@ -157,11 +166,17 @@ for vi in T.serial(T.ceildiv(q_count, VEC1_S1_BLOCK)):
     T.copy(P_UB[0:hi-lo, 0:k_count], p_dst[lo:hi, 0:k_count])
 score_pipe.push(token=token, slot=gm_slot, stage=P_READY)
 
-# BMM2 读取 P 后，同槽才能交给下一轮 BMM1。
+```
+
+BMM2 task 消费阶段 1 并读取 P。它完成最后读取后，槽才能交给下一轮 BMM1。
+
+```python
 score_pipe.pop(token=token, stage=P_READY)
 p_src = score_pipe.view(shape=(q_count, k_count), dtype=C_TYPE)
 T.copy(p_src, P_L1[0:q_count, 0:k_count])
 ```
+
+在 Vec1 中把 `push` 放到 `pop` 之前、跳过一个 stage 或把同一 token 的下一阶段写到另一槽，都会使规划报错。[阶段序列回归](../../tests/ut/core/backend/planning/test_subtask_edges.py)
 
 槽按最大 QK tile 分配，尾块 P 的行距取实际 `k_count` 个半精度元素。Vec1 按行从前往后处理，每块 P 写回前已读完它会覆盖的 QK。跨 token 复用同槽时，首个 QK 写等待上一轮最后一个 P 读结束，另一个 ping/pong 槽可以并行。[FlashAttention 算子 DSL](../../ops/eng/flash_attention/a2a3_ascend_c/dsl.py)
 

@@ -408,16 +408,21 @@ def _verify_channel_flow(body: list[MirNode], channels: dict[str, ChannelDef], c
         channel_ctx = ctx.child(channel=channel_name)
         pushes = [access for access in accesses if access.op.op == "ts.channel_push" and access.op.attrs.get("channel") == channel_name]
         pops = [access for access in accesses if access.op.op == "ts.channel_pop" and access.op.attrs.get("channel") == channel_name]
-        if pops and not pushes and not channel.attrs.get("external"):
-            _fail(channel_ctx, "pop has no producer; mark channel attrs external=True to allow external input")
-        if pops and not pushes and channel.attrs.get("external"):
-            continue
-        # Distinct publications can have different reader IDs. Verify exact counts
-        # per token after task indices and binding domains are resolved by planning.
-        if channel.mode is ChannelMode.BROADCAST and pops and all(a.op.attrs.get("fanout") is None for a in pushes):
-            consumers = _static_consumers(channel, pops)
+        # All possible readers give an upper bound for a definite publication.
+        if channel.mode is ChannelMode.BROADCAST and any(
+            a.op.attrs.get("fanout") is None and a.is_reachable(definite_only=True) for a in pushes
+        ):
+            consumers = _static_consumers(channel, [a for a in pops if a.is_reachable()])
             if consumers is not None and len(consumers) < channel.fanout:
                 _fail(channel_ctx, f"broadcast fanout {channel.fanout} does not match consumers {sorted(consumers)}")
+        if channel.attrs.get("external"):
+            continue
+        pops = [access for access in pops if access.is_reachable(definite_only=True)]
+        if not pops:
+            continue
+        pushes = [access for access in pushes if access.is_reachable()]
+        if not pushes:
+            _fail(channel_ctx, "pop has no producer; mark channel attrs external=True to allow external input")
         _verify_token_coverage(channel, pushes, pops, channel_ctx)
 
 
@@ -431,7 +436,7 @@ def _verify_token_coverage(
     if channel.attrs.get("external") or not pushes or not pops:
         return
     push_tokens = _static_token_set(pushes)
-    pop_tokens = _static_token_set(pops)
+    pop_tokens = _static_token_set(pops, definite_only=True)
     if push_tokens is None or pop_tokens is None:
         return
     unmatched = sorted(tok for tok in pop_tokens if tok not in push_tokens)
@@ -441,22 +446,28 @@ def _verify_token_coverage(
 
 @dataclass(frozen=True)
 class _ChannelAccessCtx:
-    """处理 `_ChannelAccessCtx` 的职责。"""
     op: MirOp
     task: TaskOp | None
+    conditions: tuple[tuple[Any, bool], ...]
+
+    def is_reachable(self, *, definite_only: bool = False) -> bool:
+        if not self.conditions:
+            return not definite_only or self.task is None or all((_static_int(n) or 0) > 0 for n in self.task.ranges)
+        return next(_active_bindings(self, definite_only=definite_only), None) is not None
 
 
-def _iter_channel_accesses(nodes: list[MirNode], task: TaskOp | None = None):
-    """遍历channel accesses相关内容。"""
+def _iter_channel_accesses(
+    nodes: list[MirNode], task: TaskOp | None = None, conditions: tuple[tuple[Any, bool], ...] = (),
+):
     for node in nodes:
         if isinstance(node, TaskOp):
             if all(_static_int(extent) != 0 for extent in node.ranges):
-                yield from _iter_channel_accesses(node.body, node)
+                yield from _iter_channel_accesses(node.body, node, conditions)
         elif isinstance(node, IfOp):
-            yield from _iter_channel_accesses(node.then_body, task)
-            yield from _iter_channel_accesses(node.else_body, task)
+            yield from _iter_channel_accesses(node.then_body, task, (*conditions, (node.condition, True)))
+            yield from _iter_channel_accesses(node.else_body, task, (*conditions, (node.condition, False)))
         elif isinstance(node, MirOp) and node.op in {"ts.channel_push", "ts.channel_pop"}:
-            yield _ChannelAccessCtx(node, task)
+            yield _ChannelAccessCtx(node, task, conditions)
 
 
 def _static_consumers(channel: ChannelDef, pops: list[_ChannelAccessCtx]) -> set[int] | None:
@@ -469,49 +480,65 @@ def _static_consumers(channel: ChannelDef, pops: list[_ChannelAccessCtx]) -> set
                 consumers.add(0)
                 continue
             return None
-        expanded = _expand_static_consumer(consumer, access.task)
+        expanded = _expand_static_consumer(consumer, access)
         if expanded is None:
             return None
         consumers.update(expanded)
     return consumers
 
 
-def _expand_static_consumer(consumer: Any, task: TaskOp | None) -> set[int] | None:
-    """处理 `_expand_static_consumer` 的职责。"""
+def _active_bindings(access: _ChannelAccessCtx, *, definite_only: bool = False):
+    task = access.task
+    indices, extents = (task.indices, task.ranges) if task else ([], [])
+    ranges = [_static_int(extent) for extent in extents]
+    if not definite_only and None in ranges:
+        ranges = [size if size is not None else _static_int(index.range) for index, size in zip(indices, ranges)]
+    if len(indices) != len(extents) or None in ranges:
+        if definite_only:
+            return  # A symbolic grid may have no instances.
+        # Without a static grid, check the predicates once with the indices unbound.
+        indices, ranges = [], []
+    names = [index.name for index in indices]
+    for combo in itertools.product(*(range(int(value)) for value in ranges)):
+        env = dict(zip(names, combo, strict=True))
+        for condition, then_branch in access.conditions:
+            selected = _static_int(condition, env)
+            if selected is None and not definite_only:
+                continue
+            if selected is None or bool(selected) != then_branch:
+                break
+        else:
+            yield env
+
+
+def _expand_static_consumer(consumer: Any, access: _ChannelAccessCtx, *, definite_only: bool = False) -> set[int] | None:
     value = _static_int(consumer)
     if value is not None:
         return {value}
-    if not isinstance(consumer, str) or task is None:
-        return None
-    ranges = [_static_int(index.range if index.range is not None else task.ranges[idx]) for idx, index in enumerate(task.indices)]
-    if any(value is None for value in ranges):
-        return None
-    names = [index.name for index in task.indices]
+    if not isinstance(consumer, str):
+        return set() if definite_only else None
     values: set[int] = set()
-    for combo in itertools.product(*(range(int(value)) for value in ranges)):
-        env = dict(zip(names, combo, strict=True))
-        try:
-            evaluated = _eval_static_expr(consumer, env)
-        except Exception:
+    for env in _active_bindings(access, definite_only=definite_only):
+        evaluated = _static_int(consumer, env)
+        if evaluated is not None:
+            values.add(evaluated)
+        elif not definite_only:
             return None
-        if not isinstance(evaluated, int):
-            return None
-        values.add(evaluated)
     return values
 
 
-def _static_token_set(accesses: list[_ChannelAccessCtx]) -> set[int] | None:
+def _static_token_set(accesses: list[_ChannelAccessCtx], *, definite_only: bool = False) -> set[int] | None:
     """处理 `_static_token_set` 的职责。"""
     tokens: set[int] = set()
     for access in accesses:
-        values = _expand_static_consumer(access.op.attrs.get("token"), access.task)
+        values = _expand_static_consumer(access.op.attrs.get("token"), access, definite_only=definite_only)
         if values is None:
             return None
         tokens.update(values)
     return tokens
 
 
-def _static_int(value: Any) -> int | None:
+def _static_int(value: Any, env: dict[str, int] | None = None) -> int | None:
     """处理 `_static_int` 的职责。"""
     if isinstance(value, bool):
         return int(value)
@@ -519,10 +546,10 @@ def _static_int(value: Any) -> int | None:
         return value
     if isinstance(value, str):
         stripped = value.strip()
-        if stripped.startswith("(") and stripped.endswith(")"):
+        if env is None and stripped.startswith("(") and stripped.endswith(")"):
             stripped = stripped[1:-1].strip()
         try:
-            evaluated = _eval_static_expr(stripped, {})
+            evaluated = _eval_static_expr(stripped, env or {})
         except Exception:
             return None
         return evaluated if isinstance(evaluated, int) else None

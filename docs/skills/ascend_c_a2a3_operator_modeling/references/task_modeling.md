@@ -1,14 +1,10 @@
 # Task Modeling For Ascend C A2/A3 Kernels
 
-## Definition
+## Map source work to task instances
 
-TileSim `T.task` is not an Ascend C syntax construct. In A2/A3 models, it is a modeling unit used to express scheduling, dependencies, CV group placement, and event evaluation.
+A `T.task` declaration defines a template. Each grid index tuple creates one subtask instance. In an A2/A3 pipeline where a stage hands off one logical tile at a time, one instance can represent one invocation of that stage for that tile. Determine the grid from the source loop bounds and keep loops that reuse the same core binding inside the instance. [Task and grid](../../../reference/dsl_api_reference.md#task-与-grid)
 
-For Ascend C pipeline kernels, prefer this definition:
-
-> A TileSim task is one source logical tile executing one pipeline stage invocation.
-
-This is more precise than mapping tasks to C++ functions or to algorithm names.
+For example, the arch22 FlashAttention `bmm1_qk` task has grid `(B, N, q_tiles, kv_tiles)`. With `B=N=1`, two query tiles and three KV tiles, the planner creates six BMM1 instances. Within each instance, `T.serial(bmm1_chunks)` iterates over base-N blocks, issuing MMAD and Fixpipe for each block. Moving this loop index into the grid would turn the blocks into independently schedulable work and change the tile-level handoff to Vec1. [Kernel model](../../../../ops/eng/flash_attention/a2a3_ascend_c/dsl.py) · [Ascend C source mapping](../../../../ops/eng/flash_attention/a2a3_ascend_c/TILEOP_SOURCE_MAPPING.md)
 
 ## First Find The Source Logical Tile
 
@@ -51,7 +47,7 @@ TileSim may model these as separate stage tasks:
 | `bmm2_*` | second Matmul stage | logical tile count |
 | `vec2_*` | accumulation/output vector stage | logical tile count |
 
-The count check is based on the total stage invocations, not the number of task names.
+Compare the number of active stage invocations with the model's instances for the same tile domain. For a guarded instance, count the work on the branch that actually executes.
 
 ## Algorithmic-Stage Modeling Is Allowed
 

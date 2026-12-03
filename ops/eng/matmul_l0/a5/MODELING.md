@@ -7,6 +7,8 @@ contract BF16/BF16 -> BF16, ND/ND, `transpose_x1=false`,
 
 ## Source routing
 
+The [950PR_9599 MatMul tiling reference](matmul_tiling_950pr_9599.md) describes the Ascend C strategies across input types.
+
 The source baseline is `ops-nn` commit
 `896567f7501fac91387bcbfac6f87a66e1ad09da`.  The Arch35 host strategy order is `K_EQUAL_ZERO`, FP32 `TO_MUL`, FP32
 `TO_MULTI_MUL`, `BASIC_STREAM_K`, then `BASIC_ASWT`.  For BF16, only the last

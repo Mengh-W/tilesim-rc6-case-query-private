@@ -2,7 +2,7 @@
 
 本文用于指导 A5 / Arch35 RegBase 源码的建模：如何判断一段 Ascend C 代码是高阶封装、MicroAPI，还是最终需要映射到 TileSim VF / 微指令的操作；以及如何把高阶 helper 展开到可建模的微指令序列。
 
-这份表不是硬件 ISA 手册。它的定位是 TileSim 建模参考：先依据本地 `ops-nn` 源码和 CANN 包头文件建立候选映射，再用 `msprof op simulator --soc-version=Ascend950PR_9599` 产生的 CAModel `trace.json` / `*_instr_exe.csv` 校准最终指令名、数量和数据量。
+先用算子源码和所用 CANN 版本的头文件确认分支与指令 form，再用目标 SoC 的 CAModel 指令数据核对次数和字节。算子显式 VF DSL 与 Ascend C API handler 各自选择表达，表中可直接写出的指令仍须对目标后端和 dtype 核实支持。例见 [A5 AddRMSNorm 的显式 VF](../../ops/eng/add_rms_norm/a5/normal.py) 与 [Reg::Sqrt handler](../../core/backend/tile_op_costmodel/ascend_c_api/reg_api/sqrt.py)。
 
 ## 术语分层
 
@@ -50,15 +50,15 @@
 2. 找 helper 定义：优先在当前算子目录、`norm_common`、公共 `op_kernel` 中查找函数实现。
 3. 展开 helper：把 `LoadRegForDtype`、`StoreRegForDtype` 这类函数展开成 `DataCopy` / `Cast` / `DataCopy` 序列。
 4. 建立候选微指令：根据 MicroAPI 名称、dtype、`LoadDist` / `StoreDist` 生成 TileSim `T.vinst.*` 或 `VPLACEHOLDER`。
-5. 跑 CAModel 校准：使用 `msprof op simulator --soc-version=Ascend950PR_9599`，比对 `trace.json` 和 `*_instr_exe.csv` 的指令名、数量、泳道、数据量。
+5. 跑 CAModel 校准：使用与该 case 的 SoC 匹配的 `msprof op simulator`，比对 `trace.json` 和 `*_instr_exe.csv` 的指令名、数量、泳道、数据量。
 6. 更新 TileSim：已确认且当前 VFSim 可执行的映射写成 VF 指令；已确认但当前 VFSim / TileSim 表达不了的操作写 `VPLACEHOLDER`。此时 `source_op` 必须写目标微指令 / 指令序列名，原始 CANN API 写入 `source_api`，并按需保留 `dist` / `target_sequence` / `reason`。
 
 ## 已确认的 helper 展开
 
 本节依据本地源码：
 
-- `/Users/wangxingkai/CLionProjects/ops-nn/norm/norm_common/op_kernel/reduce_common_regbase.h`
-- `/Users/wangxingkai/CLionProjects/ops-nn/norm/add_rms_norm/op_kernel/arch35/add_rms_norm_regbase_common.h`
+- `ops-nn/norm/norm_common/op_kernel/reduce_common_regbase.h`
+- `ops-nn/norm/add_rms_norm/op_kernel/arch35/add_rms_norm_regbase_common.h`
 
 ### `LoadRegForDtype<T>`
 
@@ -83,8 +83,8 @@ __aicore__ inline void LoadRegForDtype(__local_mem__ T* src, RegTensor<float>& d
 
 | dtype | 展开结果 | TileSim 建模 |
 | --- | --- | --- |
-| `float` | `DataCopy<float, DIST_NORM>` | `T.vinst.vlds(dst)` |
-| `half` / `bfloat16_t` | `DataCopy<T, DIST_UNPACK_B16>` + `Cast<float, T>` | `T.vinst.vlds(tmp)` + `T.vinst.vcvt_f16_to_f32(dst, tmp)`；BF16 先用 placeholder 或注明近似。 |
+| `float` | `DataCopy<float, DIST_NORM>` | `T.vinst.vlds(dst, ub_region)` |
+| `half` / `bfloat16_t` | `DataCopy<T, DIST_UNPACK_B16>` + `Cast<float, T>` | `T.vinst.vlds(tmp, ub_region, catalog_mode="UNPK_B16")`，再按 dtype 使用 `vcvt_f16_to_f32` 或 `vcvt_bf16_to_f32`。 |
 
 ### `StoreRegForDtype<T>`
 
@@ -109,34 +109,28 @@ __aicore__ inline void StoreRegForDtype(__local_mem__ T* dst, RegTensor<float>& 
 
 | dtype | 展开结果 | TileSim 建模 |
 | --- | --- | --- |
-| `float` | `DataCopy<float, DIST_NORM>` | `T.vinst.vsts(src)` |
-| `half` / `bfloat16_t` | `Cast<T, float>` + `DataCopy<T, DIST_PACK_B32>` | `T.vinst.vcvt_f32_to_f16(tmp, src)` + `T.vinst.vsts(tmp)`；BF16 先用 placeholder 或注明近似。 |
+| `float` | `DataCopy<float, DIST_NORM>` | `T.vinst.vsts(ub_region, src, mask)` |
+| `half` / `bfloat16_t` | `Cast<T, float>` + `DataCopy<T, DIST_PACK_B32>` | 按 dtype 使用 `vcvt_f32_to_f16` 或 `vcvt_f32_to_bf16`，再用 `T.vinst.vsts(ub_region, tmp, mask, catalog_mode="PK_B32")`。 |
 
 ## MicroAPI 映射表
 
-| 源码 MicroAPI / helper | 语义 | 候选 CCE / VF 指令 | TileSim 当前表达 | 置信度 | 校验要求 |
-| --- | --- | --- | --- | --- | --- |
-| `RegTensor<T>` | VF 寄存器对象 | 无独立指令 | `T.alloc_reg` / 操作数 | 高 | 不计指令数量。 |
-| `MaskReg` / `CreateMask` / `UpdateMask` | 谓词 / mask 设置 | `plt_b8/b16/b32(..., POST_UPDATE)` / `pset_b*` | `VPLACEHOLDER(source_op="PLT_POST_UPDATE", source_api="UpdateMask")` | 中 | 看 CAModel 是否出现独立 mask 指令；即使 VFSim 暂不支持，也记录目标指令名。 |
-| `DataCopy<T, LoadDist::DIST_NORM>(reg, ub)` | UB 到寄存器常规加载 | `VLDS` / load 类 | `T.vinst.vlds(reg)` | 高 | 核对 load 数量和元素数。 |
-| `DataCopy<T, LoadDist::DIST_UNPACK_B16>(reg, ub)` | B16 加载并按布局 unpack | `VLDS` + unpack 语义 | `T.vinst.vlds(tmp)`，必要时加 `VCVT` 或 placeholder | 中 | 半精度 / BF16 必须用 CAModel 确认是否拆成 load+convert。 |
-| `DataCopy<float, LoadDist::DIST_BRC_B32>(reg, ub)` | scalar B32 broadcast load | `vlds` with `LoadDist::DIST_BRC_B32` | `VPLACEHOLDER(source_op="VLDS_DIST_BRC_B32", source_api="DataCopy<LoadDist::DIST_BRC_B32>", dist="DIST_BRC_B32")`，或未来给 `vlds` 增加 dist metadata | 高 | CANN 已坐实是 `vlds`，TileSim 还缺 dist 表达。 |
-| `DataCopy<T, StoreDist::DIST_NORM>(ub, reg, mask)` | 寄存器常规写回 UB | `VSTS` / store 类 | `T.vinst.vsts(reg)` | 高 | 核对 store 数量和元素数。 |
-| `DataCopy<T, StoreDist::DIST_PACK_B32>(ub, reg, mask)` | B32 pack 后写回 B16 | `vsts` with `StoreDist::DIST_PACK_B32`，常配合前置 `vcvt` | `T.vinst.vcvt_f32_to_f16(tmp, reg)` + `VPLACEHOLDER(source_op="VSTS_DIST_PACK_B32", source_api="DataCopy<StoreDist::DIST_PACK_B32>", dist="DIST_PACK_B32")`；未来改成 dist-aware `vsts` | 高 | CANN 已坐实是 `vsts`，TileSim 还缺 dist 表达。 |
-| `DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ub, reg, VL1)` | 只写第一个 B32 lane | `vsts` with `StoreDist::DIST_FIRST_ELEMENT_B32` | `VPLACEHOLDER(source_op="VSTS_DIST_FIRST_ELEMENT_B32", source_api="DataCopy<StoreDist::DIST_FIRST_ELEMENT_B32>", dist="DIST_FIRST_ELEMENT_B32")`；未来改成 dist-aware `vsts` | 高 | CANN 已坐实是 `vsts`，TileSim 还缺 dist 表达。 |
-| `Add(dst, a, b, mask)` | 向量加 | `VADD` | `T.vinst.vadd(dst, a, b)` | 高 | 核对数量。 |
-| `Adds(dst, a, scalar, mask)` | 向量加标量 | `VADDS` | `T.vinst.vadds(dst, a, scalar)` | 高 | 核对数量。 |
-| `Mul(dst, a, b, mask)` | 向量乘 | `VMUL` | `T.vinst.vmul(dst, a, b)` | 高 | 核对数量。 |
-| `Muls(dst, a, scalar, mask)` | 向量乘标量 | `VMULS` | `T.vinst.vmuls(dst, a, scalar)` | 高 | 核对数量。 |
-| `Div(dst, a, b, mask)` | 向量除 | `VDIV` | `T.vinst.vdiv(dst, a, b)` | 高 | 核对数量和 latency。 |
-| `Sqrt(dst, a, mask)` | 向量开方 | 默认路径为 `vsqrt`；高精度模式会展开为多条指令 | `VPLACEHOLDER(source_op="VSQRT", source_api="Sqrt")`，等 VFSim 支持后补 `VSQRT` | 高 | CANN 已坐实默认下沉为 `vsqrt`，TileSim 当前无 `VSQRT`。 |
-| `Duplicate(dst, scalar, mask)` | 标量广播到寄存器 | `VDUP` | `T.vinst.vdup(dst, scalar)` | 中 | 看 CAModel 是否将常量折叠。 |
-| `Cast<float, half/bfloat16_t>` | B16 到 FP32 | `VCVT_F16_TO_F32` / BF16 变体 | `T.vinst.vcvt_f16_to_f32`；BF16 用 placeholder 或注明近似 | 中 | dtype 必须区分。 |
-| `Cast<half/bfloat16_t, float>` | FP32 到 B16 | `VCVT_F32_TO_F16` / BF16 变体 | `T.vinst.vcvt_f32_to_f16`；BF16 用 placeholder 或注明近似 | 中 | dtype 必须区分。 |
-| `ReduceSum(dst, src, mask)` | 寄存器内 reduce sum | B64 以外的普通路径为 `vcadd`；B64 会拆多条 | `T.vinst.vcadd(dst, src)` | 高 | CANN 已坐实 AddRMSNorm 普通路径为 `vcadd`，VFSim 支持 `VCADD`。 |
-| `LocalMemBar<...>()` | VF 内存依赖屏障 | `mem_bar(...)`，如 `VEC_STORE -> VEC_LOAD` 为 `mem_bar(VST_VLD)` | `VPLACEHOLDER(source_op="MEM_BAR_VST_VLD", source_api="LocalMemBar<VEC_STORE,VEC_LOAD>")` 或依赖边 | 高 | 作为依赖 / barrier，不按普通 vec compute 计时。 |
-| `Copy<..., MaskMergeMode::...>` | 寄存器拷贝 / merge | copy / select 类 | `VPLACEHOLDER(source_op="Copy")` | 低 | 需要 CAModel 和 CANN 头文件确认。 |
-| `DataCopyGather` / `DataCopyScatter` | gather/scatter load/store | gather/scatter 类 | `VPLACEHOLDER` | 低 | 需单独 micro-benchmark。 |
+表中的 `T.vinst` 调用写在显式 VF 内。load/store 的 region 选实际访问的 UB 区间，predicate 取自对应的 mask。源 helper 中独立的转换和读写分别计数。
+
+| MicroAPI 或源码动作 | 显式 VF 中的对应写法 | 核对内容 |
+| --- | --- | --- |
+| RegTensor、MaskReg | `T.alloc.reg`，谓词使用 `storage="PredicateRegister"` | 分清寄存器声明以及创建或更新谓词的实际指令 |
+| CreateMask、UpdateMask | `T.vinst.pset_b32(p, pattern="PAT_ALL")`、`T.vinst.plt((p, count), count, form="b32")` | 例为 B32，核对实际元素宽度和计数更新 |
+| 常规 UB 读、解包读、标量广播读 | `T.vinst.vlds(dst, ub_region)`；按 form 传 `catalog_mode="UNPK_B16"` 或 `"BRC_B32"` | lane 布局、读取长度和每轮 offset |
+| 常规 UB 写、打包写、仅写首元素 | `T.vinst.vsts(ub_region, src, mask)`；按 form 传 `catalog_mode="PK_B32"` 或 `"ONEPT_B32"` | pack 前的精度转换、首元素区间和实际写出字节 |
+| Add、Mul、Div | `T.vinst.vadd(dst, a, b, p)`、`vmul`、`vdiv` | mask、输入输出 dtype、寄存器依赖 |
+| Adds、Muls、Duplicate | `T.vinst.vadds(dst, a, scalar=s, predicate=p)`、`vmuls`、`T.vinst.vdup(dst, scalar=s, predicate=p)` | 标量来源、谓词和指令数 |
+| Sqrt | 默认分支可写 `T.vinst.vsqrt(dst, src, p)`。高精度分支按实际指令序列展开 | 单独的 API 路径中，`lower_reg_sqrt` 为 FP16/FP32 生成记录目标 VSQRT 的 placeholder。确认当前 case 使用哪条路径 |
+| Cast | `vcvt_f16_to_f32`、`vcvt_bf16_to_f32` 或对应的反向转换 | FP16/BF16 分开，按源码保留 round mode 和 predicate |
+| ReduceSum | 单步归约时可用 `T.vinst.vcadd(dst, src, p)` | 按元素宽度、有效长度与源码归约树确认是否需要多条指令 |
+| `LocalMemBar<VEC_STORE, VEC_LOAD>` | 在 `with T.vf(...)` 内，依源码顺序在 `T.vinst.vsts(buf, reg)` 与 `T.vinst.vlds(reg, buf)` 之间写 `T.membar("VST_VLD")`。 | 检查交给 VFSim 的程序含有 `VSTS → VST_VLD 屏障 → VLDS`，屏障方向为先写后读。[显式屏障转换回归](../../tests/ut/core/backend/vf_costmodel/test_vf_membar.py#L18-L45) |
+| Copy/merge、DataCopyGather/Scatter 等其他 form | 按目标 dtype、mask、地址模式检查已有指令和 handler | 如使用占位，记录缺失的 form、预期顺序和可验证证据 |
+
+后端 Reg API 的 `lower_reg_local_mem_bar` 生成 `VPLACEHOLDER`，用 `barrier_mode` 记录方向。转换为 VFSim 程序时该占位会被过滤。将此 helper 写在显式 VF 中会在 DSL lowering 时抛出 `NotImplementedError`。[Reg API helper](../../core/backend/tile_op_costmodel/ascend_c_api/reg_api/local_mem_bar.py) · [VFSim 转换](../../core/backend/vf_costmodel/vf_program.py)
 
 ## CANN 包源码检查方法
 
@@ -168,8 +162,8 @@ grep -R "RegTensor\\|MaskReg\\|ReduceSum" "$CANN_HOME/include" "$CANN_HOME/$ARCH
 ## CAModel 校验要点
 
 - 必须使用 `msprof op simulator`，不能用普通 `msprof op` 替代。
-- A5 / Arch35 使用 `--soc-version=Ascend950PR_9599`。
-- 成功采集必须同时有 `simulator/trace.json`、`simulator/visualize_data.bin` 和至少一个有有效指令行的 `*_instr_exe.csv`。
+- `--soc-version` 取目标 case 的完整 SoC identifier，例如 `Ascend950PR_9599`。
+- 检查本次 kernel 的指令文件中有有效行。核对时间和泳道时，保留同次采集的 trace，并注明缺失字段。
 - 对比顺序：case 一致性 -> 核数 / lane -> 指令数量 -> 搬运数据量 -> 依赖关系 -> component time -> E2E time。
 - 对未知 MicroAPI，不允许 silent fallback。要么实现明确 VF 指令，要么用 `VPLACEHOLDER` 保留源码语义和未支持原因。
 

@@ -30,7 +30,7 @@ def _iter_op_dirs(root: Path):
         if not bucket.is_dir() or bucket.name.startswith("_") or bucket.name == "__pycache__":
             continue
         # Registered PyTorch wrappers live at theo/<op>/, while DSL
-        # operators retain theo/common/<op>/ (see pytorch_theoretical_api_alignment).
+        # operators retain the theo/common/<op>/ layout.
         if bucket.name not in EXPECTED_THEO_BUCKETS:
             if _has_non_cache_files(bucket):
                 yield "", bucket

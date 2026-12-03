@@ -17,5 +17,11 @@ blockLen 和 stride 同时描述字节量及物理访问。三个数据队列各
 max-exponent 与 reciprocal-scale 临时量使用
 单槽。VF 内存区域与 DMA 共用这些地址，依赖系统据此约束槽位重用。
 
-具体生命周期及测试条件见
-[双缓冲说明](../../../../docs/development/dynamic_mx_quant_double_buffer.md)。
+一个 AIV 上，第 `i` 次搬运使用 `i % 2` 号槽。最大块数为 1480 时，
+每个 X 槽容纳 `1480 × 32 = 47,360` 个 BF16 元素，每个 Y 槽容纳
+`47,360 / 2 = 23,680` 字节，scale 槽跨度为 `ceil(1480 / 128) × 128 = 1536` 字节。
+例如单 AIV 处理 `[185, 512]` 时，三次 scale 写回分别从 UB 字节偏移
+0、1536、0 读取 992、992、976 字节。尾块沿用槽跨度，仅缩短有效搬运长度。
+
+回归检查 VF 生产结果后 DMA 才能读出、相邻槽可独立使用、重用同一槽需等待先前访问结束，
+并覆盖单核、多核、尾块和三维输入。[双缓冲回归](../../../../tests/ut/ops/engineering_model/test_dynamic_mx_quant_double_buffer.py)

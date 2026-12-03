@@ -1,6 +1,6 @@
 # Event View Specification
 
-Event View 是 TS-MIR 面向 eval 的派生视图。新路径中它通常不是完整持久 IR，而是在 EventEvaluator 选择 subtask 后局部生成。
+Event View 是 TS-MIR 面向 evaluation 的派生视图。默认 Planner 生成 subtask 顺序，EventEvaluator 按[执行计划](evaluation_api_design.md)重放，并在处理相应 subtask 时展开事件。
 
 ## 1. Event
 

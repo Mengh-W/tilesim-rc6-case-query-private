@@ -5,6 +5,8 @@ description: 从 Ascend C API 源码构建或补全 TileOp Costmodel。Use when 
 
 # Ascend C API TileOp Costmodel构建
 
+输入是目标 Ascend C API、架构与对应实现，输出是源码可追溯的注册、lowering 和 handler。需据已有采样拟合参数时，见[微基准参数建模](../tileop_costmodel_from_microbench/SKILL.md)。需采集新样本验证时，见[真实 NPU 验证](../validate_ascend_c_api_costmodel/SKILL.md)。
+
 ## 目标
 
 把一个 Ascend C API 源码实现，转换成 TileSim 中可复用、可下探、可求值的 TileOp Costmodel。最终效果是：前端 DSL/MIR 能表达该 API，`TileOpCode` 能按 Ascend C API 名称检索；A2/A3 后端严格按源码展开为 `CceInst(VInst...)` 列表，A5 的 Reg API 实现严格展开为经模板转换后可随 `CceInst` 透传的后端 `VfSegmentEntity`，并在需要时交给对应 costmodel 求 cycles。
@@ -57,8 +59,8 @@ description: 从 Ascend C API 源码构建或补全 TileOp Costmodel。Use when 
 6. 实现当前 API costmodel
    在 `ascend_c_api/<api_lower>.py` 中注册 handler。函数名和文件名都要能从 API 名称直接看出来，例如 `ascend_c_api_sigmoid` 放在 `sigmoid.py`。基础 VEC handler 保留在 `vector_ops.py`，不另建 `ascend_c_micro_api` 目录或 suite。
 
-7. 验证并更新文档
-   补或更新测试，运行相关测试和 coverage 生成脚本。若改了 enum 或 registry，更新 `docs/reference/tileop_costmodel_coverage.md`。
+7. 验证注册和耗时
+   用代表输入检查目标架构下 `ascend_c_api` 实际选中的 handler、版本和预测值，并运行相关测试。
 
 ## A5 Reg API 建模
 
@@ -189,7 +191,6 @@ latency.latency = cost.cycles / tile_op.context.arc_config.aiv_clock_freq
 常用验证命令：
 
 ```bash
-PYTHONPATH=. python scripts/maintenance/generate_tileop_coverage.py
 PYTHONPATH=. pytest tests/ut/core/backend/tile_op_costmodel/test_ascend_c_api.py
 ```
 

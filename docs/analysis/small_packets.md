@@ -139,19 +139,18 @@ python -m examples.api.bottleneck_analysis.small_packets --output-dir .\small_pa
 
 ## 7. hanguang 实际脚本联调
 
-已使用 hanguang PR #33 的脚本和本地合入后的仓库验证，无需修改 hanguang 的生产代码。合入提交为 `1d5abbee204a5aa545c005910e7b67484fd8db8b`；本地验证 HEAD 为 `64e022e2810c39eeffa606cca7f3e3facbc9c658`，包含该提交，且相关分析脚本和 worker/worker_client 与合入提交无差异。
-
-在激活 TileSim Python 环境后配置以下变量，再执行原脚本：
+在 TileSim 仓库根目录激活 Python 环境。将 `HANGUANG_SOURCE_ROOT` 设为 hanguang checkout 的实际路径，再运行随该仓库提供的分析脚本。
 
 ```powershell
-$env:PYTHONPATH = "D:\RemoteDev\hanguang\src"
-$env:HANGUANG_TILESIM_ROOT = "D:\RemoteDev\tilesim"
+$hanguangRoot = (Resolve-Path $env:HANGUANG_SOURCE_ROOT).Path
+$tilesimRoot = (Get-Location).Path
+$env:PYTHONPATH = Join-Path $hanguangRoot 'src'
+$env:HANGUANG_TILESIM_ROOT = $tilesimRoot
 $env:HANGUANG_TILESIM_PYTHON = (Get-Command python).Source
-$env:HANGUANG_TILESIM_IR_ROOT = "D:\RemoteDev\tilesim\examples\api\operator_api\ttir_examples\ttir_code"
-$env:HANGUANG_TILESIM_OUTPUT_DIR = "D:\RemoteDev\hanguang\logs\tilesim"
-$env:PYTHONIOENCODING = "utf-8"
-
-python D:\RemoteDev\hanguang\examples\analyze_performance.py --input D:\RemoteDev\tilesim\examples\api\bottleneck_analysis\hanguang_small_packets_request.json
+$env:HANGUANG_TILESIM_IR_ROOT = Join-Path $tilesimRoot 'examples/api/operator_api/ttir_examples/ttir_code'
+$env:HANGUANG_TILESIM_OUTPUT_DIR = Join-Path $tilesimRoot 'output/small_packets'
+$env:PYTHONIOENCODING = 'utf-8'
+python (Join-Path $hanguangRoot 'examples/analyze_performance.py') --input 'examples/api/bottleneck_analysis/hanguang_small_packets_request.json'
 ```
 
 上面的请求文件与原脚本的 `--input` 参数兼容，明确指定了真实 tilesim 引擎和小包 TTIR。IR_ROOT 必须指向实际文件目录。原脚本默认的另一份 MatMul 请求依赖调用方另外提供 matmul.ttir.mlir，不能拿缺失文件后返回的 Mock/fallback 结果当作小包功能验证。
@@ -163,7 +162,6 @@ hanguang 会在 worker 退出前，将每项详情分别复制到持久目录，
 三类真实脚本回归位于 `tests/ut/test_small_packets_hanguang.py`，覆盖 TTIR、HIVM 和内置 DSL；检查真实引擎（is_mock=false）、小包统计、五字段摘要、独立详情文件、原始 IR 路径，以及 worker 退出后文件仍然可读：
 
 ```powershell
-$env:HANGUANG_SOURCE_ROOT = "D:\RemoteDev\hanguang"
 python -m pytest tests/ut/test_small_packets_hanguang.py -q
 ```
 

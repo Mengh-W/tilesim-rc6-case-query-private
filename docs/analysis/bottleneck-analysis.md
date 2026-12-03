@@ -1,4 +1,6 @@
-# 瓶颈分析与优化建议接口与负载均衡分析
+# 瓶颈分析接口与负载均衡
+
+本文定义分析请求、摘要和详情文件的协议。按搬运区间查效率时见[小包搬运](small_packets.md)，按 AIC 核查 HiVM 工作量时见[逐核工作量](hivm-aic-workload.md)。
 
 ## 范围与调用入口
 
@@ -164,7 +166,7 @@ max_simulation_seconds（默认 60 秒）用于 DSL 等已有完整任务的候�
 
 HiVM 的 load_balance 改用轻量 AIC 矩阵工作量分析：解释实际控制流，统计每核 GEMM/MMAD 次数与 2MNK，不构建事件图。其预算为 max_workload_steps（默认 5000000）和 max_workload_seconds（默认 60 秒）。成功状态 estimated_only，has_better_strategy=null；未知控制/尺寸返回 not_applicable，预算耗尽返回 budget_exceeded。
 
-摘要的 max_to_mean_load 明确指 AIC 矩阵工作量；详情保留各核计数和计算特征，不声称实际提速或计算独立性。现有五字段列表协议不变，普通 MatMul 寻优保持原路径。详见 docs/hivm-aic-workload.md。
+摘要的 max_to_mean_load 明确指 AIC 矩阵工作量；详情保留各核计数和计算特征，不声称实际提速或计算独立性。现有五字段列表协议不变，普通 MatMul 寻优保持原路径。详见 [HiVM AIC 工作量](hivm-aic-workload.md)。
 
 
 ## TTIR 负载均衡支持范围
