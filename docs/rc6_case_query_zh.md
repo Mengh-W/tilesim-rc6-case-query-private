@@ -112,6 +112,14 @@ print(result["tiling_info"]["rc6"]["e2e_us"])    # mean/persistent/critical
 - `selected_latency_target`：当前请求选择的目标；
 - `feature_generation`：特征生成器版本、特征数量、来源哈希、metadata binding 和场景假设；
 - `native_dsl_feature_parity_certified`：当前固定为 `false`，表示没有宣称原生 DSL/MIR/VF 与 RC6 训练特征已完成等价认证。
+- `training_support`：按当前训练域的训练集 metadata 检查数值字段 min/max 和类别取值；超出范围仍返回预测，但会标记为外推。
+
+`training_support.status` 有两种值：
+
+- `MARGINAL_IN_RANGE`：已检查字段均位于各自训练范围内，类别也曾在训练集中出现。
+- `MARGINAL_OOD`：至少一个字段超出训练范围或类别未在训练集中出现。
+
+该检查使用 242 条训练集 metadata，不使用验证集/测试集。它只检查单字段边界，不检查多变量联合分布；即使为 `MARGINAL_IN_RANGE`，也不代表预测精度有保证。V2 的 `E` 不进入模型 metadata，因此不会被误判为 OOD。
 
 RC6 不生成 Compute Workload、GM Volume、Memory Volume 等其他通用指标。TileSim 响应中的默认数值零不能被解释为 RC6 已预测出零工作量；请结合 `response_metric_availability` 判断字段是否可用。
 
@@ -132,4 +140,3 @@ RC6 不生成 Compute Workload、GM Volume、Memory Volume 等其他通用指标
 - [技术实现说明](rc6_case_query.md)
 - [测试与验证报告](rc6_case_query_test_report_20261202.md)
 - [交付说明](rc6_case_query_delivery.md)
-- [私仓与 PR 流程](rc6_case_query_pr_commands.md)

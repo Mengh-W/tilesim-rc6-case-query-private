@@ -61,7 +61,7 @@ RC6_ROOT, RC6_OUT, RC6_RC4, RC6_RC5, RC6_MODEL_FILE, RC6_VALIDATION_OUT
 
 ## 7. 服务器路径快照
 
-拟合 manifest 记录的主要服务器根路径为 `/mnt/share/w00970503/MC2_modeling`，具体输入路径与哈希以 `provenance/source_inputs_and_hashes.md` 为准。这些是历史路径快照，不保证在其他服务器可直接访问。
+拟合输入来源以逻辑数据集路径和 SHA256 标识，公开运行时包不分发原始执行环境的服务器绝对路径。具体输入文件的内容哈希以模型文件的 `input_sha256` 字段为准；这些输入文件本身未包含在本运行时包中。
 
 ## 8. 交付目录中的证据
 

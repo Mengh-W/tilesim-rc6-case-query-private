@@ -4,7 +4,7 @@
 - **交付版本：** TileSim RC6 Case Query 1.0.0
 - **测试对象：** 基于上传的 TileSim 源码快照构建的 RC6 Case Query 集成代码
 - **测试性质：** 软件功能、特征公式回放、冻结模型调用和 Case Adapter 一致性验证
-- **结论：** RC6 在线 Case 查询专项验证通过；TileSim THEO 相关测试通过。全仓 PR CI 尚未在本地环境完整通过，不将其标记为 PASS。
+- **结论：** 在线 Case 查询专项验证、训练范围诊断和 TileSim THEO 目录回归通过。全仓 CI 尚未在本地环境完整通过，不将其标记为 PASS。
 
 ## 1. 测试目标与范围
 
@@ -33,7 +33,7 @@
 | RC6 模型版本 | `RC6_NONNEGATIVE_RELEASE 1.0.0` |
 | 目标架构 | `950DT_9582` |
 
-源码 ZIP 不包含 `.git` 目录。补丁按该 ZIP 解压后的文件树生成，并在交付前对该文件树进行 patch apply 检查；PR 命令仍会要求先同步实际 `upstream/master` 并检查 patch 是否可应用。
+源码 ZIP 不包含 `.git` 目录。补丁按该 ZIP 解压后的文件树生成，并在交付前对该文件树进行 patch apply 检查；提交前仍需在实际 PR 分支上核对 `upstream/master` 与最终 Compare Diff。
 
 ### 2.2 执行环境
 
@@ -63,7 +63,7 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
   tests/ut/ops/theo/test_rc6_case_query_cli.py
 ```
 
-结果：**25 passed**（6.08 s）。
+结果：**31 passed**（5.78 s）。新增测试覆盖训练范围诊断、V2 Missing-E 的 OOD 处理、严格拒绝无效通用参数、无 stdout 副作用及系数载荷哈希。
 
 ### 3.2 TileSim THEO 目录回归
 
@@ -75,9 +75,19 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
   python -m pytest -q tests/ut/ops/theo --tb=short
 ```
 
-结果：**27 passed**（5.61 s）。其中包含 RC6 API/CLI 测试及 THEO 目录中原有的相关测试。
+结果：**33 passed**（5.08 s）。其中包含 Case Query API/CLI 测试及 THEO 目录中原有的相关测试。
 
-### 3.3 新 Case CLI 端到端查询
+### 3.3 Wheel 打包验证
+
+命令：
+
+```bash
+python -m pip wheel . --no-deps --no-build-isolation -w /tmp/tilesim-wheel
+```
+
+结果：**PASS**。生成 `tilesim-0.1.0-py3-none-any.whl`，SHA256 为 `552be6cf897cd4355cc79696cd687837327d903a48f0e8bda3167fa960fb0ca1`；检查确认 wheel 内包含 `ops/theo/common/_rc6/model/rc6_training_support.json` 与拟合模型 JSON。当前容器没有安装 `build` 模块，因此使用仓库已有 setuptools 构建后端通过 `pip wheel` 完成离线打包验证；没有下载依赖。
+
+### 3.4 新 Case CLI 端到端查询
 
 命令：
 
@@ -101,7 +111,25 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 | Critical Scalar | 3.961655 μs |
 | Critical Vector | 0.716592 μs |
 
-上述数值是 RC6 模型预测，不是真机实测耗时，也不代表新 Case 已完成 OOD 精度验证。
+上述数值是模型预测，不是真机实测耗时，也不代表新 Case 已完成 OOD 精度验证。
+
+### 3.5 九个新 Case 的训练范围诊断
+
+使用新增的 per-domain 训练集边界诊断重新查询此前九个新 Case。该检查只做单字段数值 min/max 和类别成员关系检查，不阻断推理。
+
+| Case | Domain | Critical (μs) | 诊断 | 超出字段 |
+|---|---|---:|---|---|
+| `new-v2-dispatch-ep16-b8` | `V2_D16_DISPATCH` | 620.521912 | `MARGINAL_OOD` | K |
+| `new-v2-dispatch-ep16-int8-b8` | `V2_D16_DISPATCH` | 632.963545 | `MARGINAL_OOD` | K |
+| `new-v2-dispatch-ep32-b8` | `V2_D32_DISPATCH` | 1591.091818 | `MARGINAL_OOD` | K |
+| `new-v2-combine-ep32-b8` | `V2_C32_COMBINE` | 999.529726 | `MARGINAL_OOD` | K |
+| `new-v2-combine-ep32-bf16-mxfp8-b18` | `V2_C32_COMBINE` | 1005.790326 | `MARGINAL_IN_RANGE` | — |
+| `new-v3-dispatch-ep2-b48-demo` | `V3_SINGLE_DISPATCH_EP2` | 37.499677 | `MARGINAL_IN_RANGE` | — |
+| `new-v3-dispatch-ep4-b8` | `V3_SINGLE_DISPATCH_EP4` | 5.668912 | `MARGINAL_OOD` | B, G, H, K |
+| `new-v3-combine-ep2-b8` | `V3_SINGLE_COMBINE_EP2` | 5.691372 | `MARGINAL_OOD` | B, G, H, K |
+| `new-v3-combine-ep4-b8` | `V3_SINGLE_COMBINE_EP4` | 5.624043 | `MARGINAL_OOD` | B, G, H, K |
+
+**结果：9/9 Case 均能完成推理；其中 7 个被标记为边际 OOD，2 个处于边际范围内。** OOD 状态不会阻断查询，但响应会列出超出训练范围的字段并明确提示不保证精度。`MARGINAL_IN_RANGE` 也不是精度保证，因为该方法不检查多变量联合分布。
 
 ## 4. 278 Case 源公式回放
 
@@ -172,14 +200,30 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 - 未覆盖的 GroupSend、非零 Ps/shared experts、非均匀 Batch、非训练拓扑和未知类别应 fail closed。
 - `native_dsl_feature_parity_certified=false`：当前没有完成 Ascend C Source → DSL → MIR → TileOp/VF → RC6 特征的等价认证。
 
-## 8. 最终验收结论
+## 8. 模型文件公开分发与完整性
+
+为避免公开 TileSim 仓库暴露内部服务器绝对路径，对拟合模型 JSON 的 `input_sha256` 键名进行了逻辑路径归一化；模型训练输入的 SHA256 值、Stage 1/Stage 2 数值系数和推理公式均未改变。由于 JSON provenance 键名变化，打包模型文件 SHA256 与原始发布文件不同，不能再将二者描述为字节级相同。
+
+| 校验对象 | SHA256 | 说明 |
+|---|---|---|
+| 原始发布模型 JSON | `bd808d04f790264590f91f0cf61958a5407ac4697e80c6f270984309a3e41a2a` | 归一化前原始文件哈希 |
+| TileSim 打包模型 JSON | `7e9e3fcce0df9372895baa2d20f93f9c43820c04bbd4eafa550b72af11c13ce7` | 仅 provenance 路径键归一化后的文件哈希 |
+| Stage 1 + Stage 2 系数载荷 | `925e7adfba7823231ab45289e7ef8905d88f1bce4cd3b52bd0b16e9d97855bc5` | 规范化 JSON 后的数值模型载荷哈希 |
+| 推理 Runtime（打包版） | `2651ed59c2a517629398f9155a2a614ca58973ff14861d2aea7d70908ad460de` | 移除模型加载时 stdout 打印后的哈希 |
+| Feature Schema | `5b17f37c96b751c6a3894b3aff823439914b5580c65b732fba20a592df7bfe75` | 保持原始哈希 |
+| 训练范围配置 | `f28d885b1ddbebdd2dd12cf0867afc4152b057650a732b8af985a140759b4073` | 从 242 条训练 split metadata 生成 |
+
+运行时分别校验打包模型、Runtime、Schema、训练范围配置，并额外校验 Stage 1/Stage 2 系数载荷哈希。
+
+## 9. 最终验收结论
 
 | 验收层次 | 结论 |
 |---|---|
-| 新 Case 在线查询链路 | **PASS** |
-| RC6 40+8 特征自动生成 | **PASS** |
-| 冻结 RC6 两阶段模型调用 | **PASS** |
-| TileSim THEO 专项回归 | **27 passed** |
+| 新 Case 在线查询链路 | **9/9 PASS** |
+| 新 Case 训练范围诊断 | **9/9 PASS；7 个 OOD 被识别** |
+| 40+8 特征自动生成 | **PASS** |
+| 两阶段拟合模型调用 | **PASS；系数载荷哈希一致** |
+| TileSim THEO 专项回归 | **33 passed** |
 | 278 Case 源公式 AST parity | **PASS，最大差 0.0** |
 | 278 Case Adapter parity | **PASS，0 mismatch** |
 | 全仓 UT/ST CI | **待目标仓库 CI 验证** |

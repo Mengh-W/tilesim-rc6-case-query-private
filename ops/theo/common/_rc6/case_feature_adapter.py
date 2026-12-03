@@ -14,6 +14,8 @@ from typing import Any
 
 from core.common import DType
 
+from .training_support import assess_training_support
+
 from .rc6_feature_generator import (
     build_rc6_metadata_from_contract,
     generate_rc6_feature_rows,
@@ -367,12 +369,14 @@ def build_rc6_case_features(
         legacy_ledger_compatibility=False,
     )
     rows, feature_diagnostics = generate_rc6_feature_rows(metadata)
+    training_support = assess_training_support(metadata)
     ledger_sha256 = hashlib.sha256(
         json.dumps(rows, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     provenance = {
         **feature_diagnostics,
         "feature_ledger_sha256": ledger_sha256,
+        "training_support": training_support,
         "metadata_bindings": metadata_bindings,
         "case_contract": {
             "case_id": case_id,

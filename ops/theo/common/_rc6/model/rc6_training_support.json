@@ -1,0 +1,498 @@
+{
+  "schema_version": 1,
+  "description": "Per-domain marginal support bounds derived only from RC6 training-split metadata. This is a warning signal, not a statistical joint-support or accuracy guarantee.",
+  "split_used": "train",
+  "training_cases_total": 242,
+  "source_metadata_sha256": {
+    "input_metadata_header.tsv": "0284c19acbf3382aef24149f317d815bf7178f1302b469ff1e5c1fe67047f8e4",
+    "v3_input_metadata_no_header.tsv": "4f1db05238cfbefaf7ca225bf8b4fff3ad2b87b1a37e7eeb01c787b22ea2bd04"
+  },
+  "numeric_check": "inclusive per-field min/max; null/missing model metadata fields are not checked",
+  "categorical_check": "exact membership in values observed in the same domain training split",
+  "domains": {
+    "V2_C32_COMBINE": {
+      "training_cases": 11,
+      "numeric_ranges": {
+        "P": {
+          "min": 32.0,
+          "max": 32.0
+        },
+        "B": {
+          "min": 5.0,
+          "max": 40.0
+        },
+        "H": {
+          "min": 3584.0,
+          "max": 6144.0
+        },
+        "K": {
+          "min": 8.0,
+          "max": 16.0
+        },
+        "Ps": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "shared_experts": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "N": {
+          "min": 48.0,
+          "max": 48.0
+        },
+        "G": {
+          "min": 160.0,
+          "max": 1280.0
+        },
+        "dx": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "do": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "q": {
+          "min": 1.0,
+          "max": 1.0
+        },
+        "scale_bytes": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "nodes": {
+          "min": 4.0,
+          "max": 4.0
+        }
+      },
+      "categorical_values": {
+        "quant": [
+          "('bf16', 'bf16')",
+          "('bf16', 'mx_fp8')"
+        ],
+        "dtype": [
+          "('DT_BF16;INT32;INT32;INT32;FLOAT;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'DT_BF16;DT_UNDEFINED')"
+        ]
+      }
+    },
+    "V2_D16_DISPATCH": {
+      "training_cases": 64,
+      "numeric_ranges": {
+        "P": {
+          "min": 16.0,
+          "max": 16.0
+        },
+        "B": {
+          "min": 1.0,
+          "max": 512.0
+        },
+        "H": {
+          "min": 3584.0,
+          "max": 7168.0
+        },
+        "K": {
+          "min": 8.0,
+          "max": 16.0
+        },
+        "Ps": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "shared_experts": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "N": {
+          "min": 48.0,
+          "max": 48.0
+        },
+        "G": {
+          "min": 16.0,
+          "max": 8192.0
+        },
+        "dx": {
+          "min": 1.0,
+          "max": 2.0
+        },
+        "do": {
+          "min": 1.0,
+          "max": 2.0
+        },
+        "q": {
+          "min": 1.0,
+          "max": 1.0
+        },
+        "scale_bytes": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "nodes": {
+          "min": 2.0,
+          "max": 2.0
+        }
+      },
+      "categorical_values": {
+        "quant": [
+          "('bf16', 'bf16')",
+          "('fp8', 'bf16')",
+          "('int8', 'bf16')",
+          "('mx_fp8', 'bf16')"
+        ],
+        "dtype": [
+          "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'DT_BF16;FLOAT;INT32;INT64;INT32;INT32')",
+          "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'DT_FLOAT8_E4M3FN;DT_FLOAT8_E8M0;INT32;INT64;INT32;INT32')",
+          "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'DT_FLOAT8_E4M3FN;FLOAT;INT32;INT64;INT32;INT32')",
+          "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'INT8;FLOAT;INT32;INT64;INT32;INT32')"
+        ]
+      }
+    },
+    "V2_D32_DISPATCH": {
+      "training_cases": 25,
+      "numeric_ranges": {
+        "P": {
+          "min": 32.0,
+          "max": 32.0
+        },
+        "B": {
+          "min": 5.0,
+          "max": 40.0
+        },
+        "H": {
+          "min": 3584.0,
+          "max": 6144.0
+        },
+        "K": {
+          "min": 8.0,
+          "max": 16.0
+        },
+        "Ps": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "shared_experts": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "N": {
+          "min": 48.0,
+          "max": 48.0
+        },
+        "G": {
+          "min": 160.0,
+          "max": 1280.0
+        },
+        "dx": {
+          "min": 1.0,
+          "max": 2.0
+        },
+        "do": {
+          "min": 1.0,
+          "max": 2.0
+        },
+        "q": {
+          "min": 1.0,
+          "max": 1.0
+        },
+        "scale_bytes": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "nodes": {
+          "min": 4.0,
+          "max": 4.0
+        }
+      },
+      "categorical_values": {
+        "quant": [
+          "('bf16', 'bf16')",
+          "('fp8', 'bf16')",
+          "('int8', 'bf16')",
+          "('mx_fp8', 'bf16')"
+        ],
+        "dtype": [
+          "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'DT_BF16;FLOAT;INT32;INT64;INT32;INT32')",
+          "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'DT_FLOAT8_E4M3FN;DT_FLOAT8_E8M0;INT32;INT64;INT32;INT32')",
+          "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'DT_FLOAT8_E4M3FN;FLOAT;INT32;INT64;INT32;INT32')",
+          "('DT_BF16;INT32;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED', 'INT8;FLOAT;INT32;INT64;INT32;INT32')"
+        ]
+      }
+    },
+    "V3_SINGLE_COMBINE_EP2": {
+      "training_cases": 37,
+      "numeric_ranges": {
+        "P": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "B": {
+          "min": 32.0,
+          "max": 256.0
+        },
+        "H": {
+          "min": 4096.0,
+          "max": 8192.0
+        },
+        "K": {
+          "min": 4.0,
+          "max": 14.0
+        },
+        "E": {
+          "min": 8.0,
+          "max": 28.0
+        },
+        "Ps": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "shared_experts": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "N": {
+          "min": 48.0,
+          "max": 48.0
+        },
+        "G": {
+          "min": 64.0,
+          "max": 512.0
+        },
+        "dx": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "do": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "q": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "scale_bytes": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "nodes": {
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "categorical_values": {
+        "quant": [
+          "unknown"
+        ],
+        "dtype": [
+          "unknown"
+        ]
+      }
+    },
+    "V3_SINGLE_COMBINE_EP4": {
+      "training_cases": 34,
+      "numeric_ranges": {
+        "P": {
+          "min": 4.0,
+          "max": 4.0
+        },
+        "B": {
+          "min": 32.0,
+          "max": 256.0
+        },
+        "H": {
+          "min": 4096.0,
+          "max": 8192.0
+        },
+        "K": {
+          "min": 4.0,
+          "max": 14.0
+        },
+        "E": {
+          "min": 16.0,
+          "max": 40.0
+        },
+        "Ps": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "shared_experts": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "N": {
+          "min": 48.0,
+          "max": 48.0
+        },
+        "G": {
+          "min": 128.0,
+          "max": 1024.0
+        },
+        "dx": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "do": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "q": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "scale_bytes": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "nodes": {
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "categorical_values": {
+        "quant": [
+          "unknown"
+        ],
+        "dtype": [
+          "unknown"
+        ]
+      }
+    },
+    "V3_SINGLE_DISPATCH_EP2": {
+      "training_cases": 37,
+      "numeric_ranges": {
+        "P": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "B": {
+          "min": 32.0,
+          "max": 256.0
+        },
+        "H": {
+          "min": 4096.0,
+          "max": 8192.0
+        },
+        "K": {
+          "min": 4.0,
+          "max": 14.0
+        },
+        "E": {
+          "min": 8.0,
+          "max": 28.0
+        },
+        "Ps": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "shared_experts": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "N": {
+          "min": 48.0,
+          "max": 48.0
+        },
+        "G": {
+          "min": 64.0,
+          "max": 512.0
+        },
+        "dx": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "do": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "q": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "scale_bytes": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "nodes": {
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "categorical_values": {
+        "quant": [
+          "unknown"
+        ],
+        "dtype": [
+          "unknown"
+        ]
+      }
+    },
+    "V3_SINGLE_DISPATCH_EP4": {
+      "training_cases": 34,
+      "numeric_ranges": {
+        "P": {
+          "min": 4.0,
+          "max": 4.0
+        },
+        "B": {
+          "min": 32.0,
+          "max": 256.0
+        },
+        "H": {
+          "min": 4096.0,
+          "max": 8192.0
+        },
+        "K": {
+          "min": 4.0,
+          "max": 14.0
+        },
+        "E": {
+          "min": 16.0,
+          "max": 40.0
+        },
+        "Ps": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "shared_experts": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "N": {
+          "min": 48.0,
+          "max": 48.0
+        },
+        "G": {
+          "min": 128.0,
+          "max": 1024.0
+        },
+        "dx": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "do": {
+          "min": 2.0,
+          "max": 2.0
+        },
+        "q": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "scale_bytes": {
+          "min": 0.0,
+          "max": 0.0
+        },
+        "nodes": {
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "categorical_values": {
+        "quant": [
+          "unknown"
+        ],
+        "dtype": [
+          "unknown"
+        ]
+      }
+    }
+  }
+}

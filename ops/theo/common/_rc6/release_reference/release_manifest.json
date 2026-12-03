@@ -17,7 +17,7 @@
     "docs/02_nonnegative_audit.md": "133e18329217c17e92f7b9c79563f41b67c984a4f474f29fecf4f6836f320015",
     "docs/03_inference_contract.md": "55cad969b3643a62ac8ebcf1fa50dc84e8c8449b99c266dcdc124f66ce649e48",
     "docs/04_results_and_validation.md": "bcfe644acb425d383401578b8b4bdcf6f9f8854a7f24b6856e5906b0123aecda",
-    "docs/05_reproducibility_and_scope.md": "818089bcc3e99b7824082dbe3e91984e4f10902b78a3b643c38edb5dd6e13972",
+    "docs/05_reproducibility_and_scope.md": "4d8230dca75378366801d2263797b286d23d551372e62ffef675a170fca4bf35",
     "fitting/export_rc6_final_model_targetwise_nonnegative.py": "8cc608d118e412b4d7daef48cdb80493dbabfa2df47e535971c9ee5d26c98682",
     "fitting/fit_rc6_hybrid.py": "60907595acb8ae040263ca6c03745425c4ab9ddf60c467daecc38e92690b4d3b",
     "fitting/validate_rc6_nonnegative_all_scale.py": "6130ec3373d6682c57825cccbd5bfa87860ba2c664cee9c29f396d4854c0a213",
@@ -25,8 +25,8 @@
     "logs/fit_and_export.log": "5e3043333d10d3e705e9d4a4be1285eda3151949086b2008266a2110ff9faf8b",
     "model/__pycache__/rc6_model.cpython-313.pyc": "47c34383eecfd0ab09a92d0e11510f0d512664565df4ef5f9e92b13452d39a07",
     "model/rc6_feature_schema.json": "5b17f37c96b751c6a3894b3aff823439914b5580c65b732fba20a592df7bfe75",
-    "model/rc6_fitted_model.json": "bd808d04f790264590f91f0cf61958a5407ac4697e80c6f270984309a3e41a2a",
-    "model/rc6_model.py": "3f4ab3e91335faf832dfb97f2fcf8fe9992dbc1b554d96658dddd4c608b2fa3b",
+    "model/rc6_fitted_model.json": "7e9e3fcce0df9372895baa2d20f93f9c43820c04bbd4eafa550b72af11c13ce7",
+    "model/rc6_model.py": "2651ed59c2a517629398f9155a2a614ca58973ff14861d2aea7d70908ad460de",
     "model/stage1_coefficients.csv": "5597138cf89fb944afcddc900db877aa5b0dd13b736697a64673beb7a4403a64",
     "model/stage2_coefficients.csv": "eb90205a9789d1554d3f85a0cfa05b6e0a0ec87586d90bed1765d8b2eceb7989",
     "model/stage2_nonnegative_sign_audit.csv": "58a51b45b212db2edca1cfbd1e37fc2c501c55fe139f43e818bd20440ed9a9bd",
@@ -50,5 +50,9 @@
     "validation/all_scale_e2e_predictions.csv": "40cf4c1e68fd8dac7fb44c7c0ad6e8c8b07097e48975ee0b3a1792ca882826b0",
     "validation/all_scale_runtime_report.json": "b3340fca2fd6af12812cb30507f2a5b1c4ac5699e83c8018500fc22c2b9d898c",
     "validation/all_scale_stage1_predictions.csv": "37dca12ee2687451f1a9091d8f786bbb7435454e9b47d4745122dcb1b082e759"
+  },
+  "source_release_hashes": {
+    "model/rc6_fitted_model.json": "bd808d04f790264590f91f0cf61958a5407ac4697e80c6f270984309a3e41a2a",
+    "model/rc6_model.py": "3f4ab3e91335faf832dfb97f2fcf8fe9992dbc1b554d96658dddd4c608b2fa3b"
   }
 }

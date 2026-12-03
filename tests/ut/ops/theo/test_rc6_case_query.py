@@ -9,11 +9,15 @@ import pytest
 
 from api.operator_api.op_latency_predict import op_latency_predict
 from ops.theo.common._rc6.operator_base import (
+    RC6_COEFFICIENTS_SHA256,
     RC6_MODEL_SHA256,
+    RC6_ORIGINAL_RELEASE_MODEL_SHA256,
+    RC6_ORIGINAL_RELEASE_RUNTIME_SHA256,
     RC6_RUNTIME_SHA256,
     RC6_SCHEMA_SHA256,
     load_rc6_model,
 )
+from ops.theo.common._rc6.training_support import RC6_TRAINING_SUPPORT_SHA256
 
 ROOT = Path(__file__).resolve().parents[4]
 EXAMPLES = ROOT / "examples" / "rc6_case_query"
@@ -160,9 +164,71 @@ def test_include_feature_ledger_returns_exactly_48_rows():
     assert len(rc6["generated_feature_rows"]) == 48
 
 
-def test_rc6_artifact_hashes_match_release():
+def test_rc6_bundled_artifact_hashes_match_manifest():
     model = load_rc6_model()
     assert model.model["model_version"] == "RC6_FINAL_NONNEG_STAGE2"
-    assert RC6_MODEL_SHA256 == "bd808d04f790264590f91f0cf61958a5407ac4697e80c6f270984309a3e41a2a"
-    assert RC6_RUNTIME_SHA256 == "3f4ab3e91335faf832dfb97f2fcf8fe9992dbc1b554d96658dddd4c608b2fa3b"
+    assert RC6_MODEL_SHA256 == "7e9e3fcce0df9372895baa2d20f93f9c43820c04bbd4eafa550b72af11c13ce7"
+    assert RC6_RUNTIME_SHA256 == "2651ed59c2a517629398f9155a2a614ca58973ff14861d2aea7d70908ad460de"
+    assert RC6_ORIGINAL_RELEASE_RUNTIME_SHA256 == "3f4ab3e91335faf832dfb97f2fcf8fe9992dbc1b554d96658dddd4c608b2fa3b"
     assert RC6_SCHEMA_SHA256 == "5b17f37c96b751c6a3894b3aff823439914b5580c65b732fba20a592df7bfe75"
+    assert RC6_TRAINING_SUPPORT_SHA256 == "f28d885b1ddbebdd2dd12cf0867afc4152b057650a732b8af985a140759b4073"
+
+
+def test_training_support_flags_marginal_ood_without_blocking_prediction():
+    case = json.loads((EXAMPLES / "new_v3_dispatch_ep4_b8.json").read_text(encoding="utf-8"))
+    result = op_latency_predict(_request("MoeDistributeDispatchV3", case))
+    assert "error" not in result, result.get("error")
+    rc6 = result["tiling_info"]["rc6"]
+    support = rc6["training_support"]
+    assert support["status"] == "MARGINAL_OOD"
+    assert support["accuracy_guaranteed"] is False
+    flagged = {item["feature"] for item in support["out_of_range_features"]}
+    assert {"B", "H", "K", "G"}.issubset(flagged)
+    assert result["latency"] > 0
+    assert any("outside this domain's training" in warning for warning in rc6["input_warnings"])
+
+
+def test_training_support_reports_in_range_without_claiming_accuracy():
+    case = json.loads((EXAMPLES / "new_v3_dispatch_ep2_b48.json").read_text(encoding="utf-8"))
+    result = op_latency_predict(_request("MoeDistributeDispatchV3", case))
+    assert "error" not in result, result.get("error")
+    support = result["tiling_info"]["rc6"]["training_support"]
+    assert support["status"] == "MARGINAL_IN_RANGE"
+    assert support["out_of_range_features"] == []
+    assert support["accuracy_guaranteed"] is False
+
+
+def test_v2_missing_e_is_not_misclassified_as_training_ood():
+    case = json.loads((EXAMPLES / "new_v2_dispatch_ep16_b8.json").read_text(encoding="utf-8"))
+    result = op_latency_predict(_request("MoeDistributeDispatchV2", case))
+    assert "error" not in result, result.get("error")
+    rc6 = result["tiling_info"]["rc6"]
+    support = rc6["training_support"]
+    flagged = {item["feature"] for item in support["out_of_range_features"]}
+    assert "E" not in flagged  # V2 E is intentionally missing from model metadata.
+    assert "K" in flagged  # K=2 is outside the V2 D16 training range [8, 16].
+
+
+def test_rc6_rejects_ignored_generic_extra_param_options():
+    case = json.loads((EXAMPLES / "new_v3_dispatch_ep2_b48.json").read_text(encoding="utf-8"))
+    request = _request("MoeDistributeDispatchV3", case)
+    request["extra_param"]["fast_mode"] = True
+    result = op_latency_predict(request)
+    assert "error" in result
+    assert "only extra_param.rc6_latency_target" in result["error"]
+
+
+def test_model_loading_has_no_stdout_side_effect(capsys):
+    load_rc6_model.cache_clear()
+    load_rc6_model()
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+
+
+def test_frozen_model_coefficient_payload_and_provenance_hashes():
+    model = load_rc6_model()
+    assert RC6_ORIGINAL_RELEASE_MODEL_SHA256 == "bd808d04f790264590f91f0cf61958a5407ac4697e80c6f270984309a3e41a2a"
+    assert RC6_COEFFICIENTS_SHA256 == "925e7adfba7823231ab45289e7ef8905d88f1bce4cd3b52bd0b16e9d97855bc5"
+    assert model.model["input_sha256"]
+    assert all(not key.startswith("/") for key in model.model["input_sha256"])

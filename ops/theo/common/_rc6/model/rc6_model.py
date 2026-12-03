@@ -159,9 +159,6 @@ class RC6Model:
                     f"Architecture differs across scales: {level}"
                 )
 
-        print("MODEL_SCHEMA=PASS")
-        print("M0_M1_FORBIDDEN=PASS")
-        print("TARGET_ARCHITECTURE=PASS")
 
     # -------------------------------------------------
     # Stage 1: source-derived physical feature creation

@@ -47,9 +47,11 @@ Frozen RC6 1.0.0 RC6Model.predict_case()
 TileSim OperatorResult + tiling_info.rc6
 ```
 
-The inference runtime, fitted model, and feature schema are copied unchanged
-from `RC6_NONNEGATIVE_RELEASE_1.0.0_20261130`. The adapter does not refit or
-modify model coefficients.
+The fitted Stage 1/Stage 2 coefficient payload and feature schema are retained
+from the original model release. Provenance path keys are normalized for public
+distribution, and the runtime's schema-validation stdout prints are removed;
+neither change alters the fitted coefficients or inference formula. The adapter
+does not refit the model.
 
 ## 3. Public API
 
@@ -194,6 +196,28 @@ The current RC6 training contract does not support nonzero `Ps`,
 interleaved rank-to-node placement, unsupported EP/node-scale combinations,
 or arbitrary measured route matrices. These inputs fail closed rather than
 silently producing a prediction.
+
+### Training-support diagnostics
+
+Every prediction includes `tiling_info.rc6.training_support`. The check uses the
+242 training-split metadata rows (not validation/test rows) and performs
+per-domain univariate numeric min/max checks plus exact membership checks for
+the trained `quant` and `dtype` categories. It does not block inference.
+
+Possible statuses are:
+
+- `MARGINAL_IN_RANGE`: checked metadata fields are within the corresponding
+  domain's training min/max bounds and categorical values were observed.
+- `MARGINAL_OOD`: one or more checked fields are outside those bounds or use an
+  unseen category. The model prediction is still returned and explicitly
+  marked as extrapolation.
+
+This is a marginal diagnostic only: it does not detect unseen combinations
+inside individual feature ranges, and `MARGINAL_IN_RANGE` is not an accuracy
+guarantee. Missing model metadata is not checked; in particular, V2 `E` remains
+missing in the fitted model metadata and is not incorrectly treated as an OOD
+feature. The profile is bundled as
+`ops/theo/common/_rc6/model/rc6_training_support.json` and SHA256-verified.
 
 ## 5. Feature-generation semantics
 

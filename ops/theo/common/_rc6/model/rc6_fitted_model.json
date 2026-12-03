@@ -31,12 +31,12 @@
     "vec"
   ],
   "input_sha256": {
-    "/mnt/share/w00970503/MC2_modeling/01_code/rc6_hybrid_benchmark/fit_rc6_hybrid.py": "60907595acb8ae040263ca6c03745425c4ab9ddf60c467daecc38e92690b4d3b",
-    "/mnt/share/w00970503/MC2_modeling/05_results/RC4_FourPipeComm_20261127_061330_NGmUAT/input_metadata.csv": "176f9c72757eb73dc11e86b3817c48f4a09d1fbcd46d456eeb7e35dfdd8c27cb",
-    "/mnt/share/w00970503/MC2_modeling/05_results/RC4_FourPipeComm_20261127_061330_NGmUAT/physical_feature_ledger.csv": "1cfe2f9225f8e38d7d449a412066788c9fe567fe361b46f798736be7b98e1eb0",
-    "/mnt/share/w00970503/MC2_modeling/05_results/V2_CSV_SixTarget_20261124_074704_7dfXvr/normalized_rank_targets.csv": "edf01f41f9725df6856b401bc7a4d7989275747f285b0ca0c09b3d82922cb268",
-    "/mnt/share/w00970503/MC2_modeling/05_results/V3_89PASS_exploratory_20261124_014233/predictions_rank_repeat.csv": "6c1c0da38ea6e67adedc2daa24763531c3cf07bc583ba09db09fe0b618976a2c",
-    "/mnt/share/w00970503/MC2_modeling/05_results/RC5_SCALE_NESTED_CV_FIXED_20261127_105820/case_features_and_targets.csv": "0265bfac2057134d045f08caaafa8191f66836b930ed5d8b9bd7cf7af8290064"
+    "fitting/fit_rc6_hybrid.py": "60907595acb8ae040263ca6c03745425c4ab9ddf60c467daecc38e92690b4d3b",
+    "data/rc4/input_metadata.csv": "176f9c72757eb73dc11e86b3817c48f4a09d1fbcd46d456eeb7e35dfdd8c27cb",
+    "data/rc4/physical_feature_ledger.csv": "1cfe2f9225f8e38d7d449a412066788c9fe567fe361b46f798736be7b98e1eb0",
+    "data/v2/normalized_rank_targets.csv": "edf01f41f9725df6856b401bc7a4d7989275747f285b0ca0c09b3d82922cb268",
+    "data/v3/predictions_rank_repeat.csv": "6c1c0da38ea6e67adedc2daa24763531c3cf07bc583ba09db09fe0b618976a2c",
+    "data/rc5/case_features_and_targets.csv": "0265bfac2057134d045f08caaafa8191f66836b930ed5d8b9bd7cf7af8290064"
   },
   "stage1": {
     "description": "Final full-training nonnegative hierarchical pipeline models.",
