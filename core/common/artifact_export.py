@@ -44,7 +44,7 @@ def export_operator_artifacts(
 
     if options.export_chrome_trace:
         chrome_trace = output_dir / "trace.json"
-        _write_json(chrome_trace, operator_result_to_chrome_trace(result, op_name))
+        _write_compact_chrome_trace(chrome_trace, operator_result_to_chrome_trace(result, op_name))
 
     if options.export_event_trace:
         event_trace = output_dir / "events.json"
@@ -258,6 +258,39 @@ def _resolve_output_dir(op_name: str, output_dir: str | Path | None) -> Path:
     path = Path(output_dir) if output_dir is not None else get_op_output_path(op_name, "trace.json").parent
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def _write_compact_chrome_trace(path: Path, trace: dict[str, Any]) -> None:
+    """Encode small Chrome events in one write and stream nested event arguments."""
+    encoder = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"))
+    scalar_types = (str, int, float, bool, type(None))
+    with path.open("w", encoding="utf-8") as stream:
+        stream.write("{")
+        for field_index, (key, value) in enumerate(trace.items()):
+            if field_index:
+                stream.write(",")
+            stream.write(encoder.encode(key))
+            stream.write(":")
+            if key != "traceEvents":
+                stream.writelines(encoder.iterencode(value))
+                continue
+            stream.write("[")
+            for index, event in enumerate(value):
+                if index:
+                    stream.write(",")
+                # Compact dependency records have only scalar arguments. A nested
+                # argument (e.g. predecessors or workspace) can grow arbitrarily.
+                args = event.get("args", {})
+                if (
+                    type(args) is dict
+                    and all(type(arg) in scalar_types for arg in args.values())
+                    and all(key == "args" or type(val) in scalar_types for key, val in event.items())
+                ):
+                    stream.write(encoder.encode(event))
+                else:
+                    stream.writelines(encoder.iterencode(event))
+            stream.write("]")
+        stream.write("}")
 
 
 def _write_json(path: Path, data: dict[str, Any]) -> None:

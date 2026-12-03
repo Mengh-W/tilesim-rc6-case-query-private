@@ -14,7 +14,7 @@ from core.arch import ArchName, BuiltinHardwareTarget
 from core.arch.config import L2SDCMConfig
 from core.arch.performance import BandwidthRequest
 from core.backend.evaluation.l2_access import L2Transfer, canonical_groups, extract_l2_transfers, UnsupportedL2Access
-from core.backend.evaluation.l2_sdcm import AccessGroup, CacheAccess, calculate_sdcm
+from core.backend.evaluation.l2_sdcm import AccessGroup, CacheAccess, calculate_sdcm, sdcm_hit_probability
 from core.backend.evaluation.l2_evaluation import SDCMDurationProvider, ordered_transfers
 from core.backend.evaluation.engine import evaluate
 from core.backend.evaluation.request import EvalOptions, EvaluationRequest
@@ -74,6 +74,26 @@ def test_empty_stream_and_empty_group():
     result = calculate_sdcm([AccessGroup("empty", "read", ())], 64, 4)
     assert result.accesses["empty"].probability == 0
     assert result.statistics.read_access_bytes == 0
+
+
+def test_reuse_from_interleaved_previous_groups_preserves_hit_byte_order():
+    a, b, c = CacheAccess("a", 1), CacheAccess("b", 1), CacheAccess("c", 2)
+    d, empty = CacheAccess("d", 3), CacheAccess("empty", 0)
+    groups = [
+        AccessGroup(0, "write", (a, c, empty)),
+        AccessGroup(1, "write", (b,)),
+        AccessGroup(2, "write", (d,)),
+        AccessGroup(3, "read", (a, b, c, empty), weight=0.5),
+        AccessGroup(4, "read", (d,)),
+    ]
+    result = calculate_sdcm(groups, capacity_bytes=11, associativity=2)
+    # a and c share a previous position; b falls between them in the byte sum.
+    prob_ac = sdcm_hit_probability(4, 2, 11)
+    prob_b = sdcm_hit_probability(3, 2, 11)
+    hit_bytes = prob_ac + prob_b + 2 * prob_ac
+    assert result.accesses[3].hit_bytes == hit_bytes
+    assert result.accesses[4].hit_bytes == 3 * prob_ac
+    assert result.statistics.read_hit_bytes == hit_bytes * 0.5 + 3 * prob_ac
 
 
 def copy_event(event_id=0, *, offset=0, size=64, memory=MemLoc.UB):

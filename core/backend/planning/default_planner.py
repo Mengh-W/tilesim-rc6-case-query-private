@@ -2,6 +2,7 @@
 """按默认 mapping 和 policy 构造静态执行计划。"""
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass, field
 
 from core.backend.planning.channel_runtime import ChannelRuntime as _PlanChannelRuntime
@@ -65,8 +66,19 @@ class DefaultExecutionPlanner:
             for src in deps:
                 successors.setdefault(src, []).append(dst)
         dep_ready: set[str] = {subtask_id for subtask_id, count in remaining_deps.items() if count == 0}
+        channel_ready: dict[str, bool] = {}
+        watching: dict[tuple[str, int | None], set[str]] = defaultdict(set)
+
         while len(done) < len(graph.subtasks):
-            ready = [subtask_by_id[subtask_id] for subtask_id in dep_ready if channel_runtime.can_run(subtask_by_id[subtask_id])]
+            ready = []
+            for subtask_id in dep_ready:
+                task = subtask_by_id[subtask_id]
+                if subtask_id not in channel_ready:
+                    channel_ready[subtask_id] = channel_runtime.can_run(task)
+                    for pool in channel_runtime.touched_pools(task):
+                        watching[pool].add(subtask_id)
+                if channel_ready[subtask_id]:
+                    ready.append(task)
             if not ready:
                 pending = sorted(set(st.id for st in graph.subtasks) - done)
                 raise RuntimeError(f"SubTaskGraph has no ready task; pending={pending}")
@@ -74,6 +86,10 @@ class DefaultExecutionPlanner:
             channel_runtime.commit(subtask)
             done.add(subtask.id)
             dep_ready.remove(subtask.id)
+            del channel_ready[subtask.id]
+            for pool in channel_runtime.touched_pools(subtask):
+                for waiting_id in watching.pop(pool):
+                    channel_ready.pop(waiting_id, None)
             for succ in successors.get(subtask.id, []):
                 remaining_deps[succ] -= 1
                 if remaining_deps[succ] == 0:

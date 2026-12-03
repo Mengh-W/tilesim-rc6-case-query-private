@@ -42,20 +42,18 @@ def has_region_hazard(earlier: SubTaskAccessSummary, later: SubTaskAccessSummary
 
 
 def verify_subtask_dag(dependencies: dict[str, set[str]]):
-    """验证subtask dag相关内容。"""
-    pending = {subtask_id: set(deps) for subtask_id, deps in dependencies.items()}
-    ready = [subtask_id for subtask_id, deps in pending.items() if not deps]
-    visited: set[str] = set()
+    """按入度释放后继，检查所有子任务是否均可到达。"""
+    remaining = {node: len(predecessors) for node, predecessors in dependencies.items()}
+    successors: dict[str, list[str]] = {}
+    for node, predecessors in dependencies.items():
+        for predecessor in predecessors:
+            successors.setdefault(predecessor, []).append(node)
+    ready = [node for node, count in remaining.items() if count == 0]
     while ready:
-        subtask_id = ready.pop()
-        if subtask_id in visited:
-            continue
-        visited.add(subtask_id)
-        for other_id, deps in pending.items():
-            if subtask_id in deps:
-                deps.remove(subtask_id)
-                if not deps:
-                    ready.append(other_id)
-    if len(visited) != len(pending):
-        cycle_nodes = sorted(subtask_id for subtask_id, deps in pending.items() if deps)
+        for node in successors.get(ready.pop(), ()):
+            remaining[node] -= 1
+            if remaining[node] == 0:
+                ready.append(node)
+    cycle_nodes = sorted(node for node, count in remaining.items() if count)
+    if cycle_nodes:
         raise RuntimeError(f"SubTaskGraph dependencies must be a DAG; cycle candidates={cycle_nodes}")
