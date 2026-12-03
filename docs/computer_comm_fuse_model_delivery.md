@@ -94,3 +94,15 @@ server paths in the model provenance keys were normalized to logical dataset
 paths for public distribution; the bundled model JSON hash therefore differs
 from the original release JSON hash. Both hashes and the unchanged coefficient
 payload hash are recorded in the runtime provenance.
+
+
+## Hardware parameter adjustment update (2026-12-03)
+
+The delivery now includes `hardware_calibration.py`. It reads the selected
+TileSim hardware profile and applies first-order Stage 1 multipliers for the
+local MTE2 GM→UB share, local MTE3 UB→GM share, and nominal AIV clock scaling
+for Scalar/Vector. Stage 2 is recomputed from the adjusted Stage 1 values.
+The fitted coefficient payload is unchanged. The bundled reference profile
+returns identity factors; a custom profile must retain `spec_name: 950DT_9582`.
+This is a config-relative estimate, not a new hardware measurement. See
+`computer_comm_fuse_model_hardware_calibration.md` for formulas and exclusions.

@@ -14,6 +14,10 @@ from core.pipeline.basic_operator import OperatorResult, StrictOperatorExtraPara
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 
 from .case_feature_adapter import build_computer_comm_fuse_model_case_features
+from .hardware_calibration import (
+    build_hardware_calibration,
+    identity_hardware_calibration,
+)
 from .model.model import ComputerCommFuseModel
 from .training_support import TRAINING_SUPPORT_SHA256
 
@@ -23,7 +27,8 @@ SOURCE_RELEASE_MODEL_SHA256 = "bd808d04f790264590f91f0cf61958a5407ac4697e80c6f27
 MODEL_SHA256 = "d4ccfb171f9ba02b102951558e2b893ec04e107c11e432681a452e27804ccf15"
 COEFFICIENTS_SHA256 = "925e7adfba7823231ab45289e7ef8905d88f1bce4cd3b52bd0b16e9d97855bc5"
 SOURCE_RELEASE_RUNTIME_SHA256 = "3f4ab3e91335faf832dfb97f2fcf8fe9992dbc1b554d96658dddd4c608b2fa3b"
-MODEL_RUNTIME_SHA256 = "1fea94fd07ba66424a00980d08ba905dcac3cc2667675036f9962a25bf30b5a6"
+MODEL_RUNTIME_SHA256 = "8f3c4887b32a960d536cd3c2529ecb8073bca242e169e3695d53a1131292b10a"
+HARDWARE_CALIBRATION_SHA256 = "8796fd39db8831581078393517b6fa8e1f50a7fa026fb032c68d4487b4eb64cc"
 FEATURE_SCHEMA_SHA256 = "17d7fe823b46f9e2b202f727bd110906ff55daedd69dc8c3da96480cf685a7a3"
 SUPPORTED_HARDWARE_SPEC = "950DT_9582"
 TARGETS = ("mean", "persistent", "critical")
@@ -44,10 +49,12 @@ def load_computer_comm_fuse_model() -> ComputerCommFuseModel:
     model_path = model_dir / "fitted_model.json"
     schema_path = model_dir / "feature_schema.json"
     runtime_path = model_dir / "model.py"
+    calibration_path = Path(__file__).resolve().parent / "hardware_calibration.py"
     expected = {
         model_path: MODEL_SHA256,
         schema_path: FEATURE_SCHEMA_SHA256,
         runtime_path: MODEL_RUNTIME_SHA256,
+        calibration_path: HARDWARE_CALIBRATION_SHA256,
     }
     for path, digest in expected.items():
         if _sha256(path) != digest:
@@ -72,19 +79,29 @@ class ComputerCommFuseModelExtraParam(StrictOperatorExtraParam):
     """Only expose the fitted-model target selector on this backend."""
 
     computer_comm_fuse_model_latency_target: str = "critical"
+    computer_comm_fuse_model_hardware_calibration: bool = True
 
     @classmethod
     def from_dict(cls, data: dict | None):
         data = {} if data is None else data
         if not isinstance(data, dict):
             raise ValueError("Computer-Comm-Fuse-Model extra_param must be an object")
-        unknown = set(data) - {"computer_comm_fuse_model_latency_target"}
+        unknown = set(data) - {
+            "computer_comm_fuse_model_latency_target",
+            "computer_comm_fuse_model_hardware_calibration",
+        }
         if unknown:
             raise ValueError(
-                "Computer-Comm-Fuse-Model supports only extra_param.computer_comm_fuse_model_latency_target; "
+                "Computer-Comm-Fuse-Model supports only its latency-target and hardware-calibration selectors; "
                 f"unsupported generic options: {sorted(unknown)}"
             )
-        return cls(computer_comm_fuse_model_latency_target=data.get("computer_comm_fuse_model_latency_target", "critical"))
+        calibration = data.get("computer_comm_fuse_model_hardware_calibration", True)
+        if not isinstance(calibration, bool):
+            raise ValueError("extra_param.computer_comm_fuse_model_hardware_calibration must be a boolean")
+        return cls(
+            computer_comm_fuse_model_latency_target=data.get("computer_comm_fuse_model_latency_target", "critical"),
+            computer_comm_fuse_model_hardware_calibration=calibration,
+        )
 
 
 class ComputerCommFuseModelOperator(TheoreticalOperator):
@@ -110,6 +127,12 @@ class ComputerCommFuseModelOperator(TheoreticalOperator):
                 "extra_param.computer_comm_fuse_model_latency_target must be mean, persistent, or critical"
             )
         return target
+
+    def _hardware_calibration_enabled(self) -> bool:
+        return bool(
+            getattr(self.op_input.param, "computer_comm_fuse_model_hardware_calibration", True)
+            if self.op_input.param else True
+        )
 
     def _validate_hardware(self) -> None:
         hardware = self.op_input.hardware
@@ -160,7 +183,20 @@ class ComputerCommFuseModelOperator(TheoreticalOperator):
             family=self.fusion_family,
             hardware_aiv_core_num=self.op_input.hardware.aiv_core_num,
         )
-        prediction = model.predict_case(metadata, rows)
+        calibration_enabled = self._hardware_calibration_enabled()
+        hardware_calibration = (
+            build_hardware_calibration(self.op_input.hardware, rows)
+            if calibration_enabled
+            else identity_hardware_calibration(
+                enabled=False,
+                spec_name=self.op_input.hardware.config.spec_name,
+            )
+        )
+        prediction = model.predict_case(
+            metadata,
+            rows,
+            stage1_adjustment=hardware_calibration["factors"],
+        )
         stage1 = prediction["stage1"][target]
         e2e = prediction["e2e"]
         latency = float(e2e[target])
@@ -189,7 +225,7 @@ class ComputerCommFuseModelOperator(TheoreticalOperator):
             "runtime_sha256": MODEL_RUNTIME_SHA256,
             "original_release_runtime_sha256": SOURCE_RELEASE_RUNTIME_SHA256,
             "feature_schema_sha256": FEATURE_SCHEMA_SHA256,
-            "evaluator": "frozen Computer-Comm-Fuse-Model two-stage nonnegative predictor",
+            "evaluator": "frozen Computer-Comm-Fuse-Model two-stage predictor with TileSim hardware-parameter Stage1 adjustment",
             "query_mode": "new_case_online_inference",
             "case_id": metadata["case_id"],
             "operator": self.fusion_operator,
@@ -199,6 +235,8 @@ class ComputerCommFuseModelOperator(TheoreticalOperator):
             "selected_latency_target": target,
             "selected_duration_us": latency,
             "stage1_us": prediction["stage1"],
+            "stage1_uncalibrated_us": prediction["stage1_uncalibrated"],
+            "hardware_calibration": hardware_calibration,
             "e2e_us": e2e,
             "physical_feature_source": "fit_rc4_physical_formula_port",
             "feature_generation": provenance,
@@ -224,6 +262,7 @@ class ComputerCommFuseModelOperator(TheoreticalOperator):
                 "arch_family": self.op_input.hardware.family.value,
                 "aic_core_num": self.op_input.hardware.aic_core_num,
                 "aiv_core_num": self.op_input.hardware.aiv_core_num,
+                "aiv_clock_mhz": self.op_input.hardware.config.aiv_clock_freq,
             },
         }
         if self.fusion_family == "V2":

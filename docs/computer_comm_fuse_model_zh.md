@@ -37,7 +37,7 @@ python scripts/query_computer_comm_fuse_model.py \
   --summary-only
 ```
 
-`--target` 支持 `mean`、`persistent`、`critical`。不传 `--summary-only` 时会返回完整的 Computer-Comm-Fuse-Model 预测来源信息；调试特征时可额外传入 `--include-feature-ledger`。
+`--target` 支持 `mean`、`persistent`、`critical`。默认启用 TileSim 硬件参数调整；如需与冻结参考预测对照，可增加 `--no-hardware-calibration`。自定义硬件参数 what-if 使用 `--hardware-config <yaml>`，但该 YAML 的 `spec_name` 必须仍为 `950DT_9582`。不传 `--summary-only` 时会返回完整的预测来源信息；调试特征时可额外传入 `--include-feature-ledger`。
 
 ## 4. Python API 查询
 
@@ -140,3 +140,17 @@ Computer-Comm-Fuse-Model 不生成 Compute Workload、GM Volume、Memory Volume 
 - [技术实现说明](computer_comm_fuse_model.md)
 - [测试与验证报告](computer_comm_fuse_model_test_report_20261203.md)
 - [交付说明](computer_comm_fuse_model_delivery.md)
+
+## 11. TileSim 硬件参数调整
+
+拟合系数文件保持冻结。默认情况下，接入层从所选 TileSim `ArcConfig`
+计算四条 Stage 1 Pipeline 的有效调整因子，再使用调整后的 Stage 1
+重新计算 Stage 2。内置 `950DT_9582` 是模型参考配置，因此默认配置下四个
+因子均为 1，原拟合预测保持不变。可以使用 `spec_name` 仍为
+`950DT_9582` 的自定义 YAML 做硬件参数 what-if；当前不支持跨 SKU 预测。
+
+调整范围仅包括：MTE2 的本地 GM→UB 数据份额、MTE3 的本地 UB→GM 数据份额，
+以及 Scalar/Vector 的标称 AIV 时钟比例。Remote Window/HCCL、AIC/Cube、缓存容量、
+UB 容量阈值和 A5 指令级时序均不调整。这些因子是相对于 TileSim 配置的估计，
+不是新的真机测量结果。公式、开关和限制见
+[硬件参数调整说明](computer_comm_fuse_model_hardware_calibration.md)。

@@ -14,6 +14,7 @@ from ops.theo.common.computer_comm_fuse_model.operator_base import (
     SOURCE_RELEASE_MODEL_SHA256,
     SOURCE_RELEASE_RUNTIME_SHA256,
     MODEL_RUNTIME_SHA256,
+    HARDWARE_CALIBRATION_SHA256,
     FEATURE_SCHEMA_SHA256,
     load_computer_comm_fuse_model,
 )
@@ -168,7 +169,8 @@ def test_computer_comm_fuse_model_bundled_artifact_hashes_match_manifest():
     model = load_computer_comm_fuse_model()
     assert model.model["model_version"] == "computer_comm_fuse_model_nonnegative_stage2"
     assert MODEL_SHA256 == "d4ccfb171f9ba02b102951558e2b893ec04e107c11e432681a452e27804ccf15"
-    assert MODEL_RUNTIME_SHA256 == "1fea94fd07ba66424a00980d08ba905dcac3cc2667675036f9962a25bf30b5a6"
+    assert MODEL_RUNTIME_SHA256 == "8f3c4887b32a960d536cd3c2529ecb8073bca242e169e3695d53a1131292b10a"
+    assert HARDWARE_CALIBRATION_SHA256 == "8796fd39db8831581078393517b6fa8e1f50a7fa026fb032c68d4487b4eb64cc"
     assert SOURCE_RELEASE_RUNTIME_SHA256 == "3f4ab3e91335faf832dfb97f2fcf8fe9992dbc1b554d96658dddd4c608b2fa3b"
     assert FEATURE_SCHEMA_SHA256 == "17d7fe823b46f9e2b202f727bd110906ff55daedd69dc8c3da96480cf685a7a3"
     assert TRAINING_SUPPORT_SHA256 == "f4a6dd366d94bf4b2ccf225df878bc0812835539b33e291687d0c8c46d9df0c4"
@@ -215,7 +217,7 @@ def test_computer_comm_fuse_model_rejects_ignored_generic_extra_param_options():
     request["extra_param"]["fast_mode"] = True
     result = op_latency_predict(request)
     assert "error" in result
-    assert "only extra_param.computer_comm_fuse_model_latency_target" in result["error"]
+    assert "latency-target and hardware-calibration selectors" in result["error"]
 
 
 def test_model_loading_has_no_stdout_side_effect(capsys):
@@ -232,3 +234,159 @@ def test_frozen_model_coefficient_payload_and_provenance_hashes():
     assert COEFFICIENTS_SHA256 == "925e7adfba7823231ab45289e7ef8905d88f1bce4cd3b52bd0b16e9d97855bc5"
     assert model.model["input_sha256"]
     assert all(not key.startswith("/") for key in model.model["input_sha256"])
+
+
+def test_reference_hardware_calibration_is_identity_and_preserves_fitted_result():
+    case = json.loads((EXAMPLES / "new_v3_dispatch_ep2_b48.json").read_text(encoding="utf-8"))
+    result = op_latency_predict(_request("MoeDistributeDispatchV3", case))
+    assert "error" not in result, result.get("error")
+    model_info = result["tiling_info"]["computer_comm_fuse_model"]
+    calibration = model_info["hardware_calibration"]
+    assert calibration["enabled"] is True
+    assert calibration["reference_spec"] == "950DT_9582"
+    assert calibration["target_spec"] == "950DT_9582"
+    assert calibration["factors"] == pytest.approx(
+        {"mte2": 1.0, "mte3": 1.0, "scalar": 1.0, "vec": 1.0},
+        rel=1e-12,
+        abs=1e-12,
+    )
+    assert model_info["stage1_us"] == model_info["stage1_uncalibrated_us"]
+
+
+def test_hardware_calibration_can_be_disabled_for_reference_comparison():
+    case = json.loads((EXAMPLES / "new_v3_dispatch_ep2_b48.json").read_text(encoding="utf-8"))
+    enabled = op_latency_predict(_request("MoeDistributeDispatchV3", case))
+    disabled_request = _request("MoeDistributeDispatchV3", case)
+    disabled_request["extra_param"]["computer_comm_fuse_model_hardware_calibration"] = False
+    disabled = op_latency_predict(disabled_request)
+    assert "error" not in enabled and "error" not in disabled
+    enabled_info = enabled["tiling_info"]["computer_comm_fuse_model"]
+    disabled_info = disabled["tiling_info"]["computer_comm_fuse_model"]
+    assert disabled_info["hardware_calibration"]["enabled"] is False
+    assert disabled_info["stage1_us"] == disabled_info["stage1_uncalibrated_us"]
+    assert disabled["latency"] == pytest.approx(enabled["latency"], rel=1e-12, abs=1e-12)
+
+
+def test_hardware_calibration_uses_tilesim_bandwidth_and_aiv_clock(monkeypatch):
+    from types import SimpleNamespace
+    from core.common.entity import MemLoc
+    from ops.theo.common.computer_comm_fuse_model import hardware_calibration as calibration_module
+
+    class FakePerformance:
+        def __init__(self, gm_ub_latency, ub_gm_latency):
+            self.latencies = {
+                (MemLoc.GM, MemLoc.UB): gm_ub_latency,
+                (MemLoc.UB, MemLoc.GM): ub_gm_latency,
+            }
+
+        def supports_bandwidth(self, src, dst):
+            return (src, dst) in self.latencies
+
+        def predict_bandwidth(self, request):
+            return SimpleNamespace(latency=self.latencies[(request.src_mem, request.dst_mem)])
+
+    reference = SimpleNamespace(
+        spec_name="950DT_9582",
+        aiv_clock_freq=1650.0,
+        performance=FakePerformance(10.0, 20.0),
+    )
+    target = SimpleNamespace(
+        spec_name="950DT_9582",
+        aiv_clock_freq=1800.0,
+        performance=FakePerformance(5.0, 40.0),
+    )
+    monkeypatch.setattr(calibration_module, "_reference_config", lambda: reference)
+    hardware = SimpleNamespace(config=target, aiv_core_num=64)
+    rows = [
+        {"pipe": "mte2", "feature": "local_input_bytes", "value": 50.0},
+        {"pipe": "mte2", "feature": "window_local_bytes", "value": 10.0},
+        {"pipe": "mte2", "feature": "window_intra_bytes", "value": 20.0},
+        {"pipe": "mte2", "feature": "window_inter_bytes", "value": 20.0},
+        {"pipe": "mte3", "feature": "local_output_bytes", "value": 25.0},
+        {"pipe": "mte3", "feature": "send_local_bytes", "value": 25.0},
+        {"pipe": "mte3", "feature": "send_intra_bytes", "value": 25.0},
+        {"pipe": "mte3", "feature": "send_inter_bytes", "value": 25.0},
+    ]
+
+    result = calibration_module.build_hardware_calibration(hardware, rows)
+    assert result["factors"]["mte2"] == pytest.approx(0.75)
+    assert result["factors"]["mte3"] == pytest.approx(1.25)
+    assert result["factors"]["scalar"] == pytest.approx(1650.0 / 1800.0)
+    assert result["factors"]["vec"] == pytest.approx(1650.0 / 1800.0)
+    assert result["details"]["mte2_gm_to_ub"]["bytes_per_aiv"] == 50.0
+    assert result["details"]["mte3_ub_to_gm"]["bytes_per_aiv"] == 25.0
+
+
+def test_stage2_is_recomputed_after_pipeline_hardware_adjustment():
+    from ops.theo.common.computer_comm_fuse_model.case_feature_adapter import (
+        build_computer_comm_fuse_model_case_features,
+    )
+
+    case = json.loads((EXAMPLES / "new_v3_dispatch_ep2_b48.json").read_text(encoding="utf-8"))
+    metadata, rows, _ = build_computer_comm_fuse_model_case_features(
+        case,
+        operator="dispatch",
+        family="V3",
+        hardware_aiv_core_num=64,
+    )
+    model = load_computer_comm_fuse_model()
+    baseline = model.predict_case(metadata, rows)
+    adjusted = model.predict_case(
+        metadata,
+        rows,
+        stage1_adjustment={"mte2": 1.1, "mte3": 0.9, "scalar": 1.05, "vec": 0.95},
+    )
+    assert adjusted["stage1_uncalibrated"] == baseline["stage1"]
+    for level in ("mean", "persistent", "critical"):
+        assert adjusted["stage1"][level]["mte2"] == pytest.approx(
+            baseline["stage1"][level]["mte2"] * 1.1
+        )
+        assert adjusted["stage1"][level]["mte3"] == pytest.approx(
+            baseline["stage1"][level]["mte3"] * 0.9
+        )
+    assert adjusted["e2e"] != baseline["e2e"]
+
+
+def test_custom_same_sku_tilesim_profile_changes_stage1_hardware_factors(tmp_path):
+    import shutil
+    import yaml
+
+    source = ROOT / "core" / "config" / "arc_config" / "950DT_9582"
+    custom_dir = tmp_path / "950DT_9582"
+    custom_dir.mkdir()
+    for filename in ("performance_950DT_9582.yaml", "cube_950DT_9582.yaml"):
+        shutil.copy2(source / filename, custom_dir / filename)
+
+    hardware_yaml = yaml.safe_load((source / "950DT_9582.yaml").read_text(encoding="utf-8"))
+    hardware_yaml["aiv_clock_freq"] = 1800
+    hardware_yaml["vec_intrinsics"] = str(
+        (ROOT / "core" / "config" / "arc_config" / "910B1" / "vec_cycle_910B1.csv").resolve()
+    )
+    config_path = custom_dir / "950DT_9582.yaml"
+    config_path.write_text(yaml.safe_dump(hardware_yaml, sort_keys=False), encoding="utf-8")
+
+    performance_path = custom_dir / "performance_950DT_9582.yaml"
+    performance = yaml.safe_load(performance_path.read_text(encoding="utf-8"))
+    for row in performance["bandwidth"]["paths"]["GM->UB"]["per_core"].values():
+        if "local_peak_GBs" in row:
+            row["local_peak_GBs"] *= 0.8
+        if "shared_peak_GBs" in row:
+            row["shared_peak_GBs"] *= 0.8
+    for row in performance["bandwidth"]["paths"]["UB->GM"]["per_core"].values():
+        if "peak_gbps_per_core" in row:
+            row["peak_gbps_per_core"] *= 1.2
+    performance_path.write_text(yaml.safe_dump(performance, sort_keys=False), encoding="utf-8")
+
+    case = json.loads((EXAMPLES / "new_v3_dispatch_ep2_b48.json").read_text(encoding="utf-8"))
+    request = _request("MoeDistributeDispatchV3", case)
+    request["target"] = {"type": "custom", "config_path": str(config_path)}
+    result = op_latency_predict(request)
+    assert "error" not in result, result.get("error")
+    model_info = result["tiling_info"]["computer_comm_fuse_model"]
+    factors = model_info["hardware_calibration"]["factors"]
+    assert factors["mte2"] > 1.0
+    assert factors["mte3"] < 1.0
+    assert factors["scalar"] == pytest.approx(1650.0 / 1800.0)
+    assert factors["vec"] == pytest.approx(1650.0 / 1800.0)
+    assert model_info["stage1_us"] != model_info["stage1_uncalibrated_us"]
+    assert result["latency"] > 0

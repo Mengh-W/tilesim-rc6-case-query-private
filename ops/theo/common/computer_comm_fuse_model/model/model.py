@@ -865,7 +865,9 @@ class ComputerCommFuseModel:
     def predict_case(
         self,
         metadata,
-        physical_feature_rows
+        physical_feature_rows,
+        *,
+        stage1_adjustment: dict[str, float] | None = None,
     ):
 
         scale = str(
@@ -894,7 +896,7 @@ class ComputerCommFuseModel:
 
                 hybrid[p]["rc4_" + name] = value
 
-        stage1_out = {
+        stage1_uncalibrated = {
             level: {}
             for level in self.levels
         }
@@ -909,9 +911,28 @@ class ComputerCommFuseModel:
 
             for j, level in enumerate(self.levels):
 
-                stage1_out[level][pipe] = float(
+                stage1_uncalibrated[level][pipe] = float(
                     pred[j]
                 )
+
+        # Hardware adjustment is applied to Stage 1 pipeline predictions, not
+        # to the frozen coefficient artifact. Stage 2 is then recomputed from
+        # the adjusted Stage 1 matrix so the two-stage contract remains intact.
+        stage1_adjustment = stage1_adjustment or {}
+        unknown_adjustments = set(stage1_adjustment) - set(PIPES)
+        if unknown_adjustments:
+            raise ValueError(f"Unknown Stage1 hardware adjustment pipelines: {sorted(unknown_adjustments)}")
+        stage1_out = {
+            level: {
+                pipe: stage1_uncalibrated[level][pipe] * float(stage1_adjustment.get(pipe, 1.0))
+                for pipe in PIPES
+            }
+            for level in self.levels
+        }
+        for pipe in PIPES:
+            factor = float(stage1_adjustment.get(pipe, 1.0))
+            if not math.isfinite(factor) or factor <= 0:
+                raise ValueError(f"Invalid Stage1 hardware adjustment for {pipe}: {factor!r}")
 
         stage1_matrix = np.asarray([
             [
@@ -991,6 +1012,8 @@ class ComputerCommFuseModel:
             "node_scale": scale,
 
             "stage1": stage1_out,
+
+            "stage1_uncalibrated": stage1_uncalibrated,
 
             "e2e": e2e,
         }

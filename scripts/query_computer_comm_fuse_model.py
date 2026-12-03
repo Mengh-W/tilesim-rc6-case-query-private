@@ -46,6 +46,8 @@ def _summary(result: dict) -> dict:
         "persistent_us": computer_comm_fuse_model.get("e2e_us", {}).get("persistent"),
         "critical_us": computer_comm_fuse_model.get("e2e_us", {}).get("critical"),
         "stage1_us": computer_comm_fuse_model.get("stage1_us"),
+        "stage1_uncalibrated_us": computer_comm_fuse_model.get("stage1_uncalibrated_us"),
+        "hardware_calibration": computer_comm_fuse_model.get("hardware_calibration"),
         "feature_generation": computer_comm_fuse_model.get("feature_generation"),
         "native_dsl_feature_parity_certified": computer_comm_fuse_model.get("native_dsl_feature_parity_certified"),
     }
@@ -57,7 +59,13 @@ def main() -> int:
     parser.add_argument("--case-json", required=True, type=Path,
                         help="JSON metadata for a new Case; it need not exist in historical data")
     parser.add_argument("--target", default="critical", choices=TARGETS)
-    parser.add_argument("--arch", default="950DT_9582")
+    hardware_group = parser.add_mutually_exclusive_group()
+    hardware_group.add_argument("--arch", default="950DT_9582",
+                                help="built-in hardware architecture (default: 950DT_9582)")
+    hardware_group.add_argument("--hardware-config", type=Path,
+                                help="custom TileSim hardware YAML; must retain spec_name 950DT_9582 for this fitted model")
+    parser.add_argument("--no-hardware-calibration", action="store_true",
+                        help="disable TileSim hardware-parameter adjustment and use the frozen reference prediction")
     parser.add_argument("--include-feature-ledger", action="store_true",
                         help="include generated 40+8 rows in the response for debugging")
     parser.add_argument("--summary-only", action="store_true")
@@ -75,12 +83,20 @@ def main() -> int:
     query = {"case": case}
     if args.include_feature_ledger:
         query["include_feature_ledger"] = True
+    target = (
+        {"type": "custom", "config_path": str(args.hardware_config.resolve())}
+        if args.hardware_config
+        else {"type": "builtin", "arch": args.arch}
+    )
     request = {
         "op_name": args.op,
         "backend_type": "theo",
-        "target": {"type": "builtin", "arch": args.arch},
+        "target": target,
         "input_dict": {"computer_comm_fuse_model": query},
-        "extra_param": {"computer_comm_fuse_model_latency_target": args.target},
+        "extra_param": {
+            "computer_comm_fuse_model_latency_target": args.target,
+            "computer_comm_fuse_model_hardware_calibration": not args.no_hardware_calibration,
+        },
     }
     # The frozen Computer-Comm-Fuse-Model runtime prints its one-time integrity banner to stdout.
     # Capture it so this CLI emits one valid JSON document.

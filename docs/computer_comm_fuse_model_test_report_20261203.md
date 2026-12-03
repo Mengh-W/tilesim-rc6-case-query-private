@@ -230,13 +230,35 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 | 原始发布模型 JSON | `bd808d04f790264590f91f0cf61958a5407ac4697e80c6f270984309a3e41a2a` | 归一化前原始文件哈希 |
 | TileSim 打包模型 JSON | `d4ccfb171f9ba02b102951558e2b893ec04e107c11e432681a452e27804ccf15` | 产品命名与模型身份字段更新后的打包模型文件哈希 |
 | Stage 1 + Stage 2 系数载荷 | `925e7adfba7823231ab45289e7ef8905d88f1bce4cd3b52bd0b16e9d97855bc5` | 规范化 JSON 后的数值模型载荷哈希 |
-| 推理 Runtime（打包版） | `1fea94fd07ba66424a00980d08ba905dcac3cc2667675036f9962a25bf30b5a6` | 重命名后的推理 Runtime 哈希 |
+| 推理 Runtime（打包版） | `8f3c4887b32a960d536cd3c2529ecb8073bca242e169e3695d53a1131292b10a` | 含 Stage 1 硬件调整入口的推理 Runtime 哈希 |
+| Hardware Calibration Runtime | `8796fd39db8831581078393517b6fa8e1f50a7fa026fb032c68d4487b4eb64cc` | TileSim 硬件参数调整实现哈希 |
 | Feature Schema | `17d7fe823b46f9e2b202f727bd110906ff55daedd69dc8c3da96480cf685a7a3` | 产品模型标识更新后的 Schema 哈希 |
 | 训练范围配置 | `f4a6dd366d94bf4b2ccf225df878bc0812835539b33e291687d0c8c46d9df0c4` | 从 242 条训练 split metadata 生成；文件描述字段已同步改名 |
 
 运行时分别校验打包模型、Runtime、Schema、训练范围配置，并额外校验 Stage 1/Stage 2 系数载荷哈希。
 
-## 9. 最终验收结论
+## 9. TileSim 硬件参数调整验证
+
+本次新增 `hardware_calibration.py`，以 `950DT_9582` 作为冻结模型参考硬件，
+读取选中 TileSim `ArcConfig` 的 AIV 时钟与 GM→UB、UB→GM 带宽预测，生成
+MTE2/MTE3/Scalar/Vector 四个 Stage 1 调整因子。调整后的 Stage 1 再进入原 Stage 2；
+模型系数 JSON 和系数载荷哈希不变。
+
+| 验证 | 结果 |
+|---|---|
+| 内置参考配置四因子 | MTE2/MTE3/Scalar/Vector 均为 1.0 |
+| 内置配置在线预测 | 与未调整预测完全一致，37.499676536843346 us |
+| 关闭硬件调整开关 | 与默认参考配置预测一致 |
+| MTE2/MTE3 局部字节份额公式 | 单元测试 PASS |
+| AIV 时钟比例 | 单元测试 PASS |
+| Stage 1 调整后重新计算 Stage 2 | PASS |
+| 自定义同 SKU TileSim 配置 | 真实 TileSim 带宽 API E2E 测试 PASS，因子非恒等 |
+
+自定义配置测试只验证配置驱动调整链路和公式执行，不代表 950DT_9582 的新真机测量。
+MTE2 仅修正 `local_input_bytes` 份额，MTE3 仅修正 `local_output_bytes` 份额；Remote
+Window/HCCL、AIC/Cube、缓存容量和竞争效应不在本次校准范围。
+
+## 10. 最终验收结论
 
 | 验收层次 | 结论 |
 |---|---|
@@ -244,11 +266,12 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 | 新 Case 训练范围诊断 | **9/9 PASS；7 个 OOD 被识别** |
 | 40+8 特征自动生成 | **PASS** |
 | 两阶段拟合模型调用 | **PASS；系数载荷哈希一致** |
-| TileSim THEO 专项回归 | **33 passed** |
+| TileSim THEO 专项回归（硬件参数调整后） | **38 passed** |
 | 278 Case 源公式 AST parity | **PASS，最大差 0.0** |
 | 278 Case Adapter parity | **PASS，0 mismatch** |
 | 全仓 UT/ST CI | **待目标仓库 CI 验证** |
 | NPU 真机验证 | 本次未执行，非软件接入阻塞 |
+| TileSim Hardware Parameter Adjustment | **PASS；配置相对估计，不是新增真机校准** |
 | Native DSL/MIR/VF parity | 后续独立工作 |
 
 **本报告支持的结论是：TileSim 的 Computer-Comm-Fuse-Model Case 级在线软件接入已经完成并通过专项验证。它不支持“全仓 CI 已通过”“新 Case 真机精度已验证”或“完整 A5 DSL Skill 已验收”的表述。**

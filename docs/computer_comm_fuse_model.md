@@ -304,3 +304,20 @@ A supplemental validation evidence bundle records the 278-case adapter
 parity run: generated metadata, all 40+8 features, and all Stage 1/Stage 2
 predictions matched the frozen input metadata path with zero mismatches.
 These are software checks; no NPU is required.
+
+## 11. TileSim hardware parameter adjustment
+
+The fitted coefficients remain frozen. By default, the adapter derives four
+Stage 1 pipeline multipliers from the selected TileSim `ArcConfig` and then
+recomputes Stage 2 from the adjusted Stage 1 matrix. The bundled
+`950DT_9582` profile is the model reference and therefore produces identity
+factors; a custom same-SKU profile can be used for controlled hardware
+what-if analysis. Cross-SKU prediction remains unsupported.
+
+The adjustment covers only the local GM→UB share of MTE2, the local UB→GM
+share of MTE3, and the nominal AIV clock ratio for Scalar/Vector. Remote
+Window/HCCL paths, AIC/Cube, cache capacity and instruction-level A5 timing are
+not adjusted. These factors are TileSim-config-relative estimates, not new
+hardware measurements. See
+[Hardware Parameter Adjustment](computer_comm_fuse_model_hardware_calibration.md)
+for equations, controls and limitations.

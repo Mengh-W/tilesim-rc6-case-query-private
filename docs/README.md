@@ -51,6 +51,7 @@
 
 - [Computer-Comm-Fuse-Model Fusion Case Query — Technical Design](computer_comm_fuse_model.md)
 - [Computer-Comm-Fuse-Model Fusion Case Query — 中文使用说明](computer_comm_fuse_model_zh.md)
+- [Computer-Comm-Fuse-Model Hardware Parameter Adjustment](computer_comm_fuse_model_hardware_calibration.md)
 - [Computer-Comm-Fuse-Model Case Query — Test and Validation Report (2026-12-02)](computer_comm_fuse_model_test_report_20261203.md)
 - [Computer-Comm-Fuse-Model Case Query Delivery Notes](computer_comm_fuse_model_delivery.md)
 - [Computer-Comm-Fuse-Model PR Update Guide](computer_comm_fuse_model_pr_update.md)
