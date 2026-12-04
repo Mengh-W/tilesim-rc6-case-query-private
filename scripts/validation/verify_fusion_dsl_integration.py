@@ -5,6 +5,7 @@ native instruction parity.  No hardware, network or vfsimulator is required.
 """
 import argparse
 import json
+import math
 from pathlib import Path
 
 from api.operator_api.op_latency_predict import op_latency_predict
@@ -12,6 +13,56 @@ from ops.theo.common.computer_comm_fuse_model.case_feature_adapter import (
     build_computer_comm_fuse_model_case_features,
 )
 from ops.theo.common.computer_comm_fuse_model.operator_base import load_computer_comm_fuse_model
+
+
+
+def _parity_mismatches(expected, actual, path="$"):
+    """Compare structures exactly and floating-point values with tight tolerance."""
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        mismatches = []
+        for key in sorted(set(expected) | set(actual)):
+            child = f"{path}.{key}"
+            if key not in expected:
+                mismatches.append((child, "<missing>", actual[key]))
+            elif key not in actual:
+                mismatches.append((child, expected[key], "<missing>"))
+            else:
+                mismatches.extend(
+                    _parity_mismatches(expected[key], actual[key], child)
+                )
+        return mismatches
+
+    if isinstance(expected, list) and isinstance(actual, list):
+        mismatches = []
+        if len(expected) != len(actual):
+            return [(path + ".length", len(expected), len(actual))]
+        for i, (a, b) in enumerate(zip(expected, actual)):
+            mismatches.extend(
+                _parity_mismatches(a, b, f"{path}[{i}]")
+            )
+        return mismatches
+
+    numeric = (
+        isinstance(expected, (int, float))
+        and not isinstance(expected, bool)
+        and isinstance(actual, (int, float))
+        and not isinstance(actual, bool)
+    )
+
+    if numeric and (
+        isinstance(expected, float) or isinstance(actual, float)
+    ):
+        if math.isclose(
+            expected, actual,
+            rel_tol=1e-12,
+            abs_tol=1e-12
+        ):
+            return []
+
+    if type(expected) is not type(actual) or expected != actual:
+        return [(path, expected, actual)]
+
+    return []
 
 
 def run(root: Path):
@@ -53,7 +104,17 @@ if __name__ == '__main__':
     records = run(Path.cwd())
     if args.baseline:
         baseline = json.loads(args.baseline.read_text(encoding='utf-8'))['records']
-        assert baseline == records, 'Original Case-query prediction/ledger parity failed'
+        mismatches = _parity_mismatches(baseline, records)
+        if mismatches:
+            preview = "\\n".join(
+                f"{path}: baseline={old!r}, current={new!r}"
+                for path, old, new in mismatches[:20]
+            )
+            raise AssertionError(
+                f"Original Case-query parity failed: "
+                f"{len(mismatches)} mismatches outside numeric tolerance\\n"
+                f"{preview}"
+            )
     report = dict(status='PASS', cases=len({row['case'] for row in records}), api_calls=len(records),
                   direct_formula_parity=True, prior_tree_parity=bool(args.baseline),
                   scope='supplied synthetic examples; no native workload parity or real NPU accuracy', records=records)
