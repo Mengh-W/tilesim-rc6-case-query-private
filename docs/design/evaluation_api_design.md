@@ -721,153 +721,18 @@ sequenceDiagram
     EV-->>API: OperatorResult
 ```
 
-## 14. 与当前实现的对应关系
+## 14. 源码入口
 
-当前代码中：
+[DefaultExecutionPlanner](../../core/backend/planning/default_planner.py) 展开 subtask 图，构建 [ExecutionPlan](../../core/backend/planning/execution_plan.py) 的 placement 和 ordering。[evaluate](../../core/backend/evaluation/engine.py) 接收 [EvaluationRequest](../../core/backend/evaluation/request.py)，按具体计划重放事件、调用成本模型并汇总结果。一次工程预测如何串起这些入口，见[工程前后端链路](../development/engineering_frontend_to_backend_flow.md)。
 
-- `SubTaskGraph.from_func(..., core_mapping=...)` 同时做了 task 展开和 placement。
-- `EventEvaluator` 同时做了 ready queue、policy choose、event eval、result summary。
-- `SchedulingPolicy` 是开放策略对象。
-- `CoreMappingFn` 是开放分核函数。
-
-新方案中：
-
-| 当前实现 | 新方案 |
-| --- | --- |
-| `core_mapping` 传入 eval | Planner 使用 mapping function，产出 `PlacementPlan.bindings` |
-| `SchedulingPolicy.choose()` | Planner/Optim 产出 `OrderingPlan.subtask_order` |
-| `EventEvaluator ready queue + policy` | Eval 按固定 order replay，并做合法性检查 |
-| 多处独立加载/解析硬件 | 公开 `BackendConfig` 在边界解析一次，内部统一传递 `ResolvedBackend` |
-| `BackendProfile.arch` 与 `BackendConfig.hardware` 双硬件来源 | 删除 `BackendProfile`，硬件只来自 `ResolvedBackend.hardware` |
-
-## 15. 后续落地阶段
-
-建议分阶段实现，不一次性重写所有 eval 代码。
-
-### Phase 1: 新数据结构
-
-新增：
-
-```text
-core/backend/evaluation/
-  request.py
-  symbols.py
-  execution_plan.py
-core/common/backend_config.py
-```
-
-先不移动现有 `EventEvaluator`。
-
-当前已落地第一版：
-
-```text
-core/backend/evaluation/
-  __init__.py
-  dependence.py
-  engine.py
-  execution_plan.py
-  planner.py
-  request.py
-  symbols.py
-```
-
-已包含：
-
-- `SymbolEnv`
-- `BackendConfig`
-- `ResolvedBackend`
-- `CostModelSelection`
-- `ExecutionPlan`
-- `PlacementPlan`
-- `OrderingPlan`
-- `EvaluationRequest`
-- `evaluate(program, EvaluationRequest)`
-- `SubTaskAccessSummary`
-- `build_subtask_dependencies`
-
-### Phase 2: Default Planner
-
-新增默认 planner：
-
-```text
-DefaultExecutionPlanner
-  -> build SubTaskGraph skeleton
-  -> generate PlacementPlan.bindings
-  -> generate OrderingPlan.subtask_order
-```
-
-第一版默认行为对齐当前 round-robin + lexicographic。
-
-当前已落地第一版：
-
-- `DefaultExecutionPlanner` 会生成完整 `PlacementPlan.bindings`。
-- `DefaultExecutionPlanner` 会生成完整 `OrderingPlan.subtask_order`。
-- 默认 order 保持 channel capacity/fanout 约束，对齐原默认执行行为。
-
-### Phase 3: Eval 消费 ExecutionPlan
-
-改造 `EventEvaluator`：
-
-- 不再接收 `core_mapping`。
-- 不再接收 `scheduling_policy`。
-- 接收 `ExecutionPlan`。
-- 按 `subtask_order` replay。
-- 使用 `placement.bindings` 设置 `cv_group/lane/physical_core`。
-
-当前已落地第一版：
-
-- `EventEvaluator(execution_plan=...)` 可按固定 `subtask_order` replay。
-- replay 前会校验 order 覆盖所有 subtask、无重复、无未知 id。
-- replay 前会校验 placement 覆盖所有 subtask。
-- 执行时会检查 producer dependency 和 channel runtime。
-- `SubTaskGraph.from_func(..., placement_bindings=...)` 支持按 bindings 绑定资源。
-- `EventEvaluator` 已新增 SubTask 级 RAW/WAR/WAW 依赖增强和 DAG 检查。
-- SubTask 依赖分析已拆到 `core/backend/evaluation/dependence.py`。
-- `SymbolEnv` 已接入 task range、channel token、for/if、region offset/size 等求值路径。
-- `ts.barrier_all` / `ts.barrier` / `ts.set_flag` / `ts.wait_flag` 已作为零耗时同步 event 参与 predecessor 计算。
-
-### Phase 4: CostModelSelection 接入
-
-新增 suite/fallback suite 查找逻辑：
-
-```text
-suite -> fallback_suite -> error
-```
-
-记录 fallback 到 `OperatorResult.tuning_result["costmodel_fallbacks"]`。
-
-当前已落地第一版：
-
-- `MirCostModelDurationProvider` 接收 `CostModelSelection`，并转换成 `TileOpModelSelection`。
-- event duration 通过 `predict_tileop_with_selection(...)` 查询 registry；registry 先按 `suite` 查询，再按 `fallback_suite` 查询。
-- 两层都找不到时抛出 `No TileOp costmodel` 错误。
-- fallback 会记录到 `OperatorResult.tuning_result["costmodel_fallbacks"]`。
-- event trace 会携带 `costmodel` 字段，方便定位某个 event 是否使用 fallback。
-- `CostModelSuite.DEFAULT` 已接入当前 registry。过渡期内它复用 legacy plain adapter；后续仍需要继续整理 legacy plain / default 的真实覆盖范围。
-
-### Phase 5: 清理旧配置耦合
-
-逐步替换旧的重复硬件解析和 eval 内部策略输入。
-
-当前已落地第一版：
-
-- 默认 `tilesim.simulate_operator(...)` 路径先把 `BackendConfig` 解析为 `ResolvedBackend`，再生成或接收 `ExecutionPlan` 并调用 `evaluate(...)`。
-- `core/pipeline/tilesim_eng/dsl_to_mir_eng_sim.py` 已切到 `EvaluationRequest + ExecutionPlan` 路径。
-- `execution_plan` 可由外部 Planner/Optim 直接传入，eval 只 replay 完整 `subtask_order` 和 `placement.bindings`。
-- `BackendConfig` 是公开的未解析输入；`evaluate(...)`、Planner、DurationProvider 和 artifact export 统一使用内部 `ResolvedBackend`。
-- `SchedulingPolicy` / `core_mapping` 仅作为兼容和默认 planner 输入存在，不再是 eval 的正式交接接口。
-- `MappingConfig` 已从 `tilesim.build_backend_config(...)` 和 `EngineeringOperator.run()` 工程可达主路径移除。
-
-`BackendProfile` 和 `evaluate_with_backend_config(...)` 已删除，不再保留双后端入口。
-
-## 16. 运行模式与输出开关
+## 15. 运行模式与输出开关
 
 工程可达 eval 默认以“正确性优先”为目标：完整构建 SubTaskGraph，按 `ExecutionPlan.subtask_order` 执行所有 subtask，并保留事件 trace。大算子调参时，这会带来明显的 Python 运行成本，因此新增两类轻量开关：
 
 - 输出开关：只在需要时计算 trace、debug timeline、pipeline utilization、chrome trace 等诊断数据。
 - 快速模式：只评估静态最重的 CV group，并在关闭详细 trace/debug timeline 时复用重复 subtask 的事件 profile。
 
-### 16.1 OutputOptions
+### 15.1 OutputOptions
 
 `OutputOptions` 是用户侧和 `EngineeringOperator.run()` 侧的统一输出配置。
 
@@ -914,7 +779,7 @@ param = OperatorExtraParam(
 
 当某类输出关闭时，eval 不应提前计算该类数据；例如关闭 `retain_trace/export_event_trace/export_chrome_trace` 后，不构造每个 event 的 trace dict。
 
-### 16.2 Fast Mode
+### 15.2 Fast Mode
 
 `fast_mode=True` 面向大规模离线扫描和 tiling 初筛，不用于最终精度验收。
 
@@ -946,7 +811,7 @@ result = simulate_operator(
 - 如果算子存在明显跨 CV 不均衡或非局部同步，必须回到全量模式确认。
 - 如果开启详细 trace/debug timeline，会自动绕开 profile replay，以保证 event id、前驱边和 timeline 可检查。
 
-### 16.3 推荐模式
+### 15.3 推荐模式
 
 | 场景 | 推荐配置 |
 | --- | --- |
@@ -958,7 +823,7 @@ result = simulate_operator(
 
 本地 FA Ascend C case 的一次参考耗时显示，最大 case `c4_s2_8192` 从全量最小输出约 17.5s 降到快速最小输出约 3.8s；完整事件和 pipe 导出仍保留给精度调试使用。
 
-## 17. 最终结论
+## 16. 最终结论
 
 最终接口边界：
 

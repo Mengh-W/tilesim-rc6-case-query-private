@@ -583,12 +583,15 @@ class FullCoreHBMEvaluator(CopyOverlapEvaluator):
             share_scales, read_shares = self._read_share_scales(flows, config)
             write_scales, write_shares = self._write_share_scales(flows, config)
             share_scales.update(write_scales)
-            # Each explicitly mapped job contributes its own demand once.
+            # Group once per interval, preserving each pool's summation order.
+            parts_by_pool = defaultdict(list)
+            for job, part in flows:
+                parts_by_pool[self._pool_of(job, part)].append(part)
             pools = {}
             for key, (direction, limit) in pool_caps.items():
                 pool_demand = sum(
                     p.bytes / p.native_us * share_scales.get(id(p), 1.0)
-                    for job, p in flows if self._pool_of(job, p) == key
+                    for p in parts_by_pool.get(key, ())
                 )
                 demand_GBs = pool_demand / _BYTES_PER_US_PER_GBS
                 local_scale = (

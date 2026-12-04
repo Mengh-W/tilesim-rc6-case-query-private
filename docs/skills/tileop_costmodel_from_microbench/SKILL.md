@@ -5,6 +5,8 @@ description: Build or revise TileSim TileOp costmodels from Ascend C/CANN source
 
 # TileOp Costmodel From Micro-benchmark
 
+Use measured cycles, case parameters and source intrinsics to fit or revise reusable TileOp parameters. For a new API lowering or handler, see [building an Ascend C API costmodel](../ascend_c_api_tileop_costmodel/SKILL.md). To collect a matching device baseline, see [NPU validation](../validate_ascend_c_api_costmodel/SKILL.md).
+
 Use this skill when a TileSim TileOp or `ASCEND_C_API` costmodel must be made source-faithful and backed by micro-benchmark data. The goal is reusable TileOp-level modeling, not single-operator fitting.
 
 ## Core Rule
@@ -67,8 +69,7 @@ Common files:
   do not create a separate `ascend_c_micro_api` suite or directory.
 - Plain fallback vector mapping:
   `core/backend/tile_op_costmodel/plain_ops/vec_op.py`.
-- Costmodel coverage doc:
-  `docs/tileop_costmodel_coverage_generated.md`.
+- To look up the registered handler for an architecture and suite, see the [TileOp registry](../../costmodel/tileop_costmodel_registry.md).
 
 Recommended implementation patterns:
 

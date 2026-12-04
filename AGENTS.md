@@ -31,7 +31,7 @@
 ### 示例
 
 - 新增算子时，先在该算子内组合已有 DSL 原语和 TileOp。确需扩展 DSL 原语、lowering 或 TS-MIR 时，按越界流程确认。[算子建模指南](docs/guides/operator_modeling_guide.md)
-- 修改 TileOp costmodel 时，在模型层处理成本计算及直接相关的注册或硬件参数。以同一份 TileOp 输入对照结果。DSL、算子表达和 evaluation 保持原有行为。若现有输入契约不足，先确认后再跨层调整。[TileOp registry](docs/design/tileop_costmodel_registry.md)
+- 修改 TileOp costmodel 时，在模型层处理成本计算及直接相关的注册或硬件参数。以同一份 TileOp 输入对照结果。DSL、算子表达和 evaluation 保持原有行为。若现有输入契约不足，先确认后再跨层调整。[TileOp registry](docs/costmodel/tileop_costmodel_registry.md)
 
 ## 4. 编程规范
 

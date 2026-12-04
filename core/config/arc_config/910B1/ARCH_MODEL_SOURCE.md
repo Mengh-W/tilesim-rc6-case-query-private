@@ -27,7 +27,7 @@ Runtime files:
   `output/params/bandwidth_percore_params.json`. The current curves fit the
   original model's predicted times. On the requested-size grid, the mean
   absolute relative change is 3.29% and P95 is 10.07%.
-  [Fit procedure and comparison](../../../../docs/design/910b3_bandwidth_model.md)
+  [Fit procedure and comparison](../../../../docs/costmodel/910b3_bandwidth_model.md)
 - `cube_910B1.yaml`: periodic-tail pipeline model, period 105, `boundary_rules: []`
   (the tail table covers all remainders incl. Q=256 -> 315 cyc measured).
 - `vec_910B1.yaml`: shared linear issue/full-completion/head parameters and a

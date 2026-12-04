@@ -3,7 +3,10 @@ from __future__ import annotations
 import csv
 import json
 
+import pytest
+
 from core.common.artifact_export import export_operator_artifacts, write_op_basic_info_csv, write_pipe_utilization_csv
+from core.common.trace_export import operator_result_to_chrome_trace
 from core.pipeline.basic_operator import OperatorResult, OutputOptions
 
 
@@ -95,6 +98,36 @@ def test_export_operator_artifacts_disabled_has_no_side_effect(tmp_path):
 
     assert artifacts.output_dir is None
     assert not any(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("has_events", [False, True])
+def test_compact_chrome_trace_matches_json_dump(tmp_path, has_events):
+    result = _make_result()
+    if has_events:
+        result.trace.append({
+            **result.trace[0],
+            "event_id": 1,
+            "task_id": '計算"\n',
+            "workspace": {"bytes": [0, 2**64], "timings": [float("inf"), -0.0]},
+            "predecessors": [{"event_id": 0, "kind": "data", "reason": "依存関係"}],
+        })
+    else:
+        result.trace = []
+    op_name = "注意力"
+    artifacts = export_operator_artifacts(
+        result, op_name, options=OutputOptions(output_dir=tmp_path, export_chrome_trace=True),
+    )
+    expected = json.dumps(operator_result_to_chrome_trace(result, op_name), ensure_ascii=False, separators=(",", ":"))
+    assert artifacts.chrome_trace.read_bytes() == expected.encode("utf-8")
+
+
+def test_compact_chrome_trace_rejects_unserializable_argument(tmp_path):
+    result = _make_result()
+    result.trace[0]["workspace"] = [object()]
+    with pytest.raises(TypeError, match="is not JSON serializable"):
+        export_operator_artifacts(
+            result, "DemoOp", options=OutputOptions(output_dir=tmp_path, export_chrome_trace=True),
+        )
 
 
 def test_pipe_utilization_csv_uses_msprof_like_ratio_and_blank_missing_fields(tmp_path):

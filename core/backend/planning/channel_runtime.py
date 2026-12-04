@@ -46,6 +46,13 @@ class ChannelRuntime:
                     tokens_by_slot.setdefault(slot_key, set()).add(push.token)
         self.pending_slot_tokens = {slot: deque(sorted(tokens)) for slot, tokens in tokens_by_slot.items()}
 
+    def touched_pools(self, subtask: SubTask) -> set[tuple[str, int | None]]:
+        """Return the bound channels whose capacity, slots or token state the subtask accesses."""
+        return {
+            self._live_key(self._key(access.channel, access.token, subtask.cv_group))
+            for access in (*subtask.pops, *subtask.pushes)
+        }
+
     def can_run(self, subtask: SubTask) -> bool:
         """处理 `can_run` 的职责。"""
         return not self.block_reasons(subtask)

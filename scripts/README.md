@@ -4,7 +4,7 @@
 
 | Directory | Purpose |
 |---|---|
-| `maintenance/` | Repository maintenance, such as generating TileOp coverage and syncing runtime sources to msopmodeling. |
+| `maintenance/` | Repository maintenance, such as syncing runtime sources to msopmodeling. |
 | `validation/` | Repeatable engineering and theoretical-model checks. |
 | `validation/a5/` | A5 operator validation that does not require CAModel collection. |
 | `validation/theoretical/` | PyTorch-to-theoretical-model golden checks and reports. |

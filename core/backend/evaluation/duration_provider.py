@@ -6,6 +6,7 @@ import ast
 import os
 import signal
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from typing import Any, Protocol
 
 from core.arch import ArchName
@@ -171,33 +172,66 @@ def _bind_vf_node(node: Any, env: dict[str, Any]) -> Any:
     return node
 
 
+# Cache source expressions across events, with bounded storage for long-running callers.
+_VF_INDEX_CACHE_SIZE = 512
+
+
+@lru_cache(maxsize=_VF_INDEX_CACHE_SIZE)
+def _vf_index_names(value: str) -> frozenset[str] | None:
+    """Recognize pure index arithmetic whose bindings can be checked by name."""
+    try:
+        tree = ast.parse(value, mode="eval")
+    except (SyntaxError, ValueError):
+        return None
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Constant):
+            if type(node.value) not in (int, float, bool):
+                return None
+        elif not isinstance(node, (ast.Expression, ast.Load, ast.BinOp, ast.UnaryOp,
+                                   ast.Add, ast.Sub, ast.Mult, ast.FloorDiv, ast.Mod, ast.USub, ast.UAdd)):
+            return None
+    return frozenset(names) if names else None
+
+
 def _eval_vf_expr(value: Any, env: dict[str, Any]) -> Any:
-    """处理 `_eval_vf_expr` 的职责。"""
-    if isinstance(value, (int, float, bool)):
-        return value
     if not isinstance(value, str):
         return value
     try:
         evaluated = eval_static_expr(value, env, VL_FP32=64, V_LENGTH=64)
     except Exception:
-        # Resolve outer-loop terms while preserving VF-local induction names.
-        class FoldKnownTerms(ast.NodeTransformer):
-            def visit(self, node):
-                node = super().visit(node)
-                if isinstance(node, ast.expr):
-                    try:
-                        result = eval_static_expr(ast.unparse(node), env, VL_FP32=64, V_LENGTH=64)
-                    except Exception:
-                        return node
-                    if isinstance(result, (bool, int, float)):
-                        return ast.copy_location(ast.Constant(result), node)
-                return node
-        try:
-            return ast.unparse(FoldKnownTerms().visit(ast.parse(value, mode="eval")))
-        except (SyntaxError, ValueError):
-            return value
+        # A dict subclass can iterate different keys from the ones used for binding.
+        if type(value) is str and type(env) is dict:
+            names = _vf_index_names(value)
+            if names is not None and env.keys().isdisjoint(names):
+                return _unbound_vf_index(value)
+        return _fold_vf_terms(value, env)
     # bool is an int subclass, but template selectors must remain booleans.
     return int(evaluated) if isinstance(evaluated, int) and not isinstance(evaluated, bool) else evaluated
+
+
+def _fold_vf_terms(value: str, env: dict[str, Any] | None = None) -> str:
+    # Resolve outer-loop terms while preserving VF-local induction names.
+    class FoldKnownTerms(ast.NodeTransformer):
+        def visit(self, node):
+            node = super().visit(node)
+            if isinstance(node, ast.expr):
+                try:
+                    result = eval_static_expr(ast.unparse(node), env, VL_FP32=64, V_LENGTH=64)
+                except Exception:
+                    return node
+                if isinstance(result, (bool, int, float)):
+                    return ast.copy_location(ast.Constant(result), node)
+            return node
+    try:
+        return ast.unparse(FoldKnownTerms().visit(ast.parse(value, mode="eval")))
+    except (SyntaxError, ValueError):
+        return value
+
+
+_unbound_vf_index = lru_cache(maxsize=_VF_INDEX_CACHE_SIZE)(_fold_vf_terms)
 
 
 def _event_cost_attrs(event: Event) -> dict[str, Any]:

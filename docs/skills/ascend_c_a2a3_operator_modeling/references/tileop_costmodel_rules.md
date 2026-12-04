@@ -29,7 +29,7 @@ Suggested fix:
   2. If it maps to existing TileOps, rewrite DSL/costmodel mapping.
   3. Otherwise implement a new reusable TileOp costmodel.
   4. Add architecture YAML/micro-benchmark parameters.
-  5. Add unit tests and refresh TileOp coverage docs.
+  5. Exercise the registered handler with a representative TileOp request.
 ```
 
 Do not use mock latency in production `OperatorResult`.
@@ -75,8 +75,7 @@ Use the companion skill `tileop_costmodel_from_microbench` for the detailed cost
 
 When adding/changing TileOps:
 
-- Update the TileOp coverage table.
-- Mark placeholder vs real costmodel.
+- Check the selected handler and its status for the target architecture and suite. [TileOp registry](../../../costmodel/tileop_costmodel_registry.md)
 - Record unsupported intrinsic/dtype/arch combinations.
 - Add source snippets or source line references.
 - Add tests covering registry lookup and one smoke E2E use.

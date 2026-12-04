@@ -1,54 +1,64 @@
 # TileSim 文档
 
-第一次使用请从 [快速开始](guides/quickstart.md) 进入；准备编写或迁移算子时，继续阅读 [算子建模指南](guides/operator_modeling_guide.md)。想查运行入口、开关和输出文件，看 [Python API 参考](reference/public_api_reference.md)。
+首次运行从[快速开始](guides/quickstart.md)进入。新增算子先看[算子建模指南](guides/operator_modeling_guide.md)，再按下表选对应架构的 skill。查接口签名、模型选择规则或诊断结果时，可直接进入相应类别。
 
-## 使用指南
+## 使用与建模 · guides/
 
-- [快速开始](guides/quickstart.md) — 安装、最小 DSL 示例、运行方式和输出 artifact。
-- [项目总览](guides/project_overview.md) — TileSim 是什么、目录结构、API 和两条评估链路。
-- [算子建模指南](guides/operator_modeling_guide.md) — DSL 建模流程、task、存储、TileOp 与 CV pipe。
-- [DSL 编程指南中文](guides/dsl_programming_guide_cn.md) / [英文](guides/dsl_programming_guide_en.md) — DSL 完整写法。
-- [CV pipe 建模指南](guides/cv_pipe_modeling_guide.md) — push/pop、broadcast fanout、2-lane split 和 pipe 容量。
-- [同步操作指南](guides/sync_ops_guide.md) — barrier、fence、flag 和 pipe token。
-- [TileOp costmodel suite 选型](guides/tileop_costmodel_suites.md) — plain、ascend_c_api 的使用场景、fallback 和状态语义。
-- [前端 adaptor 指南](guides/frontend_adaptor_guide.md) — PyTorch 等外部前端输入与转换。
-- [HiVM 地址与共享状态](reference/hivm_address_and_shared_state.md) — GM 物理地址、运行时输入、AIC/AIV 同步与 L2 建模边界。
-- [msprof 采集指南](guides/msprof_profiling_guide.md) — msprof op 单算子统计采集。
-- [msprof op simulator 指南](guides/msprof_op_simulator_guide.md) — CAModel / simulator trace 采集。
+| 任务 | 文档 |
+| --- | --- |
+| 安装、运行模型、导出 trace | [快速开始](guides/quickstart.md) |
+| 从算子源码建立模型并验证 | [算子建模指南](guides/operator_modeling_guide.md) |
+| 用 DSL 声明 task、计算和搬运 | [中文编程指南](guides/dsl_programming_guide_cn.md) · [English guide](guides/dsl_programming_guide_en.md) |
+| 对齐 Cube、Vector 生产消费和 slot 复用 | [CV pipe 建模](guides/cv_pipe_modeling_guide.md) |
+| 导入外部 IR，或从 PyTorch 计算理论极限 | [前端适配](guides/frontend_adaptor_guide.md) · [PyTorch 理论极限](guides/theo_limit_pytorch_guide.md) |
 
-## 设计
+## 接口与建模约定 · reference/
 
-- [架构设计](design/architecture.md) — DSL → TS-MIR → SubTaskGraph → EventEvaluator 分层。
-- [TS-MIR 规格](design/ts_mir_spec.md) — FuncOp、TaskOp、MirOp 和 effects。
-- [Event View 规格](design/event_view_spec.md) — Event、ResourceId、predecessor 和延迟展开。
-- [Evaluation API 设计](design/evaluation_api_design.md) — BackendConfig、ResolvedBackend、EvaluationRequest、ExecutionPlan 和 Planner。
-- [TileOp costmodel registry](design/tileop_costmodel_registry.md) — suite、fallback、版本和模型状态。
-- [Verifier 规则](design/verifier_rules.md) — TS-MIR 静态校验规则。
-- [微架构性能模型](design/microarchitecture_performance.md) — 架构配置与性能函数。
+| 查询内容 | 文档 |
+| --- | --- |
+| 运行入口、开关和结果 | [Python API](reference/public_api_reference.md) · [原生工程算子输入](reference/native_eng_inputs.md) |
+| DSL 原语签名与语义 | [DSL API](reference/dsl_api_reference.md) |
+| 工程仿真的带宽、缓存和时序选择 | [工程仿真策略](reference/engineering_policy.md) |
+| SFA 稀疏与分页 KV 的物理地址和搬运 | [SFA 稀疏地址](reference/sfa_sparse_access_identity.md) |
+| HiVM 物理地址与共享状态 | [地址、同步和 L2](reference/hivm_address_and_shared_state.md) |
+| A5 VF 建模与指令映射 | [VF 建模与验证](reference/vf_modeling_and_validation_guide.md) · [MicroAPI 映射表](reference/a5_microapi_to_micro_instruction_mapping.md) |
 
-## 参考
+## TileOp 成本与硬件参数 · costmodel/
 
-- [Python API 参考](reference/public_api_reference.md) — 顶层 `tilesim` 公共入口、运行方式和输出开关。
-- [DSL API 参考](reference/dsl_api_reference.md) — `T.*` DSL 的签名与语义。
-- [TileOp costmodel 覆盖表](reference/tileop_costmodel_coverage.md) — 各 TileOp、suite 与模型状态。
-- [DSL ↔ TileOp ↔ costmodel 矩阵中文](reference/tileop_dsl_costmodel_matrix_cn.md) / [英文](reference/tileop_dsl_costmodel_matrix.md)。
-- [A5 MicroAPI 到微指令映射](reference/a5_microapi_to_micro_instruction_mapping.md)。
+- 查询已注册的 handler、选择 suite 和核对 fallback，见 [TileOp costmodel registry](costmodel/tileop_costmodel_registry.md)。
+- 追踪性能参数从配置到预测的调用，见[微架构性能模型](costmodel/microarchitecture_performance.md)、[配置扩展](costmodel/microarchitecture_config_extension_guide.md)和[调用方](costmodel/microarchitecture_prediction_callers.md)。
+- 查询特定架构或前端的模型，见 [910B3 带宽](costmodel/910b3_bandwidth_model.md)、[A5 外排](costmodel/a5_external_sort_model.md)和 [Triton TileOp](costmodel/triton_tileop_costmodel.md)。
 
-## Agent 技能
+## 性能分析与采集 · analysis/
 
-- [automatic_operator_modeling/](skills/automatic_operator_modeling/) — 自动化算子建模技能。
-- [tilelang_accuracy_validation/](skills/tilelang_accuracy_validation/) — tilelang 精度验证流程。
-- [a5_microapi_mapping/](skills/a5_microapi_mapping/) — A5 RegBase helper / MicroAPI 映射流程。
-- [modeling/](skills/modeling/) — 理论与工程算子建模辅助说明。
-- [usage/](skills/usage/) — 公开预测入口的使用说明。
+- 从[瓶颈分析](analysis/bottleneck-analysis.md)查分析入口、输出和结果解释。专项诊断见[小包搬运](analysis/small_packets.md)和 [HiVM AIC 工作量](analysis/hivm-aic-workload.md)。
+- 采集实机或模拟器数据，见 [msprof 指南](analysis/msprof_profiling_guide.md)。
 
-## 开发
+## 内部设计 · design/
 
-- [工程结构说明](development/project_structure.md)。
-- [已知问题](development/known_issues.md)。
+- 前端和 IR 开发：[TS-MIR 规格与 OpDef](design/ts_mir_spec.md)、[Verifier 规则](design/verifier_rules.md)、[标量 MIR 和图准备](design/scalar_mir_and_graph_preparation.md)。
+- 后端开发：[Evaluation API 与执行计划](design/evaluation_api_design.md)、[Event View](design/event_view_spec.md)。
 
-## 通算融合拟合模型
+## 工程开发 · development/
 
-- [模型与查询接口](computer_comm_fuse_model_zh.md)
-- [DSL 接入范围](computer_comm_fuse_model_dsl_integration_20261203.md)
-- [合入前整改与验证](computer_comm_fuse_model_review_hardening.md)
+- 按模块找代码，看[工程结构](development/project_structure.md)。沿一次预测跟踪调用，看[工程前后端链路](development/engineering_frontend_to_backend_flow.md)。
+- 核对 950PR 的共享带宽调度和写入计费，看[全核共享带宽](development/shared_hbm.md)和 [GM 写入的 HIT/MISS 曲线](development/ub_store_hit_miss.md)。
+- 排查已记录的限制，看[已知问题](development/known_issues.md)。
+
+## Agent 按任务选 skill · skills/
+
+| 当前任务 | 入口 |
+| --- | --- |
+| 将 Ascend C 算子建模为工程 DSL | [A5 算子建模](skills/ascend-c-a5-operator-modeling/SKILL.md) · [A2/A3 算子建模](skills/ascend_c_a2a3_operator_modeling/SKILL.md) |
+| 将 A5 MicroAPI 对齐到微指令 | [A5 MicroAPI 映射](skills/a5_microapi_mapping/SKILL.md) |
+| 为 Ascend C API 建立成本模型 | [Ascend C API TileOp 建模](skills/ascend_c_api_tileop_costmodel/SKILL.md) |
+| 根据微基准数据拟合 TileOp 成本 | [从 microbench 建模](skills/tileop_costmodel_from_microbench/SKILL.md) |
+| 用测量结果验证已注册的 Ascend C API 模型 | [Ascend C API 成本验证](skills/validate_ascend_c_api_costmodel/SKILL.md) |
+| 对照 TileLang 源码和实测结果验证模型 | [TileLang 建模与精度验证](skills/tilelang_accuracy_validation/SKILL.md) |
+| 审核 Torch 算子建模覆盖与证据 | [Torch 算子审计](skills/torch_op_modeling_audit/SKILL.md) |
+
+## 閫氱畻铻嶅悎鎷熷悎妯″瀷
+
+- [妯″瀷涓庢煡璇㈡帴鍙(computer_comm_fuse_model_zh.md)
+- [DSL 鎺ュ叆鑼冨洿](computer_comm_fuse_model_dsl_integration_20261203.md)
+- [鍚堝叆鍓嶆暣鏀逛笌楠岃瘉](computer_comm_fuse_model_review_hardening.md)

@@ -1,8 +1,6 @@
-# MatMul算子tiling策略（910B/310P）
+# Ascend C MatMul tiling 策略（910B / 310P）
 
-本文档提供MatMul算子在不同情况下的AscendC默认tiling策略，用户可以酌情选择来作为TileSim MatMul类算子的输入，以达到预测性能和AscendC实现的算子实测相近。默认tiling策略来源于算子源码仓：https://gitcode.com/cann/ops-nn。
-
-本文按照策略执行优先级从高到低排列。
+下文按优先级列出 910B 和 310P 上七种 Ascend C MatMul 分块策略的触发条件和切分方式。核对具体输入时，可在 TileSim 的 `MatMulTilingPredictor.predict_tiling()` 中查看命中的策略和返回的 tiling 参数。七种策略都未命中时，预测器返回 `DefaultTiling`。[TileSim 预测器](tiling.py) · [Ascend C 算子源码](https://gitcode.com/cann/ops-nn)
 
 ## 1 BL1FullloadWithFixpipeTiling（优先级最高）
 

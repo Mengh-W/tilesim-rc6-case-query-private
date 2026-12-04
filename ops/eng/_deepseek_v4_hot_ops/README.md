@@ -7,7 +7,7 @@
 参考来源：
 
 - PyPTO 源码：`/Users/wangxingkai/PycharmProjects/pypto-lib/models/deepseek/v4`
-- 建模 skill：`docs/skills/automatic_operator_modeling/{common.md,tilelang.md}`
+- [工程算子建模指南](../../../docs/guides/operator_modeling_guide.md) · [TileLang 源码建模步骤](../../../docs/skills/tilelang_accuracy_validation/references/tilelang_modeling.md)
 - 已有同源模型：`ops/eng/hc_pre_linear/a2a3/dsl.py`
 
 ## 模型优先级与覆盖

@@ -7,6 +7,7 @@ Engine tests use native950PR curves, FP16, cold128MiB24way, no fitted costs.
 
 from dataclasses import replace
 from collections import defaultdict
+from unittest.mock import patch
 import pytest
 from core.backend.evaluation.shared_hbm import FullCoreHBMEvaluator
 from core.common.entity import CoreUnit
@@ -79,6 +80,23 @@ def test_all_groups_contribute_once_to_global_cap(groups):
         [max(1, 165 * groups / 1600)] * groups
     )
     assert len(s._events) == groups
+
+
+def test_idle_bandwidth_pools_do_not_increase_flow_lookups():
+    # Moving the compute event adds a group of pools with no transfer traffic.
+    lookup = FullCoreHBMEvaluator._pool_of
+    counts = []
+    for compute_group in (0, 1):
+        events = [
+            placed(transfer(0, size=165000), 0),
+            placed(compute(1, 0.5), compute_group),
+        ]
+        with patch.object(
+            FullCoreHBMEvaluator, "_pool_of", autospec=True, side_effect=lookup
+        ) as calls:
+            run(events)
+            counts.append(calls.call_count)
+    assert counts[0] == counts[1]
 
 
 def test_three_readers_and_independent_write_pools_per_group():

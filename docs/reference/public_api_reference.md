@@ -15,7 +15,7 @@ import tilesim as ts
 | 算子封装运行 | `EngineeringOperator(...).run()` / `TheoreticalOperator(...).run()` | 正式算子模型、算子库、服务层包装 | `OperatorResult` |
 | 裸 DSL 直接运行 | `ts.simulate_operator(dsl_func, ...)` | 快速调试一个 `@T.prim_func` | `OperatorResult` |
 | 注册/预测 API | `ts.predict_operator(...)` | 按类、实例、注册名称或 request dict 调用 | `OperatorResult` |
-| Triton TTIR 预测 | `ts.predict_ttir(...)` | 使用 TileOp 标定数据预测 TTIR 内核耗时。[调用示例](triton_tileop_costmodel.md) | `dict` |
+| Triton TTIR 预测 | `ts.predict_ttir(...)` | 使用 TileOp 标定数据预测 TTIR 内核耗时。[调用示例](../costmodel/triton_tileop_costmodel.md) | `dict` |
 | TileOp 单独预测 | `ts.predict_tileop(...)` / `ts.predict_tileop_with_selection(...)` | 只评估单个 TileOp costmodel | `TileOpLatency` / `TileOpDispatchResult` |
 
 内部后端入口 `evaluate` 不属于用户 API。公开 `BackendConfig` 会先在 pipeline 边界解析成内部 `ResolvedBackend`；`evaluate` 接收已经 lowering、规划好的后端 program、同一个已解析后端和 concrete execution plan。
@@ -108,7 +108,7 @@ result = ts.simulate_operator(
 | `execution_plan` | 已构建的固定 placement 与顺序；提供后覆盖默认 planner。 |
 | `scheduling_policy` | 可选的 `SchedulingPolicy`，当前内置 `LexicographicPolicy`。 |
 | `costmodel_selection` | 首选与 fallback TileOp costmodel suite。 |
-| `cache_mode` | cache 模型模式；默认关闭。 |
+| `cache_mode` | 跟踪 L1、UB、L0 等本地存储容量，可选 `off`、`record`、`enforce`。工程 L2 策略由 `EvalConfig.l2_cache` 配置。 |
 | `output_options` | 输出 artifact 开关。 |
 
 `simulate_operator` 是快速调试 DSL 的推荐入口；正式算子仍建议封装成 operator class。
@@ -178,7 +178,9 @@ result = ts.predict_operator({
 | 注册名称 | registry 找到类或 DSL 后，再按对应路径处理。 |
 | 裸 DSL 函数 | 透传到 `simulate_operator(...)`。 |
 
-当前 `predict_operator` 不负责分发 `TheoreticalOperator` class；理论算子建议直接实例化后调用 `.run()`，或使用服务层 `backend_type="theo"`。
+使用默认工程执行链路的算子类必须提供 `operator_dsl`。缺少定义时，`EngineeringOperator` 抛出 `NotImplementedError`。各流水的忙碌时间可以重叠。需要解释核间负载或小包搬运时，见[瓶颈分析入口与输出](../analysis/bottleneck-analysis.md)。
+
+向 `ts.predict_operator` 传入工程算子类或实例时，`latency` 等于 `kernel_body_latency`，启动开销单列在 `kernel_launch_overhead`。同一工程预测通过服务入口 `op_latency_predict` 返回时，`latency` 在本体时延上加一次启动开销。向 `ts.predict_operator` 传入理论算子类或实例时，返回的 `latency` 已包含启动开销。[Python 入口](../../tilesim/api.py) · [服务入口](../../api/operator_api/op_latency_predict.py)
 
 ## 5. 方式四：TileOp 单独预测
 
@@ -259,15 +261,15 @@ selection = ts.CostModelSelection(
 )
 ```
 
-查找逻辑是两层：
+模型选择按以下顺序进行。
 
 1. 按 `suite` 查找当前 TileOp costmodel；
 2. 查不到则按 `fallback_suite` 查找；
 3. 再查不到就报错。
 
-TileOp 级别的默认/placeholder/approximation 状态见 [TileOp 覆盖表](tileop_costmodel_coverage.md)。运行后，结果层只保留 `OperatorResult.tuning_result["diagnostics"]["costmodel"]["non_real_status_count"]` 摘要；完整 status、fallback 和 placeholder 明细通过 `export_diagnostics=True` 写入 `diagnostics.json`。
+要查询指定 TileOp、架构和 suite 对应的模型及状态，见 [TileOp registry](../costmodel/tileop_costmodel_registry.md)。运行后，结果层只保留 `OperatorResult.tuning_result["diagnostics"]["costmodel"]["non_real_status_count"]` 摘要；完整 status、fallback 和 placeholder 明细通过 `export_diagnostics=True` 写入 `diagnostics.json`。
 
-如果要做覆盖审计，可以通过 `EvalConfig(strict_costmodel_status=True)` 打开严格检查。默认关闭，适合当前开发阶段继续跑通未完全适配的算子；打开后，任何 fallback、`approximation` 或 `placeholder` 状态都会让本次模拟失败，方便在全算子构建完成后检查 API 覆盖是否完整。
+审计已选模型时，使用 `EvalConfig(strict_costmodel_status=True, copy_overlap=False)`。严格模式与 COPY overlap 互斥。遇到 fallback 或选中的 handler 状态为 `approximation`、`placeholder` 时，评估报错。
 
 ## 8. `OperatorResult`
 
@@ -275,7 +277,9 @@ TileOp 级别的默认/placeholder/approximation 状态见 [TileOp 覆盖表](ti
 
 | 字段 | 含义 |
 |---|---|
-| `latency` | 端到端时延，单位微秒。 |
+| `latency` | 预测时延（µs）。工程算子经 `ts.predict_operator` 返回本体时延，经 `op_latency_predict` 返回本体时延加一次启动开销。 |
+| `kernel_body_latency` | 上述两个入口返回的 kernel 本体时延（µs）。 |
+| `kernel_launch_overhead` | 模型记录的 kernel 启动开销（µs）。 |
 | `aic_time` / `aiv_time` | AIC/AIV 总时间。 |
 | `aic_cube_time` | Cube busy time。 |
 | `aic_mte1_time` / `aic_mte2_time` / `aic_fixpipe_time` | AIC 搬运流水分项。 |

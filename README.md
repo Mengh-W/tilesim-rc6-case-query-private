@@ -72,13 +72,13 @@ def vec_add(
     b: ts.T.Tensor((1024,), "float16"),
     c: ts.T.Tensor((1024,), "float16"),
 ):
-    with ts.T.task("vadd", grid=(1, 2), core_type="AIV") as (block, lane):
+    with ts.T.task("vadd", grid=(8,), core_type="AIV") as block:
         a_ub = ts.T.alloc.ub((128,), "float16")
         b_ub = ts.T.alloc.ub((128,), "float16")
-        ts.T.copy(a[block], a_ub)
-        ts.T.copy(b[block], b_ub)
+        ts.T.copy(a[block * 128:(block + 1) * 128], a_ub)
+        ts.T.copy(b[block * 128:(block + 1) * 128], b_ub)
         c_ub = ts.T.compute.add(a_ub, b_ub)
-        ts.T.copy(c_ub, c[block])
+        ts.T.copy(c_ub, c[block * 128:(block + 1) * 128])
 
 
 result = ts.simulate_operator(
@@ -141,10 +141,10 @@ docs/       使用指南、架构说明与 API 参考
 - [文档索引](docs/README.md)
 - [快速开始](docs/guides/quickstart.md)
 - [算子建模指南](docs/guides/operator_modeling_guide.md)
-- [项目总览](docs/guides/project_overview.md)
+- [工程前后端链路](docs/development/engineering_frontend_to_backend_flow.md)
 - [Python API 参考](docs/reference/public_api_reference.md)
 - [DSL API 参考](docs/reference/dsl_api_reference.md)
-- [TileOp costmodel 覆盖表](docs/reference/tileop_costmodel_coverage.md)
+- [TileOp 模型注册与选择](docs/costmodel/tileop_costmodel_registry.md)
 - [已知问题](docs/development/known_issues.md)
 
 ## 开发

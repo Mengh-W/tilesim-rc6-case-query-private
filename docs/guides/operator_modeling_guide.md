@@ -1,146 +1,31 @@
 # TileSim 算子建模指南
 
-本文档描述当前主路径的建模方式。旧版工程可达、旧版 DSL 工程可达、旧版 DSL 理论极限入口已经移除；新算子统一基于 Python DSL lowering 到 TS-MIR，再进入工程可达 EventEval 或理论极限 RooflineEval。
+先确定要回答的问题。估算具体 kernel 在指定架构和 tiling 下的执行时间时，走工程模型。估算给定公式、shape 和 dtype 下的计算量、访存量与性能上限时，走理论模型。
 
-## 主路径
+| 输入 | 建模入口 | 先读 |
+| --- | --- | --- |
+| Ascend C kernel、host tiling 和目标 SoC | `ops/eng/<op>/<arch>/` | [A2/A3 建模](../skills/ascend_c_a2a3_operator_modeling/SKILL.md) 或 [A5 建模](../skills/ascend-c-a5-operator-modeling/SKILL.md) |
+| TileLang 源码、生成代码和运行 case | 工程模型 | [TileLang 到 TileSim 的对应关系](../skills/tilelang_accuracy_validation/references/tilelang_modeling.md) |
+| PTO / PyPTO kernel、伪代码和调度 | 工程模型 | 按下节还原 tile、内存层级和依赖 |
+| LaTeX 公式或算法定义 | `ops/theo/` 中的 `TheoreticalOperator` | 按理论模型一节确定张量形状和逻辑操作 |
+| ATen / PyTorch 图 | PyTorch adaptor → 理论模型 | [单算子映射审计](../skills/torch_op_modeling_audit/SKILL.md) |
 
-工程可达：
+## 工程模型
 
-```text
-EngineeringOperator.operator_dsl
-  -> core.frontend.dsl.ast_to_mir.dsl_to_mir
-  -> TS-MIR FuncOp/TaskOp/MirOp
-  -> SubTaskGraph
-  -> core.backend.planning.ExecutionPlan
-  -> EventEvaluator
-  -> TileOp costmodel
-  -> OperatorResult
-```
+主链路为 `EngineeringOperator` → DSL → TS-MIR → SubTaskGraph → ExecutionPlan → EventEvaluator。后端根据每条 TileOp 请求和硬件配置选择成本模型。
 
-理论极限：
+1. **固定一个可重现的 case。** 记录算子来源与版本、输入输出 shape/dtype/layout、SoC、分支、tiling、核数和比较对象。在 `operator.py` 中绑定动态符号和核映射。若只有 PTO 伪代码，分别记录已给出的 tiling 和为运行而假定的值。
+2. **从 kernel 还原每个 tile 的工作。** 列出分块轴、多级 tiling、尾块、循环边界，以及每个中间量在 GM、L1、L0A/B/C、UB 间的实际读写。遇到 PTO 的 load/store/GEMM，按实际源端、目的端和累加阶段对应到搬运或计算。记录跨核交接双方及缓冲槽复用条件。
+3. **在 `dsl.py` 中表达工作与依赖。** `T.task` 定义可独立调度的工作模板，每组 grid 索引产生一个 subtask。实例内顺序迭代用 `T.serial`，核类型按真实执行单元选择。显式描述实际搬运、计算和缓冲区。跨 task 的通道按每个 token 的生产者、读者和槽数选型。[DSL 编程指南](dsl_programming_guide_cn.md) · [DSL API](../reference/dsl_api_reference.md) · [CV pipe 实例](cv_pipe_modeling_guide.md)
+4. **核实成本分派。** 用代表 TileOp 的操作数、dtype、字节数和 attrs 查目标架构的 handler。记录任何近似、fallback 和未覆盖分支。[TileOp registry](../costmodel/tileop_costmodel_registry.md)
+5. **用同一 case 验证。** 检查 TS-MIR、grid 实例数、placement、channel 参与者、尾块与输出区间。导出 trace，对照硬件或 CAModel 的每类指令数与搬运字节，再分析组件 busy time、重叠和端到端时延。记录证据类型及尚未对齐的项。
 
-```text
-TheoreticalOperator.operator_dsl
-  -> TS-MIR
-  -> LogicalGraph
-  -> RooflineEval
-  -> OperatorResult
-```
+## 理论模型
 
-## DSL 基本写法
+主链路为理论 DSL → TS-MIR → LogicalGraph → Roofline 估算。输出用于评估给定计算图及硬件配置下的性能上限。
 
-```python
-from core.frontend.dsl import T
+1. 从公式列出标量、张量与输入输出，明确维度含义、dtype、广播轴、归约轴及结果 shape。字母大小写无法唯一确定张量阶数时，以算子定义或样例确定。
+2. 将公式拆成有顺序的矩阵乘、逐元素计算、归约和视图等子表达式。标出可复用的中间值、累加精度及各操作的输出形状；区别视图和实际数据复制。
+3. 参考已有理论模型，在 wrapper 绑定输入符号，用 DSL 表达逻辑数据流。对同一小 shape 手算主要 FLOPs 与读写字节，再检查 LogicalGraph 的 opcode、形状和 Roofline 结果。[理论模型示例](../../ops/theo/common/triu/dsl.py)
 
-M, N, K, DTYPE = T.define_symbol(4)
-
-
-@T.prim_func
-def matmul_l0(
-    A: T.Tensor((M, K), DTYPE),
-    B: T.Tensor((K, N), DTYPE),
-    C: T.Tensor((M, N), DTYPE),
-):
-    with T.task("mm", grid=(1,), core_type="AIC") as _:
-        A_L1 = T.alloc.l1((M, K), DTYPE)
-        B_L1 = T.alloc.l1((K, N), DTYPE)
-        A_L0 = T.alloc.l0a((M, K), DTYPE)
-        B_L0 = T.alloc.l0b((K, N), DTYPE)
-        C_L0 = T.alloc.l0c((M, N), "float32")
-        T.copy(A[0:M, 0:K], A_L1)
-        T.copy(B[0:K, 0:N], B_L1)
-        T.copy(A_L1, A_L0)
-        T.copy(B_L1, B_L0)
-        T.compute.gemm(A_L0, B_L0, C_L0, init=True)
-        T.copy(C_L0, C[0:M, 0:N])
-```
-
-建模规则：
-
-- `T.task(name, grid=..., core_type="AIC|AIV|MIX")` 表达最小可调度单元。
-- `T.alloc.ub/l1/l0a/l0b/l0c` 表达本地存储。
-- `T.copy` 表达真实搬运或 fixpipe，不用于裸表达跨 CV task 同步。
-- `T.compute.*` 表达可计时计算 TileOp，例如 `gemm/add/mul/div/exp/reduce_sum/broadcast`。
-- 动态 shape 由算子类 `_dynamic_shape_assign()` 绑定到 `T.define_symbol()` 的符号。
-
-## CV 通信
-
-跨 AIC/AIV task 的中间结果必须使用 pipe 表达生产消费关系：
-
-```python
-score_pipe = T.BroadcastPipe("score_workspace", shape=(BM, BN), dtype="float32",
-                             capacity=2, fanout=2, bind="same_cv_group")
-
-with T.task("qk", grid=(tiles,), core_type="AIC") as i:
-    score_l0c = T.alloc.l0c((BM, BN), "float32")
-    ...
-    T.copy(score_l0c[0:BM, 0:BN], score_pipe[0:BM, 0:BN])
-    score_pipe.push(token=i)
-
-with T.task("softmax", grid=(tiles, 2), core_type="AIV") as (i, lane):
-    score_pipe.pop(token=i, consumer=lane)
-    rows = T.ceildiv(BM, 2)
-    start = lane * rows
-    end = T.min(start + rows, BM)
-    score_ub = T.alloc.ub((rows, BN), "float32")
-    T.copy(score_pipe[start:end, 0:BN], score_ub[0:end - start, 0:BN])
-```
-
-`push/pop` 负责同步、容量、fanout 和 SubTaskGraph 依赖；`T.copy(..., pipe[...])` / `T.copy(pipe[...], ...)` 负责真实 workspace 搬运事件。
-
-禁止写法：
-
-```python
-T.copy(score_l0c, workspace_s[...])  # AIC task
-T.copy(workspace_s[...], score_ub)   # AIV task
-```
-
-这种写法虽然能通过 RAW/WAR/WAW 猜出部分顺序，但不能表达 channel 容量、fanout、同一 CV group 绑定和 AIC push 一次 / AIV 多 lane pop 多次的语义。
-
-## 分核与执行计划
-
-基础分核在 `core.backend.planning`：
-
-- `by_index(lambda i, j: ...)`：用户按 task index 定义 `cv_group`。
-- 返回 `CoreBinding(cv_group=..., lane=..., physical_core=...)` 可显式指定 AIV lane 或非 CV fallback。
-- `ExecutionPlan` 是 Planning 与 Eval 的交接结构；当前基础版接受固定 `subtask_order` 和 `placement.bindings`。
-
-Eval 只理解固定结构，不理解任意 policy 语义。优化模块如果存在，应先产出确定的 subtask 顺序与 placement，再交给 Eval。
-
-## TileOp 与 costmodel
-
-新增 DSL op 前必须确认后端支持：
-
-- 有真实 TileOp costmodel：可以进入主路径。
-- 只有 placeholder/approximation：必须在代码和文档中标注。
-- 无 costmodel：不要静默 fallback 到常数时间。
-
-修改 TileOp 或 costmodel registry 后运行：
-
-```bash
-PYTHONPATH=. python scripts/maintenance/generate_tileop_coverage.py
-PYTHONPATH=. python scripts/maintenance/generate_tileop_coverage.py --check
-```
-
-相关文档：
-
-- `docs/reference/tileop_dsl_costmodel_matrix_cn.md`
-- `docs/reference/tileop_costmodel_coverage.md`
-- `docs/development/known_issues.md`
-
-## 验证标准
-
-单算子最低验证：
-
-- DSL lowering 到 TS-MIR 成功。
-- Eval 返回 `latency > 0`。
-- `tuning_result["channel_actions"]` 能体现预期 push/pop。
-- trace 能导出 chrome tracing JSON。
-- 工程可达 smoke 脚本通过：`PYTHONPATH=. python scripts/validation/dsl_migration_smoke.py`。
-
-精度/正确性验证顺序：
-
-1. 指令数量是否对齐。
-2. 每条指令的数据量是否对齐。
-3. 去除 overlap 后的组件 busy time 是否对齐。
-4. 最后再看 E2E latency。
+工程和理论模型的入口回归可分别从 `tests/ut/core/pipeline/tilesim_eng/test_dsl_to_mir_eng_sim.py` 和 `tests/ut/core/pipeline/tilesim_theo/test_dsl_to_theo_sim.py` 运行。

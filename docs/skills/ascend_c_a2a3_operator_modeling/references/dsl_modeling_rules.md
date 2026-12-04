@@ -1,5 +1,7 @@
 # TileSim DSL Modeling Rules For Ascend C A2/A3
 
+Use the common definitions of [task and grid](../../../reference/dsl_api_reference.md#task-与-grid) and [pipe, token, slot and stage](../../../reference/dsl_api_reference.md#跨-task-通道). The examples below map them to A2/A3 source kernels.
+
 ## Data Movement And Synchronization
 
 Use separate constructs for data and dependencies:
@@ -7,7 +9,7 @@ Use separate constructs for data and dependencies:
 | Purpose | DSL |
 |---|---|
 | Real data movement | `T.copy(...)` |
-| Compute | `T.compute.*`, `T.tile.*`, `T.mmad`/`T.compute.gemm` |
+| Compute | `T.compute.*` including `T.compute.gemm` |
 | Cross-task dependency token | `pipe.push(...)`, `pipe.pop(...)` |
 | Shared logical storage | `pipe[...]` on a `T.QueuePipe` or `T.BroadcastPipe` with a declared shape |
 
@@ -19,24 +21,17 @@ Rules:
 - A consumer can pop once and then perform multiple reads, or multiple consumers can pop from a broadcast pipe.
 - Do not use `copy + workspace` as a substitute for synchronization. Use `push/pop`.
 
-Example:
+### GM slot reuse in arch22 FlashAttention
 
-```python
-qk_pipe = T.QueuePipe("qk_workspace", shape=(BM, BN), dtype="float32", capacity=2, bind="same_cv_group")
+The kernel reuses the FP32 QK workspace for packed FP16/BF16 probabilities. The model uses a single-producer fixed-slot Queue with four GM slots per CV group (two ping-pong slots per AIV lane). The token identifies `(b, n, qb, kb)`. The lane and source pipeline iteration determine `gm_slot`. [Kernel model](../../../../ops/eng/flash_attention/a2a3_ascend_c/dsl.py) · [Workspace layout and source assumptions](../../../../ops/eng/flash_attention/a2a3_ascend_c/MODELING.md)
 
-with T.task("bmm1_qk", grid=(B, H, q_tiles, kv_tiles), core_type="AIC") as (b, h, qb, kb):
-    token = (((b * H + h) * q_tiles + qb) * kv_tiles + kb)
-    ...
-    T.compute.gemm(...)
-    T.copy(score_l0c[0:q_count, 0:k_count], qk_pipe[0:q_count, 0:k_count])
-    qk_pipe.push(token=token)
+| Task instance | Reads, writes and token handoff |
+| --- | --- |
+| BMM1 | Fixpipe writes all QK column blocks, then `score_pipe.push(token=token, slot=gm_slot, stage=0)` publishes QK. |
+| Vec1 | `score_pipe.pop(token=token, stage=0)` admits the QK reads. Each row block computes softmax, casts and writes P through a half-precision view of the same storage. After the loop, `score_pipe.push(token=token, slot=gm_slot, stage=1)` publishes P. |
+| BMM2 | `score_pipe.pop(token=token, stage=1)` precedes the P reads into L1. |
 
-with T.task("vec1_softmax", grid=(B, H, q_tiles, kv_tiles), core_type="AIV") as (b, h, qb, kb):
-    token = (((b * H + h) * q_tiles + qb) * kv_tiles + kb)
-    qk_pipe.pop(token=token)
-    T.copy(qk_pipe[0:q_count, 0:k_count], score_ub[0:q_count, 0:k_count])
-    ...
-```
+Publishing P with `score_pipe.push(token=token, slot=gm_slot)` is incorrect here. The default stage repeats the stage-0 publication for the same token. BMM2 needs the completed P tile at stage 1. Using a second, independent workspace for P also loses the source's physical slot reuse. In the trace, BMM2's first P read must follow Vec1's last P write. [Worked pipe example](../../../guides/cv_pipe_modeling_guide.md#flashattention-的同槽分阶段发布) · [Trace regression](../../../../tests/ut/ops/engineering_model/test_flash_attention_ascend_c_pipe_sync.py)
 
 ## Core Types
 
@@ -51,7 +46,7 @@ Use `core_type` deliberately:
 For 1AIC+2AIV CV groups:
 
 - Map AIC stage to `cv_group`.
-- Map AIV stage to `cv_group + lane`.
+- Bind each AIV instance to its CV group and the source-selected AIV lane in that group.
 - Do not assume AIV0/AIV1 split rows unless source proves it. Some kernels assign a complete logical q-block to each lane.
 - Implement `core_mapping` from source `blockIdx/splitFactorSize` rules, not from round-robin guesswork.
 

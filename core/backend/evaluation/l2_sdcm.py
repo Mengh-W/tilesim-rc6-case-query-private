@@ -146,16 +146,23 @@ class OnlineSDCM:
             return value
         hit_bytes = 0.0
         byte_count = 0
-        previous = []
+        # The tree stays fixed while an atomic group queries its previous positions.
+        total_units = None
+        probabilities = {}
+        moved_bytes = {}
         for access in group.accesses:
             old = latest.get(access.key)
             probability = 0.0
             if old is not None and access.size > 0:
-                distance = tree.prefix_sum(self.group_count) - tree.prefix_sum(old)
-                probability = sdcm_hit_probability(distance, associativity, capacity_units)
+                if old not in probabilities:
+                    if total_units is None:
+                        total_units = tree.prefix_sum(self.group_count)
+                    distance = total_units - tree.prefix_sum(old)
+                    probabilities[old] = sdcm_hit_probability(distance, associativity, capacity_units)
+                probability = probabilities[old]
+                moved_bytes[old] = moved_bytes.get(old, 0) + access.size
             byte_count += access.size
             hit_bytes += access.size * probability
-            previous.append((access, old))
         result.accesses[group.key] = AccessResult(
             byte_count, hit_bytes, hit_bytes / byte_count if byte_count else 0.0)
         stats = result.statistics
@@ -163,11 +170,11 @@ class OnlineSDCM:
         setattr(stats, name, getattr(stats, name) + byte_count * group.weight)
         name = group.kind + "_hit_bytes"
         setattr(stats, name, getattr(stats, name) + hit_bytes * group.weight)
-        for access, old in previous:
-            if old is not None:
-                tree.add(old, -(access.size // result.unit_bytes))
-        for access, _ in previous:
-            tree.add(position, access.size // result.unit_bytes)
+        for old, size in moved_bytes.items():
+            tree.add(old, -(size // result.unit_bytes))
+        if byte_count:
+            tree.add(position, byte_count // result.unit_bytes)
+        for access in group.accesses:
             latest[access.key] = position
         return result.accesses[group.key]
 

@@ -35,13 +35,13 @@ def vec_add(
     b: ts.T.Tensor((1024,), "float16"),
     c: ts.T.Tensor((1024,), "float16"),
 ):
-    with ts.T.task("vadd", grid=(1, 2), core_type="AIV") as (block, lane):
+    with ts.T.task("vadd", grid=(8,), core_type="AIV") as block:
         a_ub = ts.T.alloc.ub((128,), "float16")
         b_ub = ts.T.alloc.ub((128,), "float16")
-        ts.T.copy(a[block], a_ub)
-        ts.T.copy(b[block], b_ub)
+        ts.T.copy(a[block * 128:(block + 1) * 128], a_ub)
+        ts.T.copy(b[block * 128:(block + 1) * 128], b_ub)
         c_ub = ts.T.compute.add(a_ub, b_ub)
-        ts.T.copy(c_ub, c[block])
+        ts.T.copy(c_ub, c[block * 128:(block + 1) * 128])
 
 
 result = ts.simulate_operator(
@@ -135,5 +135,5 @@ python -m examples.api.operator_api.eng_examples.run_all
 
 - [算子建模指南](operator_modeling_guide.md)：编写 DSL、task、存储、TileOp 与 CV pipe。
 - [DSL API 参考](../reference/dsl_api_reference.md)：`T.*` 全部签名。
-- [项目总览](project_overview.md)：了解前端、IR、后端与 costmodel 分层。
+- 沿[工程前后端链路](../development/engineering_frontend_to_backend_flow.md)跟踪一次预测经过的模块。
 - [已知问题](../development/known_issues.md)：了解当前能力边界。

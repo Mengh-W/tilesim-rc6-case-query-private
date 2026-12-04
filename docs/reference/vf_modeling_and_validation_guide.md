@@ -207,6 +207,42 @@ VFSim 按 Catalog 推导比较的数据精度，不使用 bool 目标作为 form
 结构化的 `memory_accesses`（下面 2.5 节），不能放入 config/attrs 冒充普通注释。
 非对齐访问仍需提供 VFSim 要求的对齐状态，不能直接把未知语义的 placeholder 改成可执行指令。
 
+### 按指令名和 form 查 VFSim Catalog
+
+`T.vinst.<mnemonic>` 的名称先按 TileSim 的 `VInst` 解析。VFSim 再按指令、数据类型或位宽（form）及访存变体（`catalog_mode`）校验操作数。下表列出三个常用查法，完整条目可从仓库配套的 VFSim 包按名称读取。[TileSim 指令名](../../core/common/cce_vinst.py) · [配套版本](../../requirements-vfsim.txt)
+
+| DSL 名称 | 示例 form / 变体 | DSL 调用 |
+| --- | --- | --- |
+| `T.vinst.vmuls` | `fp32`，标量乘 | `T.vinst.vmuls(dst, src, scalar=0.5)`；有显式谓词时加 `predicate=mask`。 |
+| `T.vinst.plt` | `b32`，返回谓词和剩余计数 | `T.vinst.plt((mask, remaining), remaining, form="b32")`。 |
+| `T.vinst.vlds` | `fp32`、`DINTLV_B32`，双结果载入 | `T.vinst.vlds((dst0, dst1), src_ub, catalog_mode="DINTLV_B32")`。 |
+
+在已安装配套 wheel 的环境中，普通指令直接读取条目的 `forms` 和 `signature`。查询访存变体时，从 `memory_modes` 选择对应条目，例如 `VLDS/DINTLV_B32` 的签名有两个目的寄存器。
+
+对于转换指令，条目含有 `specializations` 时才按源和目标 dtype 选择具体指令，例如 `VCVT/f16_to_f32` 指向 `VCVT_F16_TO_F32`，签名为 `conversion_mask_part`。`VMULSCVT`、`VPACK`、`VUNPACK` 自身定义了 `forms` 和 `signature`，查询时将 `variant` 设为 `None`。
+
+```python
+import json
+from importlib.resources import files
+
+path = files("vfsimulator").joinpath("configs/instruction_catalog.json")
+catalog = json.loads(path.read_text(encoding="utf-8"))
+instructions = catalog["instructions"]
+for opcode, variant in [("VLDS", "DINTLV_B32"), ("VCVT", "f16_to_f32"), ("VMULSCVT", None)]:
+    entry = instructions[opcode]
+    if "specializations" in entry:
+        choices = entry["specializations"]
+        print(opcode, "可选转换", list(choices))
+        if variant is None:  # 只列出可选的源/目标类型组合
+            continue
+        entry = instructions[choices[variant]]
+    elif variant is not None:
+        print(opcode, "可选访存变体", list(entry["memory_modes"]))
+        entry = entry["memory_modes"][variant]
+    signature = entry["signature"]
+    print(opcode, variant, entry["forms"], signature, catalog["signatures"][signature])
+```
+
 ### 2.2 循环、切片和屏障
 
 ```python
@@ -227,6 +263,12 @@ VF 局部循环变量保留给 VFSim。切片保留底层分配 shape，避免�
 它们作为独立有序节点经 `VfMembarOp → VfMembarEntity → VfSimMembar` 传递，
 可出现在循环内，不进入 values 表。`has_barrier` 配置不能代替指令间的显式屏障，
 `has_barrier=False` 也不会删除已写出的 membar。
+
+#### VF 对外可见的内存访问
+
+Lowering 会收集 VF 及其嵌套循环中对 UB 等内存的读写。VF 内先写入再读出的缓冲区仍是该 VF 对外的写目标，后续 DMA 要等待写入完成。对同一区域原地更新时同时保留读和写。寄存器、标量和谓词临时量只在 VF 内部传递。`LOAD_LAYOUT`、`STORE_LAYOUT` 仅描述布局，谓词存储 `PSTU`、`VSTAS` 则写入第一个内存操作数。[内存依赖回归](../../tests/ut/core/frontend/dsl/test_vf_memory_dependencies.py)
+
+双缓冲的 VF 可通过 `T.vf(bound_memory_regions=True)` 结合循环边界推导访问区间，包括固定正除数的取模表达式。相邻槽的区间互不重叠时允许提前搬入下一块，复用同一槽时继续保留 RAW、WAR 和 WAW 依赖。无法求界的表达式使用保守区间。[双缓冲区间回归](../../tests/ut/core/frontend/dsl/test_vf_double_buffer_bounds.py)
 
 ### 2.3 Placeholder 与 fallback
 
@@ -473,7 +515,7 @@ L3 指令与搬运结构，L4 数据量，L5 依赖与时间线顺序，L6 才�
 DynamicMxQuant 的默认 BF16 → FP4 tail-axis 路径使用原生整数、谓词、双输出和
 非对齐存储状态；输入合法域仍由其 Wrapper 限制。
 MoE 的 VBS32/VMS4V2 在 VF 外由 TileSim 周期公式模型计费，见
-[A5 VF 外排序建模](a5_external_sort_model.md)。采用固定项加 repeat 项的周期公式；
+[A5 VF 外排序建模](../costmodel/a5_external_sort_model.md)。采用固定项加 repeat 项的周期公式；
 未覆盖的地址计算、工作区搬运仍需单独校准，不能把局部 VF 当成完整 Vector 覆盖。
 
 `test_add_rms_norm_vf_alignment.py` 检查归约、行批次、尾块和输出数值。
@@ -514,10 +556,9 @@ CCE 单依赖链近似也仍存在；Catalog 只能补齐签名，不能补回�
 建议使用 Python 3.12 虚拟环境（当前验证环境）。不要把 WSL 虚拟环境与 Windows
 虚拟环境混用；下面两组命令二选一，如目录已有另一系统创建的 `.venv`，请使用新目录。
 
-Windows PowerShell：
+在 TileSim 仓库根目录打开 Windows PowerShell：
 
 ```powershell
-cd E:\tilesim\tilesim
 py -3.12 -m venv .venv-win
 .\.venv-win\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv-win\Scripts\python.exe -m pip install --force-reinstall .\third_party\wheels\vfsimulator-0.5.0-py3-none-any.whl
@@ -525,10 +566,9 @@ py -3.12 -m venv .venv-win
 .\.venv-win\Scripts\python.exe vf_smoke.py
 ```
 
-WSL / Linux：
+在 TileSim 仓库根目录打开 WSL / Linux 终端：
 
 ```bash
-cd /mnt/e/tilesim/tilesim
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pip install --force-reinstall third_party/wheels/vfsimulator-0.5.0-py3-none-any.whl
@@ -546,18 +586,17 @@ python3.12 -m venv .venv
 ### 5.2 修改 VFSim 源码后重新打包
 
 使用 `wch/VfSim-tilesim` 集成分支，不要直接以未包含 program 适配器的 master wheel 替换。
-以下为 WSL 命令；Windows 使用同样的 Python 子命令和对应路径。
+以下在 VFSimulator 仓库根目录运行。将 `TILESIM_ROOT` 设为 TileSim checkout 的绝对路径。
 
 ```bash
-cd /mnt/e/tilesim/VfSimulator
 # python 指向用于构建的 Python 3.12 虚拟环境
 python -m pip install build wheel
 python tools/sync_python_package.py
 python tools/sync_python_package.py --check
 # 将 pyproject.toml 中版本设为本次构建标识 0.5.0 后打包
 python -m build --wheel
-cp dist/vfsimulator-0.5.0-py3-none-any.whl ../tilesim/third_party/wheels/
-cd /mnt/e/tilesim/tilesim
+cp dist/vfsimulator-0.5.0-py3-none-any.whl "$TILESIM_ROOT/third_party/wheels/"
+cd "$TILESIM_ROOT"
 .venv/bin/python -m pip install --force-reinstall third_party/wheels/vfsimulator-0.5.0-py3-none-any.whl
 ```
 
@@ -569,7 +608,7 @@ cd /mnt/e/tilesim/tilesim
 
 固定输入集合、目标配置和 VFSim wheel，分别重跑冻结的修改前后源码，
 保留全部成功与失败 case。工作量账本、编译证据和验收模板见
-[VF 语义与编译边界验收](../skills/ascend_c_a5_operator_modeling/references/vf_semantic_alignment.md)。
+[VF 语义与编译边界验收](../skills/ascend-c-a5-operator-modeling/references/vf_semantic_alignment.md)。
 
 - 短路径必须与实测 wrapper 的全部 VF 函数机器码逐字一致，再用 trace PC / DWARF
   定位指令。标量行数变化后的动态调用次数不能冒充完整 case 的调用次数。

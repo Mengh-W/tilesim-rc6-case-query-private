@@ -60,6 +60,24 @@ critical CV group and reuses equivalent subtask profiles. This avoids expanding
 all 64 identical AIV lanes for the large ROW case. It is a source-structural
 simulation result, not a calibrated hardware-accuracy claim.
 
+## UB slot rotation
+
+In NORMAL, batch `i` uses slot `i % 2` for X, Y and rstd. A short final
+batch keeps the full allocated slot stride. For example, X starts at
+`(i % 2) * UB_FACTOR * NUM_COL_ALIGN` elements. Gamma is loaded once.
+The reduction scratch and the sums consumed by the Newton VF each use one slot.
+
+In SPLIT_D, X rotates on the transfer ordinal. The latter pass continues
+counting from the last transfer of the former pass. Gamma and Y follow their own
+allocation order across chunks and rows, and rstd uses `row_batch % 2`.
+The VF bodies use `bound_memory_regions=True` so the dependency scheduler can
+allow a prefetch into the other slot and order reuse of an occupied slot.
+An output DMA waits for the VF that wrote its region.
+
+The numerical regression processes five rows in batches of two, exercising the
+0/1/0 slot sequence, and checks both Y and rstd against NumPy for NORMAL and
+SPLIT_D. [Native VF regression](../../../../tests/ut/ops/engineering_model/test_add_rms_norm_vf_alignment.py)
+
 ## Supplied-shape validation
 
 Run:

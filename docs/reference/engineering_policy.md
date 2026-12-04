@@ -1,40 +1,49 @@
 # 工程仿真运行策略
 
-配置最外层直接包含 `copy_overlap`、`strict_costmodel_status` 和 `l2_cache`，不使用 `schema_version` 或 `evaluation` 包装层。
+`EvalConfig` 从随包分发的 [engineering.yaml](../../core/config/engineering.yaml) 读取 `copy_overlap`、`strict_costmodel_status` 和 `l2_cache`。缓存容量、相联度、物理带宽曲线及共享 HBM 的容量在架构配置中设置。实际生效的策略可查 `tuning_result["engineering_policy"]`。
 
-默认策略由随安装包分发的 `core/config/engineering.yaml` 提供，与当前工作目录无关。架构 YAML 继续保存缓存容量、相联度和带宽曲线。
+## 选择 L2 和调度策略
 
-工程仿真默认启用 SDCM（`l2_cache.model: sdcm`），共享模式为 `representative`，COPY overlap 开启，strict 关闭。`l2_cache.on_unsupported` 控制能力不完整时的行为：
-
-- `"off"`（工程 YAML 默认值）：缺少 SDCM 硬件参数、物理访存描述或必要曲线时，从全新的 evaluator 重新执行 L2-off 路径，结果记录 `tuning_result.l2_cache.status=unsupported`、`effective_model=off` 和具体 `reason`。不填造命中率，也不把部分 SDCM 状态与后续估值混用。
-- `"error"`：直接报错，适合要求完整 L2 建模的校准工作。直接构造 `L2CachePolicy` 时采用这一严格默认值。
-
-costmodel 自身错误、VF 不支持或严格模式错误不会被这个选项吞掉。该兼容路径保证既有入口不被未支持的 L2 能力阻断，并不表示相应目标已经具备准确的 L2 预测能力。
-
-`OperatorPredictRequest` 不再包含 `use_l2_sdcm`，服务 API 也不再转换或选择 L2 模型。调用服务时无需传任何 L2 开关即可使用工程默认策略。旧的顶层字段已移除；字典请求中只要出现 `use_l2_sdcm`（包括 False/None）就明确报错，不再静默忽略或提供兼容语义。需要迁移到 `extra_param.l2_cache`，或删除该字段以继承默认策略。
-
-公共配置层 `EvalConfig` 统一读取并校验默认策略。需要底层覆盖时，可传：
+工程仿真默认启用 SDCM，`l2_cache.shared_mode` 为 `representative`，`copy_overlap=True`，`strict_costmodel_status=False`。从服务 API 传入 `extra_param.l2_cache` 可以覆盖 L2 策略，旧的顶层 `use_l2_sdcm` 字段会触发校验错误。直接构造底层配置的示例如下。
 
 ```python
-EvalConfig(l2_cache={"model": "off"}, copy_overlap=False)
+from core.common.backend_config import EvalConfig
+
+EvalConfig(l2_cache={"model": "off"})
+# replay 用于未配置 shared_hbm 的硬件
 EvalConfig(l2_cache={"shared_mode": "replay", "shared_max_seconds": 3.0})
 ```
 
-字典按字段覆盖 YAML；未提供字段继承默认值，显式 False/off 生效。传入完整 `L2CachePolicy` 则使用该完整策略。`OperatorExtraParam` 只携带可选覆盖，在公共配置层统一解析，不能提前补齐默认值。
+字典覆盖指定字段，其余值继承 YAML。显式传入完整 `L2CachePolicy` 时使用该策略对象。配置在构造 `EvalConfig` 时解析，序列化和复制会保留 `model_source`。取值 `engineering_default` 表示继承工程默认值，THEO 评估会关闭该 L2 模型；`explicit` 表示调用方显式选择，THEO 收到显式 SDCM 会报错。修改已解析的模型或共享模式时同步设置 `model_source="explicit"`。
 
-配置在创建 EvalConfig 时解析成完整值，后续 evaluator/costmodel 不读 YAML。对已解析配置进行 deepcopy 或 dataclasses.replace，不重新丢失已选策略。L2 默认值以显式 `model_source` 字段保留来源信息并参与序列化：THEO 不应用继承的工程 L2 默认值，而显式请求 SDCM 仍报错。
+`l2_cache.on_unsupported` 控制缺少 SDCM 硬件参数、物理访存描述或必要曲线时的处理方式。
 
-严格模式与实验性 COPY overlap 同时开启时仍报错。配置合并不会为了通过校验而自动关闭模型。
+- `"off"` 是工程 YAML 默认值。用新的 evaluator 按 L2-off 重新评估，避免复用部分 SDCM 历史。在 `tuning_result["l2_cache"]` 中查 `status=unsupported`、`effective_model=off` 和原因。
+- `"error"` 是直接构造 `L2CachePolicy` 的默认值，会抛出错误。严格模式也会抛出错误。costmodel 内部异常和 VF 错误仍按各自的错误路径报告。
 
-每次工程评估的 `tuning_result.engineering_policy` 记录请求的 L2 模式、共享模式、预算、overlap 和 strict。修改 YAML 会影响之后创建的配置；已经创建的配置不变。生产运行期间应使用固定的配置文件版本。
+## COPY 的完成时间与服务时间
 
-本配置仅提取上述运行策略，不迁移 GEMM 搜索、向量链模型等其他选项，也不将指令语义变成可调参数。
+`copy_overlap=False` 时，同一搬运资源按完成顺序串行调度。启用 overlap 后，同一资源上相邻搬运事件的顺序约束可在前一请求发出时释放，服务队列仍按 FIFO 处理。RAW、WAR、WAW、显式同步和通道依赖均等待相应完成事件。适用的指令有 COPY、DATA_COPY、DATA_COPY_PAD、FIXPIPE 和 LOAD_DATA。[调度实现](../../core/backend/evaluation/copy_overlap.py)
 
+| 带宽曲线 | 每条物理请求的服务时间 `S` |
+| --- | --- |
+| 普通曲线 | 设原 burst 长度为 `L`、`h = floor(L/2)`，其余参数保持相同。由完成时间 `T` 估算 `S = (T(L) - T(h)) / (1 - h/L)` 并取上限 `T(L)`。`L ≤ 1` 或估值非正、非有限时使用全部完成时间。 |
+| `percore_gated_quantized_latency_v1` | 曲线显式包含量化搬运项和附加延迟。每核物理字节数为 `D`、量化步长为 `q` 字节、速率为 `B` GB/s 时，搬运项为 `q × ceil(D/q) / B` ns。服务时间取搬运项，附加延迟保留在完成时间中。核数插值、指令专用曲线和带宽缩放沿用架构配置。 |
 
-## 配置来源与序列化
+GM 读按 L2 命中概率合并 HIT 与 MISS 路径。若其中一路使用 gated 曲线，分别求出两路服务时间再按概率加权。包含多条物理搬运的指令逐条做拆分，并保留指令其余成本；缺少物理描述的普通 COPY 保留整个完成时间作为服务时间。[带宽模型实现](../../core/arch/performance/bandwidth.py)
 
-`L2CachePolicy.model_source` 显式区分 `explicit` 和 `engineering_default`，取代隐藏的策略子类。直接构造策略默认是 `explicit`；EvalConfig 从工程 YAML 继承 model/shared_mode 时记录 `engineering_default`。字典序列化会保留该字段，因此 `EvalConfig(**asdict(config))` 不改变 THEO 的行为：继承的工程模型在 THEO 中关闭，显式请求的 SDCM 仍报错。调用方改写已经解析的 model/shared_mode 时，应同时将 model_source 设为 `explicit`。
+COPY overlap 假设发射间隔为零、在途请求数无上限。服务时间拆分和多核吞吐仍需独立硬件验证。启用 overlap 或 SDCM 会按全核事件图调度，关闭 fast mode、critical-core-only 和 subtask profile replay，可能增加主机开销。
 
-配置了 `bandwidth.shared_hbm` 的硬件要求 `copy_overlap=True`。例如使用内置 950PR 9579 时，显式传入 `False` 会在评估入口报错。其余硬件可以通过 `copy_overlap=False` 关闭重叠调度。
+配置了 `bandwidth.shared_hbm` 的硬件要求 `copy_overlap=True`，关闭时评估入口报错。严格成本模型检查（`strict_costmodel_status=True`）要求 `copy_overlap=False`，因此只能在未配置共享 HBM 的硬件上启用。[评估入口](../../core/backend/evaluation/engine.py)
 
-COPY overlap 是默认开启的实验性近似。完整事件图调度会关闭 fast mode、critical-core-only 和 subtask profile replay，可能增加主机运行开销。模型的 issue/service 参数及多核吞吐仍需独立硬件验证。
+## 共享 HBM 调度
+
+架构的带宽配置通过 `shared_hbm` 启用共享调度。内置 `950PR_9579` 默认启用。任务需要映射到明确的 `cv_group`。同时开启 SDCM 时使用 `shared_mode="representative"`，实际访问按发出顺序更新 L2 状态。该架构的 L2 有效容量为 128 MiB。[950PR 全核共享带宽模型](../development/shared_hbm.md)
+
+- `scope=all_groups` 下，各工作核各计一次自身流量。调度器先按组内读写资源池的上限分配带宽，再按需求比例分配芯片 HBM 的总容量 `capacity_GBs`。上限以十进制 GB/s 计。请求到达或分支完成时重新分配，启动和依赖等待期间不占用带宽。
+- GM 读只有未命中字节占用 HBM。显式 GM 写按配置的 `write_l2_hit_probability` 拆分到 L2 和 HBM 两个写池。`950PR_9579` 默认各占 50%，两条分支均完成后才释放后继依赖。只有 HBM 分支占用芯片 HBM 额度。该比例是写入计时假设，SDCM 的命中统计另行计算。[写入分支与完成条件](../development/ub_store_hit_miss.md)
+- GM 搬运需要 costmodel 提供物理 `transfer_instructions`。GM 到 GM 应表达为读入本地存储再写回 GM。缺少描述的复合 GM 搬运或直接的 GM 到 GM 描述会在共享调度时报错，关闭 SDCM 后仍需满足这两项要求。[共享 HBM 实现](../../core/backend/evaluation/shared_hbm.py)
+
+## 读 trace 和汇总结果
+
+trace 的 `start/end` 表示请求发出和完成，可以互相重叠。`copy_pipeline` 单独记录启动延迟、排队等待、服务起止时间和服务时长。计算执行单元忙时与 cycles 时使用服务段；启用共享 HBM 后，服务段包含带宽争用的影响。端到端延迟取最后一个事件的完成时间。可在 `tuning_result["copy_overlap"]` 核对调度假设，在启用共享 HBM 的运行中由 `tuning_result["shared_hbm"]` 核对流量。[共享调度回归](../../tests/ut/core/backend/evaluation/test_shared_hbm.py)

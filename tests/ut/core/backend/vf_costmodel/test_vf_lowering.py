@@ -14,7 +14,8 @@ from core.common.entity import CoreUnit
 from core.common.tile_op_enum import TileOpCode
 from core.common.vinst import VInst
 from core.frontend.ir.mir.event_view import Event, ResourceId
-from core.frontend.ir.vf.vf_ir import VfInstOp, VfSegment
+from core.frontend.ir.vf.vf_ir import VfInstOp, VfLoopOp, VfSegment
+from core.backend.evaluation import duration_provider
 from core.backend.evaluation.duration_provider import MirCostModelDurationProvider
 from core.frontend.dsl import T
 from core.frontend.dsl.ast_to_mir import dsl_to_mir
@@ -242,6 +243,41 @@ def _vf_event() -> Event:
         duration_model_key="VF",
         attrs=op.attrs,
     )
+
+
+def test_vf_binding_reuses_only_unbound_indices():
+    root = _vf_op().attrs["_vf_root"]
+    root.body[0].src[0].attrs["region"] = {"offsets": ["row * (2 + 3)"]}
+    root.body[-1].dst[0].attrs["region"] = {"offsets": ["row + tile"]}
+    root.body = [VfLoopOp(count="sizes[0]", name="row", body=root.body)]
+    env = {"row": 32, "sizes": [4]}
+
+    def bind():
+        return duration_provider.vf_segment_to_entity(duration_provider._bind_vf_segment(root, env))
+
+    first = bind()
+    assert first.body[0].count == 4
+    assert first.values["src"].offsets == ("row * 5",)
+    assert first.values["dst"].offsets == ("row + tile",)
+    hits = duration_provider._unbound_vf_index.cache_info().hits
+    env["tile"] = 7
+    env["sizes"][0] = 8
+    second = bind()
+    assert second.body[0].count == 8
+    assert second.values["src"].offsets == ("row * 5",)
+    assert second.values["dst"].offsets == ("row + 7",)
+    assert duration_provider._unbound_vf_index.cache_info().hits > hits
+
+
+def test_vf_index_uses_bindings_from_dict_subclass():
+    class Env(dict):
+        def __iter__(self):
+            return iter(())
+
+    root = _vf_op().attrs["_vf_root"]
+    root.body[0].src[0].attrs["region"] = {"offsets": ["row + tile"]}
+    segment = duration_provider._bind_vf_segment(root, Env(tile=7))
+    assert segment.body[0].src[0].attrs["region"]["offsets"] == ["row + 7"]
 
 
 def test_vf_costmodel_requires_vfsimulator_by_default(monkeypatch):

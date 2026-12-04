@@ -108,12 +108,12 @@ python -m pytest -q tests/ut/test_load_balance.py
 
 ## 对外报告文件
 
-通过 hanguang 使用时，bottleneck_analysis 为分析点列表，每项仅包含 type、status、has_better_strategy、optimization_description、details_file。每个 MIR 模块独立成项，详情以 mir_module_index 标识从 0 开始的模块编号，描述使用 MIR module <编号>；max_to_mean_load 写入描述；每项对应独立详情 JSON，根部优先展示 candidate_bindings，无 analyses/stages 包装。详情导出由 report.py 完成，hanguang 负责持久保存每个文件。未指定输出目录的原生内存报告仍采用前文结构。具体协议见 docs/bottleneck-analysis.md。
+通过 hanguang 使用时，bottleneck_analysis 为分析点列表，每项仅包含 type、status、has_better_strategy、optimization_description、details_file。每个 MIR 模块独立成项，详情以 mir_module_index 标识从 0 开始的模块编号，描述使用 MIR module <编号>；max_to_mean_load 写入描述；每项对应独立详情 JSON，根部优先展示 candidate_bindings，无 analyses/stages 包装。详情导出由 report.py 完成，hanguang 负责持久保存每个文件。未指定输出目录的原生内存报告仍采用前文结构。具体协议见[瓶颈分析接口](../../docs/analysis/bottleneck-analysis.md)。
 
 ## 小包搬运分析
 
 已新增统一带宽判定、COPY 拼包候选检查、TTIR/HIVM 原始位置及注释副本输出。
-使用说明、参考带宽口径、能力边界和验证命令见 [小包搬运设计](../../docs/small_packets.md)。
+使用说明、参考带宽口径、能力边界和验证命令见 [小包搬运设计](../../docs/analysis/small_packets.md)。
 
 ## HiVM 轻量 AIC 工作量分析
 
@@ -125,4 +125,4 @@ HiVM 输入现走独立轻量路径：按实际控制流累计 GEMM/MMAD 次数�
 
 上述替代了 HiVM 先做全核事件重放再收集负载的旧流程。DSL MatMul 继续采用已有任务缓存、代理搜索和少量完整验证，max_simulation_steps/seconds 仍适用于该路径。
 
-完整说明及字段见 docs/hivm-aic-workload.md。
+完整说明及字段见 [HiVM AIC 工作量](../../docs/analysis/hivm-aic-workload.md)。

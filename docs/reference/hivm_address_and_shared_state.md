@@ -57,7 +57,7 @@ flag/pipe barrier 采用 HiVM 指定的来源和目标流水。AIC/AIV 通过共
 
 ## L2 接入与范围
 
-使用既有 `L2CacheModel.SDCM` / L2 配置入口；配置与算法说明见 [SDCM 设计](../design/l2_sdcm_migration.md)。GM 读写、DMA/FixPipe 使用统一物理区间历史，按事件时间推进 SDCM。相同 partition 和相同物理小区间可共享不可变对象，但每次动态访问仍独立计数。
+使用既有 `L2CacheModel.SDCM` / L2 配置入口；配置与使用条件见[工程仿真策略](engineering_policy.md)，复用距离计算见 [L2 SDCM 实现](../../core/backend/evaluation/l2_sdcm.py)。GM 读写、DMA/FixPipe 使用统一物理区间历史，按事件时间推进 SDCM。相同 partition 和相同物理小区间可共享不可变对象，但每次动态访问仍独立计数。
 
 资源保护分别约束单次搬运的展开量（100 万）、全局物理块（400 万）和 partition 引用（800 万）；这些是实现预算，不是硬件 cache line 或命中率参数。
 

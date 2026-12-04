@@ -85,7 +85,7 @@ HiVM 的 load_balance 现在默认使用轻量工作量统计，不需要识别 
 
 详情的 `workload_search.candidate_task_assignment` 是逻辑任务到全局 AIC 核的映射。`estimated_has_better_strategy` 只表示工作量改进；通用摘要仍为 `estimated_only`，`has_better_strategy=null`。需要实际修改算子并验证正确性和耗时后，才能声称性能优化。
 
-仓库内可运行示例及资产见 [HiVM FlexAttention](../examples/api/bottleneck_analysis/hivm_flex_attention/README.md)。不指定任务边界的调用保持原有每核统计行为。
+仓库内可运行示例及资产见 [HiVM FlexAttention](../../examples/api/bottleneck_analysis/hivm_flex_attention/README.md)。不指定任务边界的调用保持原有每核统计行为。
 
 ## Composite logical task identity
 
