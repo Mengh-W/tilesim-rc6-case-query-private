@@ -83,6 +83,7 @@ class TileOpCode(Enum):
     COPY = ("copy", [])
     VIEW = ("view", [])
     ASSEMBLE = ("assemble", [])
+    SOURCE_EVENT = ("source_event", [])  # Source-faithful semantic event; intentionally unpriced.
     BARRIER = ("barrier", [])
     NULL_OP = ("null_op", [])
     SELECT = ("select", [CoreUnit.VEC])
@@ -97,6 +98,8 @@ class TileOpCode(Enum):
     FFT = ("fft", [CoreUnit.VEC])
     TRANSPOSE = ("transpose", [CoreUnit.VEC])
     CUMSUM = ("cumsum", [CoreUnit.VEC])
+    SUM = ("sum", [CoreUnit.VEC])
+    CUMSUM_ASCEND_C = ("cumsum_ascend_c", [CoreUnit.VEC])
     ROUND = ("round", [CoreUnit.VEC])
     FLOOR = ("floor", [CoreUnit.VEC])
     # 逐 survivor 随机 GM 散写（ApplyTopKTopPCustom 性能缺陷原语；小包写 + 标量开销，串行）

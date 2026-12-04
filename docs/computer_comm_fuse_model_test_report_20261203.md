@@ -1,3 +1,5 @@
+> 本文为先前版本历史记录；当前整改版的基线、接口限制和实际测试结果见 [合入整改报告](computer_comm_fuse_model_review_hardening.md)。
+
 # TileSim Computer-Comm-Fuse-Model Fusion Case Query 1.0.0 测试与验证报告
 
 - **报告日期：** 2026-12-03
@@ -275,3 +277,73 @@ Window/HCCL、AIC/Cube、缓存容量和竞争效应不在本次校准范围。
 | Native DSL/MIR/VF parity | 后续独立工作 |
 
 **本报告支持的结论是：TileSim 的 Computer-Comm-Fuse-Model Case 级在线软件接入已经完成并通过专项验证。它不支持“全仓 CI 已通过”“新 Case 真机精度已验证”或“完整 A5 DSL Skill 已验收”的表述。**
+
+
+## 11. Historical DSL1 logical-contract verification (superseded, 2026-12-03)
+
+### 8.1 TileSim DSL → TS-MIR lowering
+
+All four registered THEO operators now bind `operator_dsl`. Each Case query
+lowers the operator's logical payload contract through `dsl_to_mir()` and
+returns the function/task/MIR operation summary. The DSL scope is explicitly
+`logical_payload_contract`; it is not source-faithful A5 Kernel DSL.
+
+- Dispatch: `(P,B,H)` payload fan-out to `(P,B,K,H)` logical Top-K slots.
+- Combine: `(P,B,K,H)` payload and `(P,B,K)` weights through FP32 weighted
+  reduction to `(P,B,H)` output.
+- MIR counts are diagnostic only and are not fed into RC6's 40+8 feature
+  generator or latency evaluator.
+
+### 8.2 Frozen RC6 output parity
+
+The original uploaded Feature branch and the DSL-enabled worktree were run in
+separate Python processes with the same environment and seven domain examples.
+All selected Critical predictions and the full `e2e_us` maps matched exactly:
+
+| Domain | Baseline Critical (us) | DSL branch Critical (us) | Delta (us) |
+|---|---:|---:|---:|
+| V2_D16_DISPATCH | 620.5219121545666 | 620.5219121545666 | 0 |
+| V2_D32_DISPATCH | 1591.0918177025671 | 1591.0918177025671 | 0 |
+| V2_C32_COMBINE | 999.5297262147241 | 999.5297262147241 | 0 |
+| V3_SINGLE_DISPATCH_EP2 | 6.073452046656266 | 6.073452046656266 | 0 |
+| V3_SINGLE_DISPATCH_EP4 | 5.668912244422696 | 5.668912244422696 | 0 |
+| V3_SINGLE_COMBINE_EP2 | 5.691371618134876 | 5.691371618134876 | 0 |
+| V3_SINGLE_COMBINE_EP4 | 5.624042576649269 | 5.624042576649269 | 0 |
+
+Result: **7/7 exact software parity; max absolute delta = 0 us**. This proves
+that adding the DSL lowering path does not alter the frozen RC6 prediction. It
+does not prove DSL workload parity with the original A5 kernels.
+
+### 8.3 Tests
+
+Command:
+
+```bash
+PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  python -m pytest -q tests/ut/ops/theo --tb=short
+```
+
+Result: **39 passed in 6.05 s**. The seven-domain query test now also asserts
+that DSL lowering reached TS-MIR, that the expected logical task and MIR
+operations exist, and that the DSL is not represented as a source-faithful A5
+model or as an RC6 feature/latency source. The quantized V2 tests additionally
+check BF16→INT8 and MXFP8 payload dtype binding.
+
+Combined regression command covering `tests/ut/ops/theo`,
+`tests/ut/core/frontend/dsl`, `tests/ut/core/frontend/ir/mir`,
+`tests/ut/api/test_public_api.py` and
+`tests/ut/api/operator_api/test_op_latency_predict_api.py` returned
+**299 passed in 7.66 s**.
+
+### 8.4 Remaining non-claims
+
+This increment does not complete the A5 operator modeling Skill. Source Host/
+Kernel branch reachability, API→TileOpCode→A5 Handler mapping, exact per-AIV
+workloads, Window/Flag/Count/Atomic/FullMesh semantics, source-specific
+StageDAG, 278-case native DSL feature parity, ELF/VF validation and NPU
+validation remain open. The DSL status and next-stage source requirements are
+recorded in `computer_comm_fuse_model_dsl_integration_20261203.md`.
+
+## 12. Latest source-derived DSL candidate
+
+55 THEO tests passed; 246 shared tests passed, 3 failed due to missing pygad. 30 paired API queries retain exact frozen-model output and ledger parity. Native instruction parity, ENG scheduling and hardware validation remain open. Full report: [current integration](computer_comm_fuse_model_dsl_integration_20261203.md).

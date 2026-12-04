@@ -131,26 +131,6 @@ Computer-Comm-Fuse-Model 不生成 Compute Workload、GM Volume、Memory Volume 
 
 历史 278 Case 的预计算结果属于独立产品，不混入该 API。两种结果来源不同，不应伪装成同一条 Case-to-feature 计算链路。
 
-## 9. DSL 边界
+## 9. DSL 接入状态（2026-12-03）
 
-本次完成的是 Computer-Comm-Fuse-Model Case 级在线推理接入。Computer-Comm-Fuse-Model 输入特征仍按原 `fit_rc4.py::physical()` 公式生成。当前没有完成 Ascend C Source → DSL → MIR → TileOp/VF → Computer-Comm-Fuse-Model 特征的逐项等价认证，也没有完成编译后 ELF/VF 计数验证。Native DSL/VF 工作量建模是后续独立工作，不得将其描述为本次已完成内容。
-
-## 10. 相关文档
-
-- [技术实现说明](computer_comm_fuse_model.md)
-- [测试与验证报告](computer_comm_fuse_model_test_report_20261203.md)
-- [交付说明](computer_comm_fuse_model_delivery.md)
-
-## 11. TileSim 硬件参数调整
-
-拟合系数文件保持冻结。默认情况下，接入层从所选 TileSim `ArcConfig`
-计算四条 Stage 1 Pipeline 的有效调整因子，再使用调整后的 Stage 1
-重新计算 Stage 2。内置 `950DT_9582` 是模型参考配置，因此默认配置下四个
-因子均为 1，原拟合预测保持不变。可以使用 `spec_name` 仍为
-`950DT_9582` 的自定义 YAML 做硬件参数 what-if；当前不支持跨 SKU 预测。
-
-调整范围仅包括：MTE2 的本地 GM→UB 数据份额、MTE3 的本地 UB→GM 数据份额，
-以及 Scalar/Vector 的标称 AIV 时钟比例。Remote Window/HCCL、AIC/Cube、缓存容量、
-UB 容量阈值和 A5 指令级时序均不调整。这些因子是相对于 TileSim 配置的估计，
-不是新的真机测量结果。公式、开关和限制见
-[硬件参数调整说明](computer_comm_fuse_model_hardware_calibration.md)。
+四个 THEO 算子使用源码派生的局部 A5 DSL，必须完成 DSL → TS-MIR → verifier → MIR 张量签名绑定，再使用原 RC4 40+8 公式和冻结 RC6 推理。失败不静默回退。原生指令工作量等价、ENG 完整图、VF 编译及真机校准尚未完成。10 个例子 × 3 预测目标与原 Feature 预测和特征完全一致；55 项 THEO 回归通过。见[当前接入、Skill 状态与验证](computer_comm_fuse_model_dsl_integration_20261203.md)。

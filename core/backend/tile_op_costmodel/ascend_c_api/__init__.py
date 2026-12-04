@@ -228,3 +228,8 @@ __all__ = [
     "evaluate_cce_latency",
     "predict_cce_cycles",
 ]
+
+from .sum import ascend_c_api_sum
+from .cumsum_ascend_c import ascend_c_api_cumsum
+
+from .source_event import ascend_c_api_source_event

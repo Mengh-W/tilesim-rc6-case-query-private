@@ -1,0 +1,646 @@
+2026-12-03 14:16:12 - api.operator_api.op_latency_predict - INFO - [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'MoeDistributeDispatchV2', 'backend_type': 'eng', 'target': {'type': 'builtin', 'arch': '950DT_9582'}, 'input_dict': {'computer_comm_fuse_model': {'case': {'case_id': 'new-v2-dispatch-ep16-b8', 'family': 'V2', 'P': 16, 'B': 8, 'H': 4096, 'K': 2, 'E': 64, 'N': 48, 'dtype': 'BF16'}}}}
+Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/eng_operator.py", line 168, in run
+    op_result = dsl_to_mir_eng_sim(
+        operator=operator_dsl,
+    ...<9 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/dsl_to_mir_eng_sim.py", line 36, in dsl_to_mir_eng_sim
+    result = mir_module_to_eng_sim(
+        module,
+    ...<10 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/mir_to_eng.py", line 43, in mir_module_to_eng_sim
+    verify_module(module, options=VerifyOptions(aiv_lanes_per_group=backend.aiv_lanes_per_group))
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 95, in verify_module
+    verify_func(func, options=options)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 110, in verify_func
+    _verify_body(func.body, channels, ctx, options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 153, in _verify_body
+    _verify_body(node.body, channels, task_ctx, options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 156, in _verify_body
+    _verify_body(node.body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 158, in _verify_body
+    _verify_body(node.then_body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 161, in _verify_body
+    verify_op(node, channels, ctx=ctx, options=options)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 239, in verify_op
+    _verify_mem_loc_policy(op, ctx)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 387, in _verify_mem_loc_policy
+    _fail(ctx, f"vec op expects UB/GM fallback region, got {effect.region.mem_loc.value}")
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 83, in _fail
+    raise VerificationError(f"{prefix}: {message}" if prefix else message)
+core.frontend.ir.mir.verifier.VerificationError: func 'v2_low_latency_dispatch_a5' task 'v2_dispatch_a5_send_receive' op 'ts.muls_register' line 104:16: vec op expects UB/GM fallback region, got REG
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - ERROR - [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : func 'v2_low_latency_dispatch_a5' task 'v2_dispatch_a5_send_receive' op 'ts.muls_register' line 104:16: vec op expects UB/GM fallback region, got REG
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - ERROR - Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/eng_operator.py", line 168, in run
+    op_result = dsl_to_mir_eng_sim(
+        operator=operator_dsl,
+    ...<9 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/dsl_to_mir_eng_sim.py", line 36, in dsl_to_mir_eng_sim
+    result = mir_module_to_eng_sim(
+        module,
+    ...<10 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/mir_to_eng.py", line 43, in mir_module_to_eng_sim
+    verify_module(module, options=VerifyOptions(aiv_lanes_per_group=backend.aiv_lanes_per_group))
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 95, in verify_module
+    verify_func(func, options=options)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 110, in verify_func
+    _verify_body(func.body, channels, ctx, options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 153, in _verify_body
+    _verify_body(node.body, channels, task_ctx, options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 156, in _verify_body
+    _verify_body(node.body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 158, in _verify_body
+    _verify_body(node.then_body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 161, in _verify_body
+    verify_op(node, channels, ctx=ctx, options=options)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 239, in verify_op
+    _verify_mem_loc_policy(op, ctx)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 387, in _verify_mem_loc_policy
+    _fail(ctx, f"vec op expects UB/GM fallback region, got {effect.region.mem_loc.value}")
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 83, in _fail
+    raise VerificationError(f"{prefix}: {message}" if prefix else message)
+core.frontend.ir.mir.verifier.VerificationError: func 'v2_low_latency_dispatch_a5' task 'v2_dispatch_a5_send_receive' op 'ts.muls_register' line 104:16: vec op expects UB/GM fallback region, got REG
+
+ENG_RESULT MoeDistributeDispatchV2 func 'v2_low_latency_dispatch_a5' task 'v2_dispatch_a5_send_receive' op 'ts.muls_register' line 104:16: vec op expects UB/GM fallback region, got REG None
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - INFO - [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'MoeDistributeCombineV2', 'backend_type': 'eng', 'target': {'type': 'builtin', 'arch': '950DT_9582'}, 'input_dict': {'computer_comm_fuse_model': {'case': {'case_id': 'new-v2-combine-ep32-b8', 'family': 'V2', 'P': 32, 'B': 8, 'H': 4096, 'K': 2, 'E': 128, 'N': 48, 'dtype': 'BF16'}}}}
+Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/vf_costmodel/vf_program.py", line 379, in predict_vf_latency
+    from vfsimulator import predict_from_program
+ModuleNotFoundError: No module named 'vfsimulator'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/eng_operator.py", line 168, in run
+    op_result = dsl_to_mir_eng_sim(
+        operator=operator_dsl,
+    ...<9 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/dsl_to_mir_eng_sim.py", line 36, in dsl_to_mir_eng_sim
+    result = mir_module_to_eng_sim(
+        module,
+    ...<10 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/mir_to_eng.py", line 69, in mir_module_to_eng_sim
+    result = evaluate(module, request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 19, in evaluate
+    result = _evaluate(program, request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 43, in _evaluate
+    return _evaluate_sdcm(func, request, overlap_evaluator)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 131, in _evaluate_sdcm
+    result = _evaluate_once(func, replace(request, options=exact_options), provider,
+             ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                            evaluator_type).operator_result
+                            ^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 99, in _evaluate_once
+    result = evaluator.run_func(func)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/copy_overlap.py", line 43, in run_func
+    result = super().run_func(func)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 245, in run_func
+    result = self._run_execution_plan(graph, execution_plan)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 387, in _run_execution_plan
+    self._eval_subtask(subtask)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 635, in _eval_subtask
+    self._eval_subtask_exact(subtask)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/graph_scheduler.py", line 36, in _eval_subtask_exact
+    super()._eval_subtask_exact(subtask)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 701, in _eval_subtask_exact
+    self._schedule_event(event)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/copy_overlap.py", line 120, in _schedule_event
+    return super()._schedule_event(event)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/graph_scheduler.py", line 51, in _schedule_event
+    self.duration_provider.prepare(event)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/l2_evaluation.py", line 98, in prepare
+    self.prepared[event.id] = super().estimate(event)
+                              ~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/l2_evaluation.py", line 53, in estimate
+    result = self.inner.estimate(event)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/duration_provider.py", line 268, in estimate
+    latency, costmodel_info = self._predict_with_selection(tile_op, event)
+                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/duration_provider.py", line 523, in _predict_with_selection
+    result = predict_tileop_with_selection(
+        request,
+    ...<4 lines>...
+        ),
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/dispatcher.py", line 96, in predict_tileop_with_selection
+    return dispatch_tileop_with_selection(request, selection or TileOpModelSelection())
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/dispatcher.py", line 53, in dispatch_tileop_with_selection
+    latency = item.handler(resolved_request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/duplicate.py", line 52, in ascend_c_api_duplicate
+    return lower_continuous_duplicate(
+        tile_op,
+    ...<11 lines>...
+        },
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 844, in lower_continuous_duplicate
+    return evaluate_segment(
+        tile_op, api_name, source_impl, VInst.VDUP, dtype,
+        count, repeat_stride, repeat_time, loop_body, prefix=prefix,
+        builder=builder,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 888, in evaluate_segment
+    return evaluate_structured_segment(
+        tile_op,
+    ...<10 lines>...
+        builder=builder,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 935, in evaluate_structured_segment
+    result = evaluate_cce_latency(tile_op, [cce_inst])
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/cce_costmodel.py", line 662, in evaluate_cce_latency
+    cost = predict_cce_cycles(
+        tile_op.context.arc_config,
+        instructions,
+        barrier=tile_op.context.barrier,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/cce_costmodel.py", line 283, in predict_cce_cycles
+    vf_cycles = float(predict_vf_latency(segment, arc_config).cycles)
+                      ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/vf_costmodel/vf_program.py", line 381, in predict_vf_latency
+    raise ImportError(
+    ...<2 lines>...
+    ) from exc
+ImportError: vfsimulator package is required for the VF costmodel. Install the vfsimulator wheel into the TileSim Python environment.
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - ERROR - [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : vfsimulator package is required for the VF costmodel. Install the vfsimulator wheel into the TileSim Python environment.
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - ERROR - Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/vf_costmodel/vf_program.py", line 379, in predict_vf_latency
+    from vfsimulator import predict_from_program
+ModuleNotFoundError: No module named 'vfsimulator'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/eng_operator.py", line 168, in run
+    op_result = dsl_to_mir_eng_sim(
+        operator=operator_dsl,
+    ...<9 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/dsl_to_mir_eng_sim.py", line 36, in dsl_to_mir_eng_sim
+    result = mir_module_to_eng_sim(
+        module,
+    ...<10 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/mir_to_eng.py", line 69, in mir_module_to_eng_sim
+    result = evaluate(module, request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 19, in evaluate
+    result = _evaluate(program, request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 43, in _evaluate
+    return _evaluate_sdcm(func, request, overlap_evaluator)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 131, in _evaluate_sdcm
+    result = _evaluate_once(func, replace(request, options=exact_options), provider,
+             ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                            evaluator_type).operator_result
+                            ^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 99, in _evaluate_once
+    result = evaluator.run_func(func)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/copy_overlap.py", line 43, in run_func
+    result = super().run_func(func)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 245, in run_func
+    result = self._run_execution_plan(graph, execution_plan)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 387, in _run_execution_plan
+    self._eval_subtask(subtask)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 635, in _eval_subtask
+    self._eval_subtask_exact(subtask)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/graph_scheduler.py", line 36, in _eval_subtask_exact
+    super()._eval_subtask_exact(subtask)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 701, in _eval_subtask_exact
+    self._schedule_event(event)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/copy_overlap.py", line 120, in _schedule_event
+    return super()._schedule_event(event)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/graph_scheduler.py", line 51, in _schedule_event
+    self.duration_provider.prepare(event)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/l2_evaluation.py", line 98, in prepare
+    self.prepared[event.id] = super().estimate(event)
+                              ~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/l2_evaluation.py", line 53, in estimate
+    result = self.inner.estimate(event)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/duration_provider.py", line 268, in estimate
+    latency, costmodel_info = self._predict_with_selection(tile_op, event)
+                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/duration_provider.py", line 523, in _predict_with_selection
+    result = predict_tileop_with_selection(
+        request,
+    ...<4 lines>...
+        ),
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/dispatcher.py", line 96, in predict_tileop_with_selection
+    return dispatch_tileop_with_selection(request, selection or TileOpModelSelection())
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/dispatcher.py", line 53, in dispatch_tileop_with_selection
+    latency = item.handler(resolved_request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/duplicate.py", line 52, in ascend_c_api_duplicate
+    return lower_continuous_duplicate(
+        tile_op,
+    ...<11 lines>...
+        },
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 844, in lower_continuous_duplicate
+    return evaluate_segment(
+        tile_op, api_name, source_impl, VInst.VDUP, dtype,
+        count, repeat_stride, repeat_time, loop_body, prefix=prefix,
+        builder=builder,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 888, in evaluate_segment
+    return evaluate_structured_segment(
+        tile_op,
+    ...<10 lines>...
+        builder=builder,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 935, in evaluate_structured_segment
+    result = evaluate_cce_latency(tile_op, [cce_inst])
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/cce_costmodel.py", line 662, in evaluate_cce_latency
+    cost = predict_cce_cycles(
+        tile_op.context.arc_config,
+        instructions,
+        barrier=tile_op.context.barrier,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/cce_costmodel.py", line 283, in predict_cce_cycles
+    vf_cycles = float(predict_vf_latency(segment, arc_config).cycles)
+                      ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/vf_costmodel/vf_program.py", line 381, in predict_vf_latency
+    raise ImportError(
+    ...<2 lines>...
+    ) from exc
+ImportError: vfsimulator package is required for the VF costmodel. Install the vfsimulator wheel into the TileSim Python environment.
+
+ENG_RESULT MoeDistributeCombineV2 vfsimulator package is required for the VF costmodel. Install the vfsimulator wheel into the TileSim Python environment. None
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - INFO - [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'MoeDistributeDispatchV3', 'backend_type': 'eng', 'target': {'type': 'builtin', 'arch': '950DT_9582'}, 'input_dict': {'computer_comm_fuse_model': {'case': {'case_id': 'new-v3-dispatch-ep2-b8', 'family': 'V3', 'P': 2, 'B': 8, 'H': 256, 'K': 2, 'E': 8, 'N': 48, 'dtype': 'BF16'}}}}
+Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/eng_operator.py", line 168, in run
+    op_result = dsl_to_mir_eng_sim(
+        operator=operator_dsl,
+    ...<9 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/dsl_to_mir_eng_sim.py", line 36, in dsl_to_mir_eng_sim
+    result = mir_module_to_eng_sim(
+        module,
+    ...<10 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/mir_to_eng.py", line 43, in mir_module_to_eng_sim
+    verify_module(module, options=VerifyOptions(aiv_lanes_per_group=backend.aiv_lanes_per_group))
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 95, in verify_module
+    verify_func(func, options=options)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 110, in verify_func
+    _verify_body(func.body, channels, ctx, options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 153, in _verify_body
+    _verify_body(node.body, channels, task_ctx, options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 156, in _verify_body
+    _verify_body(node.body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 158, in _verify_body
+    _verify_body(node.then_body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 158, in _verify_body
+    _verify_body(node.then_body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 161, in _verify_body
+    verify_op(node, channels, ctx=ctx, options=options)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 239, in verify_op
+    _verify_mem_loc_policy(op, ctx)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 387, in _verify_mem_loc_policy
+    _fail(ctx, f"vec op expects UB/GM fallback region, got {effect.region.mem_loc.value}")
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 83, in _fail
+    raise VerificationError(f"{prefix}: {message}" if prefix else message)
+core.frontend.ir.mir.verifier.VerificationError: func 'cann_v3_dispatch_a5_mte' task 'cann_v3_dispatch_a5_normal_mte' op 'ts.muls_register' line 167:20: vec op expects UB/GM fallback region, got REG
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - ERROR - [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : func 'cann_v3_dispatch_a5_mte' task 'cann_v3_dispatch_a5_normal_mte' op 'ts.muls_register' line 167:20: vec op expects UB/GM fallback region, got REG
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - ERROR - Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/eng_operator.py", line 168, in run
+    op_result = dsl_to_mir_eng_sim(
+        operator=operator_dsl,
+    ...<9 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/dsl_to_mir_eng_sim.py", line 36, in dsl_to_mir_eng_sim
+    result = mir_module_to_eng_sim(
+        module,
+    ...<10 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/mir_to_eng.py", line 43, in mir_module_to_eng_sim
+    verify_module(module, options=VerifyOptions(aiv_lanes_per_group=backend.aiv_lanes_per_group))
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 95, in verify_module
+    verify_func(func, options=options)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 110, in verify_func
+    _verify_body(func.body, channels, ctx, options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 153, in _verify_body
+    _verify_body(node.body, channels, task_ctx, options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 156, in _verify_body
+    _verify_body(node.body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 158, in _verify_body
+    _verify_body(node.then_body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 158, in _verify_body
+    _verify_body(node.then_body, channels, ctx.child(loc=node.loc), options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 161, in _verify_body
+    verify_op(node, channels, ctx=ctx, options=options)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 239, in verify_op
+    _verify_mem_loc_policy(op, ctx)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 387, in _verify_mem_loc_policy
+    _fail(ctx, f"vec op expects UB/GM fallback region, got {effect.region.mem_loc.value}")
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/frontend/ir/mir/verifier.py", line 83, in _fail
+    raise VerificationError(f"{prefix}: {message}" if prefix else message)
+core.frontend.ir.mir.verifier.VerificationError: func 'cann_v3_dispatch_a5_mte' task 'cann_v3_dispatch_a5_normal_mte' op 'ts.muls_register' line 167:20: vec op expects UB/GM fallback region, got REG
+
+ENG_RESULT MoeDistributeDispatchV3 func 'cann_v3_dispatch_a5_mte' task 'cann_v3_dispatch_a5_normal_mte' op 'ts.muls_register' line 167:20: vec op expects UB/GM fallback region, got REG None
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - INFO - [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'MoeDistributeCombineV3', 'backend_type': 'eng', 'target': {'type': 'builtin', 'arch': '950DT_9582'}, 'input_dict': {'computer_comm_fuse_model': {'case': {'case_id': 'new-v3-combine-ep2-b8', 'family': 'V3', 'P': 2, 'B': 8, 'H': 256, 'K': 2, 'E': 8, 'N': 48, 'dtype': 'BF16'}}}}
+Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/vf_costmodel/vf_program.py", line 379, in predict_vf_latency
+    from vfsimulator import predict_from_program
+ModuleNotFoundError: No module named 'vfsimulator'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/eng_operator.py", line 168, in run
+    op_result = dsl_to_mir_eng_sim(
+        operator=operator_dsl,
+    ...<9 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/dsl_to_mir_eng_sim.py", line 36, in dsl_to_mir_eng_sim
+    result = mir_module_to_eng_sim(
+        module,
+    ...<10 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/mir_to_eng.py", line 69, in mir_module_to_eng_sim
+    result = evaluate(module, request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 19, in evaluate
+    result = _evaluate(program, request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 43, in _evaluate
+    return _evaluate_sdcm(func, request, overlap_evaluator)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 131, in _evaluate_sdcm
+    result = _evaluate_once(func, replace(request, options=exact_options), provider,
+             ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                            evaluator_type).operator_result
+                            ^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 99, in _evaluate_once
+    result = evaluator.run_func(func)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/copy_overlap.py", line 43, in run_func
+    result = super().run_func(func)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 245, in run_func
+    result = self._run_execution_plan(graph, execution_plan)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 387, in _run_execution_plan
+    self._eval_subtask(subtask)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 635, in _eval_subtask
+    self._eval_subtask_exact(subtask)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/graph_scheduler.py", line 36, in _eval_subtask_exact
+    super()._eval_subtask_exact(subtask)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 701, in _eval_subtask_exact
+    self._schedule_event(event)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/copy_overlap.py", line 120, in _schedule_event
+    return super()._schedule_event(event)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/graph_scheduler.py", line 51, in _schedule_event
+    self.duration_provider.prepare(event)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/l2_evaluation.py", line 98, in prepare
+    self.prepared[event.id] = super().estimate(event)
+                              ~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/l2_evaluation.py", line 53, in estimate
+    result = self.inner.estimate(event)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/duration_provider.py", line 268, in estimate
+    latency, costmodel_info = self._predict_with_selection(tile_op, event)
+                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/duration_provider.py", line 523, in _predict_with_selection
+    result = predict_tileop_with_selection(
+        request,
+    ...<4 lines>...
+        ),
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/dispatcher.py", line 96, in predict_tileop_with_selection
+    return dispatch_tileop_with_selection(request, selection or TileOpModelSelection())
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/dispatcher.py", line 53, in dispatch_tileop_with_selection
+    latency = item.handler(resolved_request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/duplicate.py", line 52, in ascend_c_api_duplicate
+    return lower_continuous_duplicate(
+        tile_op,
+    ...<11 lines>...
+        },
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 844, in lower_continuous_duplicate
+    return evaluate_segment(
+        tile_op, api_name, source_impl, VInst.VDUP, dtype,
+        count, repeat_stride, repeat_time, loop_body, prefix=prefix,
+        builder=builder,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 888, in evaluate_segment
+    return evaluate_structured_segment(
+        tile_op,
+    ...<10 lines>...
+        builder=builder,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 935, in evaluate_structured_segment
+    result = evaluate_cce_latency(tile_op, [cce_inst])
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/cce_costmodel.py", line 662, in evaluate_cce_latency
+    cost = predict_cce_cycles(
+        tile_op.context.arc_config,
+        instructions,
+        barrier=tile_op.context.barrier,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/cce_costmodel.py", line 283, in predict_cce_cycles
+    vf_cycles = float(predict_vf_latency(segment, arc_config).cycles)
+                      ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/vf_costmodel/vf_program.py", line 381, in predict_vf_latency
+    raise ImportError(
+    ...<2 lines>...
+    ) from exc
+ImportError: vfsimulator package is required for the VF costmodel. Install the vfsimulator wheel into the TileSim Python environment.
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - ERROR - [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : vfsimulator package is required for the VF costmodel. Install the vfsimulator wheel into the TileSim Python environment.
+2026-12-03 14:16:14 - api.operator_api.op_latency_predict - ERROR - Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/vf_costmodel/vf_program.py", line 379, in predict_vf_latency
+    from vfsimulator import predict_from_program
+ModuleNotFoundError: No module named 'vfsimulator'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/mnt/data/tilesim_rc6_dsl_final_work/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/eng_operator.py", line 168, in run
+    op_result = dsl_to_mir_eng_sim(
+        operator=operator_dsl,
+    ...<9 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/tilesim_eng/dsl_to_mir_eng_sim.py", line 36, in dsl_to_mir_eng_sim
+    result = mir_module_to_eng_sim(
+        module,
+    ...<10 lines>...
+        fast_mode=fast_mode,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/pipeline/mir_to_eng.py", line 69, in mir_module_to_eng_sim
+    result = evaluate(module, request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 19, in evaluate
+    result = _evaluate(program, request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 43, in _evaluate
+    return _evaluate_sdcm(func, request, overlap_evaluator)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 131, in _evaluate_sdcm
+    result = _evaluate_once(func, replace(request, options=exact_options), provider,
+             ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                            evaluator_type).operator_result
+                            ^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/engine.py", line 99, in _evaluate_once
+    result = evaluator.run_func(func)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/copy_overlap.py", line 43, in run_func
+    result = super().run_func(func)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 245, in run_func
+    result = self._run_execution_plan(graph, execution_plan)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 387, in _run_execution_plan
+    self._eval_subtask(subtask)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 635, in _eval_subtask
+    self._eval_subtask_exact(subtask)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/graph_scheduler.py", line 36, in _eval_subtask_exact
+    super()._eval_subtask_exact(subtask)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/evaluator.py", line 701, in _eval_subtask_exact
+    self._schedule_event(event)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/copy_overlap.py", line 120, in _schedule_event
+    return super()._schedule_event(event)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/graph_scheduler.py", line 51, in _schedule_event
+    self.duration_provider.prepare(event)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/l2_evaluation.py", line 98, in prepare
+    self.prepared[event.id] = super().estimate(event)
+                              ~~~~~~~~~~~~~~~~^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/l2_evaluation.py", line 53, in estimate
+    result = self.inner.estimate(event)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/duration_provider.py", line 268, in estimate
+    latency, costmodel_info = self._predict_with_selection(tile_op, event)
+                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/evaluation/duration_provider.py", line 523, in _predict_with_selection
+    result = predict_tileop_with_selection(
+        request,
+    ...<4 lines>...
+        ),
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/dispatcher.py", line 96, in predict_tileop_with_selection
+    return dispatch_tileop_with_selection(request, selection or TileOpModelSelection())
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/dispatcher.py", line 53, in dispatch_tileop_with_selection
+    latency = item.handler(resolved_request)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/duplicate.py", line 52, in ascend_c_api_duplicate
+    return lower_continuous_duplicate(
+        tile_op,
+    ...<11 lines>...
+        },
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 844, in lower_continuous_duplicate
+    return evaluate_segment(
+        tile_op, api_name, source_impl, VInst.VDUP, dtype,
+        count, repeat_stride, repeat_time, loop_body, prefix=prefix,
+        builder=builder,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 888, in evaluate_segment
+    return evaluate_structured_segment(
+        tile_op,
+    ...<10 lines>...
+        builder=builder,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/reg_api/continuous.py", line 935, in evaluate_structured_segment
+    result = evaluate_cce_latency(tile_op, [cce_inst])
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/cce_costmodel.py", line 662, in evaluate_cce_latency
+    cost = predict_cce_cycles(
+        tile_op.context.arc_config,
+        instructions,
+        barrier=tile_op.context.barrier,
+    )
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/tile_op_costmodel/ascend_c_api/cce_costmodel.py", line 283, in predict_cce_cycles
+    vf_cycles = float(predict_vf_latency(segment, arc_config).cycles)
+                      ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/tilesim_rc6_dsl_final_work/core/backend/vf_costmodel/vf_program.py", line 381, in predict_vf_latency
+    raise ImportError(
+    ...<2 lines>...
+    ) from exc
+ImportError: vfsimulator package is required for the VF costmodel. Install the vfsimulator wheel into the TileSim Python environment.
+
+ENG_RESULT MoeDistributeCombineV3 vfsimulator package is required for the VF costmodel. Install the vfsimulator wheel into the TileSim Python environment. None

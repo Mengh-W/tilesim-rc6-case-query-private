@@ -19,3 +19,7 @@ backend_costmodel.engineering_costmodel.egg-info/SOURCES.txt
 backend_costmodel.engineering_costmodel.egg-info/top_level.txt
 docs/operator_audit/
 /logs/
+
+# Local Python packaging artifacts
+/build/
+/*.egg-info/

@@ -175,7 +175,7 @@ def _ascend_reduce(
             "mask": AttrDef("expr", default=None),
             "repeat_time": AttrDef("int", default=None),
             "src_repeat_stride": AttrDef("int", default=None),
-            "count": AttrDef("int", default=None),
+            "count": AttrDef("expr", default=None),
             extra_attr: AttrDef("bool", default=False),
         },
     )
@@ -581,7 +581,35 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         costmodel_key="REMAINDER",
     ),
     "ts.maxs": _elementwise("ts.maxs", TileOpCode.MAXS),
-    "ts.mins": _elementwise("ts.mins", TileOpCode.MINS),
+    "ts.mins": _api_io(
+        "ts.mins",
+        TileOpCode.MINS,
+        inputs=("src", "scalar"),
+        attrs={
+            "overload": AttrDef("str", default="count"),
+            "count": AttrDef("expr", default=None),
+        },
+    ),
+    "ts.sum_ascend_c": _api_io(
+        "ts.sum_ascend_c",
+        TileOpCode.SUM,
+        inputs=("src",),
+        attrs={
+            "overload": AttrDef("str", default="source"),
+            "src_shape": AttrDef("expr", default=None),
+            "sum_params": AttrDef("expr", default=None),
+        },
+    ),
+    "ts.cumsum_ascend_c": _api_io(
+        "ts.cumsum_ascend_c",
+        TileOpCode.CUMSUM_ASCEND_C,
+        inputs=("src", "workspace"),
+        attrs={
+            "overload": AttrDef("str", default="source"),
+            "config": AttrDef("expr", default=None),
+            "cumsum_info": AttrDef("expr", default=None),
+        },
+    ),
     "ts.l1_fill": OpDef(
         name="ts.l1_fill", op_code=TileOpCode.L1_FILL,
         outputs=("dst",), attrs={"scalar": AttrDef("expr", default=0), **_PERF_ATTRS},
@@ -630,7 +658,7 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         costmodel_key="SCALAR_AIV",
     ),
     "ts.scalar_expr": _api_io(
-        "ts.scalar_expr", TileOpCode.SCALAR_AIV, core_units=(CoreUnit.AIV_SCALAR,),
+        "ts.scalar_expr", TileOpCode.SCALAR_AIV, inputs=(), core_units=(CoreUnit.AIV_SCALAR,),
         attrs={"operation": AttrDef("str", required=True), "scalar": AttrDef("expr", default=None)},
     ),
     "ts.get_acc_val": _api_io(
@@ -745,8 +773,13 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         outputs=("dst",),
         attrs={
             "scalar": AttrDef("expr", required=True),
-            "count": AttrDef("int", default=None),
+            "count": AttrDef("expr", default=None),
             "is_set_mask": AttrDef("bool", default=True),
+            "overload": AttrDef("str", default="count"),
+            "mask": AttrDef("expr", default=None),
+            "repeat_time": AttrDef("expr", default=None),
+            "dst_block_stride": AttrDef("int", default=1),
+            "dst_repeat_stride": AttrDef("int", default=8),
             **_PERF_ATTRS,
         },
         effects=(EffectDef("dst", EffectKind.WRITE),),
@@ -962,6 +995,7 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         TileOpCode.DATA_COPY,
         attrs={
             "overload": AttrDef("str", default="params"),
+            "transport": AttrDef("str", default="local"),
             "count": AttrDef("expr", default=None),
             "block_count": AttrDef("expr", default=None),
             "block_len": AttrDef("expr", default=None),
@@ -995,6 +1029,8 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
         TileOpCode.DATA_COPY_PAD,
         attrs={
             "overload": AttrDef("str", default="params"),
+            "transport": AttrDef("str", default="local"),
+            "atomic": AttrDef("bool", default=False),
             "padding_mode": AttrDef("str", default="Normal"),
             "block_count": AttrDef("expr", default=None),
             "block_len": AttrDef("expr", default=None),
@@ -1063,6 +1099,34 @@ BUILTIN_OP_DEFS: dict[str, OpDef] = {
             "params": AttrDef("expr", default=None),
         },
         core_units=(CoreUnit.AIC_FIXPIPE,),
+    ),
+    "ts.pipe_barrier": OpDef(
+        name="ts.pipe_barrier",
+        op_code=TileOpCode.PIPE_BARRIER,
+        attrs={
+            "pipe": AttrDef("str", required=True),
+            "core_type": AttrDef("str", default="AIV"),
+        },
+        effects=(),
+        costmodel_key=TileOpCode.PIPE_BARRIER,
+    ),
+    "ts.source_event": OpDef(
+        name="ts.source_event",
+        op_code=TileOpCode.SOURCE_EVENT,
+        attrs={
+            "event_kind": AttrDef("str", required=True),
+            "source_location": AttrDef("str", default=""),
+            "scope": AttrDef("str", default=""),
+            "repeat_count": AttrDef("expr", default=1),
+            "request_bytes": AttrDef("expr", default=0),
+            "payload_bytes": AttrDef("expr", default=0),
+            "stride_bytes": AttrDef("expr", default=0),
+            "runtime_dependent": AttrDef("bool", default=False),
+            "physical_bytes_known": AttrDef("bool", default=False),
+            "details": AttrDef("str", default=""),
+        },
+        effects=(),
+        costmodel_key=None,
     ),
     "ts.sync_all": OpDef(
         name="ts.sync_all",

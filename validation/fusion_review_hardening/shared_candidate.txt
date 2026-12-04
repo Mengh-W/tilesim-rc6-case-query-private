@@ -1,0 +1,774 @@
+........................................................................ [ 14%]
+........................................................................ [ 28%]
+........................................................................ [ 42%]
+......................................FF....F....................s...... [ 57%]
+...F...F......F......................................................... [ 71%]
+........................................................................ [ 85%]
+........................................................................ [100%]
+=================================== FAILURES ===================================
+_________________________ test_deepseek_dsa_main_path __________________________
+
+    def test_deepseek_dsa_main_path():
+        result = op_latency_predict(_dict_request())
+    
+>       assert "error" not in result
+E       assert 'error' not in {'error': "GEMM GA optimization requires the optional 'pygad' package", 'error_stack': 'Traceback (most recent call la...onal \'pygad\' package"\n    ) from exc\nRuntimeError: GEMM GA optimization requires the optional \'pygad\' package\n'}
+
+tests/ut/api/operator_api/test_vllm_quant_lightning_indexer.py:32: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-03 16:11:13 - api.operator_api.op_latency_predict - INFO - [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'VllmQuantLightningIndexer', 'input_dict': {'num_query_tokens': 8, 'num_key_tokens': 4096, 'num_query_heads': 64, 'head_dim': 128, 'sparse_count': 512, 'batch_size': 2, 'block_table_size': 64}, 'backend_type': 'theo', 'core_num': 20, 'accelerator': 'core/config/arc_config/910B4/910B4.yaml'}
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 12, in _load_pygad
+    from pygad import pygad
+ModuleNotFoundError: No module named 'pygad'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/theo_operator.py", line 61, in run
+    op_result = dsl_to_theo_sim(
+        operator=operator_dsl,
+        dynamic_shape=dynamic_shape,
+        backend=backend,
+    )
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 18, in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 28, in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 101, in eval
+    self._process_op(op)
+    ~~~~~~~~~~~~~~~~^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 141, in _process_op
+    cost_record = self._process_gemm(tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 308, in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 237, in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 272, in _tile_op_dispatch
+    latency = item.handler(request)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 241, in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 173, in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ~~~~~~~~~~~~~~~~~^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 131, in optimize
+    pygad = _load_pygad()
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 14, in _load_pygad
+    raise RuntimeError(
+        "GEMM GA optimization requires the optional 'pygad' package"
+    ) from exc
+RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+2026-12-03 16:11:13 - api.operator_api.op_latency_predict - ERROR - [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : GEMM GA optimization requires the optional 'pygad' package
+2026-12-03 16:11:13 - api.operator_api.op_latency_predict - ERROR - Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 12, in _load_pygad
+    from pygad import pygad
+ModuleNotFoundError: No module named 'pygad'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/theo_operator.py", line 61, in run
+    op_result = dsl_to_theo_sim(
+        operator=operator_dsl,
+        dynamic_shape=dynamic_shape,
+        backend=backend,
+    )
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 18, in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 28, in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 101, in eval
+    self._process_op(op)
+    ~~~~~~~~~~~~~~~~^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 141, in _process_op
+    cost_record = self._process_gemm(tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 308, in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 237, in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 272, in _tile_op_dispatch
+    latency = item.handler(request)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 241, in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 173, in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ~~~~~~~~~~~~~~~~~^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 131, in optimize
+    pygad = _load_pygad()
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 14, in _load_pygad
+    raise RuntimeError(
+        "GEMM GA optimization requires the optional 'pygad' package"
+    ) from exc
+RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+
+------------------------------ Captured log call -------------------------------
+INFO     api.operator_api.op_latency_predict:op_latency_predict.py:51 [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'VllmQuantLightningIndexer', 'input_dict': {'num_query_tokens': 8, 'num_key_tokens': 4096, 'num_query_heads': 64, 'head_dim': 128, 'sparse_count': 512, 'batch_size': 2, 'block_table_size': 64}, 'backend_type': 'theo', 'core_num': 20, 'accelerator': 'core/config/arc_config/910B4/910B4.yaml'}
+ERROR    api.operator_api.op_latency_predict:op_latency_predict.py:95 [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : GEMM GA optimization requires the optional 'pygad' package
+ERROR    api.operator_api.op_latency_predict:op_latency_predict.py:96 Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 12, in _load_pygad
+    from pygad import pygad
+ModuleNotFoundError: No module named 'pygad'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/theo_operator.py", line 61, in run
+    op_result = dsl_to_theo_sim(
+        operator=operator_dsl,
+        dynamic_shape=dynamic_shape,
+        backend=backend,
+    )
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 18, in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 28, in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 101, in eval
+    self._process_op(op)
+    ~~~~~~~~~~~~~~~~^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 141, in _process_op
+    cost_record = self._process_gemm(tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 308, in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 237, in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 272, in _tile_op_dispatch
+    latency = item.handler(request)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 241, in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 173, in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ~~~~~~~~~~~~~~~~~^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 131, in optimize
+    pygad = _load_pygad()
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 14, in _load_pygad
+    raise RuntimeError(
+        "GEMM GA optimization requires the optional 'pygad' package"
+    ) from exc
+RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+____ test_lightning_indexer_and_vllm_quant_use_distinct_theoretical_models _____
+
+    def test_lightning_indexer_and_vllm_quant_use_distinct_theoretical_models():
+        request = {
+            "op_name": "LightningIndexer",
+            "input_shapes": [
+                [4096, 64, 128],
+                [1065, 128, 1, 128],
+                [4096, 64],
+                [2],
+                [2],
+                [2, 32],
+            ],
+            "output_shapes": [[4096, 1, 2048]],
+            "input_precision": ["BF16", "BF16", "BF16", "INT32", "INT32", "INT32"],
+            "output_precision": ["INT32"],
+            "backend_type": "theo",
+            "core_num": 20,
+            "accelerator": ACCELERATOR,
+        }
+        result = op_latency_predict(request)
+    
+>       assert "error" not in result
+E       assert 'error' not in {'error': "GEMM GA optimization requires the optional 'pygad' package", 'error_stack': 'Traceback (most recent call la...onal \'pygad\' package"\n    ) from exc\nRuntimeError: GEMM GA optimization requires the optional \'pygad\' package\n'}
+
+tests/ut/api/operator_api/test_vllm_quant_lightning_indexer.py:64: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-03 16:11:13 - api.operator_api.op_latency_predict - INFO - [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'LightningIndexer', 'input_shapes': [[4096, 64, 128], [1065, 128, 1, 128], [4096, 64], [2], [2], [2, 32]], 'output_shapes': [[4096, 1, 2048]], 'input_precision': ['BF16', 'BF16', 'BF16', 'INT32', 'INT32', 'INT32'], 'output_precision': ['INT32'], 'backend_type': 'theo', 'core_num': 20, 'accelerator': 'core/config/arc_config/910B4/910B4.yaml'}
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 12, in _load_pygad
+    from pygad import pygad
+ModuleNotFoundError: No module named 'pygad'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/theo_operator.py", line 61, in run
+    op_result = dsl_to_theo_sim(
+        operator=operator_dsl,
+        dynamic_shape=dynamic_shape,
+        backend=backend,
+    )
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 18, in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 28, in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 101, in eval
+    self._process_op(op)
+    ~~~~~~~~~~~~~~~~^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 141, in _process_op
+    cost_record = self._process_gemm(tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 308, in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 237, in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 272, in _tile_op_dispatch
+    latency = item.handler(request)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 241, in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 173, in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ~~~~~~~~~~~~~~~~~^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 131, in optimize
+    pygad = _load_pygad()
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 14, in _load_pygad
+    raise RuntimeError(
+        "GEMM GA optimization requires the optional 'pygad' package"
+    ) from exc
+RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+2026-12-03 16:11:13 - api.operator_api.op_latency_predict - ERROR - [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : GEMM GA optimization requires the optional 'pygad' package
+2026-12-03 16:11:13 - api.operator_api.op_latency_predict - ERROR - Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 12, in _load_pygad
+    from pygad import pygad
+ModuleNotFoundError: No module named 'pygad'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/theo_operator.py", line 61, in run
+    op_result = dsl_to_theo_sim(
+        operator=operator_dsl,
+        dynamic_shape=dynamic_shape,
+        backend=backend,
+    )
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 18, in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 28, in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 101, in eval
+    self._process_op(op)
+    ~~~~~~~~~~~~~~~~^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 141, in _process_op
+    cost_record = self._process_gemm(tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 308, in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 237, in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 272, in _tile_op_dispatch
+    latency = item.handler(request)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 241, in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 173, in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ~~~~~~~~~~~~~~~~~^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 131, in optimize
+    pygad = _load_pygad()
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 14, in _load_pygad
+    raise RuntimeError(
+        "GEMM GA optimization requires the optional 'pygad' package"
+    ) from exc
+RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+
+------------------------------ Captured log call -------------------------------
+INFO     api.operator_api.op_latency_predict:op_latency_predict.py:51 [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'LightningIndexer', 'input_shapes': [[4096, 64, 128], [1065, 128, 1, 128], [4096, 64], [2], [2], [2, 32]], 'output_shapes': [[4096, 1, 2048]], 'input_precision': ['BF16', 'BF16', 'BF16', 'INT32', 'INT32', 'INT32'], 'output_precision': ['INT32'], 'backend_type': 'theo', 'core_num': 20, 'accelerator': 'core/config/arc_config/910B4/910B4.yaml'}
+ERROR    api.operator_api.op_latency_predict:op_latency_predict.py:95 [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : GEMM GA optimization requires the optional 'pygad' package
+ERROR    api.operator_api.op_latency_predict:op_latency_predict.py:96 Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 12, in _load_pygad
+    from pygad import pygad
+ModuleNotFoundError: No module named 'pygad'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/theo_operator.py", line 61, in run
+    op_result = dsl_to_theo_sim(
+        operator=operator_dsl,
+        dynamic_shape=dynamic_shape,
+        backend=backend,
+    )
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 18, in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 28, in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 101, in eval
+    self._process_op(op)
+    ~~~~~~~~~~~~~~~~^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 141, in _process_op
+    cost_record = self._process_gemm(tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 308, in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 237, in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 272, in _tile_op_dispatch
+    latency = item.handler(request)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 241, in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 173, in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ~~~~~~~~~~~~~~~~~^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 131, in optimize
+    pygad = _load_pygad()
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 14, in _load_pygad
+    raise RuntimeError(
+        "GEMM GA optimization requires the optional 'pygad' package"
+    ) from exc
+RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+___________________ test_sparse_count_boundary_2048_accepted ___________________
+
+    def test_sparse_count_boundary_2048_accepted():
+        # SPARSE_LIMIT 边界: 2048 合法, 且允许 sparse_count > SK (超出填 -1)
+        result = op_latency_predict(_dict_request(num_key_tokens=1024, sparse_count=2048))
+>       assert "error" not in result
+E       assert 'error' not in {'error': "GEMM GA optimization requires the optional 'pygad' package", 'error_stack': 'Traceback (most recent call la...onal \'pygad\' package"\n    ) from exc\nRuntimeError: GEMM GA optimization requires the optional \'pygad\' package\n'}
+
+tests/ut/api/operator_api/test_vllm_quant_lightning_indexer.py:85: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-03 16:11:14 - api.operator_api.op_latency_predict - INFO - [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'VllmQuantLightningIndexer', 'input_dict': {'num_query_tokens': 8, 'num_key_tokens': 1024, 'num_query_heads': 64, 'head_dim': 128, 'sparse_count': 2048, 'batch_size': 2, 'block_table_size': 64}, 'backend_type': 'theo', 'core_num': 20, 'accelerator': 'core/config/arc_config/910B4/910B4.yaml'}
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 12, in _load_pygad
+    from pygad import pygad
+ModuleNotFoundError: No module named 'pygad'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/theo_operator.py", line 61, in run
+    op_result = dsl_to_theo_sim(
+        operator=operator_dsl,
+        dynamic_shape=dynamic_shape,
+        backend=backend,
+    )
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 18, in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 28, in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 101, in eval
+    self._process_op(op)
+    ~~~~~~~~~~~~~~~~^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 141, in _process_op
+    cost_record = self._process_gemm(tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 308, in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 237, in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 272, in _tile_op_dispatch
+    latency = item.handler(request)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 241, in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 173, in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ~~~~~~~~~~~~~~~~~^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 131, in optimize
+    pygad = _load_pygad()
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 14, in _load_pygad
+    raise RuntimeError(
+        "GEMM GA optimization requires the optional 'pygad' package"
+    ) from exc
+RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+2026-12-03 16:11:14 - api.operator_api.op_latency_predict - ERROR - [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : GEMM GA optimization requires the optional 'pygad' package
+2026-12-03 16:11:14 - api.operator_api.op_latency_predict - ERROR - Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 12, in _load_pygad
+    from pygad import pygad
+ModuleNotFoundError: No module named 'pygad'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/theo_operator.py", line 61, in run
+    op_result = dsl_to_theo_sim(
+        operator=operator_dsl,
+        dynamic_shape=dynamic_shape,
+        backend=backend,
+    )
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 18, in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 28, in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 101, in eval
+    self._process_op(op)
+    ~~~~~~~~~~~~~~~~^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 141, in _process_op
+    cost_record = self._process_gemm(tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 308, in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 237, in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 272, in _tile_op_dispatch
+    latency = item.handler(request)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 241, in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 173, in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ~~~~~~~~~~~~~~~~~^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 131, in optimize
+    pygad = _load_pygad()
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 14, in _load_pygad
+    raise RuntimeError(
+        "GEMM GA optimization requires the optional 'pygad' package"
+    ) from exc
+RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+
+------------------------------ Captured log call -------------------------------
+INFO     api.operator_api.op_latency_predict:op_latency_predict.py:51 [API.OP_LATENCY_PREDICT] receive new request for operator costmodel :{'op_name': 'VllmQuantLightningIndexer', 'input_dict': {'num_query_tokens': 8, 'num_key_tokens': 1024, 'num_query_heads': 64, 'head_dim': 128, 'sparse_count': 2048, 'batch_size': 2, 'block_table_size': 64}, 'backend_type': 'theo', 'core_num': 20, 'accelerator': 'core/config/arc_config/910B4/910B4.yaml'}
+ERROR    api.operator_api.op_latency_predict:op_latency_predict.py:95 [API.OP_LATENCY_PREDICT] failed to predict operator costmodel : GEMM GA optimization requires the optional 'pygad' package
+ERROR    api.operator_api.op_latency_predict:op_latency_predict.py:96 Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 12, in _load_pygad
+    from pygad import pygad
+ModuleNotFoundError: No module named 'pygad'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/rc6_delivery/tilesim/api/operator_api/op_latency_predict.py", line 84, in op_latency_predict
+    predict_result = op_instance.run()
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/theo_operator.py", line 61, in run
+    op_result = dsl_to_theo_sim(
+        operator=operator_dsl,
+        dynamic_shape=dynamic_shape,
+        backend=backend,
+    )
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 18, in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+  File "/tmp/rc6_delivery/tilesim/core/pipeline/tilesim_theo/dsl_to_theo_sim.py", line 28, in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 101, in eval
+    self._process_op(op)
+    ~~~~~~~~~~~~~~~~^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 141, in _process_op
+    cost_record = self._process_gemm(tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/evaluation/roofline_eval.py", line 308, in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 237, in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 272, in _tile_op_dispatch
+    latency = item.handler(request)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/tile_op_registry.py", line 215, in request_handler
+    return handler(request.tile_op)
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 241, in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/tile_op_costmodel/plain_ops/cube_op.py", line 173, in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ~~~~~~~~~~~~~~~~~^^
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 131, in optimize
+    pygad = _load_pygad()
+  File "/tmp/rc6_delivery/tilesim/core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py", line 14, in _load_pygad
+    raise RuntimeError(
+        "GEMM GA optimization requires the optional 'pygad' package"
+    ) from exc
+RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+________________ test_theoretical_matmul_runs_through_dsl_path _________________
+
+    def _load_pygad():
+        """Import the optional GA dependency only when GA is actually enabled."""
+        try:
+>           from pygad import pygad
+E           ModuleNotFoundError: No module named 'pygad'
+
+core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py:12: ModuleNotFoundError
+
+The above exception was the direct cause of the following exception:
+
+    def test_theoretical_matmul_runs_through_dsl_path():
+        op_cls = _get_operator(OpType.MatMul)
+        operator = op_cls(
+            OperatorInput(
+                target=ARC_CONFIG,
+                input_shapes=[[128, 512], [512, 256]],
+                output_shapes=[[128, 256]],
+                input_dtypes=[DType.FP16, DType.FP16],
+                output_dtypes=[DType.FP16],
+            )
+        )
+    
+>       result = operator.run()
+                 ^^^^^^^^^^^^^^
+
+tests/ut/core/pipeline/tilesim_theo/test_dsl_to_theo_sim.py:48: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+core/pipeline/tilesim_theo/theo_operator.py:61: in run
+    op_result = dsl_to_theo_sim(
+core/pipeline/tilesim_theo/dsl_to_theo_sim.py:18: in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/pipeline/tilesim_theo/dsl_to_theo_sim.py:28: in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+             ^^^^^^^^^^^^^^^^^^^^^
+core/backend/theoretical_costmodel/evaluation/roofline_eval.py:101: in eval
+    self._process_op(op)
+core/backend/theoretical_costmodel/evaluation/roofline_eval.py:141: in _process_op
+    cost_record = self._process_gemm(tile_op)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/theoretical_costmodel/evaluation/roofline_eval.py:308: in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/tile_op_registry.py:237: in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/tile_op_registry.py:272: in _tile_op_dispatch
+    latency = item.handler(request)
+              ^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/tile_op_registry.py:215: in request_handler
+    return handler(request.tile_op)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/plain_ops/cube_op.py:241: in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+core/backend/tile_op_costmodel/plain_ops/cube_op.py:173: in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ^^^^^^^^^^^^^^^^^^^
+core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py:131: in optimize
+    pygad = _load_pygad()
+            ^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _load_pygad():
+        """Import the optional GA dependency only when GA is actually enabled."""
+        try:
+            from pygad import pygad
+        except ImportError as exc:
+>           raise RuntimeError(
+                "GEMM GA optimization requires the optional 'pygad' package"
+            ) from exc
+E           RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+
+core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py:14: RuntimeError
+_____________ test_theoretical_batch_matmul_runs_through_dsl_path ______________
+
+    def _load_pygad():
+        """Import the optional GA dependency only when GA is actually enabled."""
+        try:
+>           from pygad import pygad
+E           ModuleNotFoundError: No module named 'pygad'
+
+core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py:12: ModuleNotFoundError
+
+The above exception was the direct cause of the following exception:
+
+    def test_theoretical_batch_matmul_runs_through_dsl_path():
+        op_cls = _get_operator(OpType.BatchMatMul)
+        operator = op_cls(
+            OperatorInput(
+                target=ARC_CONFIG,
+                input_shapes=[[2, 64, 128], [2, 128, 32]],
+                output_shapes=[[2, 64, 32]],
+                input_dtypes=[DType.FP16, DType.FP16],
+                output_dtypes=[DType.FP16],
+            )
+        )
+    
+>       result = operator.run()
+                 ^^^^^^^^^^^^^^
+
+tests/ut/core/pipeline/tilesim_theo/test_dsl_to_theo_sim.py:129: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+core/pipeline/tilesim_theo/theo_operator.py:61: in run
+    op_result = dsl_to_theo_sim(
+core/pipeline/tilesim_theo/dsl_to_theo_sim.py:18: in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/pipeline/tilesim_theo/dsl_to_theo_sim.py:28: in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+             ^^^^^^^^^^^^^^^^^^^^^
+core/backend/theoretical_costmodel/evaluation/roofline_eval.py:101: in eval
+    self._process_op(op)
+core/backend/theoretical_costmodel/evaluation/roofline_eval.py:141: in _process_op
+    cost_record = self._process_gemm(tile_op)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/theoretical_costmodel/evaluation/roofline_eval.py:308: in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/tile_op_registry.py:237: in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/tile_op_registry.py:272: in _tile_op_dispatch
+    latency = item.handler(request)
+              ^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/tile_op_registry.py:215: in request_handler
+    return handler(request.tile_op)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/plain_ops/cube_op.py:241: in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+core/backend/tile_op_costmodel/plain_ops/cube_op.py:173: in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ^^^^^^^^^^^^^^^^^^^
+core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py:131: in optimize
+    pygad = _load_pygad()
+            ^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _load_pygad():
+        """Import the optional GA dependency only when GA is actually enabled."""
+        try:
+            from pygad import pygad
+        except ImportError as exc:
+>           raise RuntimeError(
+                "GEMM GA optimization requires the optional 'pygad' package"
+            ) from exc
+E           RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+
+core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py:14: RuntimeError
+______________ test_theoretical_cv_fused_ops_run_through_dsl_path ______________
+
+    def _load_pygad():
+        """Import the optional GA dependency only when GA is actually enabled."""
+        try:
+>           from pygad import pygad
+E           ModuleNotFoundError: No module named 'pygad'
+
+core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py:12: ModuleNotFoundError
+
+The above exception was the direct cause of the following exception:
+
+    def test_theoretical_cv_fused_ops_run_through_dsl_path():
+        from ops.theo.common.compressor import CompressorExtraParam
+    
+        cases = [
+            (
+                OpType.AddMM,
+                [[32, 64], [32, 128], [128, 64]],
+                [[32, 64]],
+                [DType.FP16, DType.FP16, DType.FP16],
+                [DType.FP16],
+                None,
+            ),
+            (
+                OpType.FfnSwiglu,
+                [[32, 64], [64, 128], [64, 128], [128, 64]],
+                [[32, 64]],
+                [DType.FP16, DType.FP16, DType.FP16, DType.FP16],
+                [DType.FP16],
+                None,
+            ),
+            (
+                OpType.FlashAttention,
+                [[32, 64], [64, 32], [32, 80]],
+                [[32, 80]],
+                [DType.FP16, DType.FP16, DType.FP16],
+                [DType.FP16],
+                None,
+            ),
+            (
+                OpType.FlashAttentionGrad,
+                [[32, 80], [32, 80], [32, 64], [64, 32], [80, 32]],
+                [[32, 80]],
+                [DType.FP16, DType.FP16, DType.FP16, DType.FP16, DType.FP16],
+                [DType.FP16],
+                None,
+            ),
+            (
+                OpType.HstuDenseForwardFuxi,
+                [[32, 1, 64], [32, 32], [1, 32, 80]],
+                [[32, 80]],
+                [DType.FP16, DType.FP16, DType.FP16],
+                [DType.FP16],
+                None,
+            ),
+            (
+                OpType.Compressor,
+                [[1, 4, 64], [64, 64], [64, 64], [4, 64], [1], [32]],
+                [[1, 32], [1, 8, 32], [1, 8, 32]],
+                [DType.FP16, DType.FP16, DType.FP16, DType.FP32, DType.FP32, DType.FP32],
+                [DType.FP32, DType.FP32, DType.FP32],
+                CompressorExtraParam(compress_ratio=4, coff=2, head_dim=32, rope_dim=16, cur_seq_len=3),
+            ),
+        ]
+        for op_type, input_shapes, output_shapes, input_dtypes, output_dtypes, param in cases:
+            op_cls = _get_operator(op_type)
+            operator = op_cls(
+                OperatorInput(
+                    target=ARC_CONFIG,
+                    input_shapes=input_shapes,
+                    output_shapes=output_shapes,
+                    input_dtypes=input_dtypes,
+                    output_dtypes=output_dtypes,
+                    param=param,
+                )
+            )
+    
+>           result = operator.run()
+                     ^^^^^^^^^^^^^^
+
+tests/ut/core/pipeline/tilesim_theo/test_dsl_to_theo_sim.py:399: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+core/pipeline/tilesim_theo/theo_operator.py:61: in run
+    op_result = dsl_to_theo_sim(
+core/pipeline/tilesim_theo/dsl_to_theo_sim.py:18: in dsl_to_theo_sim
+    return mir_module_to_theo_sim(module, backend)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/pipeline/tilesim_theo/dsl_to_theo_sim.py:28: in mir_module_to_theo_sim
+    result = evaluator.eval(graph)
+             ^^^^^^^^^^^^^^^^^^^^^
+core/backend/theoretical_costmodel/evaluation/roofline_eval.py:101: in eval
+    self._process_op(op)
+core/backend/theoretical_costmodel/evaluation/roofline_eval.py:141: in _process_op
+    cost_record = self._process_gemm(tile_op)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/theoretical_costmodel/evaluation/roofline_eval.py:308: in _process_gemm
+    op_duration = tile_op_dispatch(op, TileOpType.PLAIN, version=-1)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/tile_op_registry.py:237: in tile_op_dispatch
+    return _tile_op_dispatch(tile_op, op_type, version, evaluate_cce=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/tile_op_registry.py:272: in _tile_op_dispatch
+    latency = item.handler(request)
+              ^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/tile_op_registry.py:215: in request_handler
+    return handler(request.tile_op)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+core/backend/tile_op_costmodel/plain_ops/cube_op.py:241: in plain_gemm_based_on_snowcat
+    _call_matmul_snowcat(tile_op, m, k, n, a_matrix, b_matrix)
+core/backend/tile_op_costmodel/plain_ops/cube_op.py:173: in _call_matmul_snowcat
+    best_tiling, _ = optimize.optimize()
+                     ^^^^^^^^^^^^^^^^^^^
+core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py:131: in optimize
+    pygad = _load_pygad()
+            ^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _load_pygad():
+        """Import the optional GA dependency only when GA is actually enabled."""
+        try:
+            from pygad import pygad
+        except ImportError as exc:
+>           raise RuntimeError(
+                "GEMM GA optimization requires the optional 'pygad' package"
+            ) from exc
+E           RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+
+core/backend/theoretical_costmodel/optimizer_algo/ga_optimizer.py:14: RuntimeError
+=========================== short test summary info ============================
+FAILED tests/ut/api/operator_api/test_vllm_quant_lightning_indexer.py::test_deepseek_dsa_main_path - assert 'error' not in {'error': "GEMM GA optimization requires the optional 'pygad' package", 'error_stack': 'Traceback (most recent call la...onal \'pygad\' package"\n    ) from exc\nRuntimeError: GEMM GA optimization requires the optional \'pygad\' package\n'}
+FAILED tests/ut/api/operator_api/test_vllm_quant_lightning_indexer.py::test_lightning_indexer_and_vllm_quant_use_distinct_theoretical_models - assert 'error' not in {'error': "GEMM GA optimization requires the optional 'pygad' package", 'error_stack': 'Traceback (most recent call la...onal \'pygad\' package"\n    ) from exc\nRuntimeError: GEMM GA optimization requires the optional \'pygad\' package\n'}
+FAILED tests/ut/api/operator_api/test_vllm_quant_lightning_indexer.py::test_sparse_count_boundary_2048_accepted - assert 'error' not in {'error': "GEMM GA optimization requires the optional 'pygad' package", 'error_stack': 'Traceback (most recent call la...onal \'pygad\' package"\n    ) from exc\nRuntimeError: GEMM GA optimization requires the optional \'pygad\' package\n'}
+FAILED tests/ut/core/pipeline/tilesim_theo/test_dsl_to_theo_sim.py::test_theoretical_matmul_runs_through_dsl_path - RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+FAILED tests/ut/core/pipeline/tilesim_theo/test_dsl_to_theo_sim.py::test_theoretical_batch_matmul_runs_through_dsl_path - RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+FAILED tests/ut/core/pipeline/tilesim_theo/test_dsl_to_theo_sim.py::test_theoretical_cv_fused_ops_run_through_dsl_path - RuntimeError: GEMM GA optimization requires the optional 'pygad' package
+6 failed, 497 passed, 1 skipped in 5.45s

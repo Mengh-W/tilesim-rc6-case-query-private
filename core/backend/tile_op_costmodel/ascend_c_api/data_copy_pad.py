@@ -21,6 +21,20 @@ def ascend_c_api_data_copy_pad(tile_op: TileOpEntity) -> TileOpLatency:
         raise ValueError("DataCopyPad requires exactly one source and one destination")
     src, dst = tile_op.i_operand[0], tile_op.o_operand[0]
     arch = getattr(tile_op.context.arc_config, "arch_family", ArchFamily.A2_A3)
+    transport = tile_op.attrs.get("transport", "local")
+    if transport not in {"local", "remote_window"}:
+        raise ValueError(f"DataCopyPad transport {transport!r} is not modeled")
+    dynamic_copy_attrs = {
+        key: tile_op.attrs.get(key)
+        for key in ("block_count", "block_len", "src_stride", "dst_stride")
+        if tile_op.attrs.get(key) is not None and not isinstance(tile_op.attrs.get(key), int)
+    }
+    if transport == "remote_window":
+        raise NotImplementedError("Remote Window transfer service is unpriced; structural DSL only")
+    if dynamic_copy_attrs:
+        raise NotImplementedError(f"Unresolved dynamic copy attributes: {sorted(dynamic_copy_attrs)}")
+    if tile_op.attrs.get("atomic", False):
+        raise NotImplementedError("Atomic copy conflict service is unpriced; structural DSL only")
     if src.data_type_str is not dst.data_type_str:
         raise ValueError("DataCopyPad source and destination dtype must match")
     if tile_op.attrs.get("padding_mode", "Normal") not in {"Normal", "Compact"}:
@@ -86,7 +100,14 @@ def ascend_c_api_data_copy_pad(tile_op: TileOpEntity) -> TileOpLatency:
         cce_list.append(CceInst(VInst.SET_MOV_PAD_VAL, dtype=dtype,
                                 args={"cce_args": [args["paddingValue"]]}))
     cce_list.append(CceInst(inst, dtype=dtype, repeat=args["blockCount"], args=args))
-    return evaluate_transfer_latency(tile_op, cce_list)
+    result = evaluate_transfer_latency(tile_op, cce_list)
+    if tile_op.attrs.get("atomic", False):
+        result.metadata.update({
+            "atomic": True,
+            "atomic_conflict_cost_status": "UNPRICED",
+            "atomic_conflict_key": "source-defined output address",
+        })
+    return result
 
 
 def _lower_a5_gm_to_l1_pad(tile_op: TileOpEntity, dtype) -> TileOpLatency:

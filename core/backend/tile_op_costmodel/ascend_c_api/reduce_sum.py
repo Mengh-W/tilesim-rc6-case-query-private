@@ -14,6 +14,10 @@ def ascend_c_api_reduce_sum(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_reduce_sum` 的职责。"""
     arch = getattr(tile_op.context.arc_config, "arch_family", ArchFamily.A2_A3)
     if arch is ArchFamily.A5 and "overload" in tile_op.attrs:
+        if tile_op.attrs.get("overload") == "count":
+            count = tile_op.attrs.get("count")
+            if count is not None and not isinstance(count, int):
+                raise NotImplementedError("reduce_sum: unresolved or unpriced A5 workload; structural DSL only")
         return lower_tensor_reduce(
             tile_op,
             api_name="ReduceSum",

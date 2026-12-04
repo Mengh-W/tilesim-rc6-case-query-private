@@ -24,8 +24,15 @@ def ascend_c_api_duplicate(tile_op: TileOpEntity) -> TileOpLatency:
     """处理 `ascend_c_api_duplicate` 的职责。"""
     builder = VfSegmentBuilder()
     if getattr(tile_op.context.arc_config, "arch_family", ArchFamily.A2_A3) is ArchFamily.A5:
-        if tile_op.attrs.get("overload") in {"mask", "mask_array", "mask_scalar"}:
+        overload = tile_op.attrs.get("overload", "count")
+        if overload in {"mask", "mask_array", "mask_scalar"}:
+            repeat = tile_op.attrs.get("repeat_time", 1)
+            if not isinstance(repeat, int) or isinstance(repeat, bool):
+                raise NotImplementedError("duplicate: unresolved or unpriced A5 workload; structural DSL only")
             return _lower_a5_mask_duplicate(tile_op, builder=builder)
+        count = tile_op.attrs.get("count")
+        if count is not None and not isinstance(count, int):
+            raise NotImplementedError("duplicate: unresolved or unpriced A5 workload; structural DSL only")
         return lower_continuous_duplicate(
             tile_op,
             supported={

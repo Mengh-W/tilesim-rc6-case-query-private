@@ -1,3 +1,5 @@
+> 本文为先前版本历史记录；当前整改版的基线、接口限制和实际测试结果见 [合入整改报告](computer_comm_fuse_model_review_hardening.md)。
+
 # PR 更新说明：统一通算融合模型命名
 
 ## PR 标题

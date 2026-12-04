@@ -268,7 +268,17 @@ A new-Case response is an online model prediction, not a new profiling
 measurement. Historical Computer-Comm-Fuse-Model validation accuracy does not establish accuracy
 for every possible out-of-distribution Case.
 
-## 7. Scope boundary
+## 7. Source-derived DSL front-end integration (2026-12-03)
+
+All four THEO operators lower a source-derived, partial A5 DSL to TS-MIR,
+run the native MIR verifier, and bind resolved tensor shapes/dtypes to the
+unchanged RC4 feature generator. Unsupported source branches or MIR failures
+are rejected. The frozen predictor remains the only returned E2E latency
+source; raw instruction counts are not substituted for its fitted proxies.
+See [current DSL integration and validation](computer_comm_fuse_model_dsl_integration_20261203.md)
+for source evidence, branch scope, incomplete ENG validation and reproducible tests.
+
+## 8. Scope boundary
 
 This delivery completes **Computer-Comm-Fuse-Model Case-level online inference inside TileSim**:
 Case metadata → automatic RC4 feature generation → frozen Computer-Comm-Fuse-Model inference →
@@ -283,7 +293,7 @@ The precomputed 278-case release catalog is not routed through this endpoint.
 This avoids presenting catalog predictions and online Case-to-feature
 predictions as though they were the same calculation.
 
-## 8. Verification
+## 9. Verification
 
 ```bash
 PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
@@ -305,7 +315,7 @@ parity run: generated metadata, all 40+8 features, and all Stage 1/Stage 2
 predictions matched the frozen input metadata path with zero mismatches.
 These are software checks; no NPU is required.
 
-## 11. TileSim hardware parameter adjustment
+## 10. TileSim hardware parameter adjustment
 
 The fitted coefficients remain frozen. By default, the adapter derives four
 Stage 1 pipeline multipliers from the selected TileSim `ArcConfig` and then

@@ -18,9 +18,12 @@ from core.common.vinst import VInst
 def ascend_c_api_mins(tile_op: TileOpEntity) -> TileOpLatency:
     if (tile_op.context.arc_config.arch_family is ArchFamily.A5
             and tile_op.attrs.get("overload", "count") in {None, "count"}):
+        count = tile_op.attrs.get("count")
+        if count is not None and not isinstance(count, int):
+            raise NotImplementedError("mins: unresolved or unpriced A5 workload; structural DSL only")
         return lower_continuous_scalar(
             tile_op, api_name="Mins", terminal=VInst.VMINS,
-            lowerer=lower_reg_mins, supported={DType.FP16, DType.FP32},
+            lowerer=lower_reg_mins, supported={DType.FP16, DType.FP32, DType.INT32},
         )
     if tile_op.attrs.get("overload") == "mask":
         return lower_mask_mode(

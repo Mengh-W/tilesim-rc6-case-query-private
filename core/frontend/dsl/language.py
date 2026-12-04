@@ -104,6 +104,22 @@ class _ComputeNamespace:
         """处理 `min` 的职责。"""
         return None
 
+    def mins(self, *args, **kwargs):
+        """Ascend C Mins scalar-clamp API."""
+        return None
+
+    def reinterpret_cast(self, *args, **kwargs):
+        """LocalTensor.ReinterpretCast view alias; no data movement."""
+        return None
+
+    def sum(self, *args, **kwargs):
+        """Ascend C Sum with SumParams."""
+        return None
+
+    def cumsum_ascend_c(self, *args, **kwargs):
+        """Ascend C CumSum with workspace/config."""
+        return None
+
     def equal(self, *args, **kwargs):
         """处理 `equal` 的职责。"""
         return None
@@ -178,6 +194,14 @@ class _ComputeNamespace:
 
     def sync_all(self, *args, **kwargs):
         """处理 `sync_all` 的职责。"""
+        return None
+
+    def pipe_barrier(self, *args, **kwargs):
+        """Ascend C PipeBarrier API."""
+        return None
+
+    def source_event(self, *args, **kwargs):
+        """Unpriced source-semantic event used when a helper/runtime contract is not a TileOp."""
         return None
 
     def trans_data_to_5hd(self, *args, **kwargs):

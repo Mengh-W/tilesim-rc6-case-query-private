@@ -1,3 +1,5 @@
+> 本文为先前版本历史记录；当前整改版的基线、接口限制和实际测试结果见 [合入整改报告](computer_comm_fuse_model_review_hardening.md)。
+
 # Computer-Comm-Fuse-Model Case Query 1.0.0 Delivery Notes
 
 ## Baseline
@@ -106,3 +108,14 @@ The fitted coefficient payload is unchanged. The bundled reference profile
 returns identity factors; a custom profile must retain `spec_name: 950DT_9582`.
 This is a config-relative estimate, not a new hardware measurement. See
 `computer_comm_fuse_model_hardware_calibration.md` for formulas and exclusions.
+
+
+## Source-derived DSL update (2026-12-03)
+
+Current THEO integration requires native DSL lowering and MIR verification, then
+binds the tensor signature to the frozen formula-based predictor. The new
+experimental ENG wrappers are not registered; A2/A3 remains on its original
+implementation. This is a partial source model, not full A5 Skill acceptance.
+The latest validation is 55 THEO tests and 30 paired API queries with exact
+parity; three shared regression tests fail due to missing pygad. See
+[DSL integration](computer_comm_fuse_model_dsl_integration_20261203.md).

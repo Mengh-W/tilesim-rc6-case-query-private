@@ -1,0 +1,910 @@
+{
+  "status": "PASS",
+  "cases": 10,
+  "scalar_outputs": 150,
+  "max_absolute_error_us": 0.0,
+  "hardware_calibration": false,
+  "scope": "same frozen feature ledger, original independent runtime; not NPU accuracy",
+  "records": [
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.mean.mte2",
+      "original": 301.4082274471667,
+      "tilesim": 301.4082274471667
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.mean.mte3",
+      "original": 33.09779227367631,
+      "tilesim": 33.09779227367631
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.mean.scalar",
+      "original": 167.41413337112144,
+      "tilesim": 167.41413337112144
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.mean.vec",
+      "original": 109.9459965025035,
+      "tilesim": 109.9459965025035
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 381.91447994341917,
+      "tilesim": 381.91447994341917
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 25.056846879622864,
+      "tilesim": 25.056846879622864
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 207.42935746252817,
+      "tilesim": 207.42935746252817
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.persistent.vec",
+      "original": 147.0685277386867,
+      "tilesim": 147.0685277386867
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.critical.mte2",
+      "original": 451.9741447631235,
+      "tilesim": 451.9741447631235
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.critical.mte3",
+      "original": 28.104704629671996,
+      "tilesim": 28.104704629671996
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.critical.scalar",
+      "original": 239.66400328032196,
+      "tilesim": 239.66400328032196
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "stage1.critical.vec",
+      "original": 172.7730052278831,
+      "tilesim": 172.7730052278831
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "e2e.mean",
+      "original": 741.6622158781272,
+      "tilesim": 741.6622158781272
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "e2e.persistent",
+      "original": 895.5215301716166,
+      "tilesim": 895.5215301716166
+    },
+    {
+      "case": "new_v2_combine_ep32_b8.json",
+      "metric": "e2e.critical",
+      "original": 999.5297262147241,
+      "tilesim": 999.5297262147241
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.mean.mte2",
+      "original": 411.14164497646954,
+      "tilesim": 411.14164497646954
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.mean.mte3",
+      "original": 39.90708692509296,
+      "tilesim": 39.90708692509296
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.mean.scalar",
+      "original": 175.1823832355863,
+      "tilesim": 175.1823832355863
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.mean.vec",
+      "original": 147.0920975744645,
+      "tilesim": 147.0920975744645
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 494.70628781404537,
+      "tilesim": 494.70628781404537
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 26.320997895107126,
+      "tilesim": 26.320997895107126
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 208.25668783176963,
+      "tilesim": 208.25668783176963
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.persistent.vec",
+      "original": 180.2954264089712,
+      "tilesim": 180.2954264089712
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.critical.mte2",
+      "original": 560.8106533214942,
+      "tilesim": 560.8106533214942
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.critical.mte3",
+      "original": 30.81206740693862,
+      "tilesim": 30.81206740693862
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.critical.scalar",
+      "original": 240.03060409170428,
+      "tilesim": 240.03060409170428
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "stage1.critical.vec",
+      "original": 217.3854046014043,
+      "tilesim": 217.3854046014043
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "e2e.mean",
+      "original": 756.9487978050439,
+      "tilesim": 756.9487978050439
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "e2e.persistent",
+      "original": 906.377700493777,
+      "tilesim": 906.377700493777
+    },
+    {
+      "case": "new_v2_combine_ep32_bf16_mxfp8_b18.json",
+      "metric": "e2e.critical",
+      "original": 1005.7903262837227,
+      "tilesim": 1005.7903262837227
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.mean.mte2",
+      "original": 86.65532524422852,
+      "tilesim": 86.65532524422852
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.mean.mte3",
+      "original": 0.922255255577886,
+      "tilesim": 0.922255255577886
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.mean.scalar",
+      "original": 44.62417170866416,
+      "tilesim": 44.62417170866416
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.mean.vec",
+      "original": 58.348597969649276,
+      "tilesim": 58.348597969649276
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 146.7725179697336,
+      "tilesim": 146.7725179697336
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 1.2508533516162414,
+      "tilesim": 1.2508533516162414
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 72.75589260908983,
+      "tilesim": 72.75589260908983
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.persistent.vec",
+      "original": 98.35282346231111,
+      "tilesim": 98.35282346231111
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.critical.mte2",
+      "original": 177.25735540808475,
+      "tilesim": 177.25735540808475
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.critical.mte3",
+      "original": 0.8205857363884689,
+      "tilesim": 0.8205857363884689
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.critical.scalar",
+      "original": 86.93132337069852,
+      "tilesim": 86.93132337069852
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "stage1.critical.vec",
+      "original": 119.43320608313526,
+      "tilesim": 119.43320608313526
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "e2e.mean",
+      "original": 310.28504982277127,
+      "tilesim": 310.28504982277127
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "e2e.persistent",
+      "original": 443.86488585746076,
+      "tilesim": 443.86488585746076
+    },
+    {
+      "case": "new_v2_dispatch_ep16_b8.json",
+      "metric": "e2e.critical",
+      "original": 620.5219121545666,
+      "tilesim": 620.5219121545666
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.mean.mte2",
+      "original": 86.65532524422852,
+      "tilesim": 86.65532524422852
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.mean.mte3",
+      "original": 0.6981424525612492,
+      "tilesim": 0.6981424525612492
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.mean.scalar",
+      "original": 44.62417170866416,
+      "tilesim": 44.62417170866416
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.mean.vec",
+      "original": 58.39397335686009,
+      "tilesim": 58.39397335686009
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 146.7725179697336,
+      "tilesim": 146.7725179697336
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 1.0414921618803576,
+      "tilesim": 1.0414921618803576
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 72.75589260908983,
+      "tilesim": 72.75589260908983
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.persistent.vec",
+      "original": 98.35282346231111,
+      "tilesim": 98.35282346231111
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.critical.mte2",
+      "original": 177.25735540808475,
+      "tilesim": 177.25735540808475
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.critical.mte3",
+      "original": 0.5996930044152963,
+      "tilesim": 0.5996930044152963
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.critical.scalar",
+      "original": 86.93132337069852,
+      "tilesim": 86.93132337069852
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "stage1.critical.vec",
+      "original": 119.43320608313526,
+      "tilesim": 119.43320608313526
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "e2e.mean",
+      "original": 332.76804045903964,
+      "tilesim": 332.76804045903964
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "e2e.persistent",
+      "original": 519.979109738805,
+      "tilesim": 519.979109738805
+    },
+    {
+      "case": "new_v2_dispatch_ep16_int8_b8.json",
+      "metric": "e2e.critical",
+      "original": 632.9635446030483,
+      "tilesim": 632.9635446030483
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.mean.mte2",
+      "original": 42.57153107368188,
+      "tilesim": 42.57153107368188
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.mean.mte3",
+      "original": 2.845392352099924,
+      "tilesim": 2.845392352099924
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.mean.scalar",
+      "original": 54.83671270708511,
+      "tilesim": 54.83671270708511
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.mean.vec",
+      "original": 53.46171995416393,
+      "tilesim": 53.46171995416393
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 75.8671421213821,
+      "tilesim": 75.8671421213821
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 4.237825036973097,
+      "tilesim": 4.237825036973097
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 81.4249391167172,
+      "tilesim": 81.4249391167172
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.persistent.vec",
+      "original": 82.76238429009251,
+      "tilesim": 82.76238429009251
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.critical.mte2",
+      "original": 92.5319295655634,
+      "tilesim": 92.5319295655634
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.critical.mte3",
+      "original": 1.7686172627046577,
+      "tilesim": 1.7686172627046577
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.critical.scalar",
+      "original": 90.63016997576642,
+      "tilesim": 90.63016997576642
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "stage1.critical.vec",
+      "original": 97.41174925223366,
+      "tilesim": 97.41174925223366
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "e2e.mean",
+      "original": 1088.8650109707448,
+      "tilesim": 1088.8650109707448
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "e2e.persistent",
+      "original": 1417.5242233370593,
+      "tilesim": 1417.5242233370593
+    },
+    {
+      "case": "new_v2_dispatch_ep32_b8.json",
+      "metric": "e2e.critical",
+      "original": 1591.0918177025671,
+      "tilesim": 1591.0918177025671
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.mean.mte2",
+      "original": 0.1289800503758314,
+      "tilesim": 0.1289800503758314
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.mean.mte3",
+      "original": 3.594330179939213,
+      "tilesim": 3.594330179939213
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.mean.scalar",
+      "original": 3.2578645798353376,
+      "tilesim": 3.2578645798353376
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.mean.vec",
+      "original": 0.29246581230436486,
+      "tilesim": 0.29246581230436486
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 0.13319905324142206,
+      "tilesim": 0.13319905324142206
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 3.430942801241724,
+      "tilesim": 3.430942801241724
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 5.944236656769381,
+      "tilesim": 5.944236656769381
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.persistent.vec",
+      "original": 0.3066305328650597,
+      "tilesim": 0.3066305328650597
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.critical.mte2",
+      "original": 0.13144307279200482,
+      "tilesim": 0.13144307279200482
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.critical.mte3",
+      "original": 3.470243627535536,
+      "tilesim": 3.470243627535536
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.critical.scalar",
+      "original": 5.084891460944691,
+      "tilesim": 5.084891460944691
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "stage1.critical.vec",
+      "original": 0.1609920792083288,
+      "tilesim": 0.1609920792083288
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "e2e.mean",
+      "original": 5.302141425674075,
+      "tilesim": 5.302141425674075
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "e2e.persistent",
+      "original": 5.643954453337408,
+      "tilesim": 5.643954453337408
+    },
+    {
+      "case": "new_v3_combine_ep2_b8.json",
+      "metric": "e2e.critical",
+      "original": 5.691371618134876,
+      "tilesim": 5.691371618134876
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.mean.mte2",
+      "original": 0.38354873318031485,
+      "tilesim": 0.38354873318031485
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.mean.mte3",
+      "original": 0.8437669796543977,
+      "tilesim": 0.8437669796543977
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.mean.scalar",
+      "original": 3.768435673704327,
+      "tilesim": 3.768435673704327
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.mean.vec",
+      "original": 0.4177951814375315,
+      "tilesim": 0.4177951814375315
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 0.9047009496247931,
+      "tilesim": 0.9047009496247931
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 0.506467815761239,
+      "tilesim": 0.506467815761239
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 5.115951642432996,
+      "tilesim": 5.115951642432996
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.persistent.vec",
+      "original": 0.438852831583967,
+      "tilesim": 0.438852831583967
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.critical.mte2",
+      "original": 0.9855912055763723,
+      "tilesim": 0.9855912055763723
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.critical.mte3",
+      "original": 0.39110547411782315,
+      "tilesim": 0.39110547411782315
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.critical.scalar",
+      "original": 5.34235109146137,
+      "tilesim": 5.34235109146137
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "stage1.critical.vec",
+      "original": 0.6195689926968799,
+      "tilesim": 0.6195689926968799
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "e2e.mean",
+      "original": 5.09772685716194,
+      "tilesim": 5.09772685716194
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "e2e.persistent",
+      "original": 5.574224317945076,
+      "tilesim": 5.574224317945076
+    },
+    {
+      "case": "new_v3_combine_ep4_b8.json",
+      "metric": "e2e.critical",
+      "original": 5.624042576649269,
+      "tilesim": 5.624042576649269
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.mean.mte2",
+      "original": 1.9892689949505338,
+      "tilesim": 1.9892689949505338
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.mean.mte3",
+      "original": 23.190438999894795,
+      "tilesim": 23.190438999894795
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.mean.scalar",
+      "original": 3.874543776748981,
+      "tilesim": 3.874543776748981
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.mean.vec",
+      "original": 0.683869551122067,
+      "tilesim": 0.683869551122067
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 2.0459268702427256,
+      "tilesim": 2.0459268702427256
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 23.072931526668185,
+      "tilesim": 23.072931526668185
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 3.942925902668515,
+      "tilesim": 3.942925902668515
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.persistent.vec",
+      "original": 0.7023115153372294,
+      "tilesim": 0.7023115153372294
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.critical.mte2",
+      "original": 2.0695050431104143,
+      "tilesim": 2.0695050431104143
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.critical.mte3",
+      "original": 23.051588362617984,
+      "tilesim": 23.051588362617984
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.critical.scalar",
+      "original": 3.961655105032738,
+      "tilesim": 3.961655105032738
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "stage1.critical.vec",
+      "original": 0.7165916709286005,
+      "tilesim": 0.7165916709286005
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "e2e.mean",
+      "original": 36.68179927159118,
+      "tilesim": 36.68179927159118
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "e2e.persistent",
+      "original": 37.31304135964421,
+      "tilesim": 37.31304135964421
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b48.json",
+      "metric": "e2e.critical",
+      "original": 37.499676536843346,
+      "tilesim": 37.499676536843346
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.mean.mte2",
+      "original": 1.1958590405739231,
+      "tilesim": 1.1958590405739231
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.mean.mte3",
+      "original": 0.146020053025867,
+      "tilesim": 0.146020053025867
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.mean.scalar",
+      "original": 2.9474597940630267,
+      "tilesim": 2.9474597940630267
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.mean.vec",
+      "original": 0.235119887200741,
+      "tilesim": 0.235119887200741
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 1.2294898664891891,
+      "tilesim": 1.2294898664891891
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 0.12017151836806347,
+      "tilesim": 0.12017151836806347
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 3.018037739983318,
+      "tilesim": 3.018037739983318
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.persistent.vec",
+      "original": 0.2494418826944458,
+      "tilesim": 0.2494418826944458
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.critical.mte2",
+      "original": 1.2567672356210557,
+      "tilesim": 1.2567672356210557
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.critical.mte3",
+      "original": 0.12006035605530199,
+      "tilesim": 0.12006035605530199
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.critical.scalar",
+      "original": 3.122411392775239,
+      "tilesim": 3.122411392775239
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "stage1.critical.vec",
+      "original": 0.37063056685436,
+      "tilesim": 0.37063056685436
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "e2e.mean",
+      "original": 5.9595493273059645,
+      "tilesim": 5.9595493273059645
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "e2e.persistent",
+      "original": 6.017485955270471,
+      "tilesim": 6.017485955270471
+    },
+    {
+      "case": "new_v3_dispatch_ep2_b8.json",
+      "metric": "e2e.critical",
+      "original": 6.073452046656266,
+      "tilesim": 6.073452046656266
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.mean.mte2",
+      "original": 1.3842798152920317,
+      "tilesim": 1.3842798152920317
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.mean.mte3",
+      "original": 0.8740076316539713,
+      "tilesim": 0.8740076316539713
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.mean.scalar",
+      "original": 2.831231849654647,
+      "tilesim": 2.831231849654647
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.mean.vec",
+      "original": 0.3815956888770777,
+      "tilesim": 0.3815956888770777
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.persistent.mte2",
+      "original": 1.5080749902198232,
+      "tilesim": 1.5080749902198232
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.persistent.mte3",
+      "original": 0.7582379963759548,
+      "tilesim": 0.7582379963759548
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.persistent.scalar",
+      "original": 3.0910277245026916,
+      "tilesim": 3.0910277245026916
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.persistent.vec",
+      "original": 0.4027661553534734,
+      "tilesim": 0.4027661553534734
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.critical.mte2",
+      "original": 1.480567341071776,
+      "tilesim": 1.480567341071776
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.critical.mte3",
+      "original": 0.6246167755597634,
+      "tilesim": 0.6246167755597634
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.critical.scalar",
+      "original": 3.1940365844216325,
+      "tilesim": 3.1940365844216325
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "stage1.critical.vec",
+      "original": 0.5999862948050185,
+      "tilesim": 0.5999862948050185
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "e2e.mean",
+      "original": 5.331059883338377,
+      "tilesim": 5.331059883338377
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "e2e.persistent",
+      "original": 5.612775053608334,
+      "tilesim": 5.612775053608334
+    },
+    {
+      "case": "new_v3_dispatch_ep4_b8.json",
+      "metric": "e2e.critical",
+      "original": 5.668912244422696,
+      "tilesim": 5.668912244422696
+    }
+  ]
+}

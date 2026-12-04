@@ -55,6 +55,28 @@ def test_new_case_online_inference_covers_all_seven_domains(op_name, filename, d
     assert computer_comm_fuse_model["domain"] == domain
     assert computer_comm_fuse_model["not_online_recomputed"] is False
     assert computer_comm_fuse_model["native_dsl_feature_parity_certified"] is False
+    dsl = computer_comm_fuse_model["dsl_frontend"]
+    assert dsl["status"] == "SOURCE_STAGE_DAG_LOWERED_TO_TS_MIR"
+    assert dsl["frontend"] == "dsl"
+    assert dsl["task_count"] == 1
+    assert dsl["source_fidelity"] == "SOURCE_DERIVED_SUPPORTED_BRANCH_WITH_EXPLICIT_GAPS"
+    assert dsl["used_for_rc6_feature_generation"] is True
+    assert dsl["used_for_rc6_latency"] is False
+    assert dsl["mir_operation_counts"]["ts.data_copy_pad"] >= 1
+    assert dsl["mir_operation_counts"]["ts.source_event"] >= 1
+    binding = computer_comm_fuse_model["dsl_feature_binding"]
+    assert binding["status"] == "PASS_MIR_CASE_CONTRACT_BOUND"
+    assert binding["native_dsl_feature_parity_certified"] is False
+    assert binding["derived_from_mir"]["expand_rows_capacity"] == (
+        binding["retained_case_topology"]["G"]
+        * min(
+            binding["retained_case_topology"]["E"] // binding["retained_case_topology"]["P"],
+            binding["derived_from_mir"]["K"],
+        )
+    )
+    source_model = computer_comm_fuse_model["source_a5_model"]
+    assert source_model["source_dsl_used_for_rc6_feature_generation"] is True
+    assert source_model["native_dsl_feature_parity_certified"] is False
     assert computer_comm_fuse_model["feature_generation"]["physical_feature_count"] == 40
     assert computer_comm_fuse_model["feature_generation"]["communication_feature_count"] == 8
     assert computer_comm_fuse_model["feature_generation"]["total_feature_count"] == 48
@@ -86,6 +108,26 @@ def test_v2_combine_nondefault_quant_category_is_supported():
     assert contract["E_in_model_metadata"] is None
     assert contract["q_in_model_metadata"] == 1
     assert computer_comm_fuse_model["feature_generation"]["metadata_bindings"]["quant_dtype_categories"] == "caller_supplied_exact_quantized_category"
+
+
+def test_quantized_v2_dsl_contract_binds_frozen_payload_dtype():
+    dispatch_case = json.loads((EXAMPLES / "new_v2_dispatch_ep16_int8_b8.json").read_text(encoding="utf-8"))
+    dispatch = op_latency_predict(_request("MoeDistributeDispatchV2", dispatch_case))
+    assert "error" not in dispatch, dispatch.get("error")
+    dispatch_dsl = dispatch["tiling_info"]["computer_comm_fuse_model"]["dsl_frontend"]
+    assert dispatch_dsl["dynamic_shape"]["DTYPE_X"] == "BF16"
+    assert dispatch_dsl["dynamic_shape"]["DTYPE_PAYLOAD"] == "INT8"
+
+    combine_case = json.loads((EXAMPLES / "new_v2_combine_ep32_bf16_mxfp8_b18.json").read_text(encoding="utf-8"))
+    combine = op_latency_predict(_request("MoeDistributeCombineV2", combine_case))
+    assert "error" not in combine, combine.get("error")
+    combine_dsl = combine["tiling_info"]["computer_comm_fuse_model"]["dsl_frontend"]
+    assert combine_dsl["dynamic_shape"]["DTYPE_X"] == "BF16"
+    assert combine_dsl["dynamic_shape"]["DTYPE_PAYLOAD"] == "FP8"
+    binding = combine["tiling_info"]["computer_comm_fuse_model"]["dsl_feature_binding"]
+    assert binding["derived_from_mir"]["dtype"] == "BF16"
+    assert binding["derived_from_mir"]["expanded_payload_dtype"] == "BF16"
+    assert combine_dsl["dynamic_shape"]["DTYPE_PAYLOAD"] == "FP8"
 
 
 def test_v3_keeps_real_expert_count_in_model_metadata():
@@ -390,3 +432,108 @@ def test_custom_same_sku_tilesim_profile_changes_stage1_hardware_factors(tmp_pat
     assert factors["vec"] == pytest.approx(1650.0 / 1800.0)
     assert model_info["stage1_us"] != model_info["stage1_uncalibrated_us"]
     assert result["latency"] > 0
+
+
+@pytest.mark.parametrize("op_name,filename,domain", DOMAIN_CASES)
+def test_source_mir_verification_and_aiv_contract(op_name, filename, domain):
+    case = json.loads((EXAMPLES / filename).read_text(encoding="utf-8"))
+    result = op_latency_predict(_request(op_name, case))
+    assert "error" not in result, result.get("error")
+    info = result["tiling_info"]["computer_comm_fuse_model"]
+    assert info["dsl_frontend"]["mir_verification"] == "PASS"
+    source = info["source_a5_model"]
+    binding = info["dsl_feature_binding"]
+    assert source["runtime_launch_aiv_verified"] is False
+    assert binding["mir_task_grid"] == [[source["aiv_count"]]]
+    assert source["rc6_feature_aiv_N"] == 48
+    assert source["device_aiv_capacity"] == 64
+    assert source["aiv_count"] == (48 if case["family"] == "V2" else 64)
+    assert binding["dsl_rc6_aiv_match"] == (case["family"] == "V2")
+    assert source["aiv_count_mismatch_vs_rc6_feature_contract"] == (case["family"] == "V3")
+    assert info["native_instruction_workload_extraction"] is False
+    assert info["native_dsl_feature_parity_certified"] is False
+
+
+@pytest.mark.parametrize("op_name,filename,mutation,expected", [
+    ("MoeDistributeDispatchV3", "new_v3_dispatch_ep2_b8.json", {"comm_alg": "fullmesh_v2"}, "fullmesh_v1"),
+    ("MoeDistributeDispatchV3", "new_v3_dispatch_ep2_b8.json", {"expert_token_nums_type": 0}, "ExpertTokenNumsType=1"),
+    ("MoeDistributeCombineV3", "new_v3_combine_ep2_b8.json", {"hasAddRmsNorm": True}, "AddRmsNorm"),
+    ("MoeDistributeDispatchV2", "new_v2_dispatch_ep16_b8.json", {"quantMode": 2}, "quant_mode conflicts"),
+    ("MoeDistributeCombineV2", "new_v2_combine_ep32_b8.json", {"commQuantMode": 3}, "comm_quant_mode conflicts"),
+    ("MoeDistributeDispatchV2", "new_v2_dispatch_ep16_b8.json", {"enableGroupSend": True}, "unsupported_flags"),
+    ("MoeDistributeDispatchV3", "new_v3_dispatch_ep2_b8.json", {"comm_alg": "", "commAlg": "fullmesh_v2"}, "conflicting source DSL aliases"),
+])
+def test_source_branch_errors_do_not_fall_back_to_case_only(op_name, filename, mutation, expected):
+    case = json.loads((EXAMPLES / filename).read_text(encoding="utf-8"))
+    case.update(mutation)
+    result = op_latency_predict(_request(op_name, case))
+    assert "Fusion DSL required" in result["error"]
+    assert expected in result["error"]
+    assert "latency" not in result
+
+
+def test_alias_case_can_pass_source_binding_without_changing_frozen_features():
+    case = json.loads((EXAMPLES / "new_v3_dispatch_ep2_b48.json").read_text(encoding="utf-8"))
+    before = op_latency_predict(_request("MoeDistributeDispatchV3", case, include_feature_ledger=True))
+    aliases = {"P": "ep", "B": "batch", "H": "hidden_size", "K": "top_k", "E": "experts", "N": "aiv", "G": "global_batch"}
+    aliased = {aliases.get(key, key): value for key, value in case.items()}
+    after = op_latency_predict(_request("MoeDistributeDispatchV3", aliased, include_feature_ledger=True))
+    assert "error" not in after, after.get("error")
+    assert after["latency"] == before["latency"]
+    b = before["tiling_info"]["computer_comm_fuse_model"]
+    a = after["tiling_info"]["computer_comm_fuse_model"]
+    assert a["generated_feature_rows"] == b["generated_feature_rows"]
+    assert a["e2e_us"] == b["e2e_us"]
+
+
+def test_mir_verifier_failure_is_fatal(monkeypatch):
+    from ops.theo.common.computer_comm_fuse_model import operator_base
+
+    def fail(_module):
+        raise ValueError("synthetic verifier rejection")
+
+    monkeypatch.setattr(operator_base, "verify_module", fail)
+    case = json.loads((EXAMPLES / "new_v3_dispatch_ep2_b8.json").read_text(encoding="utf-8"))
+    result = op_latency_predict(_request("MoeDistributeDispatchV3", case))
+    assert "Fusion DSL required" in result["error"]
+    assert "synthetic verifier rejection" in result["error"]
+    assert "latency" not in result
+
+
+@pytest.mark.parametrize('op_name,filename,mutation,expected', [
+    ('MoeDistributeDispatchV2', 'new_v2_dispatch_ep16_b8.json', {'comm_alg': 'bogus'}, 'V2 comm_alg'),
+    ('MoeDistributeDispatchV2', 'new_v2_dispatch_ep16_b8.json', {'ccl_buffer_size': -1}, 'nonnegative integer'),
+    ('MoeDistributeDispatchV3', 'new_v3_dispatch_ep2_b8.json', {'quant_mode': 0.9}, 'nonnegative integer'),
+    ('MoeDistributeDispatchV3', 'new_v3_dispatch_ep2_b8.json', {'shared_expert_num': 1.9}, 'nonnegative integer'),
+    ('MoeDistributeDispatchV3', 'new_v3_dispatch_ep2_b8.json', {'has_add_rms_norm': True}, 'unsupported attributes'),
+    ('MoeDistributeCombineV3', 'new_v3_combine_ep2_b8.json', {'hasAddRmsNorm': 'bogus'}, 'boolean attribute'),
+    ('MoeDistributeDispatchV3', 'new_v3_dispatch_ep2_b8.json', {'enableGroupSend': 'bogus'}, 'boolean attribute'),
+    ('MoeDistributeDispatchV3', 'new_v3_dispatch_ep2_b8.json', {'quantMode': False}, 'nonnegative integer'),
+    ('MoeDistributeDispatchV3', 'new_v3_dispatch_ep2_b8.json', {'quant_mode': 0, 'quantMode': False}, 'nonnegative integer'),
+    ('MoeDistributeCombineV2', 'new_v2_combine_ep32_b8.json', {'commQuantMode': 0.5}, 'nonnegative integer'),
+    ('MoeDistributeCombineV3', 'new_v3_combine_ep2_b8.json', {'quantMode': 0}, 'unsupported attributes'),
+    ('MoeDistributeCombineV3', 'new_v3_combine_ep2_b8.json', {'expertTokenNumsType': 1}, 'unsupported attributes'),
+    ('MoeDistributeDispatchV2', 'new_v2_dispatch_ep16_b8.json', {'epRankId': 16}, 'ep_rank_id'),
+    ('MoeDistributeDispatchV2', 'new_v2_dispatch_ep16_b8.json', {'cclBufferSize': None}, 'nonnegative integer'),
+    ('MoeDistributeDispatchV3', 'new_v3_dispatch_ep2_b8.json', {'commAlg': None}, 'must be a string'),
+])
+def test_review_invalid_dsl_attributes_fail_closed(op_name, filename, mutation, expected):
+    case = json.loads((EXAMPLES / filename).read_text(encoding='utf-8'))
+    case.update(mutation)
+    result = op_latency_predict(_request(op_name, case))
+    assert expected in result['error']
+    assert 'latency' not in result
+
+
+@pytest.mark.parametrize('op_name,filename,attrs', [
+    ('MoeDistributeDispatchV2', 'new_v2_dispatch_ep16_b8.json', {'comm_alg': '', 'quantMode': '0', 'enableGroupSend': 'FALSE'}),
+    ('MoeDistributeDispatchV3', 'new_v3_dispatch_ep2_b8.json', {'commAlg': ' FULLMESH_V1 ', 'quantMode': '0', 'sharedExpertNum': 1}),
+    ('MoeDistributeCombineV3', 'new_v3_combine_ep2_b8.json', {'commQuantMode': 0, 'hasAddRmsNorm': 'off'}),
+])
+def test_review_valid_dsl_attrs_preserve_latency(op_name, filename, attrs):
+    case = json.loads((EXAMPLES / filename).read_text(encoding='utf-8'))
+    before = op_latency_predict(_request(op_name, case))
+    case.update(attrs)
+    after = op_latency_predict(_request(op_name, case))
+    assert 'error' not in after, after.get('error')
+    assert before['latency'] == after['latency']

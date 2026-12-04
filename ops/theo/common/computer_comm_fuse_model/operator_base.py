@@ -10,10 +10,17 @@ from pathlib import Path
 from typing import Any
 
 from core.arch.names import ArchFamily
+from core.common import DType
+from core.common.entity import MemLoc
+from core.frontend.dsl.ast_to_mir import dsl_to_mir
+from core.frontend.ir.mir.core import ForOp, IfOp, MirOp, TaskOp
+from core.frontend.ir.mir.verifier import verify_module
 from core.pipeline.basic_operator import OperatorResult, StrictOperatorExtraParam
 from core.pipeline.tilesim_theo.theo_operator import TheoreticalOperator
 
 from .case_feature_adapter import build_computer_comm_fuse_model_case_features
+from .dsl_feature_adapter import bind_case_to_mir
+from .source_model import build_source_a5_dsl_context
 from .hardware_calibration import (
     build_hardware_calibration,
     identity_hardware_calibration,
@@ -144,6 +151,158 @@ class ComputerCommFuseModelOperator(TheoreticalOperator):
                 f"got {hardware.config.spec_name!r}"
             )
 
+    @staticmethod
+    def _summarize_dsl_mir(module) -> dict[str, Any]:
+        """Summarize source-stage MIR without turning MIR counts into RC6 features."""
+        from collections import Counter
+
+        operation_counts: Counter[str] = Counter()
+        task_names: list[str] = []
+        source_events: list[dict[str, Any]] = []
+        remote_window_ops: list[dict[str, Any]] = []
+        loop_count = 0
+
+        def jsonable(value):
+            if value is None or isinstance(value, (str, int, float, bool)):
+                return value
+            if hasattr(value, "name"):
+                return str(value.name)
+            return str(value)
+
+        def visit(nodes):
+            nonlocal loop_count
+            for node in nodes:
+                if isinstance(node, MirOp):
+                    operation_counts[node.op] += 1
+                    attrs = getattr(node, "attrs", {}) or {}
+                    if node.op in {"ts.source_event", "source_event"}:
+                        source_events.append({str(k): jsonable(v) for k, v in attrs.items()})
+                    if attrs.get("transport") == "remote_window":
+                        remote_window_ops.append({
+                            "op": node.op,
+                            "block_count": jsonable(attrs.get("block_count")),
+                            "block_len": jsonable(attrs.get("block_len")),
+                            "overload": jsonable(attrs.get("overload")),
+                            "cost_status": "structural_unpriced_remote_window",
+                        })
+                elif isinstance(node, TaskOp):
+                    task_names.append(node.name)
+                    visit(node.body)
+                elif isinstance(node, ForOp):
+                    loop_count += 1
+                    visit(node.body)
+                elif isinstance(node, IfOp):
+                    visit(node.then_body)
+                    visit(node.else_body)
+
+        for function in module.funcs:
+            visit(function.body)
+        return {
+            "frontend": module.attrs.get("frontend"),
+            "function_names": [function.name for function in module.funcs],
+            "task_names": task_names,
+            "task_count": len(task_names),
+            "for_loop_count": loop_count,
+            "mir_operation_counts": dict(sorted(operation_counts.items())),
+            "source_event_count": len(source_events),
+            "source_events": source_events,
+            "remote_window_operation_count": len(remote_window_ops),
+            "remote_window_operations": remote_window_ops,
+            "remote_window_physical_bytes": None,
+        }
+
+    @staticmethod
+    def _canonical_source_case(case: dict[str, Any], provenance: dict[str, Any]) -> dict[str, Any]:
+        """Normalize already-validated RC6 aliases for the source and MIR adapters."""
+        contract = provenance["case_contract"]
+        shape_aliases = {"ep", "ep_size", "batch", "hidden", "hidden_size", "top_k", "topk",
+                         "experts", "num_experts", "aiv", "aiv_num", "aiv_cores", "global_bs", "global_batch"}
+        result = {key: value for key, value in case.items() if key not in shape_aliases}
+        result.update({key: contract[key] for key in ("P", "B", "H", "K", "N", "G", "dtype")})
+        result["E"] = contract["E_for_case_validation"]
+        return result
+
+    def _lower_source_dsl(
+        self, case: dict[str, Any], metadata: dict[str, Any], provenance: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any], Any | None]:
+        """Lower the source-derived A5 StageDAG; never price remote Window as local GM."""
+        try:
+            case = self._canonical_source_case(case, provenance)
+            local_mem = getattr(self.op_input.hardware.config, "local_mem", {}) or {}
+            ub_size_bytes = int(local_mem.get(MemLoc.UB, local_mem.get("UB", 0)) or 0)
+            context = build_source_a5_dsl_context(
+                case,
+                operator=self.fusion_operator,
+                family=self.fusion_family,
+                normalized=metadata,
+                hardware_aiv_core_num=self.op_input.hardware.aiv_core_num,
+                hardware_ub_size_bytes=ub_size_bytes,
+            )
+        except Exception as exc:
+            source_model = {
+                "status": "UNSUPPORTED_SOURCE_BRANCH",
+                "error": f"{type(exc).__name__}: {exc}",
+                "source_dsl_used_for_rc6_feature_generation": False,
+                "source_dsl_used_for_rc6_latency": False,
+                "native_dsl_feature_parity_certified": False,
+            }
+            return {
+                "status": "NOT_LOWERED_UNSUPPORTED_SOURCE_BRANCH",
+                "error": source_model["error"],
+                "used_for_rc6_feature_generation": False,
+                "used_for_rc6_latency": False,
+            }, source_model, None
+
+        source_model = context["source_model"]
+        operator_dsl = context["dsl"]
+        dynamic_shape = context["dynamic_shape"]
+        if operator_dsl is None or dynamic_shape is None:
+            return {
+                "status": "NOT_LOWERED",
+                "reason": source_model.get("reason"),
+                "used_for_rc6_feature_generation": False,
+                "used_for_rc6_latency": False,
+            }, source_model, None
+
+        try:
+            module = dsl_to_mir(operator_dsl, dynamic_shape=dynamic_shape)
+            verify_module(module)
+            summary = self._summarize_dsl_mir(module)
+            dsl_frontend = {
+                "status": "SOURCE_STAGE_DAG_LOWERED_TO_TS_MIR",
+                "mir_verification": "PASS",
+                "dsl_contract_kind": "source_derived_a5_stage_dag",
+                "dsl_function": getattr(operator_dsl, "__name__", type(operator_dsl).__name__),
+                "dynamic_shape": {
+                    key: (value.name if isinstance(value, DType) else value)
+                    for key, value in dynamic_shape.items()
+                },
+                **summary,
+                "source_fidelity": "SOURCE_DERIVED_SUPPORTED_BRANCH_WITH_EXPLICIT_GAPS",
+                "used_for_rc6_feature_generation": True,
+                "used_for_rc6_latency": False,
+                "used_for_rc6_workload_extraction": False,
+                "rc6_feature_path": "TS_MIR_signature_bound_case_to_unchanged_original_rc4_feature_formula_port",
+                "feature_binding_mode": "TS_MIR_SIGNATURE_TO_RC6_CASE_ADAPTER",
+                "native_dsl_feature_parity_certified": False,
+            }
+            source_model["dsl_lowering_status"] = "PASS"
+            source_model["dsl_function"] = dsl_frontend["dsl_function"]
+            source_model["dsl_source_event_count"] = summary["source_event_count"]
+            source_model["remote_window_operation_count"] = summary["remote_window_operation_count"]
+            return dsl_frontend, source_model, module
+        except Exception as exc:
+            source_model["status"] = "SOURCE_DSL_LOWERING_FAILED"
+            source_model["dsl_lowering_status"] = "FAIL"
+            source_model["dsl_lowering_error"] = f"{type(exc).__name__}: {exc}"
+            return {
+                "status": "SOURCE_DSL_LOWERING_FAILED",
+                "dsl_function": getattr(operator_dsl, "__name__", type(operator_dsl).__name__),
+                "error": source_model["dsl_lowering_error"],
+                "used_for_rc6_feature_generation": False,
+                "used_for_rc6_latency": False,
+            }, source_model, None
+
     def run(self) -> OperatorResult:
         data = self.op_input.input_dict
         if not isinstance(data, dict) or set(data) != {"computer_comm_fuse_model"}:
@@ -183,6 +342,49 @@ class ComputerCommFuseModelOperator(TheoreticalOperator):
             family=self.fusion_family,
             hardware_aiv_core_num=self.op_input.hardware.aiv_core_num,
         )
+        dsl_frontend, source_model, mir_module = self._lower_source_dsl(case, metadata, provenance)
+        dsl_feature_binding = {
+            "status": "NOT_RUN_DSL_LOWERING_UNAVAILABLE",
+            "feature_binding_mode": "CASE_METADATA_FALLBACK",
+            "native_dsl_feature_parity_certified": False,
+        }
+        if mir_module is not None:
+            # Case aliases have already been validated by the frozen adapter.
+            # Supply the canonical fields for the source/MIR binder without
+            # reinterpreting V2 missing-E metadata.
+            binding_case = self._canonical_source_case(case, provenance)
+            feature_case, dsl_feature_binding = bind_case_to_mir(
+                binding_case,
+                operator=self.fusion_operator,
+                family=self.fusion_family,
+                mir_module=mir_module,
+                expected_dsl_aiv=source_model["aiv_count"],
+            )
+            mir_metadata, mir_rows, mir_provenance = build_computer_comm_fuse_model_case_features(
+                feature_case,
+                operator=self.fusion_operator,
+                family=self.fusion_family,
+                hardware_aiv_core_num=self.op_input.hardware.aiv_core_num,
+            )
+            if mir_metadata != metadata or mir_rows != rows:
+                raise ValueError(
+                    "TS-MIR-bound Case changed the frozen RC6 metadata/feature ledger; "
+                    "refusing to silently run RC6 with a different feature contract"
+                )
+            metadata, rows, provenance = mir_metadata, mir_rows, mir_provenance
+            source_model["feature_binding"] = dsl_feature_binding
+            source_model["source_dsl_used_for_rc6_feature_generation"] = True
+            source_model["rc6_feature_input_source"] = "TS_MIR_SIGNATURE_BOUND_CASE"
+            source_model["rc6_feature_generation"] = (
+                "MIR-bound Case through unchanged original 40+8 RC4 physical() formula port"
+            )
+            dsl_frontend["used_for_rc6_feature_generation"] = True
+            dsl_frontend["feature_binding_mode"] = dsl_feature_binding["feature_binding_mode"]
+            dsl_frontend["native_dsl_feature_parity_certified"] = False
+        else:
+            # An unsupported explicit source branch or failed lowering is not
+            # a successful DSL prediction. Do not silently return a Case-only result.
+            raise ValueError("Fusion DSL required: " + str(dsl_frontend.get("error", dsl_frontend.get("reason", dsl_frontend["status"]))))
         calibration_enabled = self._hardware_calibration_enabled()
         hardware_calibration = (
             build_hardware_calibration(self.op_input.hardware, rows)
@@ -239,6 +441,11 @@ class ComputerCommFuseModelOperator(TheoreticalOperator):
             "hardware_calibration": hardware_calibration,
             "e2e_us": e2e,
             "physical_feature_source": "fit_rc4_physical_formula_port",
+            "integration_scope": "DSL_MIR_VERIFIED_SIGNATURE_BOUND_FROZEN_FIT_NOT_NATIVE_INSTRUCTION_PARITY",
+            "native_instruction_workload_extraction": False,
+            "dsl_frontend": dsl_frontend,
+            "dsl_feature_binding": dsl_feature_binding,
+            "source_a5_model": source_model,
             "feature_generation": provenance,
             "training_support": provenance["training_support"],
             "metadata_bindings": provenance["metadata_bindings"],
@@ -251,6 +458,9 @@ class ComputerCommFuseModelOperator(TheoreticalOperator):
                 "component_latency.VEC": "available_model_stage1",
                 "stage1_scalar": "available_under_tiling_info.computer_comm_fuse_model.stage1_us",
                 "component_latency.CUBE_MTE1_MTE2_FIXPIPE": "not_provided_by_model_generic_api_default_zero_is_not_measured",
+                "cube_utilization_rate": "not_provided_by_model_generic_api_ratio_is_not_measured_utilization",
+                "vec_utilization_rate": "derived_pipeline_time_ratio_not_hardware_utilization",
+                "l2_hit_rate": "not_provided_by_model_generic_api_default_is_not_measured",
                 "compute_workload": "not_provided_by_model_generic_api_default_zero_is_not_measured",
                 "gm_volume": "not_provided_by_model_generic_api_default_zero_is_not_measured",
                 "mem_volume": "not_provided_by_model_generic_api_default_empty_is_not_measured",

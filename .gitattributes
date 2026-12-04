@@ -4,3 +4,7 @@
 /ops/theo/common/computer_comm_fuse_model/model/fitted_model.json -text
 /ops/theo/common/computer_comm_fuse_model/model/feature_schema.json -text
 /ops/theo/common/computer_comm_fuse_model/model/model.py -text
+/ops/theo/common/computer_comm_fuse_model/feature_generator.py -text
+/ops/theo/common/computer_comm_fuse_model/hardware_calibration.py -text
+/validation/fusion_review_hardening/shared_base.txt -text whitespace=-blank-at-eol
+/validation/fusion_review_hardening/shared_candidate.txt -text whitespace=-blank-at-eol

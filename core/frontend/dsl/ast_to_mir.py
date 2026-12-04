@@ -66,6 +66,7 @@ _COMPUTE_BINARY_OPS = {
     "select": "ts.select",
     "adds": "ts.adds",
     "muls": "ts.muls",
+    "mins": "ts.mins",
     "topk": "ts.topk",
 }
 _COMPUTE_UNARY_OPS = {
@@ -645,6 +646,59 @@ class DslLowerer:
             return self._op("ts.gemm", [a, b], [acc], {**transpose_attrs, **self._perf_attrs(call)}, loc)
 
         compute_name = self._compute_call_name(call)
+        if compute_name == "source_event":
+            attrs = self._schema_attrs(call, "ts.source_event")
+            return self._op("ts.source_event", [], [], attrs, loc)
+
+        if compute_name == "reinterpret_cast":
+            if not call.args:
+                raise ValueError("T.compute.reinterpret_cast requires a source tensor")
+            src = self._value(call.args[0])
+            dst = self._target_value(target, src, call)
+            dtype_value = self._const_or_expr(self._kw(call, "dtype", None))
+            shape_value = self._const_or_expr(self._kw(call, "shape", None))
+            if dtype_value is None:
+                raise ValueError("T.compute.reinterpret_cast requires dtype=...")
+            dst.attrs["dtype"] = DType.from_str(dtype_value.upper()) if isinstance(dtype_value, str) else dtype_value
+            if shape_value is not None:
+                dst.attrs["shape"] = list(shape_value)
+            dst.attrs["mem_loc"] = MemLoc.UB
+            sizes = list(dst.attrs.get("shape", src.attrs.get("shape", [])))
+            attrs = {"offsets": [0] * len(sizes), "sizes": sizes}
+            return self._op("ts.view", [src], [dst], attrs, loc)
+
+        if compute_name == "mins":
+            if len(call.args) < 2:
+                raise ValueError("T.compute.mins requires source and scalar operands")
+            src = self._value(call.args[0])
+            scalar = self._value(call.args[1])
+            dst = self._target_value(target, src, call)
+            attrs = self._schema_attrs(call, "ts.mins")
+            return self._op("ts.mins", [src, scalar], [dst], attrs, loc)
+
+        if compute_name == "sum":
+            if not call.args:
+                raise ValueError("T.compute.sum requires a source tensor")
+            src = self._value(call.args[0])
+            explicit_dst = self._kw(call, "dst", None)
+            dst = self._value(explicit_dst) if explicit_dst is not None else self._target_value(target, src, call)
+            attrs = self._schema_attrs(call, "ts.sum_ascend_c")
+            return self._op("ts.sum_ascend_c", [src], [dst], attrs, loc)
+
+        if compute_name == "cumsum_ascend_c":
+            if len(call.args) < 2:
+                raise ValueError("T.compute.cumsum_ascend_c requires source and workspace")
+            src = self._value(call.args[0])
+            workspace = self._value(call.args[1])
+            explicit_dst = self._kw(call, "dst", None)
+            dst = self._value(explicit_dst) if explicit_dst is not None else self._target_value(target, src, call)
+            attrs = self._schema_attrs(call, "ts.cumsum_ascend_c")
+            return self._op("ts.cumsum_ascend_c", [src, workspace], [dst], attrs, loc)
+
+        if compute_name == "pipe_barrier":
+            attrs = self._schema_attrs(call, "ts.pipe_barrier")
+            return self._op("ts.pipe_barrier", [], [], attrs, loc)
+
         if compute_name == "fill":
             dst = self._value(call.args[0])
             fill_value = self._value(call.args[1] if len(call.args) > 1 else ast.Constant(value=0.0))
@@ -659,13 +713,12 @@ class DslLowerer:
                 target = self._fresh("tmp")
             scalar_node = call.args[0] if call.args else self._kw(call, "scalar", ast.Constant(value=0))
             scalar = self._const_or_expr(scalar_node)
-            dst = self._target_value(target, self._value(scalar_node), call=call)
-            attrs = {
-                "scalar": scalar,
-                "count": self._const_or_expr(self._kw(call, "count", None)),
-                "is_set_mask": self._const_or_expr(self._kw(call, "is_set_mask", True)),
-                **self._perf_attrs(call),
-            }
+            explicit_dst = self._kw(call, "dst", None)
+            dst = self._value(explicit_dst) if explicit_dst is not None else self._target_value(
+                target, self._value(scalar_node), call=call
+            )
+            attrs = self._schema_attrs(call, "ts.duplicate")
+            attrs["scalar"] = scalar
             return self._op("ts.duplicate", [], [dst], attrs, loc)
 
         if compute_name == "leaky_relu":
@@ -922,8 +975,17 @@ class DslLowerer:
                             "adds_register", "muls_register"}:
             inputs = [self._value(arg) for arg in call.args]
             explicit_dst = self._kw(call, "dst", None)
-            dst = (self._value(explicit_dst) if explicit_dst is not None else
-                   self._target_value(target or self._fresh(compute_name), inputs[0], call=call))
+            if explicit_dst is not None:
+                dst = self._value(explicit_dst)
+            elif inputs:
+                dst = self._target_value(target or self._fresh(compute_name), inputs[0], call=call)
+            else:
+                dst_name = target or self._fresh(compute_name)
+                dst = Value(
+                    name=dst_name,
+                    attrs={"shape": [1], "dtype": DType.FP32, "mem_loc": MemLoc.REG},
+                )
+                self.env[dst_name] = dst
             if compute_name in {"get_acc_val", "scalar_expr"}:
                 dst.attrs.update(shape=[1], dtype=DType.FP32, mem_loc=MemLoc.REG)
                 dst.attrs.pop("region", None)
@@ -1509,6 +1571,9 @@ class DslLowerer:
             "gemm",
             "broadcast",
             "view",
+            "reinterpret_cast",
+            "sum",
+            "cumsum_ascend_c",
             "scalar_aiv",
             "get_acc_val", "scalar_expr", "set_value",
             "adds_register", "muls_register", "gelu",

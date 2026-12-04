@@ -23,6 +23,20 @@ def ascend_c_api_data_copy(tile_op: TileOpEntity) -> TileOpLatency:
     src, dst = tile_op.i_operand[0], tile_op.o_operand[0]
     arch = getattr(tile_op.context.arc_config, "arch_family", ArchFamily.A2_A3)
     overload = tile_op.attrs.get("overload", "params")
+    transport = tile_op.attrs.get("transport", "local")
+    if transport not in {"local", "remote_window"}:
+        raise ValueError(f"DataCopy transport {transport!r} is not modeled")
+    dynamic_copy_attrs = {
+        key: tile_op.attrs.get(key)
+        for key in ("count", "block_count", "block_len", "src_stride", "dst_stride")
+        if tile_op.attrs.get(key) is not None and not isinstance(tile_op.attrs.get(key), int)
+    }
+    if transport == "remote_window":
+        raise NotImplementedError("Remote Window transfer service is unpriced; structural DSL only")
+    if dynamic_copy_attrs:
+        raise NotImplementedError(f"Unresolved dynamic copy attributes: {sorted(dynamic_copy_attrs)}")
+    if tile_op.attrs.get("atomic", False):
+        raise NotImplementedError("Atomic copy conflict service is unpriced; structural DSL only")
     if src.data_type_str is not dst.data_type_str and overload != "co12dst":
         raise ValueError("DataCopy source and destination dtype must match for this overload")
     dtype = operand_dtype(tile_op)

@@ -36,6 +36,14 @@ _ALLOWED_CASE_FIELDS = {
     "Ps", "shared_ranks", "shared_experts", "gs", "group_send",
     "quant", "quantized", "dx", "do", "q", "scale_bytes",
     "model_metadata",
+    # DSL/Host-tiling attributes.  These are intentionally not RC6 model
+    # features; they select and validate the source-derived A5 DSL branch.
+    "comm_alg", "quant_mode", "comm_quant_mode", "expert_token_nums_type",
+    "shared_expert_num", "shared_expert_rank_num", "ep_rank_id",
+    "ccl_buffer_size", "has_add_rms_norm", "enable_group_send",
+    "commAlg", "quantMode", "commQuantMode", "expertTokenNumsType",
+    "sharedExpertNum", "sharedExpertRankNum", "epRankId", "cclBufferSize",
+    "hasAddRmsNorm", "enableGroupSend",
 }
 _ROUTE_FIELDS = {
     "dispatch_route_counts", "route_matrix", "routing_matrix",
